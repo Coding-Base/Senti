@@ -1,0 +1,30 @@
+import logging
+from celery import shared_task
+from apps.influencers.models import Influencer
+from apps.scoring.services.calculator import CentiScoreCalculator
+from apps.scoring.services.fake_follower import FakeFollowerDetector
+
+logger = logging.getLogger(__name__)
+
+
+@shared_task(queue='scoring')
+def calculate_centi_score_task(influencer_id):
+    """Calculates fake follower score first, then calculates full Centi Score."""
+    logger.info(f"Triggered Centi Score recalculation task for influencer {influencer_id}")
+    
+    # 1. Run Fake Follower / Bot analysis
+    FakeFollowerDetector.analyze_authenticity(influencer_id)
+    
+    # 2. Run Centi Score calculations
+    score = CentiScoreCalculator.calculate_centi_score(influencer_id)
+    return score
+
+
+@shared_task(queue='scheduled')
+def recalculate_all_centi_scores_daily():
+    """Daily job to refresh Centi Scores and historical logging across the system."""
+    influencers = Influencer.objects.all()
+    logger.info(f"Daily scoring job triggered. Recalculating {influencers.count()} creator scores.")
+    for inf in influencers:
+        calculate_centi_score_task.delay(inf.id)
+    return influencers.count()

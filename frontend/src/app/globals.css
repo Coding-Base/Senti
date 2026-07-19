@@ -1,0 +1,74 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400;1,600&family=Outfit:wght@400;500;600;700;800;900&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: 'Plus Jakarta Sans', sans-serif;
+  --font-display: 'Outfit', sans-serif;
+
+  /* Premium Obsidian & Amethyst Color Palette */
+  --color-brand-bg: #07070F;
+  --color-brand-card: #0E0D1B;
+  --color-brand-border: #1B182F;
+  
+  /* Vibrant Electric Violet Primary Accents */
+  --color-brand-primary: #8B5CF6;
+  --color-brand-primary-hover: #A78BFA;
+  
+  --color-brand-text: #F5F3FF;
+  --color-brand-muted: #8E8AA7;
+  
+  /* Soft Sentiment Indicators */
+  --color-sentiment-pos: #10B981;
+  --color-sentiment-neu: #64748B;
+  --color-sentiment-neg: #EF4444;
+  
+  --font-size-xxs: 0.625rem;
+  --font-size-xxs--line-height: 0.875rem;
+}
+
+:root {
+  --background: #07070F;
+  --foreground: #F5F3FF;
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  margin: 0;
+  padding: 0;
+  -webkit-font-smoothing: antialiased;
+  
+  /* Amethyst & Indigo Ambient Radial Gradients */
+  background-image: 
+    radial-gradient(at 0% 0%, rgba(139, 92, 246, 0.08) 0px, transparent 50%),
+    radial-gradient(at 100% 0%, rgba(99, 102, 241, 0.05) 0px, transparent 50%);
+  background-attachment: fixed;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-display);
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #07070F;
+}
+::-webkit-scrollbar-thumb {
+  background: #1B182F;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #8B5CF6;
+}
+
+/* Custom micro-animations & transitions */
+.transition-all {
+  transition-property: all;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  transition-duration: 200ms;
+}

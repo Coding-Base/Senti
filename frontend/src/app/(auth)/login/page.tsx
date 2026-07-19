@@ -1,0 +1,117 @@
+'use client';
+
+import React, { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { useAuthStore } from '@/stores/authStore';
+import { api } from '@/lib/api';
+import { Button } from '@/components/ui/Button';
+
+export default function LoginPage() {
+  const router = useRouter();
+  const loginStore = useAuthStore();
+
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsLoading(true);
+    setErrorMsg('');
+
+    try {
+      const res = await api.post<{ access: string }>('/auth/token/', {
+        email,
+        password,
+      });
+      await loginStore.login(res.access);
+      router.push('/');
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Invalid credentials. Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  return (
+    <div className="flex-1 flex flex-col items-center justify-center p-6 bg-brand-bg min-h-screen relative overflow-hidden">
+      {/* Background decoration */}
+      <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-brand-primary/10 rounded-full blur-3xl -z-10" />
+      <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-blue-500/5 rounded-full blur-3xl -z-10" />
+
+      <div className="w-full max-w-md bg-brand-card/90 border border-brand-border/80 backdrop-blur-md rounded-2xl p-8 shadow-2xl space-y-6">
+        {/* Title */}
+        <div className="text-center">
+          <h1 className="text-3xl font-black tracking-wider text-brand-primary font-display">
+            SENTIMENTRI
+          </h1>
+          <p className="text-xxs text-brand-muted mt-1.5 uppercase tracking-widest font-bold">
+            Measure what truly matters
+          </p>
+        </div>
+
+        <div className="space-y-1">
+          <h2 className="text-lg font-bold text-brand-text text-center">
+            Sign In to Portal
+          </h2>
+          <p className="text-xxs text-brand-muted text-center font-medium">
+            Enter your administrator credentials to access dashboard
+          </p>
+        </div>
+
+        {errorMsg && (
+          <div className="bg-sentiment-neg/10 border border-sentiment-neg/20 text-sentiment-neg text-xs font-semibold px-4 py-3 rounded-xl transition-all">
+            {errorMsg}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-5">
+          <div>
+            <label className="text-xxs font-bold text-brand-muted uppercase block mb-1.5 tracking-wider">
+              Email Address
+            </label>
+            <input
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="w-full bg-brand-bg/85 border border-brand-border text-brand-text text-sm rounded-xl px-4 py-3 focus:outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary/20 transition-all placeholder-brand-muted/40 font-medium"
+              placeholder="admin@sentimentri.com"
+            />
+          </div>
+
+          <div>
+            <label className="text-xxs font-bold text-brand-muted uppercase block mb-1.5 tracking-wider">
+              Password
+            </label>
+            <input
+              type="password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full bg-brand-bg/85 border border-brand-border text-brand-text text-sm rounded-xl px-4 py-3 focus:outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary/20 transition-all placeholder-brand-muted/40 font-medium"
+              placeholder="••••••••"
+            />
+          </div>
+
+          <Button
+            type="submit"
+            isLoading={isLoading}
+            className="w-full py-3 text-xs font-bold rounded-xl bg-brand-primary hover:bg-brand-primary-hover text-brand-bg transition-all hover:shadow-[0_0_15px_rgba(139,92,246,0.2)] mt-2"
+          >
+            Sign In
+          </Button>
+        </form>
+
+        <div className="text-center text-xs text-brand-muted pt-2 font-medium">
+          New user?{' '}
+          <Link href="/register" className="text-brand-primary hover:text-brand-primary-hover hover:underline font-bold ml-1">
+            Create Account
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}

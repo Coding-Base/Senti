@@ -1,0 +1,122 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: sentimentri_db
+    restart: always
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-sentimentri_db}
+      POSTGRES_USER: ${POSTGRES_USER:-sentimentri}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sentimentri_pass}
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: sentimentri_redis
+    restart: always
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: sentimentri-backend:dev
+    container_name: sentimentri_backend
+    restart: always
+    command: python manage.py runserver 0.0.0.0:8000
+    volumes:
+      - ./backend:/app
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgres://${POSTGRES_USER:-sentimentri}:${POSTGRES_PASSWORD:-sentimentri_pass}@db:5432/${POSTGRES_DB:-sentimentri_db}
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+      - SECRET_KEY=${SECRET_KEY:-django-insecure-sentimentri-mvp-secret-key-2026}
+      - DEBUG=True
+      - ALLOWED_HOSTS=localhost,127.0.0.1,backend
+      - APIFY_API_TOKEN=${APIFY_API_TOKEN}
+      - SOCIALDATA_API_KEY=${SOCIALDATA_API_KEY}
+      - DAILY_CREDIT_BUDGET_CAP=${DAILY_CREDIT_BUDGET_CAP:-50.00}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  celery_worker:
+    image: sentimentri-backend:dev
+    container_name: sentimentri_celery_worker
+    restart: always
+    command: celery -A sentimentri worker -l info -Q fetch,sentiment,scoring,reports
+    volumes:
+      - ./backend:/app
+    environment:
+      - DATABASE_URL=postgres://${POSTGRES_USER:-sentimentri}:${POSTGRES_PASSWORD:-sentimentri_pass}@db:5432/${POSTGRES_DB:-sentimentri_db}
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+      - SECRET_KEY=${SECRET_KEY:-django-insecure-sentimentri-mvp-secret-key-2026}
+      - APIFY_API_TOKEN=${APIFY_API_TOKEN}
+      - SOCIALDATA_API_KEY=${SOCIALDATA_API_KEY}
+      - DAILY_CREDIT_BUDGET_CAP=${DAILY_CREDIT_BUDGET_CAP:-50.00}
+    depends_on:
+      - backend
+
+  celery_beat:
+    image: sentimentri-backend:dev
+    container_name: sentimentri_celery_beat
+    restart: always
+    command: celery -A sentimentri beat -l info
+    volumes:
+      - ./backend:/app
+    environment:
+      - DATABASE_URL=postgres://${POSTGRES_USER:-sentimentri}:${POSTGRES_PASSWORD:-sentimentri_pass}@db:5432/${POSTGRES_DB:-sentimentri_db}
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+      - SECRET_KEY=${SECRET_KEY:-django-insecure-sentimentri-mvp-secret-key-2026}
+      - APIFY_API_TOKEN=${APIFY_API_TOKEN}
+      - SOCIALDATA_API_KEY=${SOCIALDATA_API_KEY}
+      - DAILY_CREDIT_BUDGET_CAP=${DAILY_CREDIT_BUDGET_CAP:-50.00}
+    depends_on:
+      - backend
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: sentimentri_frontend
+    restart: always
+    command: npm run dev
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:8000/api/v1
+      - NEXTAUTH_SECRET=${NEXTAUTH_SECRET:-nextauth-secret-key-for-jwt-signing-2026}
+      - NEXTAUTH_URL=${NEXTAUTH_URL:-http://localhost:3000}
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:
+  redis_data:
