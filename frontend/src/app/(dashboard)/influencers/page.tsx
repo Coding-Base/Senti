@@ -96,18 +96,32 @@ export default function InfluencersRoster() {
   // Form submit handler
   const handleAddInfluencer = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeWorkspace) return;
+    console.log("handleAddInfluencer called. activeWorkspace:", activeWorkspace);
+    
+    if (!activeWorkspace) {
+      console.error("Cannot add influencer: activeWorkspace is null or undefined.");
+      setErrorMsg("Active workspace is not loaded or selected. Please select a workspace first.");
+      return;
+    }
 
     setIsSubmitting(true);
     setErrorMsg('');
 
+    console.log("Sending request to add influencer:", {
+      workspace_id: activeWorkspace.id,
+      url_or_handle: urlOrHandle,
+      display_name: displayName,
+      niche: niche
+    });
+
     try {
-      await api.post('/influencers/', {
+      const result = await api.post('/influencers/', {
         workspace_id: activeWorkspace.id,
         url_or_handle: urlOrHandle,
         display_name: displayName,
         niche: niche
       });
+      console.log("Add influencer API response success:", result);
 
       // Reset & Reload
       setUrlOrHandle('');
@@ -118,6 +132,7 @@ export default function InfluencersRoster() {
       // Reload list immediately
       await loadInfluencers();
     } catch (err: any) {
+      console.error("Failed to add influencer via API:", err);
       setErrorMsg(err.message || 'Failed to add influencer. Please check your inputs.');
     } finally {
       setIsSubmitting(false);
@@ -363,48 +378,58 @@ export default function InfluencersRoster() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {filtered.map((inf) => (
             <Link href={`/influencers/${inf.id}`} key={inf.id} className="block group">
-              <Card hoverable className="space-y-4 relative flex flex-col justify-between h-full group-hover:border-brand-primary/50 transition-all duration-300">
+              <Card hoverable className="p-4 relative flex flex-col justify-between h-full group-hover:border-brand-primary/50 transition-all duration-300">
                 {/* Profile Top Row */}
-                <div className="flex items-start gap-4">
-                  <div className="h-12 w-12 rounded-full overflow-hidden bg-brand-border flex items-center justify-center font-bold text-brand-primary text-lg">
-                    {inf.display_name[0].toUpperCase()}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <h3 className="text-sm font-bold text-brand-text truncate group-hover:text-brand-primary transition-colors">
-                      {inf.display_name}
-                    </h3>
-                    <p className="text-xxs text-brand-primary font-bold uppercase tracking-wider">
-                      {inf.niche || 'Niche unspecified'}
-                    </p>
-                    <div className="flex gap-2 mt-1.5 text-brand-muted text-xxs">
-                      {inf.ig_handle && <span>@{inf.ig_handle} (IG)</span>}
-                      {inf.tiktok_handle && <span>@{inf.tiktok_handle} (TT)</span>}
-                      {inf.x_handle && <span>@{inf.x_handle} (X)</span>}
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="h-10 w-10 rounded-full overflow-hidden bg-brand-border flex items-center justify-center font-bold text-brand-primary text-sm shadow-inner">
+                      {inf.display_name[0].toUpperCase()}
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="text-xs font-bold text-brand-text truncate group-hover:text-brand-primary transition-colors">
+                        {inf.display_name}
+                      </h3>
+                      <div className="flex flex-wrap gap-1 mt-1">
+                        {inf.ig_handle && (
+                          <span className="text-[9px] font-semibold text-pink-400 bg-pink-500/5 px-1 py-0.5 rounded border border-pink-500/10">IG</span>
+                        )}
+                        {inf.tiktok_handle && (
+                          <span className="text-[9px] font-semibold text-cyan-400 bg-cyan-500/5 px-1 py-0.5 rounded border border-cyan-500/10">TT</span>
+                        )}
+                        {inf.x_handle && (
+                          <span className="text-[9px] font-semibold text-brand-text bg-white/5 px-1 py-0.5 rounded border border-white/10">X</span>
+                        )}
+                      </div>
                     </div>
                   </div>
+                  {inf.niche && (
+                    <span className="text-[9px] font-bold text-brand-primary bg-brand-primary/10 border border-brand-primary/20 px-2 py-0.5 rounded-full uppercase tracking-wider">
+                      {inf.niche}
+                    </span>
+                  )}
                 </div>
 
-                {/* Centi Score Badge */}
-                <div className="bg-brand-bg/50 border border-brand-border rounded-xl p-3 flex items-center justify-between">
-                  <div>
-                    <div className="text-xxs uppercase tracking-wider text-brand-muted font-bold">Centi Score</div>
-                    <div className="text-xl font-extrabold text-brand-primary mt-0.5">{inf.centi_score || '78'}</div>
+                {/* Score & Sentiment row */}
+                <div className="grid grid-cols-2 gap-2 mt-4 pt-3 border-t border-brand-border/40">
+                  <div className="bg-brand-bg/40 border border-brand-border/50 rounded-lg p-2 flex flex-col">
+                    <span className="text-[9px] font-bold text-brand-muted uppercase tracking-wider">Centi Score</span>
+                    <span className="text-sm font-extrabold text-brand-primary mt-0.5">{inf.centi_score || '78'}</span>
                   </div>
-                  <div className="text-right">
-                    <div className="text-xxs uppercase tracking-wider text-brand-muted font-bold">Sentiment</div>
-                    <span className={`inline-block text-xxs font-bold px-2 py-0.5 rounded-full mt-1 ${
-                      inf.sentiment_rating === 'POSITIVE' ? 'bg-sentiment-pos/10 text-sentiment-pos' :
-                      inf.sentiment_rating === 'NEGATIVE' ? 'bg-sentiment-neg/10 text-sentiment-neg' :
-                      'bg-brand-border text-brand-muted'
+                  <div className="bg-brand-bg/40 border border-brand-border/50 rounded-lg p-2 flex flex-col justify-between">
+                    <span className="text-[9px] font-bold text-brand-muted uppercase tracking-wider">Sentiment</span>
+                    <span className={`inline-block text-[9px] font-extrabold px-1.5 py-0.5 rounded mt-1.5 w-fit ${
+                      inf.sentiment_rating === 'POSITIVE' ? 'bg-sentiment-pos/10 text-sentiment-pos border border-sentiment-pos/15' :
+                      inf.sentiment_rating === 'NEGATIVE' ? 'bg-sentiment-neg/10 text-sentiment-neg border border-sentiment-neg/15' :
+                      'bg-brand-border text-brand-muted border border-brand-border/20'
                     }`}>
                       {inf.sentiment_rating}
                     </span>
                   </div>
                 </div>
 
-                {/* Fake Follower Percentage */}
-                <div className="flex items-center justify-between text-xs pt-1 border-t border-brand-border">
-                  <span className="text-brand-muted">Follower Authenticity:</span>
+                {/* Bottom Row - Authenticity */}
+                <div className="flex items-center justify-between text-[10px] pt-3 mt-3 border-t border-brand-border/30">
+                  <span className="text-brand-muted font-medium">Authenticity:</span>
                   <span className="font-bold text-brand-text">
                     {inf.fake_follower_score ? `${inf.fake_follower_score}%` : '85%'} real
                   </span>

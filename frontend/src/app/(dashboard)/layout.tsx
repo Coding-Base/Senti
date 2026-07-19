@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/stores/authStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { Sidebar } from '@/components/layout/Sidebar';
+import { ThemeToggle } from '@/components/layout/ThemeToggle';
 
 export default function DashboardLayout({
   children,
@@ -59,6 +60,16 @@ export default function DashboardLayout({
 
       {/* Main Content Area */}
       <div className="flex-1 pl-64 flex flex-col">
+        {/* Top Header Bar */}
+        <header className="h-16 border-b border-brand-border/40 px-8 flex items-center justify-between bg-brand-card/50 backdrop-blur-md sticky top-0 z-40">
+          <div className="text-xs font-bold text-brand-muted uppercase tracking-wider">
+            Workspace: <span className="text-brand-primary font-extrabold">{activeWorkspace?.name}</span>
+          </div>
+          <div className="flex items-center gap-4">
+            <ThemeToggle />
+          </div>
+        </header>
+
         <main className="flex-1 p-8 overflow-y-auto max-w-7xl w-full mx-auto">
           {children}
         </main>

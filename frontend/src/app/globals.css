@@ -1,34 +1,37 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400;1,600&family=Outfit:wght@400;500;600;700;800;900&display=swap');
+@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400;1,600&family=Outfit:wght@400;500;600;700;800;900&display=swap");
 @import "tailwindcss";
 
 @theme {
-  --font-sans: 'Plus Jakarta Sans', sans-serif;
-  --font-display: 'Outfit', sans-serif;
+  --font-sans: "Plus Jakarta Sans", sans-serif;
+  --font-display: "Outfit", sans-serif;
 
   /* Premium Obsidian & Amethyst Color Palette */
-  --color-brand-bg: #07070F;
-  --color-brand-card: #0E0D1B;
-  --color-brand-border: #1B182F;
-  
+  --color-brand-bg: #07070f;
+  --color-brand-card: #0e0d1b;
+  --color-brand-border: #1b182f;
+
   /* Vibrant Electric Violet Primary Accents */
-  --color-brand-primary: #8B5CF6;
-  --color-brand-primary-hover: #A78BFA;
-  
-  --color-brand-text: #F5F3FF;
-  --color-brand-muted: #8E8AA7;
-  
+  --color-brand-primary: #8b5cf6;
+  --color-brand-primary-hover: #a78bfa;
+
+  --color-brand-text: #f5f3ff;
+  --color-brand-muted: #8e8aa7;
+
   /* Soft Sentiment Indicators */
-  --color-sentiment-pos: #10B981;
-  --color-sentiment-neu: #64748B;
-  --color-sentiment-neg: #EF4444;
-  
+  --color-sentiment-pos: #10b981;
+  --color-sentiment-neu: #64748b;
+  --color-sentiment-neg: #ef4444;
+
+  --font-size-sm: 0.85rem;
+  --font-size-xs: 0.525rem;
   --font-size-xxs: 0.625rem;
   --font-size-xxs--line-height: 0.875rem;
 }
 
 :root {
-  --background: #07070F;
-  --foreground: #F5F3FF;
+  --background: #07070f;
+  --foreground: #f5f3ff;
+  font-size: var(--font-size-sm);
 }
 
 body {
@@ -38,15 +41,20 @@ body {
   margin: 0;
   padding: 0;
   -webkit-font-smoothing: antialiased;
-  
+
   /* Amethyst & Indigo Ambient Radial Gradients */
-  background-image: 
+  background-image:
     radial-gradient(at 0% 0%, rgba(139, 92, 246, 0.08) 0px, transparent 50%),
     radial-gradient(at 100% 0%, rgba(99, 102, 241, 0.05) 0px, transparent 50%);
   background-attachment: fixed;
 }
 
-h1, h2, h3, h4, h5, h6 {
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
   font-family: var(--font-display);
 }
 
@@ -56,14 +64,14 @@ h1, h2, h3, h4, h5, h6 {
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #07070F;
+  background: #07070f;
 }
 ::-webkit-scrollbar-thumb {
-  background: #1B182F;
+  background: #1b182f;
   border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #8B5CF6;
+  background: #8b5cf6;
 }
 
 /* Custom micro-animations & transitions */
@@ -71,4 +79,42 @@ h1, h2, h3, h4, h5, h6 {
   transition-property: all;
   transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   transition-duration: 200ms;
+}
+
+/* Light Theme Overrides */
+html.light {
+  --background: #f8fafc;
+  --foreground: #0f172a;
+
+  --color-brand-bg: #f8fafc;
+  --color-brand-card: #ffffff;
+  --color-brand-border: #e2e8f0;
+
+  --color-brand-primary: #7c3aed;
+  --color-brand-primary-hover: #6d28d9;
+
+  --color-brand-text: #0f172a;
+  --color-brand-muted: #64748b;
+
+  --color-glass-white-5: rgba(15, 23, 42, 0.02);
+  --color-glass-white-10: rgba(15, 23, 42, 0.04);
+  --color-glass-white-20: rgba(15, 23, 42, 0.08);
+}
+
+html.light body {
+  background-color: var(--background);
+  color: var(--foreground);
+  background-image:
+    radial-gradient(at 0% 0%, rgba(124, 58, 237, 0.04) 0px, transparent 50%),
+    radial-gradient(at 100% 0%, rgba(59, 130, 246, 0.02) 0px, transparent 50%);
+}
+
+html.light ::-webkit-scrollbar-track {
+  background: #f8fafc;
+}
+html.light ::-webkit-scrollbar-thumb {
+  background: #e2e8f0;
+}
+html.light ::-webkit-scrollbar-thumb:hover {
+  background: #7c3aed;
 }

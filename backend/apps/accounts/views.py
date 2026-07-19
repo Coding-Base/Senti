@@ -32,7 +32,21 @@ class WorkspaceViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         # Users can manage workspaces they own
-        return Workspace.objects.filter(owner=self.request.user)
+        qs = Workspace.objects.filter(owner=self.request.user)
+        if not qs.exists():
+            # Auto-create a default workspace
+            default_ws = Workspace.objects.create(
+                name=f"{self.request.user.username.capitalize()}'s Workspace",
+                type='BRAND',
+                owner=self.request.user
+            )
+            # Create a default brand client for this workspace too so they can create campaigns!
+            Brand.objects.create(
+                workspace=default_ws,
+                name=f"{self.request.user.username.capitalize()} Brand"
+            )
+            qs = Workspace.objects.filter(owner=self.request.user)
+        return qs
 
     def perform_create(self, serializer):
         serializer.save(owner=self.request.user)

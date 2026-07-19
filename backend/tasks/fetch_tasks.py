@@ -82,14 +82,14 @@ def fetch_tracked_post_metrics_task(tracked_post_id):
         elif platform == 'X':
             # Get Tweet Details from SocialData
             tweet_id = parsed['id']
-            tweets = socialdata.get_tweets_by_username(post.campaign_inf.influencer.x_handle, limit=1)
-            if not tweets:
-                logger.warning(f"No tweets returned for {post.campaign_inf.influencer.x_handle}")
+            tweet = socialdata.get_tweet(tweet_id)
+            if not tweet:
+                logger.warning(f"No tweet returned for ID {tweet_id}")
             else:
-                tweet = tweets[0]
                 post.likes = tweet.get('favorite_count', 0)
                 post.comments_count = tweet.get('reply_count', 0)
                 post.shares = tweet.get('retweet_count', 0)
+                post.views = tweet.get('views_count', 0) or 0
                 post.raw_api_response = tweet
 
         post.last_fetched_at = timezone.now()
