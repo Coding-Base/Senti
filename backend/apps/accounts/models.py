@@ -45,6 +45,36 @@ class Workspace(models.Model):
         return f"{self.name} ({self.type})"
 
 
+class WorkspaceMembership(models.Model):
+    class Roles(models.TextChoices):
+        ADMIN = 'ADMIN', 'Admin'
+        VIEWER = 'VIEWER', 'Viewer'
+
+    workspace = models.ForeignKey(
+        Workspace,
+        on_delete=models.CASCADE,
+        related_name='memberships'
+    )
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='workspace_memberships'
+    )
+    role = models.CharField(
+        max_length=10,
+        choices=Roles.choices,
+        default=Roles.VIEWER
+    )
+    joined_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('workspace', 'user')
+
+    def __str__(self):
+        return f"{self.user.email} in {self.workspace.name} ({self.role})"
+
+
+
 class Brand(models.Model):
     workspace = models.ForeignKey(
         Workspace,

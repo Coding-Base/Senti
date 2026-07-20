@@ -10,8 +10,9 @@ class PlatformMetricsSerializer(serializers.ModelSerializer):
         model = PlatformMetrics
         fields = (
             'id', 'platform', 'platform_display', 'followers', 'engagement_rate', 
-            'avg_views', 'avg_likes', 'avg_comments', 'fetched_at'
+            'avg_views', 'avg_likes', 'avg_comments', 'raw_api_response', 'fetched_at'
         )
+
 
 
 class OrganicBenchmarkSerializer(serializers.ModelSerializer):
@@ -43,79 +44,78 @@ class InfluencerSerializer(serializers.ModelSerializer):
 
 class AddInfluencerSerializer(serializers.Serializer):
     workspace_id = serializers.IntegerField()
-    url_or_handle = serializers.CharField(max_length=500, required=True)
-    display_name = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    display_name = serializers.CharField(max_length=255, required=True)
     niche = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    ig_url = serializers.CharField(max_length=500, required=False, allow_blank=True, default='')
+    tiktok_url = serializers.CharField(max_length=500, required=False, allow_blank=True, default='')
+    x_url = serializers.CharField(max_length=500, required=False, allow_blank=True, default='')
+
+    def _extract_handle(self, url_or_handle):
+        """Extract username handle from a URL or raw handle string."""
+        if not url_or_handle:
+            return None
+        val = url_or_handle.strip().rstrip('/')
+        if val.startswith('@'):
+            return val[1:]
+        # If it looks like a URL, extract the last path segment
+        if '/' in val:
+            # e.g. https://www.instagram.com/username or instagram.com/username
+            parts = val.split('/')
+            # Filter out empty strings from trailing slashes
+            parts = [p for p in parts if p]
+            if parts:
+                return parts[-1].lstrip('@')
+        return val
 
     def validate(self, data):
-        # We try parsing the URL using our IntegrationRouter
-        parsed = IntegrationRouter.parse_url(data['url_or_handle'])
-        
-        # If it's not a URL, assume it might be a handle and let the user specify handles
-        # But let's check if it parsed successfully as profile
-        if parsed:
-            if parsed['type'] != 'profile':
-                raise serializers.ValidationError(
-                    "Please provide a profile URL (e.g. instagram.com/username) rather than a post URL."
-                )
-            data['parsed_data'] = parsed
-        else:
-            # Let's see if they passed a simple username/handle (e.g., "@username" or "username")
-            handle = data['url_or_handle'].strip()
-            if handle.startswith('@'):
-                handle = handle[1:]
-            
-            # If no parsed data, we fallback to treating it as Instagram handle
-            data['parsed_data'] = {
-                'platform': 'IG',
-                'type': 'profile',
-                'id': handle,
-                'url': f"https://instagram.com/{handle}"
-            }
-            
+        ig = data.get('ig_url', '')
+        tt = data.get('tiktok_url', '')
+        x = data.get('x_url', '')
+        if not ig and not tt and not x:
+            raise serializers.ValidationError(
+                "Please provide at least one platform profile link (Instagram, TikTok, or X)."
+            )
         return data
 
     def create(self, validated_data):
-        parsed = validated_data['parsed_data']
         workspace_id = validated_data['workspace_id']
-        display_name = validated_data.get('display_name') or parsed['id']
+        display_name = validated_data.get('display_name', '')
         niche = validated_data.get('niche', '')
 
-        # Check if influencer already exists in this workspace with this handle
-        platform = parsed['platform']
-        handle = parsed['id']
+        ig_handle = self._extract_handle(validated_data.get('ig_url', ''))
+        tiktok_handle = self._extract_handle(validated_data.get('tiktok_url', ''))
+        x_handle = self._extract_handle(validated_data.get('x_url', ''))
 
-        # Determine handles
-        ig_handle = handle if platform == 'IG' else None
-        tiktok_handle = handle if platform == 'TT' else None
-        x_handle = handle if platform == 'X' else None
-
-        # Try to find existing influencer in workspace to avoid duplicates
-        query_params = {'workspace_id': workspace_id}
+        # Check for existing influencer in workspace with any matching handle
+        from django.db.models import Q
+        q = Q(workspace_id=workspace_id)
+        handle_q = Q()
         if ig_handle:
-            query_params['ig_handle'] = ig_handle
-        elif tiktok_handle:
-            query_params['tiktok_handle'] = tiktok_handle
-        elif x_handle:
-            query_params['x_handle'] = x_handle
-
-        existing = Influencer.objects.filter(**query_params).first()
-        if existing:
-            return existing
+            handle_q |= Q(ig_handle=ig_handle)
+        if tiktok_handle:
+            handle_q |= Q(tiktok_handle=tiktok_handle)
+        if x_handle:
+            handle_q |= Q(x_handle=x_handle)
+        
+        if handle_q:
+            existing = Influencer.objects.filter(q & handle_q).first()
+            if existing:
+                return existing
 
         # Create new Influencer
         influencer = Influencer.objects.create(
             workspace_id=workspace_id,
-            display_name=display_name,
+            display_name=display_name or ig_handle or tiktok_handle or x_handle or 'Unknown',
             niche=niche,
             ig_handle=ig_handle,
             tiktok_handle=tiktok_handle,
             x_handle=x_handle,
-            avatar_url='https://abs.twimg.com/sticky/default_profile_images/default_profile_normal.png' # default
+            avatar_url='https://abs.twimg.com/sticky/default_profile_images/default_profile_normal.png'
         )
 
-        # Trigger background profile fetch task
+        # Trigger profile fetch task synchronously to populate metrics immediately
         from tasks.fetch_tasks import fetch_influencer_profile_task
-        fetch_influencer_profile_task.delay(influencer.id)
+        fetch_influencer_profile_task(influencer.id)
 
         return influencer
+

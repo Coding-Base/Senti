@@ -21,11 +21,17 @@ backend-migrate:
 backend-migrations:
 	docker-compose exec backend python manage.py makemigrations
 
+backend-seed:
+	docker-compose exec backend python manage.py seed_demo_data
+
+setup: backend-migrations backend-migrate backend-seed
+
 backend-superuser:
 	docker-compose exec backend python manage.py createsuperuser
 
 backend-test:
 	docker-compose exec backend python manage.py test
+
 
 frontend-install:
 	cd frontend && npm install

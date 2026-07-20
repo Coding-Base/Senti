@@ -5,7 +5,8 @@ WORKDIR /app
 # Copy dependency files first for layer caching
 COPY package.json package-lock.json* ./
 
-RUN npm install
+RUN npm install --legacy-peer-deps
+
 
 # Copy source code
 COPY . .

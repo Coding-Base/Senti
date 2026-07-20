@@ -15,12 +15,13 @@ import { api, BASE_URL } from '@/lib/api';
 import { Campaign, GeneratedReport } from '@/lib/types';
 
 export default function ReportsPage() {
-  const { activeWorkspace } = useAuthStore();
+  const { activeWorkspace, token } = useAuthStore();
   
   const [reports, setReports] = useState<GeneratedReport[]>([]);
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [csvCampaignId, setCsvCampaignId] = useState('');
+  const [compilingCampaignId, setCompilingCampaignId] = useState<number | null>(null);
 
   // Load Reports and Campaigns
   const loadData = async () => {
@@ -48,23 +49,48 @@ export default function ReportsPage() {
   // Export CSV Handler
   const handleExportCSV = () => {
     if (!csvCampaignId) return;
-    window.open(`${BASE_URL}/reports/export-csv/${csvCampaignId}/`, '_blank');
+    window.open(`${BASE_URL}/reports/export-csv/${csvCampaignId}/?token=${token || ''}`, '_blank');
     setCsvCampaignId('');
   };
 
   // Compile PDF manually
   const handleCompilePDF = async (campaignId: number) => {
     try {
-      const res = await api.post('/reports/', { campaign_id: campaignId });
+      setCompilingCampaignId(campaignId);
+      const res = await api.post<{id: number}>('/reports/', { campaign_id: campaignId });
       if (res && res.id) {
-        window.open(`${BASE_URL}/reports/${res.id}/download/`, '_blank');
-        await loadData();
+        // Poll status until COMPLETED or FAILED
+        let attempts = 0;
+        const maxAttempts = 30; // 30 seconds max
+        const pollInterval = setInterval(async () => {
+          attempts++;
+          try {
+            const statusRes = await api.get<{status: string}>(`/reports/${res.id}/status/`);
+            if (statusRes.status === 'COMPLETED') {
+              clearInterval(pollInterval);
+              setCompilingCampaignId(null);
+              window.open(`${BASE_URL}/reports/${res.id}/download/?token=${token || ''}`, '_blank');
+              await loadData();
+            } else if (statusRes.status === 'FAILED' || attempts >= maxAttempts) {
+              clearInterval(pollInterval);
+              setCompilingCampaignId(null);
+              alert('PDF generation failed. Fallen back to HTML format report.');
+              await loadData();
+            }
+          } catch (e) {
+            clearInterval(pollInterval);
+            setCompilingCampaignId(null);
+            alert('Failed checking report compile status.');
+          }
+        }, 1000);
       }
     } catch (err) {
       console.error('Failed to compile PDF report:', err);
+      setCompilingCampaignId(null);
       alert('PDF generation failed. Fallback HTML backup remains available in server logs.');
     }
   };
+
 
   return (
     <div className="space-y-8">
@@ -148,7 +174,7 @@ export default function ReportsPage() {
                       </td>
                       <td className="py-3 text-right">
                         <a 
-                          href={`${BASE_URL}/reports/${r.id}/download/`}
+                          href={`${BASE_URL}/reports/${r.id}/download/?token=${token || ''}`}
                           target="_blank"
                           rel="noreferrer"
                           className="text-brand-primary hover:underline font-bold inline-flex items-center gap-1"
@@ -174,16 +200,24 @@ export default function ReportsPage() {
           Compile active campaign statistics immediately. This gathers views, calculates average sentiment shifts, and prints a structured audit document.
         </p>
         <div className="flex flex-wrap gap-4 pt-2">
-          {campaigns.filter(c => c.status === 'ACTIVE' || c.status === 'COMPLETED').map(c => (
-            <button
-              key={c.id}
-              onClick={() => handleCompilePDF(c.id)}
-              className="px-4 py-2.5 bg-brand-card hover:bg-brand-border border border-brand-border rounded-xl text-xs font-semibold text-brand-text inline-flex items-center gap-2 transition-all"
-            >
-              <PlusCircle size={14} className="text-brand-primary" /> Compile "{c.name}" Report
-            </button>
-          ))}
+          {campaigns.filter(c => c.status === 'ACTIVE' || c.status === 'COMPLETED').map(c => {
+            const isCompiling = compilingCampaignId === c.id;
+            return (
+              <button
+                key={c.id}
+                disabled={compilingCampaignId !== null}
+                onClick={() => handleCompilePDF(c.id)}
+                className={`px-4 py-2.5 bg-brand-card hover:bg-brand-border border border-brand-border rounded-xl text-xs font-semibold text-brand-text inline-flex items-center gap-2 transition-all ${
+                  isCompiling ? 'opacity-70 cursor-not-allowed' : ''
+                }`}
+              >
+                <PlusCircle size={14} className={isCompiling ? 'animate-spin text-brand-primary' : 'text-brand-primary'} />
+                {isCompiling ? `Compiling "${c.name}"...` : `Compile "${c.name}" Report`}
+              </button>
+            );
+          })}
         </div>
+
       </Card>
     </div>
   );

@@ -8,15 +8,26 @@ User = get_user_model()
 
 
 @shared_task(queue='reports')
-def generate_pdf_report_task(campaign_id, user_id=None):
-    """Asynchronously compiles and generates WeasyPrint PDF reports."""
-    user = None
-    if user_id:
-        try:
-            user = User.objects.get(pk=user_id)
-        except User.DoesNotExist:
-            pass
+def generate_pdf_report_task(report_id):
+    """Asynchronously generates WeasyPrint PDF reports and updates status."""
+    from apps.reports.models import GeneratedReport
+    from apps.reports.services.pdf_generator import PDFReportGenerator
+    
+    logger.info(f"Triggered PDF report generation task for report {report_id}")
+    try:
+        report = GeneratedReport.objects.get(pk=report_id)
+        report.status = GeneratedReport.ReportStatus.PROCESSING
+        report.save()
+        
+        success = PDFReportGenerator.generate_campaign_pdf_report(report)
+        if success:
+            report.status = GeneratedReport.ReportStatus.COMPLETED
+        else:
+            report.status = GeneratedReport.ReportStatus.FAILED
+        report.save()
+        return success
+    except Exception as e:
+        logger.error(f"Failed generating report {report_id}: {str(e)}")
+        GeneratedReport.objects.filter(pk=report_id).update(status=GeneratedReport.ReportStatus.FAILED)
+        return False
 
-    logger.info(f"Triggered PDF report generation task for campaign {campaign_id}")
-    report = PDFReportGenerator.generate_campaign_pdf_report(campaign_id, user)
-    return bool(report)

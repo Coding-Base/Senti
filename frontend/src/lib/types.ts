@@ -31,8 +31,10 @@ export interface PlatformMetrics {
   avg_views: number;
   avg_likes: number;
   avg_comments: number;
+  raw_api_response?: any;
   fetched_at: string;
 }
+
 
 export interface Influencer {
   id: number;

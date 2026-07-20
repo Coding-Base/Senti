@@ -45,29 +45,70 @@ class ProfileFetcher:
         return True
 
     def _fetch_instagram_profile(self, influencer):
+        if FetchJob.is_daily_cap_exceeded(0.0500):
+            FetchJob.objects.create(
+                entity_type='INFLUENCER',
+                entity_id=influencer.id,
+                provider='APIFY',
+                status='FAIL',
+                error_message="Daily API credit budget cap exceeded."
+            )
+            logger.warning(f"Aborting Instagram profile fetch for {influencer.display_name} due to credit cap.")
+            return
+
         job = FetchJob.objects.create(
             entity_type='INFLUENCER',
             entity_id=influencer.id,
             provider='APIFY',
             status='RUNNING'
         )
+
         try:
-            # We run the instagram-post-scraper actor (which returns profile info + recent posts)
-            # In our client, we fallback to mock data if token is missing
-            input_data = {"username": influencer.ig_handle}
-            # instagram post scraper actor ID
-            actor_id = "apify/instagram-post-scraper"
+            input_data = {
+                "usernames": [influencer.ig_handle],
+                "resultsLimit": 15
+            }
+            # instagram scraper actor ID
+            actor_id = "apify/instagram-profile-scraper"
             
             results = self.apify_client.run_actor_and_get_dataset(actor_id, input_data)
+
+
             
             if not results:
                 raise Exception("No data returned from Instagram scraper")
 
-            # Parse profile details from the first post (most scrapers include owner info)
-            first_post = results[0] if results else {}
-            followers = 150000  # Default fallback if not in scraper result
-            likes_total = sum(p.get('likesCount', 0) for p in results)
-            comments_total = sum(p.get('commentsCount', 0) for p in results)
+            # Extract real followers dynamically from Apify Instagram Scraper output keys
+            followers = 0
+            for p in results:
+                f_count = (
+                    p.get('ownerProfile', {}).get('followersCount') or
+                    p.get('owner', {}).get('followersCount') or
+                    p.get('followersCount')
+                )
+                if f_count:
+                    try:
+                        followers = int(f_count)
+                        break
+                    except (ValueError, TypeError):
+                        pass
+
+            # Dynamically update creator avatar if it is currently a default placeholder image
+            avatar = None
+            for p in results:
+                avatar = (
+                    p.get('authorMeta', {}).get('avatar') or
+                    p.get('authorMeta', {}).get('profilePicUrl') or
+                    p.get('ownerProfile', {}).get('profilePicUrl')
+                )
+                if avatar:
+                    break
+            if avatar and (not influencer.avatar_url or 'default_profile' in influencer.avatar_url):
+                influencer.avatar_url = avatar
+                influencer.save()
+
+            likes_total = sum((p.get('likesCount') or p.get('like_count') or p.get('likes') or 0) for p in results)
+            comments_total = sum((p.get('commentsCount') or p.get('comment_count') or p.get('comments') or 0) for p in results)
             posts_count = len(results)
             
             # Engagement rate = (Avg likes + Avg comments) / Followers
@@ -93,13 +134,15 @@ class ProfileFetcher:
             # Store organic benchmarks (top 10 posts)
             OrganicBenchmark.objects.filter(influencer=influencer, platform='IG').delete()
             for post in results[:10]:
-                likes = post.get('likesCount', 0)
-                comments = post.get('commentsCount', 0)
+                likes = post.get('likesCount') or post.get('like_count') or post.get('likes') or 0
+                comments = post.get('commentsCount') or post.get('comment_count') or post.get('comments') or 0
+                views = post.get('videoViewCount') or post.get('view_count') or post.get('views') or 0
+                post_url = post.get('url') or post.get('post_url') or post.get('link') or ''
                 OrganicBenchmark.objects.create(
                     influencer=influencer,
                     platform='IG',
-                    post_url=post.get('url', ''),
-                    views=post.get('videoViewCount', 0) or 0,
+                    post_url=post_url,
+                    views=views,
                     likes=likes,
                     comments_count=comments,
                     shares=0,
@@ -121,23 +164,71 @@ class ProfileFetcher:
             job.save()
 
     def _fetch_tiktok_profile(self, influencer):
+        if FetchJob.is_daily_cap_exceeded(0.0800):
+            FetchJob.objects.create(
+                entity_type='INFLUENCER',
+                entity_id=influencer.id,
+                provider='APIFY',
+                status='FAIL',
+                error_message="Daily API credit budget cap exceeded."
+            )
+            logger.warning(f"Aborting TikTok profile fetch for {influencer.display_name} due to credit cap.")
+            return
+
         job = FetchJob.objects.create(
             entity_type='INFLUENCER',
             entity_id=influencer.id,
             provider='APIFY',
             status='RUNNING'
         )
+
         try:
-            input_data = {"username": influencer.tiktok_handle}
-            actor_id = "apify/tiktok-url-scraper"
+            input_data = {
+                "profiles": [influencer.tiktok_handle],
+                "resultsPerPage": 15
+            }
+            actor_id = "clockworks/tiktok-scraper"
             
             results = self.apify_client.run_actor_and_get_dataset(actor_id, input_data)
+
+
+
             
             if not results:
                 raise Exception("No data returned from TikTok scraper")
 
             posts_count = len(results)
-            followers = 320000  # Default fallback
+            
+            # Extract real followers dynamically from Apify TikTok Scraper output keys
+            followers = 0
+            for p in results:
+                f_count = (
+                    p.get('authorMeta', {}).get('followerCount') or
+                    p.get('authorMeta', {}).get('fans') or
+                    p.get('author', {}).get('followerCount') or
+                    p.get('authorStats', {}).get('followerCount') or
+                    p.get('followerCount')
+                )
+                if f_count:
+                    try:
+                        followers = int(f_count)
+                        break
+                    except (ValueError, TypeError):
+                        pass
+
+            # Dynamically update creator avatar if it is currently a default placeholder image
+            avatar = None
+            for p in results:
+                avatar = (
+                    p.get('authorMeta', {}).get('avatar') or
+                    p.get('author', {}).get('avatar')
+                )
+                if avatar:
+                    break
+            if avatar and (not influencer.avatar_url or 'default_profile' in influencer.avatar_url):
+                influencer.avatar_url = avatar
+                influencer.save()
+
             likes_total = sum(p.get('diggCount', 0) for p in results)
             comments_total = sum(p.get('commentCount', 0) for p in results)
             views_total = sum(p.get('playCount', 0) for p in results)
@@ -191,12 +282,24 @@ class ProfileFetcher:
             job.save()
 
     def _fetch_twitter_profile(self, influencer):
+        if FetchJob.is_daily_cap_exceeded(0.0200):
+            FetchJob.objects.create(
+                entity_type='INFLUENCER',
+                entity_id=influencer.id,
+                provider='SOCIALDATA',
+                status='FAIL',
+                error_message="Daily API credit budget cap exceeded."
+            )
+            logger.warning(f"Aborting Twitter profile fetch for {influencer.display_name} due to credit cap.")
+            return
+
         job = FetchJob.objects.create(
             entity_type='INFLUENCER',
             entity_id=influencer.id,
             provider='SOCIALDATA',
             status='RUNNING'
         )
+
         try:
             profile = self.socialdata_client.get_user_profile(influencer.x_handle)
             tweets = self.socialdata_client.get_tweets_by_username(influencer.x_handle)
@@ -217,6 +320,12 @@ class ProfileFetcher:
             # For Twitter, engagement is usually likes + retweets + replies
             avg_engagement = avg_likes + avg_retweets + avg_comments
             engagement_rate = (avg_engagement / followers) * 100 if followers > 0 else 0.0
+
+            # Dynamically update creator avatar if it is currently a default placeholder image
+            avatar = profile.get('profile_image_url_https')
+            if avatar and (not influencer.avatar_url or 'default_profile' in influencer.avatar_url):
+                influencer.avatar_url = avatar
+                influencer.save()
 
             PlatformMetrics.objects.update_or_create(
                 influencer=influencer,

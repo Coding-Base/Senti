@@ -1,0 +1,14 @@
+django
+djangorestframework
+djangorestframework-simplejwt
+django-cors-headers
+celery
+redis
+nltk
+weasyprint
+psycopg2-binary
+pydantic
+requests
+gunicorn
+uvicorn
+django-environ

@@ -67,7 +67,9 @@ export default function InfluencersRoster() {
   
   // Add modal state
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [urlOrHandle, setUrlOrHandle] = useState('');
+  const [igUrl, setIgUrl] = useState('');
+  const [tiktokUrl, setTiktokUrl] = useState('');
+  const [xUrl, setXUrl] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [niche, setNiche] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -96,35 +98,34 @@ export default function InfluencersRoster() {
   // Form submit handler
   const handleAddInfluencer = async (e: React.FormEvent) => {
     e.preventDefault();
-    console.log("handleAddInfluencer called. activeWorkspace:", activeWorkspace);
     
     if (!activeWorkspace) {
-      console.error("Cannot add influencer: activeWorkspace is null or undefined.");
       setErrorMsg("Active workspace is not loaded or selected. Please select a workspace first.");
+      return;
+    }
+
+    if (!igUrl.trim() && !tiktokUrl.trim() && !xUrl.trim()) {
+      setErrorMsg("Please provide at least one platform profile link (Instagram, TikTok, or X).");
       return;
     }
 
     setIsSubmitting(true);
     setErrorMsg('');
 
-    console.log("Sending request to add influencer:", {
-      workspace_id: activeWorkspace.id,
-      url_or_handle: urlOrHandle,
-      display_name: displayName,
-      niche: niche
-    });
-
     try {
-      const result = await api.post('/influencers/', {
+      await api.post('/influencers/', {
         workspace_id: activeWorkspace.id,
-        url_or_handle: urlOrHandle,
         display_name: displayName,
-        niche: niche
+        niche: niche,
+        ig_url: igUrl.trim(),
+        tiktok_url: tiktokUrl.trim(),
+        x_url: xUrl.trim()
       });
-      console.log("Add influencer API response success:", result);
 
       // Reset & Reload
-      setUrlOrHandle('');
+      setIgUrl('');
+      setTiktokUrl('');
+      setXUrl('');
       setDisplayName('');
       setNiche('');
       setIsModalOpen(false);
@@ -132,7 +133,6 @@ export default function InfluencersRoster() {
       // Reload list immediately
       await loadInfluencers();
     } catch (err: any) {
-      console.error("Failed to add influencer via API:", err);
       setErrorMsg(err.message || 'Failed to add influencer. Please check your inputs.');
     } finally {
       setIsSubmitting(false);
@@ -455,27 +455,11 @@ export default function InfluencersRoster() {
         <form onSubmit={handleAddInfluencer} className="space-y-4">
           <div>
             <label className="text-xs font-bold text-brand-muted uppercase block mb-1">
-              Profile URL or Handle
-            </label>
-            <input
-              type="text"
-              required
-              value={urlOrHandle}
-              onChange={(e) => setUrlOrHandle(e.target.value)}
-              placeholder="e.g. instagram.com/nike or @nike"
-              className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-lg px-4 py-2 focus:outline-none focus:border-brand-primary"
-            />
-            <p className="text-xxs text-brand-muted mt-1 leading-normal">
-              Accepts Instagram, TikTok, and Twitter/X usernames or profile URLs. Ingests metrics in the background.
-            </p>
-          </div>
-
-          <div>
-            <label className="text-xs font-bold text-brand-muted uppercase block mb-1">
               Creator Display Name
             </label>
             <input
               type="text"
+              required
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               placeholder="e.g. Nike Official"
@@ -494,6 +478,53 @@ export default function InfluencersRoster() {
               placeholder="e.g. Tech, Beauty, Gaming"
               className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-lg px-4 py-2 focus:outline-none focus:border-brand-primary"
             />
+          </div>
+
+          <div className="pt-2 border-t border-brand-border/30">
+            <p className="text-xxs text-brand-muted mb-3 leading-normal">
+              Provide at least one platform profile link or handle below. The system will scrape metrics from each platform provided.
+            </p>
+
+            <div className="space-y-3">
+              <div>
+                <label className="text-xs font-bold text-brand-muted uppercase block mb-1 flex items-center gap-1.5">
+                  <span className="text-pink-500">◉</span> Instagram Profile
+                </label>
+                <input
+                  type="text"
+                  value={igUrl}
+                  onChange={(e) => setIgUrl(e.target.value)}
+                  placeholder="e.g. https://instagram.com/nike or @nike"
+                  className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-lg px-4 py-2 focus:outline-none focus:border-pink-500/50"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-brand-muted uppercase block mb-1 flex items-center gap-1.5">
+                  <span>◉</span> TikTok Profile
+                </label>
+                <input
+                  type="text"
+                  value={tiktokUrl}
+                  onChange={(e) => setTiktokUrl(e.target.value)}
+                  placeholder="e.g. https://tiktok.com/@nike or @nike"
+                  className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-lg px-4 py-2 focus:outline-none focus:border-brand-border"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-brand-muted uppercase block mb-1 flex items-center gap-1.5">
+                  <span className="text-blue-500">◉</span> X (Twitter) Profile
+                </label>
+                <input
+                  type="text"
+                  value={xUrl}
+                  onChange={(e) => setXUrl(e.target.value)}
+                  placeholder="e.g. https://x.com/nike or @nike"
+                  className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500/50"
+                />
+              </div>
+            </div>
           </div>
 
           <Button

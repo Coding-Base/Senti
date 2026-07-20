@@ -21,6 +21,7 @@ import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { api, BASE_URL } from '@/lib/api';
 import { Campaign, TrackedPost } from '@/lib/types';
+import { useAuthStore } from '@/stores/authStore';
 
 const SENTIMENT_COLORS = ['#10B981', '#64748B', '#EF4444'];
 const ENGAGEMENT_COLORS = ['#8B5CF6', '#A78BFA', '#10B981', '#3B82F6'];
@@ -40,6 +41,7 @@ const chartTooltipStyle = {
 export default function CampaignDetail() {
   const { id } = useParams();
   const router = useRouter();
+  const { token } = useAuthStore();
 
   const [campaign, setCampaign] = useState<Campaign | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -55,6 +57,7 @@ export default function CampaignDetail() {
   const [selectedPostIdForCompare, setSelectedPostIdForCompare] = useState<number | null>(null);
   const [comparisonData, setComparisonData] = useState<any | null>(null);
   const [isLoadingCompare, setIsLoadingCompare] = useState(false);
+  const [isCompilingReport, setIsCompilingReport] = useState(false);
 
   // Fetch campaign details
   const loadCampaign = async () => {
@@ -121,17 +124,39 @@ export default function CampaignDetail() {
   // Trigger PDF Report Download
   const handleDownloadPDF = async () => {
     try {
+      setIsCompilingReport(true);
       // Trigger API endpoint which compiles PDF
-      const report = await api.post('/reports/', {
+      const report = await api.post<{id: number}>('/reports/', {
         campaign_id: Number(id)
       });
       
-      // Open download URL
+      // Poll report compilation status
       if (report && report.id) {
-        window.open(`${BASE_URL}/reports/${report.id}/download/`, '_blank');
+        let attempts = 0;
+        const maxAttempts = 30; // 30 seconds max
+        const pollInterval = setInterval(async () => {
+          attempts++;
+          try {
+            const statusRes = await api.get<{status: string}>(`/reports/${report.id}/status/`);
+            if (statusRes.status === 'COMPLETED') {
+              clearInterval(pollInterval);
+              setIsCompilingReport(false);
+              window.open(`${BASE_URL}/reports/${report.id}/download/?token=${token || ''}`, '_blank');
+            } else if (statusRes.status === 'FAILED' || attempts >= maxAttempts) {
+              clearInterval(pollInterval);
+              setIsCompilingReport(false);
+              alert('PDF compilation failed. System-wide HTML backup of report is available on the Reports page.');
+            }
+          } catch (e) {
+            clearInterval(pollInterval);
+            setIsCompilingReport(false);
+            alert('Failed checking report compile status.');
+          }
+        }, 1000);
       }
     } catch (err) {
       console.error('Failed to compile PDF report:', err);
+      setIsCompilingReport(false);
       alert('PDF compilation failed. Report HTML backup remains available in server logs.');
     }
   };
@@ -182,9 +207,11 @@ export default function CampaignDetail() {
           <Button 
             variant="secondary"
             onClick={handleDownloadPDF}
+            isLoading={isCompilingReport}
+            disabled={isCompilingReport}
             className="inline-flex items-center gap-2"
           >
-            <Download size={14} /> Download PDF Report
+            <Download size={14} /> {isCompilingReport ? 'Compiling PDF...' : 'Download PDF Report'}
           </Button>
           <Button 
             onClick={() => setIsModalOpen(true)}
@@ -193,6 +220,7 @@ export default function CampaignDetail() {
             <PlusCircle size={14} /> Capture Post Link
           </Button>
         </div>
+
       </div>
 
       {/* Deliverables grid table */}
@@ -289,40 +317,128 @@ export default function CampaignDetail() {
           {isLoadingCompare ? (
             <div className="text-center py-6 text-brand-muted text-xs">Loading baseline data...</div>
           ) : comparisonData ? (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-2">
-              <div className="p-4 bg-brand-bg rounded-xl border border-brand-border">
-                <div className="text-xxs uppercase tracking-wider text-brand-muted font-bold">Views comparison</div>
-                <div className="text-lg font-extrabold text-brand-text mt-1">
-                  {comparisonData.benchmarks.avg_views ? comparisonData.benchmarks.avg_views.toLocaleString() : 'N/A'} (avg)
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-2">
+                <div className="p-4 bg-brand-bg rounded-xl border border-brand-border">
+                  <div className="text-xxs uppercase tracking-wider text-brand-muted font-bold">Views comparison</div>
+                  <div className="text-lg font-extrabold text-brand-text mt-1">
+                    {comparisonData.benchmarks.avg_views ? comparisonData.benchmarks.avg_views.toLocaleString() : '0'} (avg)
+                  </div>
+                  <div className={`text-xs font-bold mt-2 ${comparisonData.views_diff_pct >= 0 ? 'text-brand-primary' : 'text-sentiment-neg'}`}>
+                    {comparisonData.views_diff_pct >= 0 ? '+' : ''}{comparisonData.views_diff_pct}% vs baseline
+                  </div>
                 </div>
-                <div className={`text-xs font-bold mt-2 ${comparisonData.views_diff_pct >= 0 ? 'text-brand-primary' : 'text-sentiment-neg'}`}>
-                  {comparisonData.views_diff_pct >= 0 ? '+' : ''}{comparisonData.views_diff_pct}% vs baseline
+
+                <div className="p-4 bg-brand-bg rounded-xl border border-brand-border">
+                  <div className="text-xxs uppercase tracking-wider text-brand-muted font-bold">Likes comparison</div>
+                  <div className="text-lg font-extrabold text-brand-text mt-1">
+                    {comparisonData.benchmarks.avg_likes ? comparisonData.benchmarks.avg_likes.toLocaleString() : '0'} (avg)
+                  </div>
+                  <div className={`text-xs font-bold mt-2 ${comparisonData.likes_diff_pct >= 0 ? 'text-brand-primary' : 'text-sentiment-neg'}`}>
+                    {comparisonData.likes_diff_pct >= 0 ? '+' : ''}{comparisonData.likes_diff_pct}% vs baseline
+                  </div>
+                </div>
+
+                <div className="p-4 bg-brand-bg rounded-xl border border-brand-border">
+                  <div className="text-xxs uppercase tracking-wider text-brand-muted font-bold">Engagement comparison</div>
+                  <div className="text-lg font-extrabold text-brand-text mt-1">
+                    {comparisonData.benchmarks.avg_engagement_total ? comparisonData.benchmarks.avg_engagement_total.toLocaleString() : '0.00'} (avg)
+                  </div>
+                  <div className={`text-xs font-bold mt-2 ${comparisonData.engagement_diff_pct >= 0 ? 'text-brand-primary' : 'text-sentiment-neg'}`}>
+                    {comparisonData.engagement_diff_pct >= 0 ? '+' : ''}{comparisonData.engagement_diff_pct}% vs baseline
+                  </div>
                 </div>
               </div>
 
-              <div className="p-4 bg-brand-bg rounded-xl border border-brand-border">
-                <div className="text-xxs uppercase tracking-wider text-brand-muted font-bold">Likes comparison</div>
-                <div className="text-lg font-extrabold text-brand-text mt-1">
-                  {comparisonData.benchmarks.avg_likes ? comparisonData.benchmarks.avg_likes.toLocaleString() : 'N/A'} (avg)
-                </div>
-                <div className={`text-xs font-bold mt-2 ${comparisonData.likes_diff_pct >= 0 ? 'text-brand-primary' : 'text-sentiment-neg'}`}>
-                  {comparisonData.likes_diff_pct >= 0 ? '+' : ''}{comparisonData.likes_diff_pct}% vs baseline
-                </div>
+              {/* Sample Size Info / Warning */}
+              <div className="flex justify-between items-center bg-brand-bg/50 border border-brand-border/40 rounded-xl px-4 py-2 text-[10px] text-brand-muted">
+                <span>
+                  Evaluated baseline averages calculated from <strong className="text-brand-text">{comparisonData.benchmarks.posts_count || 0}</strong> organic influencer posts.
+                </span>
+                {(!comparisonData.benchmarks.posts_count || comparisonData.benchmarks.posts_count < 10) && (
+                  <span className="text-yellow-500 font-bold flex items-center gap-1.5">
+                    <AlertTriangle size={12} /> Low sample size (minimum 10 recommended)
+                  </span>
+                )}
               </div>
-
-              <div className="p-4 bg-brand-bg rounded-xl border border-brand-border">
-                <div className="text-xxs uppercase tracking-wider text-brand-muted font-bold">Engagement comparison</div>
-                <div className="text-lg font-extrabold text-brand-text mt-1">
-                  {comparisonData.benchmarks.avg_engagement_total ? comparisonData.benchmarks.avg_engagement_total.toLocaleString() : 'N/A'} (avg)
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4 border-t border-brand-border/40">
+                {/* Sponsored Post Comments */}
+                <div className="space-y-3">
+                  <h4 className="text-xs font-bold text-brand-text uppercase tracking-wider flex items-center gap-2">
+                    <span className="h-2 w-2 rounded-full bg-brand-primary animate-pulse"></span>
+                    Sponsored Post Comments Feedback
+                  </h4>
+                  <div className="bg-brand-bg border border-brand-border rounded-xl p-4 max-h-[300px] overflow-y-auto space-y-3 divide-y divide-brand-border/30">
+                    {(!comparisonData.sponsored_comments || comparisonData.sponsored_comments.length === 0) ? (
+                      <div className="text-xxs text-brand-muted py-4 text-center">No comments logged yet for this post.</div>
+                    ) : (
+                      comparisonData.sponsored_comments.map((c: any, index: number) => (
+                        <div key={index} className={`pt-2.5 ${index === 0 ? 'pt-0' : ''} space-y-1`}>
+                          <div className="flex justify-between items-center text-xxs font-bold text-brand-muted">
+                            <span className="flex items-center gap-1.5 truncate max-w-[80%]">
+                              <span className="truncate">@{c.author_handle}</span>
+                              {c.created_at && (
+                                <span className="font-normal text-[9px] opacity-75 flex-shrink-0">
+                                  • {new Date(c.created_at).toLocaleString(undefined, {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'})}
+                                </span>
+                              )}
+                            </span>
+                            <span className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider ${
+                              c.sentiment === 'POS' ? 'bg-sentiment-pos/10 text-sentiment-pos' :
+                              c.sentiment === 'NEG' ? 'bg-sentiment-neg/10 text-sentiment-neg' :
+                              'bg-brand-border/20 text-brand-muted'
+                            }`}>
+                              {c.sentiment}
+                            </span>
+                          </div>
+                          <p className="text-xs text-brand-text/95">{c.text}</p>
+                        </div>
+                      ))
+                    )}
+                  </div>
                 </div>
-                <div className={`text-xs font-bold mt-2 ${comparisonData.engagement_diff_pct >= 0 ? 'text-brand-primary' : 'text-sentiment-neg'}`}>
-                  {comparisonData.engagement_diff_pct >= 0 ? '+' : ''}{comparisonData.engagement_diff_pct}% vs baseline
+
+                {/* Organic Post Comments */}
+                <div className="space-y-3">
+                  <h4 className="text-xs font-bold text-brand-text uppercase tracking-wider flex items-center gap-2">
+                    <span className="h-2 w-2 rounded-full bg-brand-muted"></span>
+                    Organic Baseline Comments
+                  </h4>
+                  <div className="bg-brand-bg border border-brand-border rounded-xl p-4 max-h-[300px] overflow-y-auto space-y-3 divide-y divide-brand-border/30">
+                    {(!comparisonData.organic_comments || comparisonData.organic_comments.length === 0) ? (
+                      <div className="text-xxs text-brand-muted py-4 text-center">No organic baseline comments found.</div>
+                    ) : (
+                      comparisonData.organic_comments.map((c: any, index: number) => (
+                        <div key={index} className={`pt-2.5 ${index === 0 ? 'pt-0' : ''} space-y-1`}>
+                          <div className="flex justify-between items-center text-xxs font-bold text-brand-muted">
+                            <span className="flex items-center gap-1.5 truncate max-w-[80%]">
+                              <span className="truncate">@{c.author_handle}</span>
+                              {c.created_at && (
+                                <span className="font-normal text-[9px] opacity-75 flex-shrink-0">
+                                  • {new Date(c.created_at).toLocaleString(undefined, {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'})}
+                                </span>
+                              )}
+                            </span>
+                            <span className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider ${
+                              c.sentiment === 'POS' ? 'bg-sentiment-pos/10 text-sentiment-pos' :
+                              c.sentiment === 'NEG' ? 'bg-sentiment-neg/10 text-sentiment-neg' :
+                              'bg-brand-border/20 text-brand-muted'
+                            }`}>
+                              {c.sentiment}
+                            </span>
+                          </div>
+                          <p className="text-xs text-brand-text/95">{c.text}</p>
+                        </div>
+                      ))
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
           ) : (
             <div className="text-xs text-sentiment-neg">No benchmarks could be compiled. Ensure the creator has organic metrics.</div>
           )}
+
         </Card>
       )}
 

@@ -2,6 +2,7 @@ from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from apps.campaigns.models import Campaign, CampaignInfluencer, TrackedPost
+from apps.accounts.permissions import IsWorkspaceAdmin
 from apps.campaigns.serializers import (
     CampaignSerializer,
     CampaignCreateSerializer,
@@ -13,7 +14,8 @@ from apps.influencers.services.benchmark_engine import BenchmarkEngine
 
 
 class CampaignViewSet(viewsets.ModelViewSet):
-    permission_classes = (permissions.IsAuthenticated,)
+    permission_classes = (permissions.IsAuthenticated, IsWorkspaceAdmin)
+
 
     def get_serializer_class(self):
         if self.action in ['create', 'update', 'partial_update']:
@@ -21,12 +23,16 @@ class CampaignViewSet(viewsets.ModelViewSet):
         return CampaignSerializer
 
     def get_queryset(self):
+        from django.db.models import Q
         workspace_id = self.request.query_params.get('workspace_id')
-        # Filter campaigns that belong to workspaces owned by the user
-        qs = Campaign.objects.filter(workspace__owner=self.request.user)
+        # Filter campaigns that belong to workspaces owned or membered by the user
+        qs = Campaign.objects.filter(
+            Q(workspace__owner=self.request.user) | Q(workspace__memberships__user=self.request.user)
+        ).distinct()
         if workspace_id:
             qs = qs.filter(workspace_id=workspace_id)
         return qs
+
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)

@@ -106,3 +106,21 @@ class FetchJob(models.Model):
     def __str__(self):
         return f"{self.provider} Job ({self.entity_type} {self.entity_id}) - {self.status}"
 
+    @classmethod
+    def is_daily_cap_exceeded(cls, estimate_cost=0.0):
+        from django.conf import settings
+        from django.db.models import Sum
+        from datetime import timedelta
+        from django.utils import timezone
+        
+        cap = float(getattr(settings, 'DAILY_CREDIT_BUDGET_CAP', 50.00))
+        cutoff = timezone.now() - timedelta(hours=24)
+        
+        # Calculate sum of all jobs in the last 24 hours
+        total_used = cls.objects.filter(
+            created_at__gte=cutoff
+        ).aggregate(total=Sum('cost_credits'))['total'] or 0.0
+        
+        return (float(total_used) + float(estimate_cost)) > cap
+
+

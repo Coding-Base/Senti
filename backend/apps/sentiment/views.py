@@ -14,7 +14,12 @@ class CommentViewSet(viewsets.ReadOnlyModelViewSet):
     search_fields = ('text', 'author_handle')
 
     def get_queryset(self):
-        qs = Comment.objects.filter(tracked_post__campaign_inf__campaign__workspace__owner=self.request.user)
+        from django.db.models import Q
+        qs = Comment.objects.filter(
+            Q(tracked_post__campaign_inf__campaign__workspace__owner=self.request.user) |
+            Q(tracked_post__campaign_inf__campaign__workspace__memberships__user=self.request.user)
+        ).distinct()
+
         
         post_id = self.request.query_params.get('tracked_post_id')
         if post_id:

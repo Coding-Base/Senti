@@ -325,5 +325,28 @@
         </tbody>
     </table>
 
+    <div class="section-header" style="margin-top: 30px;">Executive Insights & Strategic Recommendations</div>
+    <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 20px; font-size: 9.5pt; color: #1e3a1e;">
+        <h4 style="color: #065f46; margin-bottom: 8px; font-weight: bold; font-size: 11pt;">Audience Sentiment Assessment</h4>
+        <p style="margin-top: 0; margin-bottom: 12px; line-height: 1.6;">
+            {% if pos_pct >= 60 %}
+                The campaign achieved an exceptionally positive audience reception, with positive sentiment reaching <strong>{{ pos_pct }}%</strong>. The messaging resonated well with the target demographic, driving strong brand affinity and high quality organic interactions.
+            {% elif neg_pct >= 30 %}
+                The campaign encountered notable audience friction, with negative sentiment at <strong>{{ neg_pct }}%</strong>. Feedback suggests content styling or product alignment could be optimized. We recommend addressing key criticism points in upcoming posts.
+            {% else %}
+                The campaign generated a balanced, organic mix of audience reactions (<strong>{{ pos_pct }}%</strong> Positive, <strong>{{ neu_pct }}%</strong> Neutral). This neutral-skewed distribution indicates stable, steady product awareness without polarizing discussions.
+            {% endif %}
+        </p>
+
+        <h4 style="color: #065f46; margin-bottom: 8px; font-weight: bold; font-size: 11pt;">Creator ROI Optimization</h4>
+        <p style="margin-top: 0; margin-bottom: 0; line-height: 1.6;">
+            Based on Centi Scores and average platform benchmarks:
+            <br/>
+            • <strong>High Performers:</strong> Focus future budget allocations on creators who outperformed their baseline engagement rates and maintain high authenticity scores.
+            <br/>
+            • <strong>Channel Strategy:</strong> Leverage platforms displaying the highest virality indexes (video views to engagement ratios) to maximize visual asset distribution.
+        </p>
+    </div>
+
 </body>
 </html>

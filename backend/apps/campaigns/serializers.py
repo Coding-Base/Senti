@@ -55,19 +55,47 @@ class CampaignCreateSerializer(serializers.ModelSerializer):
             'start_date', 'end_date', 'goal', 'status', 'influencers'
         )
 
+    def validate(self, data):
+        influencers = data.get('influencers', [])
+        for item in influencers:
+            post_url = item.get('post_url')
+            if post_url:
+                parsed = IntegrationRouter.parse_url(post_url)
+                if not parsed or parsed['type'] != 'post':
+                    raise serializers.ValidationError(
+                        f"Invalid post URL: {post_url}. Must be a direct Instagram/TikTok/X post link."
+                    )
+        return data
+
     def create(self, validated_data):
         influencers_data = validated_data.pop('influencers', [])
         campaign = Campaign.objects.create(**validated_data)
         
         # Link assigned influencers
         for item in influencers_data:
-            CampaignInfluencer.objects.create(
+            ci = CampaignInfluencer.objects.create(
                 campaign=campaign,
                 influencer_id=item['influencer_id'],
                 fee=item.get('fee', 0.00)
             )
             
+            # If post_url is provided, create TrackedPost immediately
+            post_url = item.get('post_url')
+            if post_url:
+                parsed = IntegrationRouter.parse_url(post_url)
+                if parsed and parsed['type'] == 'post':
+                    post = TrackedPost.objects.create(
+                        campaign_inf=ci,
+                        platform=parsed['platform'],
+                        post_url=post_url,
+                        status='MONITORING'
+                    )
+                    # Trigger Celery background task to pull metrics & comments
+                    from tasks.fetch_tasks import fetch_tracked_post_metrics_task
+                    fetch_tracked_post_metrics_task.delay(post.id)
+            
         return campaign
+
 
 
 class LinkCaptureSerializer(serializers.Serializer):

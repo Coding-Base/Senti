@@ -20,15 +20,22 @@ class CentiScoreCalculator:
             logger.error(f"Influencer {influencer_id} not found for Centi Score calculation.")
             return 0
 
+        # Check if any real metrics have been pulled yet
+        metrics_list = PlatformMetrics.objects.filter(influencer=influencer)
+        total_followers = sum(m.followers for m in metrics_list)
+
+        if not metrics_list.exists() or total_followers == 0:
+            # No real data pull yet, keep score at 0 and rating neutral
+            influencer.centi_score = 0
+            influencer.sentiment_rating = 'NEUTRAL'
+            influencer.save()
+            return 0
+
         # 1. A_ER: Audience Engagement Rate score (0-100)
         # We average engagement rates across all registered platforms
-        metrics_list = PlatformMetrics.objects.filter(influencer=influencer)
-        if metrics_list.exists():
-            avg_er = sum(m.engagement_rate for m in metrics_list) / metrics_list.count()
-            # Scale relative to a 5.0% baseline (e.g. 5% ER = 100 score, 2.5% ER = 50 score)
-            a_er = min(100.0, (avg_er / 5.0) * 100.0)
-        else:
-            a_er = 60.0  # Default baseline
+        avg_er = sum(m.engagement_rate for m in metrics_list) / metrics_list.count()
+        # Scale relative to a 5.0% baseline (e.g. 5% ER = 100 score, 2.5% ER = 50 score)
+        a_er = min(100.0, (avg_er / 5.0) * 100.0)
 
         # 2. S_Q: Sentiment Quality score (0-100)
         # SQ = (Positive Comments / (Positive + Negative Comments)) * 100
@@ -77,15 +84,19 @@ class CentiScoreCalculator:
         # Update influencer main model
         influencer.centi_score = final_score_int
         
-        # Categorize overall sentiment rating
-        if s_q >= 70:
+        # Categorize overall sentiment rating based on overall Centi Score:
+        # - >= 70 is POSITIVE
+        # - 50 to 69 is NEUTRAL (Medium)
+        # - < 50 is NEGATIVE
+        if final_score_int >= 70:
             influencer.sentiment_rating = 'POSITIVE'
-        elif s_q <= 40:
-            influencer.sentiment_rating = 'NEGATIVE'
-        else:
+        elif final_score_int >= 50:
             influencer.sentiment_rating = 'NEUTRAL'
+        else:
+            influencer.sentiment_rating = 'NEGATIVE'
             
         influencer.save()
 
         logger.info(f"Calculated Centi Score for {influencer.display_name}: {final_score_int}")
         return final_score_int
+

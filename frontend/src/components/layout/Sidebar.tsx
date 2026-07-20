@@ -10,6 +10,7 @@ import {
   Building,
   ChevronDown,
   User as UserIcon,
+  Activity,
 } from "lucide-react";
 import { useAuthStore } from "@/stores/authStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -24,6 +25,7 @@ export const Sidebar: React.FC = () => {
     { name: "Influencer Roster", path: "/influencers", icon: Users },
     { name: "Campaigns", path: "/campaigns", icon: Layers },
     { name: "Reports & Export", path: "/reports", icon: FileText },
+    { name: "System Analytics", path: "/analytics", icon: Activity },
   ];
 
   return (

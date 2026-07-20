@@ -21,7 +21,8 @@ class BenchmarkEngine:
                 'avg_likes': 0,
                 'avg_comments': 0,
                 'avg_shares': 0,
-                'avg_engagement_total': 0.0
+                'avg_engagement_total': 0.0,
+                'posts_count': 0
             }
 
         aggregates = posts.aggregate(
@@ -37,14 +38,15 @@ class BenchmarkEngine:
             'avg_likes': round(aggregates['avg_likes'] or 0),
             'avg_comments': round(aggregates['avg_comments'] or 0),
             'avg_shares': round(aggregates['avg_shares'] or 0),
-            'avg_engagement_total': round(aggregates['avg_eng'] or 0.0, 2)
+            'avg_engagement_total': round(aggregates['avg_eng'] or 0.0, 2),
+            'posts_count': count
         }
 
     @classmethod
     def compare_post_to_benchmark(cls, tracked_post):
         """
         Compares a tracked campaign post's metrics to the creator's organic benchmark for that platform.
-        Returns percentage differences.
+        Returns percentage differences and raw comments from both sponsored and organic baseline posts.
         """
         influencer = tracked_post.campaign_inf.influencer
         platform = tracked_post.platform
@@ -64,10 +66,80 @@ class BenchmarkEngine:
                 return 100.0 if actual > 0 else 0.0
             return round(((actual - baseline) / baseline) * 100, 2)
 
+        # 1. Fetch live sponsored post comments from database
+        from apps.sentiment.models import Comment
+        sponsored_comments = Comment.objects.filter(tracked_post=tracked_post).order_by('-created_at')[:10]
+        sponsored_data = []
+        for c in sponsored_comments:
+            sponsored_data.append({
+                'author_handle': c.author_handle,
+                'text': c.text,
+                'sentiment': c.sentiment,
+                'emotion_category': c.emotion_category,
+                'created_at': c.created_at.isoformat() if c.created_at else None
+            })
+
+        # 2. Extract organic comments from recent benchmark posts raw API response
+        organic_data = []
+        platform_metrics = PlatformMetrics.objects.filter(influencer=influencer, platform=platform).first()
+        if platform_metrics and platform_metrics.raw_api_response:
+            raw_posts = platform_metrics.raw_api_response
+            if isinstance(raw_posts, list):
+                for p in raw_posts:
+                    latest_comments = p.get('latestComments', []) or p.get('comments', [])
+                    for c_item in latest_comments:
+                        text = c_item.get('text') or c_item.get('string') or ''
+                        author = c_item.get('ownerUsername') or c_item.get('author', {}).get('uniqueId') or 'anonymous'
+                        if text:
+                            # Extract timestamp
+                            c_time = (
+                                c_item.get('createdTime') or
+                                c_item.get('createTime') or
+                                c_item.get('timestamp') or
+                                c_item.get('created_at')
+                            )
+                            c_date_str = None
+                            if c_time:
+                                try:
+                                    if isinstance(c_time, (int, float)):
+                                        from django.utils.timezone import make_aware
+                                        from datetime import datetime
+                                        c_date_str = make_aware(datetime.fromtimestamp(c_time)).isoformat()
+                                    else:
+                                        c_date_str = str(c_time)
+                                except Exception:
+                                    c_date_str = str(c_time)
+
+                            # Apply simple VADER heuristic for label
+                            text_lower = text.lower()
+                            pos_words = ['love', 'good', 'great', 'awesome', 'nice', 'yes', 'amazing', 'happy', 'excited', 'crushing', 'best']
+                            neg_words = ['bad', 'hate', 'worse', 'sad', 'angry', 'no', 'disappointed', 'terrible', 'worst', 'expensive', 'latency']
+                            pos_count = sum(1 for w in pos_words if w in text_lower)
+                            neg_count = sum(1 for w in neg_words if w in text_lower)
+                            sentiment = 'NEU'
+                            if pos_count > neg_count:
+                                sentiment = 'POS'
+                            elif neg_count > pos_count:
+                                sentiment = 'NEG'
+
+                            organic_data.append({
+                                'author_handle': author,
+                                'text': text,
+                                'sentiment': sentiment,
+                                'created_at': c_date_str
+                            })
+                            if len(organic_data) >= 10:
+                                break
+                    if len(organic_data) >= 10:
+                        break
+
         return {
             'views_diff_pct': pct_diff(tracked_post.views, benchmarks['avg_views']),
             'likes_diff_pct': pct_diff(tracked_post.likes, benchmarks['avg_likes']),
             'comments_diff_pct': pct_diff(tracked_post.comments_count, benchmarks['avg_comments']),
             'engagement_diff_pct': pct_diff(tracked_engagement, benchmarks['avg_engagement_total']),
-            'benchmarks': benchmarks
+            'benchmarks': benchmarks,
+            'sponsored_comments': sponsored_data,
+            'organic_comments': organic_data
         }
+

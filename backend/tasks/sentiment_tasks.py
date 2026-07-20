@@ -47,16 +47,10 @@ def analyze_post_comments_task(tracked_post_id):
         tweet_id = parsed['id']
         raw_comments = socialdata.get_tweet_comments(tweet_id)
 
-    # If no comments returned, compile standard mock stream for demonstration
+    # If no comments returned, do not generate mock fallback data
     if not raw_comments:
-        # Fallback mocks
-        raw_comments = [
-            {'id': 'm1', 'text': f'Love this! {brand_name} is the best.', 'ownerUsername': 'user_a', 'timestamp': '2026-07-18T14:00:00Z'},
-            {'id': 'm2', 'text': 'This influencer is so genuine, wow.', 'ownerUsername': 'user_b', 'timestamp': '2026-07-18T14:05:00Z'},
-            {'id': 'm3', 'text': f'Meh, I tried {brand_name} and it was disappointing.', 'ownerUsername': 'user_c', 'timestamp': '2026-07-18T14:10:00Z'},
-            {'id': 'm4', 'text': 'Nice post! Very interesting.', 'ownerUsername': 'user_d', 'timestamp': '2026-07-18T14:15:00Z'},
-            {'id': 'm5', 'text': f'Where can I buy {brand_name}? Curious.', 'ownerUsername': 'user_e', 'timestamp': '2026-07-18T14:20:00Z'},
-        ]
+        raw_comments = []
+
 
     # Initialize analyzer services
     analyzer = SentimentAnalyzer()

@@ -11,16 +11,13 @@ logger = logging.getLogger(__name__)
 
 class PDFReportGenerator:
     @classmethod
-    def generate_campaign_pdf_report(cls, campaign_id, user=None):
+    def generate_campaign_pdf_report(cls, report):
         """
         Aggregates campaign performance data, renders it to an HTML template,
         and uses WeasyPrint to output a beautifully formatted PDF report.
+        Updates the existing GeneratedReport db record.
         """
-        try:
-            campaign = Campaign.objects.get(pk=campaign_id)
-        except Campaign.DoesNotExist:
-            logger.error(f"Campaign {campaign_id} not found for PDF report generation.")
-            return None
+        campaign = report.campaign
 
         # 1. Aggregate metrics across all tracked posts in this campaign
         posts = TrackedPost.objects.filter(campaign_inf__campaign=campaign)
@@ -107,29 +104,22 @@ class PDFReportGenerator:
             from weasyprint import HTML
             HTML(string=html_content).write_pdf(filepath)
             
-            # 7. Record in DB
-            db_report = GeneratedReport.objects.create(
-                campaign=campaign,
-                report_type=GeneratedReport.ReportTypes.CAMPAIGN_PERFORMANCE,
-                file_path=os.path.join('reports', filename),
-                generated_by=user
-            )
+            # 7. Update report object
+            report.file_path = os.path.join('reports', filename)
+            report.save()
             logger.info(f"Successfully generated PDF report at: {filepath}")
-            return db_report
+            return True
 
         except Exception as e:
             logger.error(f"WeasyPrint PDF compilation failed: {str(e)}")
             # Fallback to creating a mock text/html file if weasyprint isn't compiled fully
-            # (useful for testing on systems with missing pango/harfbuzz)
             mock_filepath = filepath.replace('.pdf', '.html')
-            with open(mock_filepath, 'w') as f:
+            with open(mock_filepath, 'w', encoding='utf-8') as f:
                 f.write(html_content)
             
-            db_report = GeneratedReport.objects.create(
-                campaign=campaign,
-                report_type=GeneratedReport.ReportTypes.CAMPAIGN_PERFORMANCE,
-                file_path=os.path.join('reports', filename.replace('.pdf', '.html')),
-                generated_by=user
-            )
+            # Update report object with fallback HTML file path
+            report.file_path = os.path.join('reports', filename.replace('.pdf', '.html'))
+            report.save()
             logger.warning(f"Compiled HTML report fallback saved at: {mock_filepath}")
-            return db_report
+            return True
+

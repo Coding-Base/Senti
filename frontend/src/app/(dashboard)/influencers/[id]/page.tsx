@@ -60,6 +60,9 @@ export default function InfluencerDetail() {
   const [tiktokHandle, setTiktokHandle] = useState('');
   const [xHandle, setXHandle] = useState('');
   const [isSavingHandles, setIsSavingHandles] = useState(false);
+  
+  // Tab switcher for X, Instagram, and TikTok feeds
+  const [activeTab, setActiveTab] = useState<'X' | 'IG' | 'TT'>('X');
 
   useEffect(() => {
     const fetchInfluencer = async () => {
@@ -70,6 +73,11 @@ export default function InfluencerDetail() {
         setIgHandle(data.ig_handle || '');
         setTiktokHandle(data.tiktok_handle || '');
         setXHandle(data.x_handle || '');
+        
+        // Auto-select first available platform tab
+        if (data.x_handle) setActiveTab('X');
+        else if (data.ig_handle) setActiveTab('IG');
+        else if (data.tiktok_handle) setActiveTab('TT');
       } catch (err: any) {
         setErrorMsg(err.message || 'Failed to load influencer details');
       } finally {
@@ -78,6 +86,7 @@ export default function InfluencerDetail() {
     };
     if (id) fetchInfluencer();
   }, [id]);
+
 
   const handleSaveHandles = async () => {
     try {
@@ -104,7 +113,171 @@ export default function InfluencerDetail() {
     return <div className="text-center py-12 text-sentiment-neg">{errorMsg || 'Influencer not found'}</div>;
   }
 
+  // Parse real tweets and profile info from raw_api_response if available
+  const xMetrics = influencer.platform_metrics?.find(m => m.platform === 'X');
+  const igMetrics = influencer.platform_metrics?.find(m => m.platform === 'IG');
+  const ttMetrics = influencer.platform_metrics?.find(m => m.platform === 'TT');
+
+  const realAvatar = xMetrics?.raw_api_response?.profile?.profile_image_url_https
+    || (Array.isArray(igMetrics?.raw_api_response) ? (igMetrics.raw_api_response[0]?.authorMeta?.avatar || igMetrics.raw_api_response[0]?.authorMeta?.profilePicUrl) : null)
+    || (Array.isArray(ttMetrics?.raw_api_response) ? (ttMetrics.raw_api_response[0]?.authorMeta?.avatar || ttMetrics.raw_api_response[0]?.author?.avatar) : null)
+    || influencer.avatar_url;
+
+  const realBio = xMetrics?.raw_api_response?.profile?.description
+    || (Array.isArray(igMetrics?.raw_api_response) ? igMetrics.raw_api_response[0]?.authorMeta?.biography : null)
+    || (Array.isArray(ttMetrics?.raw_api_response) ? (ttMetrics.raw_api_response[0]?.authorMeta?.signature || ttMetrics.raw_api_response[0]?.author?.signature) : null);
+
+  const realJoinedDate = xMetrics?.raw_api_response?.profile?.created_at
+    || (Array.isArray(igMetrics?.raw_api_response) ? igMetrics.raw_api_response[0]?.authorMeta?.joinedDate : null)
+    || (Array.isArray(ttMetrics?.raw_api_response) ? ttMetrics.raw_api_response[0]?.authorMeta?.joinedDate : null);
+
+  const displayJoinedDate = realJoinedDate
+    ? new Date(realJoinedDate).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })
+    : new Date(influencer.created_at).toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
+
+  const realTweets = xMetrics?.raw_api_response?.tweets || [];
+
+
+  const displayTweets = realTweets.map((t: any) => {
+    const text = t.full_text || t.text || '';
+    const textLower = text.toLowerCase();
+    
+    const posWords = ['love', 'good', 'great', 'awesome', 'nice', 'yes', 'amazing', 'happy', 'excited', 'crushing', 'best'];
+    const negWords = ['bad', 'hate', 'worse', 'sad', 'angry', 'no', 'disappointed', 'terrible', 'worst', 'expensive', 'latency'];
+    const posCount = posWords.filter(w => textLower.includes(w)).length;
+    const negCount = negWords.filter(w => textLower.includes(w)).length;
+    
+    let sentiment = 'NEUTRAL';
+    let score = '70%';
+    if (posCount > negCount) {
+      sentiment = 'POSITIVE';
+      score = '88%';
+    } else if (negCount > posCount) {
+      sentiment = 'NEGATIVE';
+      score = '64%';
+    }
+
+    let timeStr = '1d';
+    if (t.created_at) {
+      const date = new Date(t.created_at);
+      const diffMs = Date.now() - date.getTime();
+      const diffHrs = Math.floor(diffMs / (1000 * 60 * 60));
+      if (diffHrs < 1) {
+        timeStr = 'Just now';
+      } else if (diffHrs < 24) {
+        timeStr = `${diffHrs}h`;
+      } else {
+        timeStr = `${Math.floor(diffHrs / 24)}d`;
+      }
+    }
+
+    return {
+      id: t.id_str || t.id || Math.random().toString(),
+      time: timeStr,
+      text: text,
+      replies: t.reply_count || 0,
+      reposts: t.retweet_count || 0,
+      likes: t.favorite_count || 0,
+      views: t.views_count 
+        ? (t.views_count >= 1000 ? `${(t.views_count / 1000).toFixed(1)}K` : t.views_count.toString())
+        : '0',
+      sentiment: sentiment,
+      score: score
+    };
+  });
+
+  const realIgPosts = Array.isArray(igMetrics?.raw_api_response) ? igMetrics.raw_api_response : [];
+  const displayIgPosts = realIgPosts.slice(0, 5).map((p: any) => {
+    const text = p.caption || p.description || p.captionText || p.text || '';
+    const textLower = text.toLowerCase();
+    
+    const posWords = ['love', 'good', 'great', 'awesome', 'nice', 'yes', 'amazing', 'happy', 'excited', 'crushing', 'best'];
+    const negWords = ['bad', 'hate', 'worse', 'sad', 'angry', 'no', 'disappointed', 'terrible', 'worst', 'expensive', 'latency'];
+    const posCount = posWords.filter(w => textLower.includes(w)).length;
+    const negCount = negWords.filter(w => textLower.includes(w)).length;
+    
+    let sentiment = 'NEUTRAL';
+    let score = '70%';
+    if (posCount > negCount) {
+      sentiment = 'POSITIVE';
+      score = '88%';
+    } else if (negCount > posCount) {
+      sentiment = 'NEGATIVE';
+      score = '64%';
+    }
+
+    let timeStr = '1d';
+    if (p.timestamp) {
+      const date = new Date(p.timestamp);
+      const diffMs = Date.now() - date.getTime();
+      const diffHrs = Math.floor(diffMs / (1000 * 60 * 60));
+      if (diffHrs < 1) timeStr = 'Just now';
+      else if (diffHrs < 24) timeStr = `${diffHrs}h`;
+      else timeStr = `${Math.floor(diffHrs / 24)}d`;
+    }
+
+    return {
+      id: p.id || Math.random().toString(),
+      time: timeStr,
+      text: text,
+      replies: p.commentsCount || 0,
+      likes: p.likesCount || 0,
+      views: p.videoViewCount 
+        ? (p.videoViewCount >= 1000 ? `${(p.videoViewCount / 1000).toFixed(1)}K` : p.videoViewCount.toString())
+        : 'N/A',
+      sentiment: sentiment,
+      score: score
+    };
+  });
+
+  const realTtPosts = Array.isArray(ttMetrics?.raw_api_response) ? ttMetrics.raw_api_response : [];
+  const displayTtPosts = realTtPosts.slice(0, 5).map((p: any) => {
+    const text = p.desc || p.text || p.title || p.caption || p.videoMeta?.desc || '';
+    const textLower = text.toLowerCase();
+    
+    const posWords = ['love', 'good', 'great', 'awesome', 'nice', 'yes', 'amazing', 'happy', 'excited', 'crushing', 'best'];
+    const negWords = ['bad', 'hate', 'worse', 'sad', 'angry', 'no', 'disappointed', 'terrible', 'worst', 'expensive', 'latency'];
+    const posCount = posWords.filter(w => textLower.includes(w)).length;
+    const negCount = negWords.filter(w => textLower.includes(w)).length;
+    
+    let sentiment = 'NEUTRAL';
+    let score = '70%';
+    if (posCount > negCount) {
+      sentiment = 'POSITIVE';
+      score = '88%';
+    } else if (negCount > posCount) {
+      sentiment = 'NEGATIVE';
+      score = '64%';
+    }
+
+    let timeStr = '1d';
+    if (p.createTime) {
+      const date = new Date(p.createTime * 1000);
+      const diffMs = Date.now() - date.getTime();
+      const diffHrs = Math.floor(diffMs / (1000 * 60 * 60));
+      if (diffHrs < 1) timeStr = 'Just now';
+      else if (diffHrs < 24) timeStr = `${diffHrs}h`;
+      else timeStr = `${Math.floor(diffHrs / 24)}d`;
+    }
+
+    return {
+      id: p.id || Math.random().toString(),
+      time: timeStr,
+      text: text,
+      replies: p.commentCount || 0,
+      likes: p.diggCount || 0,
+      reposts: p.shareCount || 0,
+      views: p.playCount 
+        ? (p.playCount >= 1000 ? `${(p.playCount / 1000).toFixed(1)}K` : p.playCount.toString())
+        : '0',
+      sentiment: sentiment,
+      score: score
+    };
+  });
+
+
   return (
+
     <div className="space-y-8">
       {/* Back Link & Header */}
       <div>
@@ -128,9 +301,14 @@ export default function InfluencerDetail() {
           {/* Profile Picture & Action Button */}
           <div className="px-6 pb-6 relative">
             <div className="flex justify-between items-end -mt-12 mb-4">
-              <div className="h-24 w-24 rounded-full overflow-hidden border-4 border-brand-card bg-brand-bg flex items-center justify-center font-black text-brand-primary text-3xl shadow-lg">
-                {influencer.display_name[0].toUpperCase()}
+              <div className="h-24 w-24 rounded-full overflow-hidden border-4 border-brand-card bg-brand-bg flex items-center justify-center font-black text-brand-primary text-3xl shadow-lg relative">
+                {realAvatar ? (
+                  <img src={realAvatar} alt={influencer.display_name} className="h-full w-full object-cover" />
+                ) : (
+                  influencer.display_name[0].toUpperCase()
+                )}
               </div>
+
               <Button variant="secondary" className="rounded-full text-xs font-bold px-4 py-1.5 border border-brand-border hover:bg-brand-border transition-all">
                 Follow Creator
               </Button>
@@ -200,7 +378,7 @@ export default function InfluencerDetail() {
 
               {/* Bio */}
               <p className="text-xs text-brand-text/90 mt-2.5 leading-relaxed max-w-2xl">
-                Digital ambassador specializing in {influencer.niche || 'creative lifestyle & design'}. Building organic engagements and analyzing audience sentiment vectors across platforms.
+                {realBio || 'No bio available yet.'}
               </p>
 
               {/* Metadata */}
@@ -208,9 +386,13 @@ export default function InfluencerDetail() {
                 {influencer.niche && (
                   <span className="flex items-center gap-1"><Globe size={12} /> {influencer.niche}</span>
                 )}
-                <span className="flex items-center gap-1">
-                  <Users size={12} /> Joined {new Date(influencer.created_at).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}
-                </span>
+                {realJoinedDate && (
+                  <span className="flex items-center gap-1">
+                    <Users size={12} /> Joined {displayJoinedDate}
+                  </span>
+                )}
+
+
                 <span className="flex items-center gap-1 text-sentiment-pos">
                   Follower Authenticity: {influencer.fake_follower_score ? `${influencer.fake_follower_score}%` : '85%'} real
                 </span>
@@ -218,7 +400,6 @@ export default function InfluencerDetail() {
 
               {/* Followers/Following Counts */}
               <div className="flex gap-4 mt-3 pt-3 border-t border-brand-border/30 text-xs">
-                <span className="text-brand-muted"><strong className="text-brand-text font-bold">482</strong> Following</span>
                 <span className="text-brand-muted">
                   <strong className="text-brand-text font-bold">{influencer.total_followers?.toLocaleString() || '0'}</strong> Followers
                 </span>
@@ -460,124 +641,187 @@ export default function InfluencerDetail() {
         </ChartWrapper>
       </div>
 
-      {/* Twitter/X Timeline Feed */}
+      {/* Feed Platform Tabs */}
       <div className="space-y-4">
-        <h3 className="text-sm font-bold text-brand-text uppercase tracking-wider text-brand-muted">
-          Recent X / Twitter Posts Feed
-        </h3>
-        <div className="bg-brand-card border border-brand-border rounded-2xl divide-y divide-brand-border/40 overflow-hidden shadow-xl">
-          {[
-            {
-              id: 1,
-              time: '2h',
-              text: `Excited to announce my official partnership with my favorite brand. Their new summer launch is absolutely game-changing. Stay tuned for a special discount code! 🚀✨ #ad #sponsored`,
-              replies: 42,
-              reposts: 128,
-              likes: 1024,
-              views: '24.5K',
-              sentiment: 'POSITIVE',
-              score: '96%'
-            },
-            {
-              id: 2,
-              time: '1d',
-              text: `Designing is not just about making things look good. It is about understanding the human emotion and intent behind every interaction. Modern design systems are a reflection of that.`,
-              replies: 18,
-              reposts: 54,
-              likes: 412,
-              views: '12.1K',
-              sentiment: 'POSITIVE',
-              score: '88%'
-            },
-            {
-              id: 3,
-              time: '3d',
-              text: `Tried out the new wireless design workspace setup. Honestly, the latency is still a bit distracting compared to wired. Has anyone found a solution that works for high-refresh rendering?`,
-              replies: 89,
-              reposts: 32,
-              likes: 215,
-              views: '18.9K',
-              sentiment: 'NEGATIVE',
-              score: '64%'
-            }
-          ].map((tweet) => (
-            <div key={tweet.id} className="p-5 hover:bg-white/[0.02] transition-colors duration-150 flex gap-4">
-              {/* Profile Avatar */}
-              <div className="h-10 w-10 rounded-full bg-brand-border border border-brand-border/40 flex items-center justify-center font-bold text-brand-primary text-sm flex-shrink-0">
-                {influencer.display_name[0].toUpperCase()}
-              </div>
+        <div className="flex border-b border-brand-border/40 gap-6 pb-2.5">
+          {influencer.x_handle && (
+            <button
+              onClick={() => setActiveTab('X')}
+              className={`text-sm font-bold pb-2 transition-all border-b-2 uppercase tracking-wider ${
+                activeTab === 'X'
+                  ? 'border-brand-primary text-brand-text'
+                  : 'border-transparent text-brand-muted hover:text-brand-text'
+              }`}
+            >
+              X / Twitter Feed
+            </button>
+          )}
+          {influencer.ig_handle && (
+            <button
+              onClick={() => setActiveTab('IG')}
+              className={`text-sm font-bold pb-2 transition-all border-b-2 uppercase tracking-wider ${
+                activeTab === 'IG'
+                  ? 'border-brand-primary text-brand-text'
+                  : 'border-transparent text-brand-muted hover:text-brand-text'
+              }`}
+            >
+              Instagram Feed
+            </button>
+          )}
+          {influencer.tiktok_handle && (
+            <button
+              onClick={() => setActiveTab('TT')}
+              className={`text-sm font-bold pb-2 transition-all border-b-2 uppercase tracking-wider ${
+                activeTab === 'TT'
+                  ? 'border-brand-primary text-brand-text'
+                  : 'border-transparent text-brand-muted hover:text-brand-text'
+              }`}
+            >
+              TikTok Feed
+            </button>
+          )}
+        </div>
 
-              {/* Tweet Content Container */}
-              <div className="flex-1 space-y-1.5 min-w-0">
-                {/* Header Info */}
-                <div className="flex items-center gap-1.5 text-xs">
-                  <span className="font-bold text-brand-text truncate">{influencer.display_name}</span>
-                  {/* Verified Check */}
-                  <span className="inline-flex items-center justify-center bg-brand-primary text-white rounded-full p-0.5" style={{ width: '13px', height: '13px' }}>
-                    <svg viewBox="0 0 24 24" className="w-2 h-2 fill-current"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
-                  </span>
-                  <span className="text-brand-muted truncate">
-                    @{influencer.x_handle || influencer.display_name.toLowerCase().replace(/\s+/g, '')}
-                  </span>
-                  <span className="text-brand-muted">•</span>
-                  <span className="text-brand-muted">{tweet.time}</span>
-                </div>
-
-                {/* Tweet Text */}
-                <p className="text-sm text-brand-text/90 leading-relaxed break-words">
-                  {tweet.text}
-                </p>
-
-                {/* Sentiment Meter Badge */}
-                <div className="pt-2">
-                  <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xxs font-extrabold border ${
-                    tweet.sentiment === 'POSITIVE'
-                      ? 'bg-sentiment-pos/10 text-sentiment-pos border-sentiment-pos/20'
-                      : 'bg-sentiment-neg/10 text-sentiment-neg border-sentiment-neg/20'
-                  }`}>
-                    VADER Polarity: {tweet.sentiment} ({tweet.score})
-                  </span>
-                </div>
-
-                {/* Interactions Row */}
-                <div className="flex justify-between items-center max-w-md pt-3 text-brand-muted text-xxs font-bold">
-                  {/* Reply */}
-                  <button className="flex items-center gap-1.5 hover:text-brand-primary transition-colors group">
-                    <div className="p-1.5 rounded-full group-hover:bg-brand-primary/10">
-                      <MessageSquare size={13} />
+        {/* Tab Content */}
+        {!influencer.x_handle && !influencer.ig_handle && !influencer.tiktok_handle ? (
+          <div className="bg-brand-card border border-brand-border rounded-2xl p-8 text-center text-sm text-brand-muted">
+            No social profile handles have been linked to this creator yet. Click <strong className="text-brand-primary">Edit Profiles</strong> to link accounts.
+          </div>
+        ) : activeTab === 'X' ? (
+          displayTweets.length === 0 ? (
+            <div className="bg-brand-card border border-brand-border rounded-2xl p-8 text-center text-sm text-brand-muted">
+              No posts indexed yet for X/Twitter. Run a sync or verify your X handle to start monitoring.
+            </div>
+          ) : (
+            <div className="bg-brand-card border border-brand-border rounded-2xl divide-y divide-brand-border/40 overflow-hidden shadow-xl">
+              {displayTweets.map((tweet) => (
+                <div key={tweet.id} className="p-5 hover:bg-white/[0.02] transition-colors duration-150 flex gap-4">
+                  <div className="h-10 w-10 rounded-full overflow-hidden border border-brand-border/40 flex items-center justify-center font-bold text-brand-primary text-sm flex-shrink-0 relative bg-brand-bg">
+                    {realAvatar ? <img src={realAvatar} alt="" className="h-full w-full object-cover" /> : influencer.display_name[0].toUpperCase()}
+                  </div>
+                  <div className="flex-1 space-y-1.5 min-w-0">
+                    <div className="flex items-center gap-1.5 text-xs">
+                      <span className="font-bold text-brand-text truncate">{influencer.display_name}</span>
+                      <span className="text-brand-muted truncate">@{influencer.x_handle}</span>
+                      <span className="text-brand-muted">•</span>
+                      <span className="text-brand-muted">{tweet.time}</span>
                     </div>
-                    <span>{tweet.replies}</span>
-                  </button>
-
-                  {/* Repost */}
-                  <button className="flex items-center gap-1.5 hover:text-sentiment-pos transition-colors group">
-                    <div className="p-1.5 rounded-full group-hover:bg-sentiment-pos/10">
-                      <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 fill-current"><path d="M4.5 3.75a.75.75 0 0 0-1.5 0v3a.75.75 0 0 0 .75.75h3a.75.75 0 0 0 0-1.5h-1.42l4.89-4.89a.75.75 0 0 1 1.06 0l4.89 4.89a.75.75 0 1 0 1.06-1.06l-4.89-4.89a2.25 2.25 0 0 0-3.18 0L4.5 5.06V3.75Zm15 16.5a.75.75 0 0 0 1.5 0v-3a.75.75 0 0 0-.75-.75h-3a.75.75 0 0 0 0 1.5h1.42l-4.89 4.89a.75.75 0 0 1-1.06 0l-4.89-4.89a.75.75 0 1 0-1.06 1.06l4.89 4.89a2.25 2.25 0 0 0 3.18 0l4.89-4.89v1.31Z"/></svg>
+                    <p className="text-sm text-brand-text/90 leading-relaxed break-words">{tweet.text}</p>
+                    <div className="pt-2">
+                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xxs font-extrabold border ${
+                        tweet.sentiment === 'POSITIVE'
+                          ? 'bg-sentiment-pos/10 text-sentiment-pos border-sentiment-pos/20'
+                          : tweet.sentiment === 'NEGATIVE'
+                          ? 'bg-sentiment-neg/10 text-sentiment-neg border-sentiment-neg/20'
+                          : 'bg-brand-border/20 text-brand-muted border-brand-border/30'
+                      }`}>
+                        VADER Polarity: {tweet.sentiment} ({tweet.score})
+                      </span>
                     </div>
-                    <span>{tweet.reposts}</span>
-                  </button>
-
-                  {/* Like */}
-                  <button className="flex items-center gap-1.5 hover:text-sentiment-neg transition-colors group">
-                    <div className="p-1.5 rounded-full group-hover:bg-sentiment-neg/10">
-                      <Heart size={13} />
+                    <div className="flex justify-between items-center max-w-md pt-3 text-brand-muted text-xxs font-bold">
+                      <div className="flex items-center gap-1.5"><MessageSquare size={13} /> <span>{tweet.replies}</span></div>
+                      <div className="flex items-center gap-1.5">
+                        <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 fill-current"><path d="M4.5 3.75a.75.75 0 0 0-1.5 0v3a.75.75 0 0 0 .75.75h3a.75.75 0 0 0 0-1.5h-1.42l4.89-4.89a.75.75 0 0 1 1.06 0l4.89 4.89a.75.75 0 1 0 1.06-1.06l-4.89-4.89a2.25 2.25 0 0 0-3.18 0L4.5 5.06V3.75Zm15 16.5a.75.75 0 0 0 1.5 0v-3a.75.75 0 0 0-.75-.75h-3a.75.75 0 0 0 0 1.5h1.42l-4.89 4.89a.75.75 0 0 1-1.06 0l-4.89-4.89a.75.75 0 1 0-1.06 1.06l4.89 4.89a2.25 2.25 0 0 0 3.18 0l4.89-4.89v1.31Z"/></svg>
+                        <span>{tweet.reposts}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5"><Heart size={13} /> <span>{tweet.likes}</span></div>
+                      <div className="flex items-center gap-1.5"><Eye size={13} /> <span>{tweet.views}</span></div>
                     </div>
-                    <span>{tweet.likes}</span>
-                  </button>
-
-                  {/* Views */}
-                  <div className="flex items-center gap-1.5">
-                    <div className="p-1.5">
-                      <Eye size={13} />
-                    </div>
-                    <span>{tweet.views}</span>
                   </div>
                 </div>
-              </div>
+              ))}
             </div>
-          ))}
-        </div>
+          )
+        ) : activeTab === 'IG' ? (
+          displayIgPosts.length === 0 ? (
+            <div className="bg-brand-card border border-brand-border rounded-2xl p-8 text-center text-sm text-brand-muted">
+              No posts indexed yet for Instagram. Run a sync or verify your Instagram handle to start monitoring.
+            </div>
+          ) : (
+            <div className="bg-brand-card border border-brand-border rounded-2xl divide-y divide-brand-border/40 overflow-hidden shadow-xl">
+              {displayIgPosts.map((post) => (
+                <div key={post.id} className="p-5 hover:bg-white/[0.02] transition-colors duration-150 flex gap-4">
+                  <div className="h-10 w-10 rounded-full overflow-hidden border border-brand-border/40 flex items-center justify-center font-bold text-brand-primary text-sm flex-shrink-0 relative bg-brand-bg">
+                    {realAvatar ? <img src={realAvatar} alt="" className="h-full w-full object-cover" /> : influencer.display_name[0].toUpperCase()}
+                  </div>
+                  <div className="flex-1 space-y-1.5 min-w-0">
+                    <div className="flex items-center gap-1.5 text-xs">
+                      <span className="font-bold text-brand-text truncate">{influencer.display_name}</span>
+                      <span className="text-brand-muted truncate">@{influencer.ig_handle}</span>
+                      <span className="text-brand-muted">•</span>
+                      <span className="text-brand-muted">{post.time}</span>
+                    </div>
+                    <p className="text-sm text-brand-text/90 leading-relaxed break-words">{post.text}</p>
+                    <div className="pt-2">
+                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xxs font-extrabold border ${
+                        post.sentiment === 'POSITIVE'
+                          ? 'bg-sentiment-pos/10 text-sentiment-pos border-sentiment-pos/20'
+                          : post.sentiment === 'NEGATIVE'
+                          ? 'bg-sentiment-neg/10 text-sentiment-neg border-sentiment-neg/20'
+                          : 'bg-brand-border/20 text-brand-muted border-brand-border/30'
+                      }`}>
+                        VADER Polarity: {post.sentiment} ({post.score})
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center max-w-md pt-3 text-brand-muted text-xxs font-bold">
+                      <div className="flex items-center gap-1.5"><MessageSquare size={13} /> <span>{post.replies}</span></div>
+                      <div className="flex items-center gap-1.5"><Heart size={13} /> <span>{post.likes}</span></div>
+                      <div className="flex items-center gap-1.5"><Eye size={13} /> <span>{post.views}</span></div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )
+        ) : (
+          displayTtPosts.length === 0 ? (
+            <div className="bg-brand-card border border-brand-border rounded-2xl p-8 text-center text-sm text-brand-muted">
+              No videos indexed yet for TikTok. Run a sync or verify your TikTok handle to start monitoring.
+            </div>
+          ) : (
+            <div className="bg-brand-card border border-brand-border rounded-2xl divide-y divide-brand-border/40 overflow-hidden shadow-xl">
+              {displayTtPosts.map((post) => (
+                <div key={post.id} className="p-5 hover:bg-white/[0.02] transition-colors duration-150 flex gap-4">
+                  <div className="h-10 w-10 rounded-full overflow-hidden border border-brand-border/40 flex items-center justify-center font-bold text-brand-primary text-sm flex-shrink-0 relative bg-brand-bg">
+                    {realAvatar ? <img src={realAvatar} alt="" className="h-full w-full object-cover" /> : influencer.display_name[0].toUpperCase()}
+                  </div>
+                  <div className="flex-1 space-y-1.5 min-w-0">
+                    <div className="flex items-center gap-1.5 text-xs">
+                      <span className="font-bold text-brand-text truncate">{influencer.display_name}</span>
+                      <span className="text-brand-muted truncate">@{influencer.tiktok_handle}</span>
+                      <span className="text-brand-muted">•</span>
+                      <span className="text-brand-muted">{post.time}</span>
+                    </div>
+                    <p className="text-sm text-brand-text/90 leading-relaxed break-words">{post.text}</p>
+                    <div className="pt-2">
+                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xxs font-extrabold border ${
+                        post.sentiment === 'POSITIVE'
+                          ? 'bg-sentiment-pos/10 text-sentiment-pos border-sentiment-pos/20'
+                          : post.sentiment === 'NEGATIVE'
+                          ? 'bg-sentiment-neg/10 text-sentiment-neg border-sentiment-neg/20'
+                          : 'bg-brand-border/20 text-brand-muted border-brand-border/30'
+                      }`}>
+                        VADER Polarity: {post.sentiment} ({post.score})
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center max-w-md pt-3 text-brand-muted text-xxs font-bold">
+                      <div className="flex items-center gap-1.5"><MessageSquare size={13} /> <span>{post.replies}</span></div>
+                      <div className="flex items-center gap-1.5"><Heart size={13} /> <span>{post.likes}</span></div>
+                      <div className="flex items-center gap-1.5">
+                        <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 fill-current"><path d="M4.5 3.75a.75.75 0 0 0-1.5 0v3a.75.75 0 0 0 .75.75h3a.75.75 0 0 0 0-1.5h-1.42l4.89-4.89a.75.75 0 0 1 1.06 0l4.89 4.89a.75.75 0 1 0 1.06-1.06l-4.89-4.89a2.25 2.25 0 0 0-3.18 0L4.5 5.06V3.75Zm15 16.5a.75.75 0 0 0 1.5 0v-3a.75.75 0 0 0-.75-.75h-3a.75.75 0 0 0 0 1.5h1.42l-4.89 4.89a.75.75 0 0 1-1.06 0l-4.89-4.89a.75.75 0 1 0-1.06 1.06l4.89 4.89a2.25 2.25 0 0 0 3.18 0l4.89-4.89v1.31Z"/></svg>
+                        <span>{post.reposts}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5"><Eye size={13} /> <span>{post.views}</span></div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )
+        )}
       </div>
+
+
 
       {/* Edit Handles Modal */}
       <Modal

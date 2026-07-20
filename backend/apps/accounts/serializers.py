@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.contrib.auth import get_user_model
-from apps.accounts.models import Workspace, Brand
+from apps.accounts.models import Workspace, Brand, WorkspaceMembership
 import uuid
 
 User = get_user_model()
@@ -58,10 +58,18 @@ class RegisterSerializer(serializers.ModelSerializer):
         )
 
         # Automatically create the first workspace for the user
-        Workspace.objects.create(
+        workspace = Workspace.objects.create(
             name=workspace_name,
             type=workspace_type,
             owner=user
         )
 
+        # Automatically add the user as an ADMIN member of their new workspace
+        WorkspaceMembership.objects.create(
+            workspace=workspace,
+            user=user,
+            role=WorkspaceMembership.Roles.ADMIN
+        )
+
         return user
+

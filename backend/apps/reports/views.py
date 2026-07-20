@@ -1,10 +1,12 @@
 import os
 from django.conf import settings
+from django.db.models import Q
 from django.http import HttpResponse, Http404
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from apps.reports.models import GeneratedReport
+from apps.accounts.permissions import IsWorkspaceAdmin
 from apps.reports.serializers import GeneratedReportSerializer
 from apps.campaigns.models import Campaign
 from apps.reports.services.csv_exporter import CSVReportExporter
@@ -12,19 +14,42 @@ from apps.reports.services.csv_exporter import CSVReportExporter
 
 class GeneratedReportViewSet(viewsets.ModelViewSet):
     serializer_class = GeneratedReportSerializer
-    permission_classes = (permissions.IsAuthenticated,)
+    permission_classes = (permissions.IsAuthenticated, IsWorkspaceAdmin)
+
+    def get_permissions(self):
+        # Allow token query parameter authentication for download and export_csv actions
+        if self.action in ['download', 'export_csv']:
+            token = self.request.query_params.get('token')
+            if token:
+                from rest_framework_simplejwt.authentication import JWTAuthentication
+                try:
+                    jwt_auth = JWTAuthentication()
+                    validated_token = jwt_auth.get_validated_token(token)
+                    user = jwt_auth.get_user(validated_token)
+                    if user:
+                        self.request.user = user
+                except Exception:
+                    pass
+        return super().get_permissions()
+
+
 
     def get_queryset(self):
-        return GeneratedReport.objects.filter(campaign__workspace__owner=self.request.user)
+        return GeneratedReport.objects.filter(
+            Q(campaign__workspace__owner=self.request.user) |
+            Q(campaign__workspace__memberships__user=self.request.user)
+        ).distinct()
 
     def create(self, request, *args, **kwargs):
         campaign_id = request.data.get('campaign_id')
         if not campaign_id:
             return Response({'error': 'campaign_id is required'}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Check campaign exists and is owned by user
+        # Check campaign exists and is owned or membered by user
         try:
-            campaign = Campaign.objects.get(pk=campaign_id, workspace__owner=request.user)
+            campaign = Campaign.objects.filter(
+                Q(workspace__owner=request.user) | Q(workspace__memberships__user=request.user)
+            ).distinct().get(pk=campaign_id)
         except Campaign.DoesNotExist:
             return Response({'error': 'Campaign not found'}, status=status.HTTP_404_NOT_FOUND)
 
@@ -36,9 +61,9 @@ class GeneratedReportViewSet(viewsets.ModelViewSet):
             generated_by=request.user,
         )
 
-        # Dispatch the heavy PDF work to a Celery worker
+        # Dispatch the heavy PDF work to a Celery worker, passing the report ID
         from tasks.report_tasks import generate_pdf_report_task
-        generate_pdf_report_task.delay(campaign.id, user_id=request.user.id)
+        generate_pdf_report_task.delay(report.id)
 
         return Response(GeneratedReportSerializer(report).data, status=status.HTTP_202_ACCEPTED)
 
@@ -71,7 +96,9 @@ class GeneratedReportViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['get'], url_path='export-csv/(?P<campaign_id>[^/.]+)')
     def export_csv(self, request, campaign_id=None):
         try:
-            campaign = Campaign.objects.get(pk=campaign_id, workspace__owner=request.user)
+            campaign = Campaign.objects.filter(
+                Q(workspace__owner=request.user) | Q(workspace__memberships__user=request.user)
+            ).distinct().get(pk=campaign_id)
         except Campaign.DoesNotExist:
             return Response({'error': 'Campaign not found'}, status=status.HTTP_404_NOT_FOUND)
 
@@ -79,3 +106,4 @@ class GeneratedReportViewSet(viewsets.ModelViewSet):
         response = HttpResponse(csv_data, content_type='text/csv')
         response['Content-Disposition'] = f'attachment; filename="campaign_{campaign.id}_raw_metrics.csv"'
         return response
+

@@ -17,7 +17,9 @@ export default function CreateCampaign() {
   const { brands } = useWorkspaceStore();
 
   const [name, setName] = useState('');
-  const [selectedBrandId, setSelectedBrandId] = useState('');
+  const [selectedBrandOption, setSelectedBrandOption] = useState('');
+  const [brandName, setBrandName] = useState('');
+
   const [budget, setBudget] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -26,9 +28,10 @@ export default function CreateCampaign() {
 
   // Multi-influencer assignment states
   const [roster, setRoster] = useState<Influencer[]>([]);
-  const [selectedCreators, setSelectedCreators] = useState<{ influencer_id: number; name: string; fee: string }[]>([]);
+  const [selectedCreators, setSelectedCreators] = useState<{ influencer_id: number; name: string; fee: string; post_url?: string }[]>([]);
   const [creatorSelectId, setCreatorSelectId] = useState('');
   const [creatorSelectFee, setCreatorSelectFee] = useState('');
+  const [creatorSelectPostUrl, setCreatorSelectPostUrl] = useState('');
 
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -49,13 +52,6 @@ export default function CreateCampaign() {
     loadRoster();
   }, [activeWorkspace]);
 
-  // Pre-select first brand if available
-  useEffect(() => {
-    if (brands.length > 0 && !selectedBrandId) {
-      setSelectedBrandId(String(brands[0].id));
-    }
-  }, [brands]);
-
   // Creator selection list helpers
   const handleAddCreator = () => {
     if (!creatorSelectId) return;
@@ -70,12 +66,14 @@ export default function CreateCampaign() {
       {
         influencer_id: target.id,
         name: target.display_name,
-        fee: creatorSelectFee || '0.00'
+        fee: creatorSelectFee || '0.00',
+        post_url: creatorSelectPostUrl.trim() || undefined
       }
     ]);
 
     setCreatorSelectId('');
     setCreatorSelectFee('');
+    setCreatorSelectPostUrl('');
   };
 
   const handleRemoveCreator = (id: number) => {
@@ -85,8 +83,12 @@ export default function CreateCampaign() {
   // Submit handler
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeWorkspace || !selectedBrandId) {
-      setErrorMsg('Workspace or Brand client selection is missing.');
+    if (!activeWorkspace) {
+      setErrorMsg('Workspace context is missing.');
+      return;
+    }
+    if (!brandName.trim()) {
+      setErrorMsg('Brand Client name is required.');
       return;
     }
 
@@ -94,10 +96,29 @@ export default function CreateCampaign() {
     setErrorMsg('');
 
     try {
+      // 1. Manually resolve or create brand dynamically
+      let brandId: number;
+      const cleanBrandName = brandName.trim();
+      const existingBrand = brands.find(
+        (b) => b.name.toLowerCase() === cleanBrandName.toLowerCase()
+      );
+
+      if (existingBrand) {
+        brandId = existingBrand.id;
+      } else {
+        // Create new Brand on-the-fly
+        const newBrand = await api.post<Brand>('/auth/brands/', {
+          workspace: activeWorkspace.id,
+          name: cleanBrandName,
+        });
+        brandId = newBrand.id;
+      }
+
+      // 2. Submit campaign
       await api.post('/campaigns/', {
         workspace: activeWorkspace.id,
         name,
-        brand: Number(selectedBrandId),
+        brand: brandId,
         budget: Number(budget),
         start_date: startDate,
         end_date: endDate,
@@ -105,7 +126,8 @@ export default function CreateCampaign() {
         status,
         influencers: selectedCreators.map(c => ({
           influencer_id: c.influencer_id,
-          fee: Number(c.fee)
+          fee: Number(c.fee),
+          post_url: c.post_url
         }))
       });
 
@@ -116,6 +138,7 @@ export default function CreateCampaign() {
       setIsLoading(false);
     }
   };
+
 
   return (
     <div className="space-y-6">
@@ -158,40 +181,67 @@ export default function CreateCampaign() {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="text-xs font-bold text-brand-muted uppercase block mb-1">
-                  Brand Client
-                </label>
-                <select
-                  value={selectedBrandId}
-                  onChange={(e) => setSelectedBrandId(e.target.value)}
-                  className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-lg px-4 py-2 focus:outline-none focus:border-brand-primary"
-                >
-                  {brands.length === 0 ? (
-                    <option value="">No brands available</option>
-                  ) : (
-                    brands.map(b => (
-                      <option key={b.id} value={b.id}>{b.name}</option>
-                    ))
-                  )}
-                </select>
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-xs font-bold text-brand-muted uppercase block mb-1">
+                    Brand Client
+                  </label>
+                  <select
+                    required
+                    value={selectedBrandOption}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSelectedBrandOption(val);
+                      if (val !== '__NEW__') {
+                        setBrandName(val);
+                      } else {
+                        setBrandName('');
+                      }
+                    }}
+                    className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-lg px-4 py-2 focus:outline-none focus:border-brand-primary"
+                  >
+                    <option value="">Select an existing brand...</option>
+                    {brands.map(b => (
+                      <option key={b.id} value={b.name}>{b.name}</option>
+                    ))}
+                    <option value="__NEW__">+ Register New Brand Client...</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-brand-muted uppercase block mb-1">
+                    Total Budget ($)
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    value={budget}
+                    onChange={(e) => setBudget(e.target.value)}
+                    placeholder="5000"
+                    className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-lg px-4 py-2 focus:outline-none focus:border-brand-primary"
+                  />
+                </div>
               </div>
 
-              <div>
-                <label className="text-xs font-bold text-brand-muted uppercase block mb-1">
-                  Total Budget ($)
-                </label>
-                <input
-                  type="number"
-                  required
-                  value={budget}
-                  onChange={(e) => setBudget(e.target.value)}
-                  placeholder="5000"
-                  className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-lg px-4 py-2 focus:outline-none focus:border-brand-primary"
-                />
-              </div>
+              {selectedBrandOption === '__NEW__' && (
+                <div className="animate-fade-in">
+                  <label className="text-xs font-bold text-brand-muted uppercase block mb-1">
+                    New Brand Client Name
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={brandName}
+                    onChange={(e) => setBrandName(e.target.value)}
+                    placeholder="e.g. Nike, Pepsi, etc."
+                    className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-lg px-4 py-2 focus:outline-none focus:border-brand-primary"
+                  />
+                </div>
+              )}
             </div>
+
+
 
             <div className="grid grid-cols-2 gap-4">
               <div>
@@ -291,8 +341,8 @@ export default function CreateCampaign() {
                 </select>
               </div>
 
-              <div className="flex gap-2">
-                <div className="flex-1">
+               <div className="space-y-3">
+                <div>
                   <label className="text-xxs uppercase tracking-wider text-brand-muted font-bold block mb-1">
                     Allocation Fee ($)
                   </label>
@@ -304,13 +354,27 @@ export default function CreateCampaign() {
                     className="w-full bg-brand-bg border border-brand-border text-brand-text text-xs rounded-lg px-3 py-1.5 focus:outline-none focus:border-brand-primary"
                   />
                 </div>
-                <button
+
+                <div>
+                  <label className="text-xxs uppercase tracking-wider text-brand-muted font-bold block mb-1">
+                    Post URL (Optional)
+                  </label>
+                  <input
+                    type="url"
+                    value={creatorSelectPostUrl}
+                    onChange={(e) => setCreatorSelectPostUrl(e.target.value)}
+                    placeholder="e.g. https://x.com/darasoba/status/123456"
+                    className="w-full bg-brand-bg border border-brand-border text-brand-text text-xs rounded-lg px-3 py-1.5 focus:outline-none focus:border-brand-primary"
+                  />
+                </div>
+
+                <Button
                   type="button"
                   onClick={handleAddCreator}
-                  className="px-4 bg-brand-border hover:bg-brand-primary hover:text-brand-bg rounded-lg text-xs font-bold transition-all border border-brand-border mt-5"
+                  className="w-full py-1.5 text-xs font-bold transition-all border border-brand-border"
                 >
-                  Add
-                </button>
+                  Add Creator Allocation
+                </Button>
               </div>
             </div>
 
@@ -326,10 +390,16 @@ export default function CreateCampaign() {
                       key={c.influencer_id} 
                       className="flex items-center justify-between text-xs p-2 bg-brand-bg border border-brand-border rounded-lg"
                     >
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1 pr-2">
                         <div className="font-bold text-brand-text truncate">{c.name}</div>
                         <div className="text-xxs text-brand-muted">Fee: ${c.fee}</div>
+                        {c.post_url && (
+                          <div className="text-xxs text-brand-primary truncate font-mono mt-0.5" title={c.post_url}>
+                            Link: {c.post_url}
+                          </div>
+                        )}
                       </div>
+
                       <button
                         type="button"
                         onClick={() => handleRemoveCreator(c.influencer_id)}
