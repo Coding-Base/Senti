@@ -88,7 +88,8 @@ class CampaignCreateSerializer(serializers.ModelSerializer):
                         campaign_inf=ci,
                         platform=parsed['platform'],
                         post_url=post_url,
-                        status='MONITORING'
+                        status='MONITORING',
+                        consecutive_fetch_failures=0
                     )
                     # Trigger Celery background task to pull metrics & comments
                     from tasks.fetch_tasks import fetch_tracked_post_metrics_task
@@ -121,7 +122,8 @@ class LinkCaptureSerializer(serializers.Serializer):
             campaign_inf_id=campaign_inf_id,
             platform=parsed['platform'],
             post_url=post_url,
-            status='MONITORING'
+            status='MONITORING',
+            consecutive_fetch_failures=0
         )
 
         # Trigger Celery background task to pull metrics & comments

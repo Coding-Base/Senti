@@ -37,11 +37,20 @@ def fetch_tracked_post_metrics_task(tracked_post_id):
         return False
 
     logger.info(f"Ingesting metrics for tracked post: {post.post_url}")
+    now = timezone.now()
+    post.last_fetch_attempt_at = now
+    post.save(update_fields=['last_fetch_attempt_at'])
     
     # Simple regex url parse to find target ids
     parsed = IntegrationRouter.parse_url(post.post_url)
     if not parsed:
-        logger.error(f"Unable to parse URL {post.post_url}")
+        err_msg = f"Unable to parse URL {post.post_url}"
+        logger.error(err_msg)
+        post.last_fetch_error = err_msg
+        post.consecutive_fetch_failures += 1
+        if post.consecutive_fetch_failures >= 5:
+            post.status = TrackedPost.Statuses.ERROR
+        post.save()
         return False
 
     platform = parsed['platform']
@@ -52,8 +61,6 @@ def fetch_tracked_post_metrics_task(tracked_post_id):
 
     try:
         if platform == 'IG':
-            # Run Apify instagram post details
-            # For simplicity, we trigger the post scraper actor with post URL
             results = apify.run_actor_and_get_dataset(
                 "apify/instagram-post-scraper",
                 {"directUrls": [post.post_url]}
@@ -64,9 +71,10 @@ def fetch_tracked_post_metrics_task(tracked_post_id):
                 post.comments_count = data.get('commentsCount', 0)
                 post.views = data.get('videoViewCount', 0) or 0
                 post.raw_api_response = data
+            else:
+                raise Exception("Apify Instagram scraper returned no dataset results")
             
         elif platform == 'TT':
-            # Run Apify tiktok post details
             results = apify.run_actor_and_get_dataset(
                 "apify/tiktok-url-scraper",
                 {"postURLs": [post.post_url]}
@@ -78,13 +86,14 @@ def fetch_tracked_post_metrics_task(tracked_post_id):
                 post.views = data.get('playCount', 0)
                 post.shares = data.get('shareCount', 0)
                 post.raw_api_response = data
+            else:
+                raise Exception("Apify TikTok scraper returned no dataset results")
 
         elif platform == 'X':
-            # Get Tweet Details from SocialData
             tweet_id = parsed['id']
             tweet = socialdata.get_tweet(tweet_id)
             if not tweet:
-                logger.warning(f"No tweet returned for ID {tweet_id}")
+                raise Exception(f"SocialData returned no tweet payload for ID {tweet_id}")
             else:
                 post.likes = tweet.get('favorite_count', 0)
                 post.comments_count = tweet.get('reply_count', 0)
@@ -92,7 +101,13 @@ def fetch_tracked_post_metrics_task(tracked_post_id):
                 post.views = tweet.get('views_count', 0) or 0
                 post.raw_api_response = tweet
 
-        post.last_fetched_at = timezone.now()
+        success_now = timezone.now()
+        post.last_fetched_at = success_now
+        post.last_successful_fetch_at = success_now
+        post.last_fetch_error = None
+        post.consecutive_fetch_failures = 0
+        if post.status == TrackedPost.Statuses.ERROR:
+            post.status = TrackedPost.Statuses.MONITORING
         post.save()
 
         # Trigger Sentiment analysis task for this post comments
@@ -104,7 +119,13 @@ def fetch_tracked_post_metrics_task(tracked_post_id):
         return True
 
     except Exception as e:
-        logger.error(f"Error fetching post metrics: {str(e)}")
+        err_msg = str(e)
+        logger.error(f"Error fetching post metrics for {post.post_url}: {err_msg}")
+        post.last_fetch_error = err_msg
+        post.consecutive_fetch_failures += 1
+        if post.consecutive_fetch_failures >= 5:
+            post.status = TrackedPost.Statuses.ERROR
+        post.save()
         return False
 
 

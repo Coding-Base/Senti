@@ -27,22 +27,34 @@ class ProfileFetcher:
 
         logger.info(f"Starting profile fetch & benchmark for influencer: {influencer.display_name}")
 
-        # 1. Fetch Instagram Metrics if handle exists
-        if influencer.ig_handle:
-            self._fetch_instagram_profile(influencer)
-
-        # 2. Fetch TikTok Metrics if handle exists
-        if influencer.tiktok_handle:
-            self._fetch_tiktok_profile(influencer)
-
-        # 3. Fetch Twitter/X Metrics if handle exists
-        if influencer.x_handle:
-            self._fetch_twitter_profile(influencer)
-
-        # 4. Trigger Centi Score calculation (will be done by scoring service)
-        # For now, save basic updates
+        influencer.last_fetch_attempt_at = timezone.now()
         influencer.save()
-        return True
+
+        try:
+            # 1. Fetch Instagram Metrics if handle exists
+            if influencer.ig_handle:
+                self._fetch_instagram_profile(influencer)
+
+            # 2. Fetch TikTok Metrics if handle exists
+            if influencer.tiktok_handle:
+                self._fetch_tiktok_profile(influencer)
+
+            # 3. Fetch Twitter/X Metrics if handle exists
+            if influencer.x_handle:
+                self._fetch_twitter_profile(influencer)
+
+            influencer.last_successful_fetch_at = timezone.now()
+            influencer.consecutive_fetch_failures = 0
+            influencer.last_fetch_error = None
+            influencer.save()
+            return True
+        except Exception as e:
+            err_msg = str(e)
+            logger.error(f"Failed fetching influencer metrics: {err_msg}")
+            influencer.last_fetch_error = err_msg
+            influencer.consecutive_fetch_failures = (influencer.consecutive_fetch_failures or 0) + 1
+            influencer.save()
+            return False
 
     def _fetch_instagram_profile(self, influencer):
         if FetchJob.is_daily_cap_exceeded(0.0500):

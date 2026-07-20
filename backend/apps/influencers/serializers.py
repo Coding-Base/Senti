@@ -34,9 +34,15 @@ class InfluencerSerializer(serializers.ModelSerializer):
             'id', 'workspace', 'display_name', 'niche', 'avatar_url',
             'ig_handle', 'tiktok_handle', 'x_handle',
             'centi_score', 'sentiment_rating', 'fake_follower_score',
-            'platform_metrics', 'total_followers', 'created_at', 'updated_at'
+            'platform_metrics', 'total_followers', 'created_at', 'updated_at',
+            'next_poll_at', 'last_fetch_attempt_at', 'last_successful_fetch_at',
+            'last_fetch_error', 'consecutive_fetch_failures'
         )
-        read_only_fields = ('workspace', 'centi_score', 'sentiment_rating', 'fake_follower_score')
+        read_only_fields = (
+            'workspace', 'centi_score', 'sentiment_rating', 'fake_follower_score',
+            'next_poll_at', 'last_fetch_attempt_at', 'last_successful_fetch_at',
+            'last_fetch_error', 'consecutive_fetch_failures'
+        )
 
     def get_total_followers(self, obj):
         return sum(m.followers for m in obj.platform_metrics.all())
@@ -110,12 +116,13 @@ class AddInfluencerSerializer(serializers.Serializer):
             ig_handle=ig_handle,
             tiktok_handle=tiktok_handle,
             x_handle=x_handle,
-            avatar_url='https://abs.twimg.com/sticky/default_profile_images/default_profile_normal.png'
+            avatar_url='https://abs.twimg.com/sticky/default_profile_images/default_profile_normal.png',
+            consecutive_fetch_failures=0
         )
 
-        # Trigger profile fetch task synchronously to populate metrics immediately
+        # Trigger background profile fetch task asynchronously
         from tasks.fetch_tasks import fetch_influencer_profile_task
-        fetch_influencer_profile_task(influencer.id)
+        fetch_influencer_profile_task.delay(influencer.id)
 
         return influencer
 

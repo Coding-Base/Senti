@@ -694,7 +694,7 @@ export default function InfluencerDetail() {
             </div>
           ) : (
             <div className="bg-brand-card border border-brand-border rounded-2xl divide-y divide-brand-border/40 overflow-hidden shadow-xl">
-              {displayTweets.map((tweet) => (
+              {displayTweets.map((tweet: any) => (
                 <div key={tweet.id} className="p-5 hover:bg-white/[0.02] transition-colors duration-150 flex gap-4">
                   <div className="h-10 w-10 rounded-full overflow-hidden border border-brand-border/40 flex items-center justify-center font-bold text-brand-primary text-sm flex-shrink-0 relative bg-brand-bg">
                     {realAvatar ? <img src={realAvatar} alt="" className="h-full w-full object-cover" /> : influencer.display_name[0].toUpperCase()}
@@ -739,7 +739,7 @@ export default function InfluencerDetail() {
             </div>
           ) : (
             <div className="bg-brand-card border border-brand-border rounded-2xl divide-y divide-brand-border/40 overflow-hidden shadow-xl">
-              {displayIgPosts.map((post) => (
+              {displayIgPosts.map((post: any) => (
                 <div key={post.id} className="p-5 hover:bg-white/[0.02] transition-colors duration-150 flex gap-4">
                   <div className="h-10 w-10 rounded-full overflow-hidden border border-brand-border/40 flex items-center justify-center font-bold text-brand-primary text-sm flex-shrink-0 relative bg-brand-bg">
                     {realAvatar ? <img src={realAvatar} alt="" className="h-full w-full object-cover" /> : influencer.display_name[0].toUpperCase()}
@@ -780,7 +780,7 @@ export default function InfluencerDetail() {
             </div>
           ) : (
             <div className="bg-brand-card border border-brand-border rounded-2xl divide-y divide-brand-border/40 overflow-hidden shadow-xl">
-              {displayTtPosts.map((post) => (
+              {displayTtPosts.map((post: any) => (
                 <div key={post.id} className="p-5 hover:bg-white/[0.02] transition-colors duration-150 flex gap-4">
                   <div className="h-10 w-10 rounded-full overflow-hidden border border-brand-border/40 flex items-center justify-center font-bold text-brand-primary text-sm flex-shrink-0 relative bg-brand-bg">
                     {realAvatar ? <img src={realAvatar} alt="" className="h-full w-full object-cover" /> : influencer.display_name[0].toUpperCase()}

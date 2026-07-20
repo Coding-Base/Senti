@@ -20,6 +20,13 @@ class Influencer(models.Model):
     sentiment_rating = models.CharField(max_length=20, default='NEUTRAL')
     fake_follower_score = models.IntegerField(default=0)
     
+    # Sync tracking fields
+    next_poll_at = models.DateTimeField(blank=True, null=True)
+    last_fetch_attempt_at = models.DateTimeField(blank=True, null=True)
+    last_successful_fetch_at = models.DateTimeField(blank=True, null=True)
+    last_fetch_error = models.TextField(blank=True, null=True)
+    consecutive_fetch_failures = models.IntegerField(default=0)
+    
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -122,5 +129,4 @@ class FetchJob(models.Model):
         ).aggregate(total=Sum('cost_credits'))['total'] or 0.0
         
         return (float(total_used) + float(estimate_cost)) > cap
-
 

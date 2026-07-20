@@ -52,6 +52,9 @@ export interface Influencer {
   total_followers: number;
   created_at: string;
   updated_at: string;
+  consecutive_fetch_failures?: number;
+  last_successful_fetch_at?: string;
+  last_fetch_run_at?: string;
 }
 
 export interface TrackedPost {
@@ -76,6 +79,10 @@ export interface TrackedPost {
   next_poll_at?: string;
   created_at: string;
   last_fetched_at?: string;
+  consecutive_fetch_failures?: number;
+  last_successful_fetch_at?: string;
+  last_fetch_run_at?: string;
+  last_fetch_error?: string;
 }
 
 export interface CampaignInfluencer {
@@ -85,6 +92,14 @@ export interface CampaignInfluencer {
   fee: number;
   assigned_at: string;
   tracked_posts: TrackedPost[];
+}
+
+export interface PaginatedResponse<T> {
+  count: number;
+  total_pages: number;
+  current_page: number;
+  page_size: number;
+  results: T[];
 }
 
 export interface Campaign {
@@ -97,9 +112,86 @@ export interface Campaign {
   start_date: string;
   end_date: string;
   goal?: string;
-  status: 'DRAFT' | 'ACTIVE' | 'COMPLETED' | 'ARCHIVED';
+  status: 'DRAFT' | 'ACTIVE' | 'STOPPED' | 'COMPLETED' | 'ARCHIVED';
   campaign_influencers: CampaignInfluencer[];
   created_at: string;
+}
+
+export interface CampaignComment {
+  id: number;
+  author_handle: string;
+  text: string;
+  sentiment: 'POS' | 'NEU' | 'NEG';
+  emotion_category: string;
+  brand_mentioned: boolean;
+  brand_sentiment?: string;
+  created_at: string | null;
+  post_id: number;
+  post_url: string;
+  platform: string;
+  influencer_name: string;
+  influencer_id: number;
+  influencer_avatar?: string;
+}
+
+export interface CreatorCampaignStat {
+  id: number;
+  display_name: string;
+  avatar_url?: string;
+  fee: number;
+  posts_count: number;
+  total_views: number;
+  total_likes: number;
+  total_comments: number;
+  positive_sentiment_count: number;
+  negative_sentiment_count: number;
+}
+
+export interface CampaignAnalyticsData {
+  campaign_id: number;
+  campaign_name: string;
+  campaign_status: string;
+  budget_cap: number;
+  budget_used_24h: number;
+  budget_pct: number;
+  overall_stats: {
+    total_influencers: number;
+    total_monitoring_posts: number;
+    total_completed_jobs: number;
+    total_failed_jobs: number;
+    total_posts: number;
+    sentiment: {
+      positive: number;
+      neutral: number;
+      negative: number;
+      total: number;
+    };
+    brand_perception: {
+      positive: number;
+      negative: number;
+    };
+  };
+  jobs_logs: {
+    id: number;
+    entity_type: string;
+    entity_name: string;
+    provider: string;
+    status: string;
+    cost_credits: number;
+    error_message: string | null;
+    created_at: string;
+    completed_at: string | null;
+  }[];
+  active_schedules: {
+    id: number;
+    creator: string;
+    campaign: string;
+    platform: string;
+    post_url: string;
+    last_fetched_at: string | null;
+    next_poll_at: string | null;
+  }[];
+  creators_stats: CreatorCampaignStat[];
 }
 
 export interface GeneratedReport {

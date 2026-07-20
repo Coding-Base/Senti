@@ -31,10 +31,10 @@ export default function ReportsPage() {
       const reportsData = await api.get<GeneratedReport[]>('/reports/');
       setReports(reportsData);
 
-      const campaignsData = await api.get<Campaign[]>('/campaigns/', {
+      const campaignsRes = await api.get<any>('/campaigns/', {
         params: { workspace_id: activeWorkspace.id }
       });
-      setCampaigns(campaignsData);
+      setCampaigns(Array.isArray(campaignsRes) ? campaignsRes : (campaignsRes.results || []));
     } catch (err) {
       console.error('Failed to load reports page data:', err);
     } finally {

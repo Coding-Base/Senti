@@ -60,7 +60,7 @@ const chartTooltipStyle = {
 };
 
 export default function DashboardHome() {
-  const { activeWorkspace } = useAuthStore();
+  const { activeWorkspace, user } = useAuthStore();
   const { activeBrand } = useWorkspaceStore();
 
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
@@ -74,7 +74,8 @@ export default function DashboardHome() {
       try {
         setIsLoading(true);
         const params: any = { workspace_id: activeWorkspace.id };
-        const campaignData = await api.get<Campaign[]>('/campaigns/', { params });
+        const campaignRes = await api.get<any>('/campaigns/', { params });
+        const campaignData = Array.isArray(campaignRes) ? campaignRes : (campaignRes.results || []);
         setCampaigns(campaignData);
 
         const influencerData = await api.get<Influencer[]>('/influencers/', { params });

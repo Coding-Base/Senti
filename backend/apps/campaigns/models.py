@@ -7,6 +7,7 @@ class Campaign(models.Model):
     class Statuses(models.TextChoices):
         DRAFT = 'DRAFT', 'Draft'
         ACTIVE = 'ACTIVE', 'Active'
+        STOPPED = 'STOPPED', 'Stopped'
         COMPLETED = 'COMPLETED', 'Completed'
         ARCHIVED = 'ARCHIVED', 'Archived'
 
@@ -65,7 +66,9 @@ class TrackedPost(models.Model):
 
     class Statuses(models.TextChoices):
         MONITORING = 'MONITORING', 'Monitoring'
+        PAUSED = 'PAUSED', 'Paused'
         ARCHIVED = 'ARCHIVED', 'Archived'
+        ERROR = 'ERROR', 'Error'
 
     class PollingTiers(models.TextChoices):
         T1 = 'T1', 'T1 (0-24h)'
@@ -114,6 +117,10 @@ class TrackedPost(models.Model):
     published_at = models.DateTimeField(blank=True, null=True, help_text='Original publication date on the social platform')
     created_at = models.DateTimeField(auto_now_add=True)
     last_fetched_at = models.DateTimeField(blank=True, null=True)
+    last_fetch_attempt_at = models.DateTimeField(blank=True, null=True)
+    last_successful_fetch_at = models.DateTimeField(blank=True, null=True)
+    last_fetch_error = models.TextField(blank=True, null=True)
+    consecutive_fetch_failures = models.IntegerField(default=0)
 
     class Meta:
         indexes = [
