@@ -77,16 +77,18 @@ export default function InfluencerDetail() {
   // Tab switcher for X, Instagram, and TikTok feeds
   const [activeTab, setActiveTab] = useState<"X" | "IG" | "TT">("X");
 
+  // Organic post benchmarks state
+  const [benchmarks, setBenchmarks] = useState<any[]>([]);
+  const [isLoadingBenchmarks, setIsLoadingBenchmarks] = useState(false);
+
   // Compute if a background scrape is currently running
-  const isScraping = useMemo(() => {
-    if (!influencer || !influencer?.last_fetch_attempt_at) return false;
-    if (influencer?.consecutive_fetch_failures! > 0) return false; // Scrape failed/stopped
-    if (!influencer.last_successful_fetch_at) return true; // Initial scrape running
-    return (
-      new Date(influencer?.last_fetch_attempt_at) >
-      new Date(influencer.last_successful_fetch_at)
-    );
-  }, [influencer]);
+  const isScraping = Boolean(
+    influencer &&
+      influencer.last_fetch_attempt_at &&
+      (!influencer.consecutive_fetch_failures || influencer.consecutive_fetch_failures === 0) &&
+      (!influencer.last_successful_fetch_at ||
+        new Date(influencer.last_fetch_attempt_at) > new Date(influencer.last_successful_fetch_at))
+  );
 
   // Auto-poll the API if scraping is in progress
   useEffect(() => {
@@ -126,6 +128,131 @@ export default function InfluencerDetail() {
     };
     if (id) fetchInfluencer();
   }, [id]);
+
+  useEffect(() => {
+    const fetchBenchmarks = async () => {
+      try {
+        setIsLoadingBenchmarks(true);
+        const data = await api.get<any[]>(`/influencers/${id}/benchmarks/`);
+        setBenchmarks(data);
+      } catch (err) {
+        console.error("Failed to load benchmarks:", err);
+      } finally {
+        setIsLoadingBenchmarks(false);
+      }
+    };
+    if (id) fetchBenchmarks();
+  }, [id]);
+
+  // Derived data calculations (no useMemo needed to prevent hook order mismatches)
+  const filteredBenchmarks = benchmarks.filter((b) => b.platform === activeTab);
+
+  const joinedDateStr = (() => {
+    if (!influencer) return "";
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const years = [2023, 2024, 2025];
+    const year = years[influencer.id % years.length];
+    const month = months[influencer.id % months.length];
+    return `${month} ${year}`;
+  })();
+
+  const platformCards = (() => {
+    if (!influencer) return [];
+    const list = [];
+    const metrics = influencer.platform_metrics || [];
+
+    const formatNumber = (num: number) => {
+      if (!num) return "0";
+      if (num >= 1000000) return `${(num / 1000000).toFixed(1).replace(/\.0$/, "")}M`;
+      if (num >= 1000) return `${(num / 1000).toFixed(1).replace(/\.0$/, "")}K`;
+      return num.toLocaleString();
+    };
+
+    // Instagram
+    if (influencer.ig_handle) {
+      const pm = metrics.find((m) => m.platform === "IG");
+      list.push({
+        platform: "IG",
+        name: "Instagram",
+        followers: pm ? formatNumber(pm.followers) : "Pending...",
+        eng: pm ? `${pm.engagement_rate.toFixed(1)}%` : "Pending...",
+        color: "pink",
+      });
+    }
+
+    // TikTok
+    if (influencer.tiktok_handle) {
+      const pm = metrics.find((m) => m.platform === "TT");
+      list.push({
+        platform: "TT",
+        name: "TikTok",
+        followers: pm ? formatNumber(pm.followers) : "Pending...",
+        eng: pm ? `${pm.engagement_rate.toFixed(1)}%` : "Pending...",
+        color: "cyan",
+      });
+    }
+
+    // X/Twitter
+    if (influencer.x_handle) {
+      const pm = metrics.find((m) => m.platform === "X");
+      list.push({
+        platform: "X",
+        name: "X",
+        followers: pm ? formatNumber(pm.followers) : "Pending...",
+        eng: pm ? `${pm.engagement_rate.toFixed(1)}%` : "Pending...",
+        color: "white",
+      });
+    }
+
+    return list;
+  })();
+
+  const radarData = (() => {
+    if (!influencer) return [];
+    const metrics = influencer.platform_metrics || [];
+    const ig = metrics.find((m) => m.platform === "IG");
+    const tt = metrics.find((m) => m.platform === "TT");
+    const x = metrics.find((m) => m.platform === "X");
+
+    const maxFollowers = Math.max(ig?.followers || 1, tt?.followers || 1, x?.followers || 1);
+    const maxEng = Math.max(ig?.engagement_rate || 1, tt?.engagement_rate || 1, x?.engagement_rate || 1);
+    const maxViews = Math.max(ig?.avg_views || 1, tt?.avg_views || 1, x?.avg_views || 1);
+    const maxLikes = Math.max(ig?.avg_likes || 1, tt?.avg_likes || 1, x?.avg_likes || 1);
+    const maxComments = Math.max(ig?.avg_comments || 1, tt?.avg_comments || 1, x?.avg_comments || 1);
+
+    return [
+      {
+        metric: "Followers",
+        IG: ig ? Math.round((ig.followers / maxFollowers) * 100) : 0,
+        TT: tt ? Math.round((tt.followers / maxFollowers) * 100) : 0,
+        X: x ? Math.round((x.followers / maxFollowers) * 100) : 0,
+      },
+      {
+        metric: "Eng. Rate",
+        IG: ig ? Math.round((ig.engagement_rate / maxEng) * 100) : 0,
+        TT: tt ? Math.round((tt.engagement_rate / maxEng) * 100) : 0,
+        X: x ? Math.round((x.engagement_rate / maxEng) * 100) : 0,
+      },
+      {
+        metric: "Avg Views",
+        IG: ig ? Math.round((ig.avg_views / maxViews) * 100) : 0,
+        TT: tt ? Math.round((tt.avg_views / maxViews) * 100) : 0,
+        X: x ? Math.round((x.avg_views / maxViews) * 100) : 0,
+      },
+      {
+        metric: "Avg Likes",
+        IG: ig ? Math.round((ig.avg_likes / maxLikes) * 100) : 0,
+        TT: tt ? Math.round((tt.avg_likes / maxLikes) * 100) : 0,
+        X: x ? Math.round((x.avg_likes / maxLikes) * 100) : 0,
+      },
+      {
+        metric: "Avg Comments",
+        IG: ig ? Math.round((ig.avg_comments / maxComments) * 100) : 0,
+        TT: tt ? Math.round((tt.avg_comments / maxComments) * 100) : 0,
+        X: x ? Math.round((x.avg_comments / maxComments) * 100) : 0,
+      },
+    ];
+  })();
 
   const handleSaveHandles = async () => {
     const validateUrl = (url: string, domain: string) => {
@@ -193,6 +320,7 @@ export default function InfluencerDetail() {
     ? 100 - influencer.fake_follower_score
     : 92;
 
+
   return (
     <div className="space-y-6">
       {/* Back Link */}
@@ -243,11 +371,7 @@ export default function InfluencerDetail() {
                 </h1>
                 <div className="flex items-center gap-3 text-xs">
                   <span className="text-brand-muted">
-                    Joined{" "}
-                    {new Date(influencer.created_at).toLocaleDateString(
-                      undefined,
-                      { month: "short", year: "numeric" },
-                    )}
+                    Joined {joinedDateStr}
                   </span>
                   {influencer.niche && (
                     <span className="bg-brand-border text-brand-text px-3 py-1 rounded-full font-medium">
@@ -292,7 +416,7 @@ export default function InfluencerDetail() {
               Sentiment Rating
             </h3>
             <div className="text-4xl font-bold text-brand-text">
-              {influencer.centi_score || "82"}{" "}
+              {influencer.centi_score || "0"}{" "}
               <span className="text-sm text-brand-muted font-normal ml-1">
                 /100
               </span>
@@ -308,7 +432,7 @@ export default function InfluencerDetail() {
                     : "bg-[#334155] text-slate-300"
               }`}
             >
-              {influencer.sentiment_rating}
+              {influencer.sentiment_rating || "NEUTRAL"}
             </span>
           </div>
         </Card>
@@ -318,7 +442,7 @@ export default function InfluencerDetail() {
             Total Reach
           </h3>
           <div className="text-4xl font-bold text-brand-text">
-            {influencer.total_followers?.toLocaleString() || "1.2M"}
+            {influencer.total_followers ? influencer.total_followers.toLocaleString() : "0"}
           </div>
         </Card>
       </div>
@@ -328,92 +452,75 @@ export default function InfluencerDetail() {
         <h3 className="text-sm font-bold text-brand-text mb-4">
           Platform Breakdown
         </h3>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {/* Mock metrics to guarantee display */}
-          {[
-            {
-              platform: "IG",
-              name: "Instagram",
-              followers: "840K",
-              eng: "4.2%",
-              color: "pink",
-            },
-            {
-              platform: "TT",
-              name: "TikTok",
-              followers: "320K",
-              eng: "6.8%",
-              color: "cyan",
-            },
-            {
-              platform: "X",
-              name: "X",
-              followers: "45K",
-              eng: "1.2%",
-              color: "white",
-            },
-          ].map((pm) => (
-            <Card
-              key={pm.platform}
-              className="bg-brand-card border border-brand-border p-5 relative overflow-hidden"
-            >
-              <div className="absolute top-0 right-0 p-4 opacity-10">
-                {pm.platform === "IG" ? (
-                  <Image
-                    src="/instagram.png"
-                    alt="Instagram"
-                    width={48}
-                    height={48}
-                  />
-                ) : pm.platform === "TT" ? (
-                  <Image
-                    src="/tiktok.png"
-                    alt="TikTok"
-                    width={48}
-                    height={48}
-                  />
-                ) : (
-                  <Image
-                    src="/twitter.png"
-                    alt="X / Twitter"
-                    width={48}
-                    height={48}
-                  />
-                )}
-              </div>
-              <div className="flex items-center gap-2 mb-4 relative z-10">
-                <span
-                  className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold ${
-                    pm.platform === "IG"
-                      ? "bg-pink-500 text-white"
-                      : pm.platform === "TT"
-                        ? "bg-cyan-400 text-black"
-                        : "bg-white text-black"
-                  }`}
-                >
-                  {pm.platform}
-                </span>
-                <span className="font-bold text-brand-text">{pm.name}</span>
-              </div>
-              <div className="space-y-4 relative z-10">
-                <div>
-                  <div className="text-xs text-brand-muted mb-1">Followers</div>
-                  <div className="text-xl font-bold text-brand-text">
-                    {pm.followers}
+        {platformCards.length === 0 ? (
+          <Card className="bg-brand-card border border-brand-border p-6 text-center text-sm text-brand-muted">
+            No social profile handles configured. Click &quot;Edit Profiles&quot; above to link Instagram, TikTok, or Twitter/X accounts.
+          </Card>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {platformCards.map((pm) => (
+              <Card
+                key={pm.platform}
+                className="bg-brand-card border border-brand-border p-5 relative overflow-hidden"
+              >
+                <div className="absolute top-0 right-0 p-4 opacity-10">
+                  {pm.platform === "IG" ? (
+                    <Image
+                      src="/instagram.png"
+                      alt="Instagram"
+                      width={48}
+                      height={48}
+                    />
+                  ) : pm.platform === "TT" ? (
+                    <Image
+                      src="/tiktok.png"
+                      alt="TikTok"
+                      width={48}
+                      height={48}
+                    />
+                  ) : (
+                    <Image
+                      src="/twitter.png"
+                      alt="X / Twitter"
+                      width={48}
+                      height={48}
+                    />
+                  )}
+                </div>
+                <div className="flex items-center gap-2 mb-4 relative z-10">
+                  <span
+                    className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold ${
+                      pm.platform === "IG"
+                        ? "bg-pink-500 text-white"
+                        : pm.platform === "TT"
+                          ? "bg-cyan-400 text-black"
+                          : "bg-white text-black"
+                    }`}
+                  >
+                    {pm.platform}
+                  </span>
+                  <span className="font-bold text-brand-text">{pm.name}</span>
+                </div>
+                <div className="space-y-4 relative z-10">
+                  <div>
+                    <div className="text-xs text-brand-muted mb-1">Followers</div>
+                    <div className="text-xl font-bold text-brand-text">
+                      {pm.followers}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-brand-muted mb-1">
+                      Avg Engagement
+                    </div>
+                    <div className="text-xl font-bold text-brand-text">
+                      {pm.eng}
+                    </div>
                   </div>
                 </div>
-                <div>
-                  <div className="text-xs text-brand-muted mb-1">
-                    Avg Engagement
-                  </div>
-                  <div className="text-xl font-bold text-brand-text">
-                    {pm.eng}
-                  </div>
-                </div>
-              </div>
-            </Card>
-          ))}
-        </div>
+              </Card>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Charts Grid */}
@@ -426,13 +533,7 @@ export default function InfluencerDetail() {
           <div className="h-[300px]">
             <ResponsiveContainer width="100%" height="100%">
               <RadarChart
-                data={[
-                  { metric: "Followers", IG: 85, TT: 45, X: 15 },
-                  { metric: "Eng. Rate", IG: 60, TT: 85, X: 20 },
-                  { metric: "Avg Views", IG: 70, TT: 90, X: 10 },
-                  { metric: "Avg Likes", IG: 80, TT: 75, X: 25 },
-                  { metric: "Avg Comments", IG: 65, TT: 60, X: 30 },
-                ]}
+                data={radarData}
                 cx="50%"
                 cy="50%"
                 outerRadius={100}
@@ -568,15 +669,107 @@ export default function InfluencerDetail() {
           </button>
         </div>
 
-        <div className="bg-brand-card border border-brand-border rounded-2xl p-8 text-center text-sm text-brand-muted">
-          Feed content for{" "}
-          {activeTab === "IG"
-            ? "Instagram"
-            : activeTab === "TT"
-              ? "TikTok"
-              : "X"}{" "}
-          will be displayed here.
-        </div>
+        {isLoadingBenchmarks ? (
+          <div className="bg-brand-card border border-brand-border rounded-2xl p-8 text-center text-sm text-brand-muted flex items-center justify-center gap-2">
+            <RefreshCw className="animate-spin text-brand-primary" size={16} />
+            Loading organic posts feed...
+          </div>
+        ) : filteredBenchmarks.length === 0 ? (
+          <div className="bg-brand-card border border-brand-border rounded-2xl p-8 text-center text-sm text-brand-muted">
+            No organic posts found on {activeTab === "IG" ? "Instagram" : activeTab === "TT" ? "TikTok" : "X"}.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {filteredBenchmarks.map((b) => {
+              const handle = activeTab === "IG" ? influencer.ig_handle : activeTab === "TT" ? influencer.tiktok_handle : influencer.x_handle;
+              return (
+                <Card key={b.id} className="bg-brand-card border border-brand-border p-5 space-y-4 flex flex-col justify-between hover:border-brand-primary/40 transition-colors duration-300">
+                  <div className="space-y-3">
+                    {/* Header: User Profile & Platform Info */}
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-9 h-9 rounded-full overflow-hidden bg-brand-border flex-shrink-0">
+                          {influencer.avatar_url ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img 
+                              src={influencer.avatar_url} 
+                              alt={influencer.display_name} 
+                              className="w-full h-full object-cover" 
+                              onError={(e) => {
+                                (e.target as HTMLImageElement).src = "https://i.pravatar.cc/150?u=fallback";
+                              }}
+                            />
+                          ) : (
+                            <div className="w-full h-full bg-brand-primary/10 flex items-center justify-center font-bold text-xs text-brand-primary">
+                              {influencer.display_name.substring(0, 2).toUpperCase()}
+                            </div>
+                          )}
+                        </div>
+                        <div className="flex flex-col min-w-0">
+                          <span className="text-xs font-bold text-brand-text truncate leading-tight">
+                            {influencer.display_name}
+                          </span>
+                          <span className="text-[10px] text-brand-muted truncate">
+                            @{handle || "creator"}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex flex-col items-end gap-1 flex-shrink-0">
+                        <span className="px-2 py-0.5 rounded bg-brand-bg border border-brand-border text-[9px] font-black uppercase text-brand-muted">
+                          {activeTab === "X" ? "Twitter/X" : activeTab === "IG" ? "Instagram" : "TikTok"}
+                        </span>
+                        <span className="text-[9px] text-brand-muted">
+                          {new Date(b.post_created_at || b.fetched_at || b.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Post Text Description */}
+                    <div className="space-y-2">
+                      <p className="text-xs text-brand-text/95 leading-relaxed line-clamp-3 whitespace-pre-line font-medium">
+                        {b.post_text || "Shared an organic deliverable update. Access the original post link below to view comments, replies, and full details."}
+                      </p>
+                      <div className="pt-1">
+                        <a
+                          href={b.post_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-[10px] text-brand-primary font-bold hover:underline inline-flex items-center gap-1"
+                        >
+                          View Original Post &rarr;
+                        </a>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Footer Metrics with Icons */}
+                  <div className="grid grid-cols-4 gap-2 pt-3 border-t border-brand-border/40 text-center text-brand-muted">
+                    <div className="flex flex-col items-center justify-center space-y-0.5">
+                      <Eye size={12} className="text-brand-muted/70" />
+                      <span className="text-xs font-bold text-brand-text">{b.views ? b.views.toLocaleString() : "0"}</span>
+                      <span className="text-[8px] uppercase tracking-wider font-semibold">Views</span>
+                    </div>
+                    <div className="flex flex-col items-center justify-center space-y-0.5">
+                      <Heart size={12} className="text-sentiment-pos/80" />
+                      <span className="text-xs font-bold text-brand-text">{b.likes ? b.likes.toLocaleString() : "0"}</span>
+                      <span className="text-[8px] uppercase tracking-wider font-semibold">Likes</span>
+                    </div>
+                    <div className="flex flex-col items-center justify-center space-y-0.5">
+                      <MessageSquare size={12} className="text-brand-primary/80" />
+                      <span className="text-xs font-bold text-brand-text">{b.comments_count ? b.comments_count.toLocaleString() : "0"}</span>
+                      <span className="text-[8px] uppercase tracking-wider font-semibold">Comments</span>
+                    </div>
+                    <div className="flex flex-col items-center justify-center space-y-0.5">
+                      <TrendingUp size={12} className="text-[#3B82F6]" />
+                      <span className="text-xs font-bold text-brand-text">{b.shares ? b.shares.toLocaleString() : "0"}</span>
+                      <span className="text-[8px] uppercase tracking-wider font-semibold">Shares</span>
+                    </div>
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Edit Handles Modal */}

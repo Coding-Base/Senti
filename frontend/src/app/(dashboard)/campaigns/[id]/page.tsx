@@ -83,6 +83,7 @@ export default function CampaignDetail() {
 
   // Link capture modal state
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isStopConfirmOpen, setIsStopConfirmOpen] = useState(false);
   const [campaignInfId, setCampaignInfId] = useState('');
   const [postUrl, setPostUrl] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -218,19 +219,36 @@ export default function CampaignDetail() {
   // Toggle Stop / Restart campaign
   const handleToggleCampaignStatus = async () => {
     if (!campaign) return;
+    if (campaign.status === 'ACTIVE') {
+      setIsStopConfirmOpen(true);
+    } else {
+      try {
+        setIsTogglingStatus(true);
+        await api.post(`/campaigns/${id}/restart/`);
+        await loadCampaign();
+        if (activeTab === 'analytics') {
+          await loadCampaignAnalytics();
+        }
+      } catch (err) {
+        console.error('Failed restarting campaign:', err);
+      } finally {
+        setIsTogglingStatus(false);
+      }
+    }
+  };
+
+  const executeStopCampaign = async () => {
+    if (!campaign) return;
     try {
       setIsTogglingStatus(true);
-      if (campaign.status === 'ACTIVE') {
-        await api.post(`/campaigns/${id}/stop/`);
-      } else {
-        await api.post(`/campaigns/${id}/restart/`);
-      }
+      setIsStopConfirmOpen(false);
+      await api.post(`/campaigns/${id}/stop/`);
       await loadCampaign();
       if (activeTab === 'analytics') {
         await loadCampaignAnalytics();
       }
     } catch (err) {
-      console.error('Failed toggling campaign status:', err);
+      console.error('Failed stopping campaign:', err);
     } finally {
       setIsTogglingStatus(false);
     }
@@ -467,26 +485,24 @@ export default function CampaignDetail() {
       <div className="border-b border-brand-border flex gap-6 text-sm font-medium">
         <button
           onClick={() => setActiveTab('overview')}
-            className={`pb-3 border-b-2 transition-colors ${
-              activeTab === 'overview'
-              ? 'border-brand-primary text-brand-text'
-              : 'border-transparent text-brand-muted hover:text-brand-text hover:border-brand-primary/30'
-            }`}
+          className={`pb-3 border-b-2 transition-colors relative cursor-pointer ${
+            activeTab === 'overview'
+            ? 'border-brand-primary text-brand-text'
+            : 'border-transparent text-brand-muted hover:text-brand-text hover:border-brand-primary/30'
+          }`}
         >
-          <Layers size={16} /> Overview & Deliverables
-          {activeTab === 'overview' && <div className="absolute bottom-[-1px] left-0 right-0 h-0.5 bg-brand-primary" />}
+          Overview & Deliverables
         </button>
 
         <button
           onClick={() => setActiveTab('analytics')}
-            className={`pb-3 border-b-2 transition-colors ${
-              activeTab === 'analytics'
-              ? 'border-brand-primary text-brand-text'
-              : 'border-transparent text-brand-muted hover:text-brand-text hover:border-brand-primary/30'
-            }`}
+          className={`pb-3 border-b-2 transition-colors relative cursor-pointer ${
+            activeTab === 'analytics'
+            ? 'border-brand-primary text-brand-text'
+            : 'border-transparent text-brand-muted hover:text-brand-text hover:border-brand-primary/30'
+          }`}
         >
-          <BarChart3 size={16} /> Campaign Analytics
-          {activeTab === 'analytics' && <div className="absolute bottom-[-1px] left-0 right-0 h-0.5 bg-brand-primary" />}
+          Campaign Analytics
         </button>
       </div>
 
@@ -1125,6 +1141,40 @@ export default function CampaignDetail() {
             Capture Link &amp; Start Audit
           </Button>
         </form>
+      </Modal>
+      {/* Stop Campaign Confirmation Modal */}
+      <Modal
+        isOpen={isStopConfirmOpen}
+        onClose={() => setIsStopConfirmOpen(false)}
+        title="Stop Campaign"
+      >
+        <div className="space-y-4 text-center">
+          <div className="w-12 h-12 rounded-full bg-sentiment-neg/10 flex items-center justify-center mx-auto text-sentiment-neg">
+            <AlertTriangle size={24} />
+          </div>
+          <div className="space-y-2">
+            <h4 className="text-sm font-bold text-brand-text">Are you sure you want to stop this campaign?</h4>
+            <p className="text-xs text-brand-muted leading-relaxed">
+              Stopping the campaign <strong>&quot;{campaign?.name}&quot;</strong> will pause all automated background scraper runs, sentiment audits, and comment health tracking alerts.
+            </p>
+          </div>
+          <div className="flex items-center gap-3 pt-2">
+            <Button
+              variant="secondary"
+              onClick={() => setIsStopConfirmOpen(false)}
+              className="flex-1 py-2 text-xs font-bold"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={executeStopCampaign}
+              isLoading={isTogglingStatus}
+              className="flex-1 py-2 text-xs font-bold bg-sentiment-neg hover:bg-red-700 text-white border-0"
+            >
+              Stop Campaign
+            </Button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

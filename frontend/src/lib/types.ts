@@ -57,6 +57,8 @@ export interface Influencer {
   consecutive_fetch_failures?: number;
   last_successful_fetch_at?: string;
   last_fetch_run_at?: string;
+  last_fetch_attempt_at?: string;
+  last_fetch_error?: string;
 }
 
 export interface TrackedPost {

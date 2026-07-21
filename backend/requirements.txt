@@ -6,6 +6,7 @@ celery
 redis
 nltk
 weasyprint
+matplotlib
 psycopg2-binary
 pydantic
 requests

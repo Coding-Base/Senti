@@ -15,10 +15,12 @@ import {
   ChevronLeft, 
   ChevronRight,
   RefreshCw,
-  Users
+  Users,
+  AlertTriangle
 } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
+import { Modal } from '@/components/ui/Modal';
 import { useAuthStore } from '@/stores/authStore';
 import { api } from '@/lib/api';
 import { Campaign, PaginatedResponse } from '@/lib/types';
@@ -42,6 +44,10 @@ export default function CampaignsList() {
   const [totalPages, setTotalPages] = useState(1);
 
   const [actionLoadingId, setActionLoadingId] = useState<number | null>(null);
+  
+  // Custom stop modal state
+  const [isStopModalOpen, setIsStopModalOpen] = useState(false);
+  const [campaignToStop, setCampaignToStop] = useState<Campaign | null>(null);
 
   // Load Campaigns from server with pagination & filters
   const fetchCampaigns = useCallback(async () => {
@@ -113,18 +119,34 @@ export default function CampaignsList() {
   // Toggle Stop / Restart campaign action
   const handleToggleStatus = async (e: React.MouseEvent, campaign: Campaign) => {
     e.stopPropagation(); // prevent row navigation
-    try {
-      setActionLoadingId(campaign.id);
-      if (campaign.status === 'ACTIVE') {
-        await api.post(`/campaigns/${campaign.id}/stop/`);
-      } else {
+    if (campaign.status === 'ACTIVE') {
+      setCampaignToStop(campaign);
+      setIsStopModalOpen(true);
+    } else {
+      try {
+        setActionLoadingId(campaign.id);
         await api.post(`/campaigns/${campaign.id}/restart/`);
+        await fetchCampaigns();
+      } catch (err) {
+        console.error('Failed to restart campaign:', err);
+      } finally {
+        setActionLoadingId(null);
       }
+    }
+  };
+
+  const executeStopCampaign = async () => {
+    if (!campaignToStop) return;
+    try {
+      setActionLoadingId(campaignToStop.id);
+      setIsStopModalOpen(false);
+      await api.post(`/campaigns/${campaignToStop.id}/stop/`);
       await fetchCampaigns();
     } catch (err) {
-      console.error('Failed to toggle campaign status:', err);
+      console.error('Failed to stop campaign:', err);
     } finally {
       setActionLoadingId(null);
+      setCampaignToStop(null);
     }
   };
 
@@ -336,7 +358,8 @@ export default function CampaignsList() {
                       </button>
                     </td>
                   </tr>
-                )})}
+                );
+              })}
               </tbody>
             </table>
           </div>
@@ -393,6 +416,40 @@ export default function CampaignsList() {
           </div>
         </div>
       </Card>
+      {/* Stop Campaign Confirmation Modal */}
+      <Modal
+        isOpen={isStopModalOpen}
+        onClose={() => { setIsStopModalOpen(false); setCampaignToStop(null); }}
+        title="Stop Campaign"
+      >
+        <div className="space-y-4 text-center">
+          <div className="w-12 h-12 rounded-full bg-sentiment-neg/10 flex items-center justify-center mx-auto text-sentiment-neg">
+            <AlertTriangle size={24} />
+          </div>
+          <div className="space-y-2">
+            <h4 className="text-sm font-bold text-brand-text">Are you sure you want to stop this campaign?</h4>
+            <p className="text-xs text-brand-muted leading-relaxed">
+              Stopping the campaign <strong>&quot;{campaignToStop?.name}&quot;</strong> will pause all automated background scraper runs, sentiment audits, and comment health tracking alerts.
+            </p>
+          </div>
+          <div className="flex items-center gap-3 pt-2">
+            <Button
+              variant="secondary"
+              onClick={() => { setIsStopModalOpen(false); setCampaignToStop(null); }}
+              className="flex-1 py-2 text-xs font-bold"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={executeStopCampaign}
+              isLoading={actionLoadingId === campaignToStop?.id}
+              className="flex-1 py-2 text-xs font-bold bg-sentiment-neg hover:bg-red-700 text-white border-0"
+            >
+              Stop Campaign
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

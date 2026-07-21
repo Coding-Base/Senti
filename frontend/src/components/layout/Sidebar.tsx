@@ -125,20 +125,27 @@ export const Sidebar: React.FC = () => {
       </nav>
 
       {/* Footer Profile Details */}
-      <div className="p-4 border-t border-brand-border">
+      <div className="p-4 border-t border-brand-border space-y-2">
         <div className="flex items-center justify-between p-2 rounded-xl hover:bg-brand-bg/50 cursor-pointer transition-colors group">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-full overflow-hidden bg-brand-border">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="https://i.pravatar.cc/150?u=a042581f4e29026704d" alt="User" className="w-full h-full object-cover" />
             </div>
-            <div className="flex items-center gap-1 text-sm font-medium text-brand-muted group-hover:text-white transition-colors">
-              <ChevronDown size={14} />
+            <div className="flex flex-col min-w-0">
+              <span className="text-xs font-semibold text-brand-text truncate max-w-[80px]">
+                {user?.email?.split('@')[0] || "User"}
+              </span>
+              <span className="text-[9px] text-brand-muted">Pro Plan</span>
             </div>
           </div>
-          <div className="px-3 py-1 rounded-full bg-[#1A1625] text-xs font-semibold text-brand-primary border border-brand-primary/20">
-            Pro Plan
-          </div>
+          <button
+            onClick={logout}
+            className="p-1.5 hover:bg-sentiment-neg/10 text-brand-muted hover:text-sentiment-neg rounded-lg transition-colors cursor-pointer"
+            title="Logout"
+          >
+            <LogOut size={16} />
+          </button>
         </div>
       </div>
     </aside>

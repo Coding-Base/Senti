@@ -20,7 +20,7 @@ class OrganicBenchmarkSerializer(serializers.ModelSerializer):
         model = OrganicBenchmark
         fields = (
             'id', 'platform', 'post_url', 'views', 'likes', 
-            'comments_count', 'shares', 'engagement_total', 'fetched_at'
+            'comments_count', 'shares', 'engagement_total', 'post_text', 'post_created_at', 'fetched_at'
         )
 
 
