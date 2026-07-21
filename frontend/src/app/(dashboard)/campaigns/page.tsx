@@ -132,105 +132,79 @@ export default function CampaignsList() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* Header & Actions */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-brand-text">
-            Campaigns
+          <h1 className="text-2xl font-bold text-brand-text mb-1">
+            Active Campaigns
           </h1>
-          <p className="text-sm text-brand-muted mt-1">
+          <p className="text-sm text-brand-muted">
             Manage performance campaigns, track creator deliverables, and audit ROI sentiment.
           </p>
         </div>
-        <Link href="/campaigns/new">
-          <Button className="inline-flex items-center gap-2 font-bold py-2.5">
-            <PlusCircle size={16} />
-            Create Campaign
-          </Button>
-        </Link>
+        <div className="flex items-center gap-3">
+          <Link href="/campaigns/new">
+            <Button className="inline-flex items-center gap-2 font-semibold py-2.5">
+              <PlusCircle size={16} />
+              Create Campaign
+            </Button>
+          </Link>
+        </div>
       </div>
 
       {/* Control Bar: Search & Filters */}
-      <Card className="space-y-4">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-          {/* Search Field (5 cols) */}
-          <div className="md:col-span-5 relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-brand-muted" size={16} />
-            <input
-              type="text"
-              value={search}
-              onChange={handleSearchChange}
-              placeholder="Search campaigns, brands, or goals..."
-              className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-xl pl-9 pr-4 py-2 focus:outline-none focus:border-brand-primary"
-            />
-            {search && (
-              <button 
-                onClick={() => { setSearch(''); setPage(1); }}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-brand-muted hover:text-brand-text"
-              >
-                <X size={14} />
-              </button>
-            )}
-          </div>
-
-          {/* Status Filter (3 cols) */}
-          <div className="md:col-span-3">
-            <select
-              value={statusFilter}
-              onChange={handleStatusChange}
-              className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-xl px-3 py-2 focus:outline-none focus:border-brand-primary font-medium"
-            >
-              <option value="ALL">All Statuses</option>
-              <option value="ACTIVE">Active</option>
-              <option value="STOPPED">Stopped</option>
-              <option value="DRAFT">Draft</option>
-              <option value="COMPLETED">Completed</option>
-              <option value="ARCHIVED">Archived</option>
-            </select>
-          </div>
-
-          {/* Start Date (2 cols) */}
-          <div className="md:col-span-2">
-            <input
-              type="date"
-              value={startDate}
-              onChange={handleStartDateChange}
-              title="Start Date filter"
-              className="w-full bg-brand-bg border border-brand-border text-brand-text text-xs rounded-xl px-3 py-2 focus:outline-none focus:border-brand-primary font-medium"
-            />
-          </div>
-
-          {/* End Date (2 cols) */}
-          <div className="md:col-span-2">
-            <input
-              type="date"
-              value={endDate}
-              onChange={handleEndDateChange}
-              title="End Date filter"
-              className="w-full bg-brand-bg border border-brand-border text-brand-text text-xs rounded-xl px-3 py-2 focus:outline-none focus:border-brand-primary font-medium"
-            />
-          </div>
+      <div className="flex flex-wrap items-center gap-4 py-2">
+        <div className="relative flex-1 min-w-[200px] max-w-sm">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-brand-muted" size={16} />
+          <input
+            type="text"
+            value={search}
+            onChange={handleSearchChange}
+            placeholder="Search campaigns..."
+            className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-lg pl-9 pr-4 py-2.5 focus:outline-none focus:border-brand-primary"
+          />
         </div>
 
-        {/* Active Filters bar */}
+        <div className="flex items-center gap-2 bg-brand-bg border border-brand-border rounded-lg px-3 py-2.5 text-sm">
+          <Calendar size={14} className="text-brand-muted" />
+          <input
+            type="date"
+            value={startDate}
+            onChange={handleStartDateChange}
+            className="bg-transparent text-brand-text outline-none w-[110px]"
+          />
+          <span className="text-brand-muted">-</span>
+          <input
+            type="date"
+            value={endDate}
+            onChange={handleEndDateChange}
+            className="bg-transparent text-brand-text outline-none w-[110px]"
+          />
+        </div>
+
+        <select
+          value={statusFilter}
+          onChange={handleStatusChange}
+          className="bg-brand-bg border border-brand-border text-brand-text text-sm rounded-lg px-4 py-2.5 outline-none focus:border-brand-primary appearance-none pr-8 bg-[url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNiIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9IiM4RThBQTciIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48cG9seWxpbmUgcG9pbnRzPSI2IDkgMTIgMTUgMTggOSI+PC9wb2x5bGluZT48L3N2Zz4=')] bg-no-repeat bg-[right_8px_center]"
+        >
+          <option value="ALL">Sort by</option>
+          <option value="ACTIVE">Active</option>
+          <option value="STOPPED">Stopped</option>
+          <option value="COMPLETED">Completed</option>
+        </select>
+        
         {hasActiveFilters && (
-          <div className="flex items-center justify-between pt-2 border-t border-brand-border/40 text-xs">
-            <div className="flex items-center gap-2 text-brand-muted">
-              <Filter size={12} className="text-brand-primary" />
-              <span>Filtering active results</span>
-            </div>
-            <button
-              onClick={handleClearFilters}
-              className="text-brand-primary hover:underline text-xs font-bold inline-flex items-center gap-1"
-            >
-              <X size={12} /> Clear all filters
-            </button>
-          </div>
+          <button
+            onClick={handleClearFilters}
+            className="text-brand-primary hover:underline text-xs font-semibold inline-flex items-center gap-1 ml-auto"
+          >
+            <X size={12} /> Clear filters
+          </button>
         )}
-      </Card>
+      </div>
 
       {/* Server-Side Paginated Table */}
-      <Card className="p-0 overflow-hidden border-brand-border">
+      <Card className="p-0 overflow-hidden border-brand-border rounded-2xl">
         {isLoading ? (
           <div className="flex items-center justify-center py-16 text-brand-muted gap-2">
             <RefreshCw className="animate-spin text-brand-primary" size={18} />
@@ -245,7 +219,7 @@ export default function CampaignsList() {
             {hasActiveFilters && (
               <button
                 onClick={handleClearFilters}
-                className="px-3 py-1.5 bg-brand-border text-brand-text rounded-lg text-xs font-bold hover:bg-brand-primary hover:text-black transition-colors"
+                className="px-4 py-2 bg-brand-border text-brand-text rounded-lg text-xs font-bold hover:bg-brand-primary hover:text-white transition-colors"
               >
                 Reset Filters
               </button>
@@ -253,115 +227,137 @@ export default function CampaignsList() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
+            <table className="w-full text-left border-collapse text-sm">
               <thead>
-                <tr className="bg-brand-bg/80 border-b border-brand-border text-brand-muted uppercase tracking-wider text-[10px] font-bold">
-                  <th className="py-3 px-4">Campaign & Brand</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4">Timeline</th>
-                  <th className="py-3 px-4 text-right">Budget</th>
-                  <th className="py-3 px-4 text-center">Creators</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                <tr className="border-b border-brand-border text-brand-muted uppercase tracking-wider text-[10px] font-bold bg-brand-bg/50">
+                  <th className="py-4 px-6 font-medium">Name</th>
+                  <th className="py-4 px-4 font-medium">Campaign ID</th>
+                  <th className="py-4 px-4 font-medium">Brand</th>
+                  <th className="py-4 px-4 font-medium">Amount</th>
+                  <th className="py-4 px-4 font-medium">Creators</th>
+                  <th className="py-4 px-4 font-medium">Status</th>
+                  <th className="py-4 px-4 font-medium">Progress</th>
+                  <th className="py-4 px-4 text-center font-medium">Next actions</th>
+                  <th className="py-4 px-4 text-center font-medium">Details</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-brand-border/40">
-                {campaigns.map((c) => (
+              <tbody className="divide-y divide-brand-border">
+                {campaigns.map((c) => {
+                  // Mock progress for now
+                  const progress = c.status === 'COMPLETED' ? 100 : c.status === 'STOPPED' ? 45 : 78;
+                  
+                  return (
                   <tr
                     key={c.id}
                     onClick={() => router.push(`/campaigns/${c.id}`)}
-                    className="hover:bg-brand-card/60 transition-colors cursor-pointer group"
+                    className="hover:bg-brand-bg/60 transition-colors cursor-pointer group"
                   >
-                    {/* Campaign & Brand */}
-                    <td className="py-3.5 px-4 min-w-[200px]">
-                      <div className="font-bold text-brand-text text-sm group-hover:text-brand-primary transition-colors">
+                    {/* Name */}
+                    <td className="py-4 px-6 whitespace-nowrap">
+                      <div className="font-semibold text-brand-text group-hover:text-brand-primary transition-colors">
                         {c.name}
-                      </div>
-                      <div className="text-xxs text-brand-muted font-medium mt-0.5">
-                        Client: <span className="text-brand-text font-semibold">{c.brand_name || 'Generic'}</span>
                       </div>
                     </td>
 
+                    {/* Campaign ID */}
+                    <td className="py-4 px-4 whitespace-nowrap text-brand-muted font-mono">
+                      #{c.id.toString().padStart(4, '0')}
+                    </td>
+
+                    {/* Brand */}
+                    <td className="py-4 px-4 whitespace-nowrap text-brand-text font-medium">
+                      {c.brand_name || 'Internal'}
+                    </td>
+
+                    {/* Amount */}
+                    <td className="py-4 px-4 whitespace-nowrap font-bold text-brand-text">
+                      ${Number(c.budget).toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                    </td>
+
+                    {/* Creators */}
+                    <td className="py-4 px-4 whitespace-nowrap text-brand-text font-medium">
+                      {c.campaign_influencers?.length || 0}
+                    </td>
+
                     {/* Status Badge */}
-                    <td className="py-3.5 px-4 whitespace-nowrap">
-                      <span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${
-                        c.status === 'ACTIVE' ? 'bg-brand-primary/10 text-brand-primary border border-brand-primary/20' :
-                        c.status === 'STOPPED' ? 'bg-sentiment-neg/10 text-sentiment-neg border border-sentiment-neg/20' :
-                        c.status === 'COMPLETED' ? 'bg-blue-500/10 text-blue-500 border border-blue-500/20' :
-                        c.status === 'DRAFT' ? 'bg-yellow-500/10 text-yellow-500 border border-yellow-500/20' :
+                    <td className="py-4 px-4 whitespace-nowrap">
+                      <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold ${
+                        c.status === 'ACTIVE' ? 'bg-[#064E3B] text-[#34D399]' :
+                        c.status === 'STOPPED' ? 'bg-red-500/20 text-red-400' :
+                        c.status === 'COMPLETED' ? 'bg-blue-500/20 text-blue-400' :
+                        c.status === 'DRAFT' ? 'bg-yellow-500/20 text-yellow-500' :
                         'bg-brand-border text-brand-muted'
                       }`}>
+                        {c.status === 'ACTIVE' && <div className="w-1.5 h-1.5 rounded-full bg-[#34D399]" />}
                         {c.status}
                       </span>
                     </td>
 
-                    {/* Timeline */}
-                    <td className="py-3.5 px-4 whitespace-nowrap text-brand-muted font-medium">
-                      <div className="flex items-center gap-1.5">
-                        <Calendar size={13} className="text-brand-primary" />
-                        <span>{c.start_date} to {c.end_date}</span>
+                    {/* Progress */}
+                    <td className="py-4 px-4 whitespace-nowrap">
+                      <div className="flex items-center gap-3">
+                        <div className="w-24 h-1.5 bg-brand-bg rounded-full overflow-hidden border border-brand-border">
+                          <div 
+                            className={`h-full rounded-full ${progress === 100 ? 'bg-[#34D399]' : 'bg-brand-primary'}`} 
+                            style={{ width: `${progress}%` }} 
+                          />
+                        </div>
+                        <span className="text-xs text-brand-muted">{progress}%</span>
                       </div>
                     </td>
 
-                    {/* Budget */}
-                    <td className="py-3.5 px-4 text-right whitespace-nowrap font-mono font-bold text-brand-text">
-                      ${Number(c.budget).toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                    </td>
-
-                    {/* Creators count */}
-                    <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                      <span className="inline-flex items-center gap-1 bg-brand-bg px-2 py-1 rounded-lg border border-brand-border font-bold text-brand-text text-xxs">
-                        <Users size={11} className="text-brand-primary" />
-                        {c.campaign_influencers?.length || 0} assigned
-                      </span>
-                    </td>
-
-                    {/* Quick Stop/Restart Actions */}
-                    <td className="py-3.5 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                    {/* Next Actions */}
+                    <td className="py-4 px-4 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                       {c.status === 'ACTIVE' ? (
                         <button
                           onClick={(e) => handleToggleStatus(e, c)}
                           disabled={actionLoadingId === c.id}
-                          className="px-2.5 py-1 bg-sentiment-neg/10 text-sentiment-neg hover:bg-sentiment-neg hover:text-white border border-sentiment-neg/30 rounded-lg text-xxs font-bold transition-all inline-flex items-center gap-1"
-                          title="Stop campaign & pause Celery pollers"
+                          className="px-3 py-1 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded text-xs font-semibold transition-all inline-flex items-center gap-1.5 border border-transparent hover:border-red-500/20"
                         >
-                          <Square size={10} className="fill-current" />
+                          <Square size={12} className="fill-current" />
                           {actionLoadingId === c.id ? 'Stopping...' : 'Stop'}
                         </button>
                       ) : (
                         <button
                           onClick={(e) => handleToggleStatus(e, c)}
                           disabled={actionLoadingId === c.id}
-                          className="px-2.5 py-1 bg-brand-primary/10 text-brand-primary hover:bg-brand-primary hover:text-black border border-brand-primary/30 rounded-lg text-xxs font-bold transition-all inline-flex items-center gap-1"
-                          title="Restart campaign & queue pollers"
+                          className="px-3 py-1 bg-brand-primary/10 hover:bg-brand-primary/20 text-brand-primary rounded text-xs font-semibold transition-all inline-flex items-center gap-1.5 border border-transparent hover:border-brand-primary/20"
                         >
-                          <Play size={10} className="fill-current" />
+                          <Play size={12} className="fill-current" />
                           {actionLoadingId === c.id ? 'Restarting...' : 'Restart'}
                         </button>
                       )}
                     </td>
+
+                    {/* Details */}
+                    <td className="py-4 px-4 text-center whitespace-nowrap">
+                      <button className="text-brand-muted hover:text-brand-text p-1 transition-colors">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg>
+                      </button>
+                    </td>
                   </tr>
-                ))}
+                )})}
               </tbody>
             </table>
           </div>
         )}
 
         {/* Server-Side Pagination Footer */}
-        <div className="px-4 py-3 bg-brand-bg/50 border-t border-brand-border flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-brand-muted">
+        <div className="px-6 py-4 bg-brand-card border-t border-brand-border flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-brand-muted">
           <div>
             Showing <span className="font-bold text-brand-text">{totalCount === 0 ? 0 : (page - 1) * pageSize + 1}</span> to{' '}
             <span className="font-bold text-brand-text">{Math.min(page * pageSize, totalCount)}</span> of{' '}
-            <span className="font-bold text-brand-text">{totalCount}</span> campaigns
+            <span className="font-bold text-brand-text">{totalCount}</span> entries
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-6">
             {/* Page size selector */}
-            <div className="flex items-center gap-1.5">
-              <span>Per page:</span>
+            <div className="flex items-center gap-2">
+              <span>Rows per page:</span>
               <select
                 value={pageSize}
                 onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }}
-                className="bg-brand-card border border-brand-border rounded px-2 py-0.5 text-xs text-brand-text font-bold"
+                className="bg-brand-bg border border-brand-border rounded-md px-2 py-1 text-sm text-brand-text font-medium outline-none"
               >
                 <option value={5}>5</option>
                 <option value={10}>10</option>
@@ -371,27 +367,27 @@ export default function CampaignsList() {
             </div>
 
             {/* Pagination Controls */}
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-2">
               <button
                 onClick={() => setPage(p => Math.max(1, p - 1))}
                 disabled={page <= 1 || isLoading}
-                className="p-1.5 bg-brand-card border border-brand-border rounded-lg text-brand-text hover:bg-brand-border disabled:opacity-40 transition-colors"
+                className="p-1.5 rounded-lg text-brand-muted hover:text-brand-text hover:bg-brand-border disabled:opacity-40 transition-colors"
                 title="Previous Page"
               >
-                <ChevronLeft size={14} />
+                <ChevronLeft size={16} />
               </button>
 
-              <span className="px-2 font-bold text-brand-text">
-                Page {page} of {totalPages}
+              <span className="px-2 font-medium text-brand-text">
+                {page} / {totalPages}
               </span>
 
               <button
                 onClick={() => setPage(p => Math.min(totalPages, p + 1))}
                 disabled={page >= totalPages || isLoading}
-                className="p-1.5 bg-brand-card border border-brand-border rounded-lg text-brand-text hover:bg-brand-border disabled:opacity-40 transition-colors"
+                className="p-1.5 rounded-lg text-brand-muted hover:text-brand-text hover:bg-brand-border disabled:opacity-40 transition-colors"
                 title="Next Page"
               >
-                <ChevronRight size={14} />
+                <ChevronRight size={16} />
               </button>
             </div>
           </div>

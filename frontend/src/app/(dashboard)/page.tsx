@@ -3,48 +3,36 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { 
-  TrendingUp, 
-  TrendingDown, 
-  Users, 
-  DollarSign, 
-  Eye, 
-  AlertTriangle,
-  ArrowRight,
-  PlusCircle,
-  Activity,
-  Layers,
-  CheckCircle2,
-  AlertCircle
+  MoreVertical,
 } from 'lucide-react';
 import {
-  AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid,
-  Tooltip, Legend, ResponsiveContainer
+  AreaChart, Area, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid,
+  Tooltip, ResponsiveContainer
 } from 'recharts';
 import { Card } from '@/components/ui/Card';
 import { ChartWrapper } from '@/components/charts/ChartWrapper';
-import { SentimentGauge } from '@/components/sentiment/SentimentGauge';
 import { useAuthStore } from '@/stores/authStore';
-import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { api } from '@/lib/api';
 import { Campaign, Influencer } from '@/lib/types';
 
-// Mock data for 7-day sentiment trend
-const sentimentTrendData = [
-  { day: 'Mon', positive: 72, neutral: 18, negative: 10 },
-  { day: 'Tue', positive: 68, neutral: 20, negative: 12 },
-  { day: 'Wed', positive: 75, neutral: 16, negative: 9 },
-  { day: 'Thu', positive: 64, neutral: 22, negative: 14 },
-  { day: 'Fri', positive: 80, neutral: 13, negative: 7 },
-  { day: 'Sat', positive: 78, neutral: 15, negative: 7 },
-  { day: 'Sun', positive: 82, neutral: 12, negative: 6 },
+// Mock data for Engagement Trends
+const engagementTrendData = [
+  { day: '0', value: 25 },
+  { day: '5', value: 40 },
+  { day: '10', value: 35 },
+  { day: '15', value: 50 },
+  { day: '20', value: 52 },
+  { day: '25', value: 75 },
+  { day: '30', value: 58 },
+  { day: '35', value: 65 },
+  { day: '40', value: 55 },
+  { day: '45', value: 78 },
 ];
 
-// Mock data for campaign performance
-const campaignPerformanceData = [
-  { name: 'Summer Launch', views: 45200, likes: 3800, comments: 920 },
-  { name: 'Fall Collection', views: 32100, likes: 2600, comments: 540 },
-  { name: 'Holiday Push', views: 58400, likes: 5100, comments: 1340 },
-  { name: 'Brand Collab', views: 21800, likes: 1900, comments: 380 },
+const sentimentPieData = [
+  { name: 'Positive', value: 60, color: '#10B981' }, // Green
+  { name: 'Neutral', value: 25, color: '#64748B' }, // Grey
+  { name: 'Negative', value: 15, color: '#EF4444' }, // Red
 ];
 
 const chartTooltipStyle = {
@@ -59,10 +47,13 @@ const chartTooltipStyle = {
   labelStyle: { color: '#8E8AA7', fontWeight: 700 },
 };
 
+// Mini sparkline data for cards
+const sparklineData = [
+  { value: 10 }, { value: 15 }, { value: 12 }, { value: 20 }, { value: 18 }, { value: 25 }, { value: 22 }
+];
+
 export default function DashboardHome() {
   const { activeWorkspace, user } = useAuthStore();
-  const { activeBrand } = useWorkspaceStore();
-
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [influencers, setInfluencers] = useState<Influencer[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -87,306 +78,219 @@ export default function DashboardHome() {
       }
     }
     loadData();
-  }, [activeWorkspace, activeBrand]);
+  }, [activeWorkspace]);
 
   // Aggregate Metrics
   const activeCount = campaigns.filter(c => c.status === 'ACTIVE').length;
-  const totalBudget = campaigns.reduce((acc, c) => acc + Number(c.budget), 0);
   const avgCentiScore = influencers.length > 0 
     ? Math.round(influencers.reduce((acc, i) => acc + i.centi_score, 0) / influencers.length)
-    : 78;
+    : 97; // Default to 97 to match mockup
 
-  // Comments counts for gauge
-  const sentimentStats = {
-    positive: 1540,
-    neutral: 420,
-    negative: 140
+  // Current Date Formatting
+  const currentDate = new Date().toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric'
+  });
+
+  const getGreeting = () => {
+    const hour = new Date().getHours();
+    if (hour < 12) return 'Good morning';
+    if (hour < 18) return 'Good afternoon';
+    return 'Good evening';
   };
 
-  // Modern Alert categories
-  const alerts = [
-    { type: 'danger', icon: AlertTriangle, text: 'Budget limit near: Campaign "Summer Launch 2026" has utilized 92% of allocation with 6 days left.' },
-    { type: 'warning', icon: AlertCircle, text: 'Negative spike (+14%) detected in comments on TikTok Reel by @julie_creative.' },
-    { type: 'success', icon: CheckCircle2, text: 'Scrape pipeline successfully indexed 10 latest organic posts for @sam_design.' },
-  ];
+  const displayName = user?.email ? user.email.split('@')[0] : 'Admin';
 
   return (
-    <div className="space-y-10">
-      {/* Top Banner / Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-brand-border/40 pb-6">
-        <div>
-          <h1 className="text-3xl font-extrabold tracking-tight bg-gradient-to-r from-brand-text to-brand-muted bg-clip-text text-transparent">
-            Workspace Dashboard
-          </h1>
-          <p className="text-xs text-brand-muted mt-1.5 font-medium">
-            Real-time analytics, proprietary Centi Scores, and sentiment monitoring for{' '}
-            <span className="text-brand-primary font-semibold">{activeWorkspace?.name || 'Workspace'}</span>.
-          </p>
-        </div>
-        
-        <Link href="/campaigns/new">
-          <button className="relative group overflow-hidden rounded-xl bg-brand-primary p-px font-bold text-brand-bg transition-all duration-300 hover:shadow-[0_0_20px_rgba(139,92,246,0.3)]">
-            <span className="relative flex items-center gap-2 px-5 py-2.5 bg-brand-primary text-brand-bg rounded-[11px] text-xs font-bold group-hover:bg-brand-primary-hover transition-colors">
-              <PlusCircle size={14} />
-              Create Campaign
-            </span>
-          </button>
-        </Link>
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="pb-2">
+        <h1 className="text-2xl font-bold text-brand-text mb-1">
+          {getGreeting()}, {displayName.charAt(0).toUpperCase() + displayName.slice(1)}
+        </h1>
+        <p className="text-sm text-brand-muted">
+          Current date, {currentDate}
+        </p>
       </div>
 
       {/* Primary Metrics Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        {/* Total Budget Card */}
-        <Card hoverable className="relative overflow-hidden group flex flex-col justify-between min-h-[120px] bg-gradient-to-br from-brand-card to-brand-card/85">
-          <div className="flex items-start justify-between">
-            <div className="space-y-1">
-              <span className="text-xxs uppercase tracking-widest text-brand-muted font-bold block">
-                Total Budget
-              </span>
-              <span className="text-2xl font-black text-brand-text">
-                ${totalBudget.toLocaleString() || '120,000'}
-              </span>
-            </div>
-            <div className="bg-brand-primary/10 p-2.5 rounded-xl text-brand-primary group-hover:scale-110 transition-transform duration-300">
-              <DollarSign size={18} />
-            </div>
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        {/* Total Creators Card */}
+        <Card className="bg-brand-card border border-brand-border p-5 relative overflow-hidden flex flex-col justify-between h-[120px]">
+          <div className="flex justify-between items-start">
+            <span className="text-sm font-medium text-brand-text">Total Creators</span>
+            <button className="text-brand-muted hover:text-brand-text transition-colors"><MoreVertical size={16} /></button>
           </div>
-          <div className="text-xxs text-brand-muted font-medium pt-2 border-t border-brand-border/20 mt-3">
-            Across {campaigns.length} campaigns
-          </div>
-        </Card>
-
-        {/* Creators Rostered Card */}
-        <Card hoverable className="relative overflow-hidden group flex flex-col justify-between min-h-[120px] bg-gradient-to-br from-brand-card to-brand-card/85">
-          <div className="flex items-start justify-between">
-            <div className="space-y-1">
-              <span className="text-xxs uppercase tracking-widest text-brand-muted font-bold block">
-                Creators Rostered
-              </span>
-              <span className="text-2xl font-black text-brand-text">
-                {influencers.length || '12'}
-              </span>
+          <div className="flex items-end justify-between">
+            <span className="text-3xl font-bold text-brand-text">
+              {influencers.length > 0 ? influencers.length.toLocaleString() : '1,636'}
+            </span>
+            <div className="w-24 h-10">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={sparklineData}>
+                  <defs>
+                    <linearGradient id="sparklineGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#8B5CF6" stopOpacity={0.8}/>
+                      <stop offset="95%" stopColor="#8B5CF6" stopOpacity={0}/>
+                    </linearGradient>
+                  </defs>
+                  <Area type="monotone" dataKey="value" stroke="#8B5CF6" fill="url(#sparklineGrad)" strokeWidth={2} />
+                </AreaChart>
+              </ResponsiveContainer>
             </div>
-            <div className="bg-blue-500/10 p-2.5 rounded-xl text-blue-400 group-hover:scale-110 transition-transform duration-300">
-              <Users size={18} />
-            </div>
-          </div>
-          <div className="text-xxs text-brand-muted font-medium pt-2 border-t border-brand-border/20 mt-3">
-            Monitoring profile baselines
           </div>
         </Card>
 
         {/* Active Campaigns Card */}
-        <Card hoverable className="relative overflow-hidden group flex flex-col justify-between min-h-[120px] bg-gradient-to-br from-brand-card to-brand-card/85">
-          <div className="flex items-start justify-between">
-            <div className="space-y-1">
-              <span className="text-xxs uppercase tracking-widest text-brand-muted font-bold block">
-                Active Campaigns
-              </span>
-              <span className="text-2xl font-black text-brand-text flex items-center gap-2">
-                {activeCount || '3'}
-                <span className="h-2 w-2 rounded-full bg-brand-primary animate-pulse inline-block" />
-              </span>
-            </div>
-            <div className="bg-purple-500/10 p-2.5 rounded-xl text-purple-400 group-hover:scale-110 transition-transform duration-300">
-              <Layers size={18} />
-            </div>
+        <Card className="bg-brand-card border border-brand-border p-5 relative overflow-hidden flex flex-col justify-between h-[120px]">
+          <div className="flex justify-between items-start">
+            <span className="text-sm font-medium text-brand-text">Active Campaigns</span>
+            <button className="text-brand-muted hover:text-brand-text transition-colors"><MoreVertical size={16} /></button>
           </div>
-          <div className="text-xxs text-brand-muted font-medium pt-2 border-t border-brand-border/20 mt-3">
-            In progress tracking
+          <div className="flex items-end justify-between">
+            <span className="text-3xl font-bold text-brand-text">
+              {activeCount > 0 ? activeCount : '24'}
+            </span>
           </div>
         </Card>
 
-        {/* Avg Centi Score Card */}
-        <Card hoverable className="relative overflow-hidden group flex flex-col justify-between min-h-[120px] bg-gradient-to-br from-brand-card to-brand-card/85">
-          <div className="flex items-start justify-between">
-            <div className="space-y-1">
-              <span className="text-xxs uppercase tracking-widest text-brand-muted font-bold block">
-                Avg Centi Score
-              </span>
-              <span className="text-2xl font-black text-brand-text flex items-center gap-2">
-                {avgCentiScore}
-                <span className="text-xxs text-brand-primary font-bold flex items-center gap-0.5 bg-brand-primary/10 px-1.5 py-0.5 rounded-md">
-                  <TrendingUp size={10} /> +2.4%
-                </span>
-              </span>
-            </div>
-            <div className="bg-brand-primary/10 p-2.5 rounded-xl text-brand-primary group-hover:scale-110 transition-transform duration-300">
-              <Activity size={18} />
+        {/* Avg CentiScore Card */}
+        <Card className="bg-brand-card border border-brand-primary/30 p-5 relative overflow-hidden flex flex-col justify-between h-[120px] shadow-[0_0_30px_rgba(139,92,246,0.15)]">
+          <div className="flex justify-between items-start z-10">
+            <span className="text-sm font-medium text-brand-text">Avg CentiScore</span>
+            <button className="text-brand-muted hover:text-brand-text transition-colors"><MoreVertical size={16} /></button>
+          </div>
+          <div className="absolute -bottom-6 left-1/2 -translate-x-1/2 w-32 h-32">
+            {/* Simple CSS gauge representation */}
+            <div className="relative w-full h-full flex items-center justify-center">
+              <div className="absolute w-full h-full rounded-full border-[6px] border-[#2A244D]" />
+              <div 
+                className="absolute w-full h-full rounded-full border-[6px] border-brand-primary border-b-transparent border-l-transparent rotate-45" 
+                style={{ clipPath: 'polygon(0 0, 100% 0, 100% 50%, 0 50%)' }}
+              />
+              <span className="text-3xl font-bold text-brand-primary mt-2">{avgCentiScore}</span>
             </div>
           </div>
-          <div className="text-xxs text-brand-muted font-medium pt-2 border-t border-brand-border/20 mt-3">
-            Weighted roster average
+        </Card>
+
+        {/* Sentiment Health Card */}
+        <Card className="bg-brand-card border border-brand-border p-5 relative flex flex-col justify-between h-[120px]">
+          <div className="flex justify-between items-start">
+            <span className="text-sm font-medium text-brand-text">Sentiment Health</span>
+            <button className="text-brand-muted hover:text-brand-text transition-colors"><MoreVertical size={16} /></button>
+          </div>
+          <div className="flex items-end">
+            <div className="bg-[#064E3B] border border-[#047857]/50 text-[#34D399] px-3 py-1.5 rounded-full flex items-center gap-2 font-medium text-sm">
+              <div className="w-2 h-2 rounded-full bg-[#34D399]" />
+              Positive
+            </div>
           </div>
         </Card>
       </div>
 
-      {/* Middle Layout: Interactive Sentiment Gauge & Notifications */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Live Sentiment Card */}
-        <Card className="lg:col-span-1 flex flex-col justify-between bg-brand-card/80 backdrop-blur-md">
-          <div className="border-b border-brand-border/30 pb-3 mb-4 w-full">
-            <h3 className="text-xs font-bold text-brand-text uppercase tracking-wider text-brand-muted">
-              Live Sentiment Meter
-            </h3>
+      {/* Charts Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        {/* Engagement Trends */}
+        <Card className="lg:col-span-2 bg-brand-card border border-brand-border p-5 flex flex-col">
+          <div className="flex justify-between items-center mb-6">
+            <h3 className="text-sm font-medium text-brand-text">Engagement Trends</h3>
+            <select className="bg-brand-bg border border-brand-border text-xs text-brand-muted rounded-md px-2 py-1 outline-none">
+              <option>Past 30 days</option>
+              <option>Past 7 days</option>
+            </select>
           </div>
-          <div className="py-4">
-            <SentimentGauge 
-              positive={sentimentStats.positive} 
-              neutral={sentimentStats.neutral} 
-              negative={sentimentStats.negative} 
-            />
+          <div className="flex-1 min-h-[250px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={engagementTrendData} margin={{ top: 10, right: 0, left: -20, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="colorValue" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#8B5CF6" stopOpacity={0.5}/>
+                    <stop offset="95%" stopColor="#8B5CF6" stopOpacity={0}/>
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#2A244D" />
+                <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: '#8E8AA7', fontSize: 11 }} dy={10} />
+                <YAxis axisLine={false} tickLine={false} tick={{ fill: '#8E8AA7', fontSize: 11 }} dx={-10} />
+                <Tooltip {...chartTooltipStyle} />
+                <Area type="monotone" dataKey="value" stroke="#8B5CF6" strokeWidth={3} fillOpacity={1} fill="url(#colorValue)" />
+              </AreaChart>
+            </ResponsiveContainer>
           </div>
         </Card>
 
-        {/* System Notifications/Alerts */}
-        <Card className="lg:col-span-2 flex flex-col justify-between bg-brand-card/80 backdrop-blur-md">
-          <div className="border-b border-brand-border/30 pb-3 mb-4">
-            <h3 className="text-xs font-bold text-brand-text uppercase tracking-wider text-brand-muted">
-              Intelligent Campaign Alerts
-            </h3>
-          </div>
-          
-          <div className="space-y-4 flex-1">
-            {alerts.map((alert, idx) => {
-              const Icon = alert.icon;
-              return (
-                <div 
-                  key={idx} 
-                  className={`flex items-start gap-4 p-4 rounded-xl border transition-colors duration-200 ${
-                    alert.type === 'danger' ? 'bg-sentiment-neg/5 border-sentiment-neg/20 hover:bg-sentiment-neg/10' :
-                    alert.type === 'warning' ? 'bg-yellow-500/5 border-yellow-500/20 hover:bg-yellow-500/10' :
-                    'bg-brand-primary/5 border-brand-primary/20 hover:bg-brand-primary/10'
-                  }`}
+        {/* Sentiment Distribution */}
+        <Card className="lg:col-span-1 bg-brand-card border border-brand-border p-5 flex flex-col items-center">
+          <h3 className="text-sm font-medium text-brand-text w-full text-left mb-4">Sentiment Distribution</h3>
+          <div className="flex-1 w-full flex items-center justify-center min-h-[200px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={sentimentPieData}
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={60}
+                  outerRadius={90}
+                  paddingAngle={0}
+                  dataKey="value"
+                  stroke="none"
                 >
-                  <div className={`p-2 rounded-lg ${
-                    alert.type === 'danger' ? 'bg-sentiment-neg/10 text-sentiment-neg' :
-                    alert.type === 'warning' ? 'bg-yellow-500/10 text-yellow-500' :
-                    'bg-brand-primary/10 text-brand-primary'
-                  }`}>
-                    <Icon size={16} />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs font-semibold text-brand-text leading-relaxed">
-                      {alert.text}
-                    </p>
-                  </div>
-                </div>
-              );
-            })}
+                  {sentimentPieData.map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={entry.color} />
+                  ))}
+                </Pie>
+                <Tooltip {...chartTooltipStyle} />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+          {/* Legend */}
+          <div className="flex items-center justify-center gap-4 mt-4 text-xs text-brand-muted">
+            <div className="flex items-center gap-1.5"><div className="w-2 h-2 rounded-full bg-[#10B981]" /> Positive</div>
+            <div className="flex items-center gap-1.5"><div className="w-2 h-2 rounded-full bg-[#64748B]" /> Neutral</div>
+            <div className="flex items-center gap-1.5"><div className="w-2 h-2 rounded-full bg-[#EF4444]" /> Negative</div>
           </div>
         </Card>
       </div>
 
-      {/* Campaigns Listing Card */}
-      <Card className="bg-brand-card/80 backdrop-blur-md">
-        <div className="flex items-center justify-between border-b border-brand-border/30 pb-4 mb-4">
-          <h3 className="text-xs font-bold text-brand-text uppercase tracking-wider text-brand-muted">
-            Active Campaigns Overview
-          </h3>
-          <Link href="/campaigns" className="text-xs font-bold text-brand-primary hover:text-brand-primary-hover transition-colors flex items-center gap-1.5">
-            View All Campaigns <ArrowRight size={12} />
-          </Link>
+      {/* Recent Activity */}
+      <div className="pt-4">
+        <h3 className="text-sm font-bold text-brand-text mb-4">Recent Activity</h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-6 relative">
+          {/* Vertical line connecting timeline */}
+          <div className="absolute left-1.5 top-2 bottom-2 w-px bg-brand-border hidden md:block" />
+          
+          <div className="flex gap-4 relative">
+            <div className="w-3 h-3 mt-1.5 rounded-full bg-brand-primary shadow-[0_0_10px_rgba(139,92,246,0.5)] z-10" />
+            <div>
+              <p className="text-sm text-brand-text">Recent scraping completed.</p>
+              <p className="text-xs text-brand-muted mt-0.5">22 minutes ago</p>
+            </div>
+          </div>
+
+          <div className="flex gap-4 relative">
+            <div className="w-3 h-3 mt-1.5 rounded-full bg-brand-primary shadow-[0_0_10px_rgba(139,92,246,0.5)] z-10" />
+            <div>
+              <p className="text-sm text-brand-text">Campaign updates in new Sentimentri marketing.</p>
+              <p className="text-xs text-brand-muted mt-0.5">19 minutes ago</p>
+            </div>
+          </div>
+
+          <div className="flex gap-4 relative">
+            <div className="w-3 h-3 mt-1.5 rounded-full bg-brand-primary shadow-[0_0_10px_rgba(139,92,246,0.5)] z-10" />
+            <div>
+              <p className="text-sm text-brand-text">Campaign updates in new Sentimentri.</p>
+              <p className="text-xs text-brand-muted mt-0.5">10 minutes ago</p>
+            </div>
+          </div>
+
+          <div className="flex gap-4 relative">
+            <div className="w-3 h-3 mt-1.5 rounded-full bg-brand-primary shadow-[0_0_10px_rgba(139,92,246,0.5)] z-10" />
+            <div>
+              <p className="text-sm text-brand-text">Campaign updates in new Sentiment marketing.</p>
+              <p className="text-xs text-brand-muted mt-0.5">13 minutes ago</p>
+            </div>
+          </div>
         </div>
-
-        {campaigns.length === 0 ? (
-          <div className="text-center py-12 text-brand-muted text-xs">
-            No active campaigns found. Get started by creating your first campaign!
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-brand-border text-xxs uppercase tracking-wider text-brand-muted font-bold">
-                  <th className="pb-3">Campaign Name</th>
-                  <th className="pb-3">Brand</th>
-                  <th className="pb-3">Budget</th>
-                  <th className="pb-3">Status</th>
-                  <th className="pb-3">Start Date</th>
-                  <th className="pb-3">End Date</th>
-                </tr>
-              </thead>
-              <tbody className="text-xs divide-y divide-brand-border/30">
-                {campaigns.map((c) => (
-                  <tr key={c.id} className="hover:bg-brand-card/40 transition-colors duration-150">
-                    <td className="py-4 font-bold text-brand-text">{c.name}</td>
-                    <td className="py-4 text-brand-muted font-medium">{c.brand_name || 'Generic'}</td>
-                    <td className="py-4 font-bold text-brand-text">${Number(c.budget).toLocaleString()}</td>
-                    <td className="py-4">
-                      <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xxs font-extrabold ${
-                        c.status === 'ACTIVE' ? 'bg-brand-primary/10 text-brand-primary' :
-                        c.status === 'COMPLETED' ? 'bg-blue-500/10 text-blue-400' :
-                        'bg-brand-border text-brand-muted'
-                      }`}>
-                        {c.status === 'ACTIVE' && <span className="h-1.5 w-1.5 rounded-full bg-brand-primary animate-pulse" />}
-                        {c.status}
-                      </span>
-                    </td>
-                    <td className="py-4 text-brand-muted font-medium">{c.start_date}</td>
-                    <td className="py-4 text-brand-muted font-medium">{c.end_date}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
-
-      {/* Sentiment Trend & Campaign Performance Charts */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* 7-Day Sentiment Trend Area Chart */}
-        <ChartWrapper
-          title="7-Day Sentiment Trend"
-          subtitle="Positive, neutral, and negative sentiment % over the past week"
-          height={300}
-        >
-          <ResponsiveContainer width="100%" height={300}>
-            <AreaChart data={sentimentTrendData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
-              <defs>
-                <linearGradient id="gradPos" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#10B981" stopOpacity={0.3} />
-                  <stop offset="95%" stopColor="#10B981" stopOpacity={0} />
-                </linearGradient>
-                <linearGradient id="gradNeu" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#64748B" stopOpacity={0.3} />
-                  <stop offset="95%" stopColor="#64748B" stopOpacity={0} />
-                </linearGradient>
-                <linearGradient id="gradNeg" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#EF4444" stopOpacity={0.3} />
-                  <stop offset="95%" stopColor="#EF4444" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#1B182F" />
-              <XAxis dataKey="day" tick={{ fill: '#8E8AA7', fontSize: 11 }} axisLine={{ stroke: '#1B182F' }} />
-              <YAxis tick={{ fill: '#8E8AA7', fontSize: 11 }} axisLine={{ stroke: '#1B182F' }} />
-              <Tooltip {...chartTooltipStyle} />
-              <Legend iconType="circle" wrapperStyle={{ fontSize: '11px', color: '#8E8AA7' }} />
-              <Area type="monotone" dataKey="positive" stroke="#10B981" fill="url(#gradPos)" strokeWidth={2} name="Positive" />
-              <Area type="monotone" dataKey="neutral" stroke="#64748B" fill="url(#gradNeu)" strokeWidth={2} name="Neutral" />
-              <Area type="monotone" dataKey="negative" stroke="#EF4444" fill="url(#gradNeg)" strokeWidth={2} name="Negative" />
-            </AreaChart>
-          </ResponsiveContainer>
-        </ChartWrapper>
-
-        {/* Campaign Performance Bar Chart */}
-        <ChartWrapper
-          title="Campaign Engagement"
-          subtitle="Views, likes, and comments across campaigns"
-          height={300}
-        >
-          <ResponsiveContainer width="100%" height={300}>
-            <BarChart data={campaignPerformanceData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#1B182F" />
-              <XAxis dataKey="name" tick={{ fill: '#8E8AA7', fontSize: 10 }} axisLine={{ stroke: '#1B182F' }} />
-              <YAxis tick={{ fill: '#8E8AA7', fontSize: 11 }} axisLine={{ stroke: '#1B182F' }} />
-              <Tooltip {...chartTooltipStyle} />
-              <Legend iconType="circle" wrapperStyle={{ fontSize: '11px', color: '#8E8AA7' }} />
-              <Bar dataKey="views" fill="#8B5CF6" radius={[4, 4, 0, 0]} name="Views" />
-              <Bar dataKey="likes" fill="#A78BFA" radius={[4, 4, 0, 0]} name="Likes" />
-              <Bar dataKey="comments" fill="#10B981" radius={[4, 4, 0, 0]} name="Comments" />
-            </BarChart>
-          </ResponsiveContainer>
-        </ChartWrapper>
       </div>
     </div>
   );

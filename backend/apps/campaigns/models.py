@@ -26,6 +26,7 @@ class Campaign(models.Model):
     start_date = models.DateField()
     end_date = models.DateField()
     goal = models.TextField(blank=True, null=True)
+    roi_estimate = models.DecimalField(max_digits=5, decimal_places=2, default=0.00)
     status = models.CharField(
         max_length=15,
         choices=Statuses.choices,

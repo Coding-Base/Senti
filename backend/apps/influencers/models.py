@@ -19,6 +19,8 @@ class Influencer(models.Model):
     centi_score = models.IntegerField(default=0)
     sentiment_rating = models.CharField(max_length=20, default='NEUTRAL')
     fake_follower_score = models.IntegerField(default=0)
+    consistency_score = models.IntegerField(default=0)
+    reach_score = models.IntegerField(default=0)
     
     # Sync tracking fields
     next_poll_at = models.DateTimeField(blank=True, null=True)

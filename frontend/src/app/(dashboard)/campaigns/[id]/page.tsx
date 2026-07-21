@@ -8,7 +8,11 @@ import {
   PlusCircle, 
   Calendar, 
   DollarSign, 
-  Link as LinkIcon,
+  ExternalLink as LinkIcon,
+  TrendingUp, 
+  Trash2,
+  StopCircle,
+  PlayCircle,
   Download,
   AlertTriangle,
   Play,
@@ -20,11 +24,13 @@ import {
   Clock,
   Cpu,
   RefreshCw,
-  TrendingUp,
+  MoreVertical,
+  ChevronDown,
   Layers,
   BarChart3,
   Users
 } from 'lucide-react';
+import Image from 'next/image';
 import {
   PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid,
   Tooltip, Legend, ResponsiveContainer
@@ -98,10 +104,10 @@ export default function CampaignDetail() {
       const wsId = data.workspace || activeWorkspace?.id;
       if (wsId) {
         try {
-          const infs = await api.get<Influencer[]>('/influencers/', {
+          const infs = await api.get<any>('/influencers/', {
             params: { workspace_id: wsId }
           });
-          setWorkspaceInfluencers(infs);
+          setWorkspaceInfluencers(Array.isArray(infs) ? infs : (infs.results || []));
         } catch (e) {
           console.error('Failed to load workspace influencers:', e);
         }
@@ -398,19 +404,20 @@ export default function CampaignDetail() {
         <div>
           <div className="flex items-center gap-3">
             <h1 className="text-2xl font-bold text-brand-text">{campaign.name}</h1>
-            <span className={`px-2.5 py-0.5 rounded-full text-xxs font-black uppercase tracking-wider ${
-              campaign.status === 'ACTIVE' ? 'bg-brand-primary/10 text-brand-primary border border-brand-primary/20' :
-              campaign.status === 'STOPPED' ? 'bg-sentiment-neg/10 text-sentiment-neg border border-sentiment-neg/20' :
-              campaign.status === 'COMPLETED' ? 'bg-blue-500/10 text-blue-500 border border-blue-500/20' :
-              'bg-brand-border text-brand-muted'
+            <span className={`px-2.5 py-0.5 rounded-full text-xxs font-black uppercase tracking-wider flex items-center gap-1.5 ${
+              campaign.status === 'ACTIVE' ? 'bg-[#064E3B] text-[#34D399]' :
+              campaign.status === 'STOPPED' ? 'bg-red-500/20 text-red-400' :
+              campaign.status === 'COMPLETED' ? 'bg-blue-500/20 text-blue-400' :
+              'bg-[#334155] text-slate-300'
             }`}>
+              {campaign.status === 'ACTIVE' && <div className="w-1.5 h-1.5 rounded-full bg-[#34D399]" />}
               {campaign.status}
             </span>
           </div>
-          <div className="flex flex-wrap items-center gap-4 mt-2 text-xs text-brand-muted">
-            <span className="flex items-center gap-1"><Calendar size={14} className="text-brand-primary" /> {campaign.start_date} to {campaign.end_date}</span>
-            <span className="flex items-center gap-1"><DollarSign size={14} className="text-brand-primary" /> Budget: ${Number(campaign.budget).toLocaleString()}</span>
-            <span className="flex items-center gap-1"><Users size={14} className="text-brand-primary" /> Client: {campaign.brand_name || 'Generic'}</span>
+          <div className="flex flex-wrap items-center gap-4 mt-2 text-sm text-brand-muted">
+            <span className="flex items-center gap-1"><Calendar size={14} className="text-brand-muted" /> {campaign.start_date} to {campaign.end_date}</span>
+            <span className="flex items-center gap-1"><DollarSign size={14} className="text-brand-muted" /> Budget: ${Number(campaign.budget).toLocaleString()}</span>
+            <span className="flex items-center gap-1"><Users size={14} className="text-brand-muted" /> Client: {campaign.brand_name || 'Generic'}</span>
           </div>
         </div>
 
@@ -422,18 +429,18 @@ export default function CampaignDetail() {
               variant="secondary"
               onClick={handleToggleCampaignStatus}
               isLoading={isTogglingStatus}
-              className="border-sentiment-neg/40 text-sentiment-neg hover:bg-sentiment-neg hover:text-white font-bold inline-flex items-center gap-1.5"
+              className="bg-red-500/10 hover:bg-red-500/20 text-red-400 border-red-500/20 hover:border-red-500/30 font-semibold inline-flex items-center gap-2"
             >
-              <Square size={13} className="fill-current" /> Stop Campaign
+              <Square size={14} className="fill-current" /> Stop Campaign
             </Button>
           ) : (
             <Button
               variant="secondary"
               onClick={handleToggleCampaignStatus}
               isLoading={isTogglingStatus}
-              className="border-brand-primary/40 text-brand-primary hover:bg-brand-primary hover:text-black font-bold inline-flex items-center gap-1.5"
+              className="bg-brand-primary/10 hover:bg-brand-primary/20 text-brand-primary border-brand-primary/20 hover:border-brand-primary/30 font-semibold inline-flex items-center gap-2"
             >
-              <Play size={13} className="fill-current" /> Restart Campaign
+              <Play size={14} className="fill-current" /> Restart Campaign
             </Button>
           )}
 
@@ -442,42 +449,44 @@ export default function CampaignDetail() {
             onClick={handleDownloadPDF}
             isLoading={isCompilingReport}
             disabled={isCompilingReport}
-            className="inline-flex items-center gap-2"
+            className="bg-brand-bg hover:bg-brand-border text-brand-text border-brand-border font-semibold inline-flex items-center gap-2"
           >
-            <Download size={14} /> {isCompilingReport ? 'Compiling PDF...' : 'Download PDF Report'}
+            <Download size={14} /> {isCompilingReport ? 'Compiling...' : 'Download Report'}
           </Button>
 
           <Button 
             onClick={() => setIsModalOpen(true)}
-            className="inline-flex items-center gap-2 font-bold"
+            className="inline-flex items-center gap-2 font-semibold bg-brand-primary hover:bg-[#7c3aed] text-white border-0"
           >
-            <PlusCircle size={14} /> Capture Post Link
+            <PlusCircle size={16} /> Capture Post Link
           </Button>
         </div>
       </div>
 
       {/* Tab Navigation */}
-      <div className="border-b border-brand-border flex gap-6 text-sm font-bold">
+      <div className="border-b border-brand-border flex gap-6 text-sm font-medium">
         <button
           onClick={() => setActiveTab('overview')}
-          className={`pb-3 transition-colors relative flex items-center gap-2 ${
-            activeTab === 'overview'
-              ? 'text-brand-primary border-b-2 border-brand-primary font-extrabold'
-              : 'text-brand-muted hover:text-brand-text'
-          }`}
+            className={`pb-3 border-b-2 transition-colors ${
+              activeTab === 'overview'
+              ? 'border-brand-primary text-brand-text'
+              : 'border-transparent text-brand-muted hover:text-brand-text hover:border-brand-primary/30'
+            }`}
         >
           <Layers size={16} /> Overview & Deliverables
+          {activeTab === 'overview' && <div className="absolute bottom-[-1px] left-0 right-0 h-0.5 bg-brand-primary" />}
         </button>
 
         <button
           onClick={() => setActiveTab('analytics')}
-          className={`pb-3 transition-colors relative flex items-center gap-2 ${
-            activeTab === 'analytics'
-              ? 'text-brand-primary border-b-2 border-brand-primary font-extrabold'
-              : 'text-brand-muted hover:text-brand-text'
-          }`}
+            className={`pb-3 border-b-2 transition-colors ${
+              activeTab === 'analytics'
+              ? 'border-brand-primary text-brand-text'
+              : 'border-transparent text-brand-muted hover:text-brand-text hover:border-brand-primary/30'
+            }`}
         >
           <BarChart3 size={16} /> Campaign Analytics
+          {activeTab === 'analytics' && <div className="absolute bottom-[-1px] left-0 right-0 h-0.5 bg-brand-primary" />}
         </button>
       </div>
 
@@ -485,45 +494,43 @@ export default function CampaignDetail() {
       {activeTab === 'overview' && (
         <div className="space-y-8">
           {/* Executive Summary stats grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            <Card className="space-y-1">
-              <span className="text-xxs uppercase tracking-wider text-brand-muted font-bold block">
-                Total Budget
-              </span>
-              <span className="text-2xl font-black text-brand-text block">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <Card className="bg-brand-card border border-brand-border p-5 space-y-2">
+              <span className="text-xs font-bold text-brand-muted uppercase tracking-wider">Total Budget</span>
+              <span className="text-3xl font-bold text-brand-text block">
                 ${Number(campaign.budget).toLocaleString()}
               </span>
-              <span className="text-xxs text-brand-muted block">Client budget cap</span>
+              <span className="text-xs text-brand-muted block">Client budget cap</span>
             </Card>
 
-            <Card className="space-y-1">
-              <span className="text-xxs uppercase tracking-wider text-brand-muted font-bold block">
+            <Card className="bg-brand-card border border-brand-border p-5 space-y-2">
+              <span className="text-sm text-brand-muted font-medium block">
                 Tracked Deliverables
               </span>
-              <span className="text-2xl font-black text-brand-text block">
+              <span className="text-3xl font-bold text-white block">
                 {allPosts.length}
               </span>
-              <span className="text-xxs text-brand-muted block">Live posts audited</span>
+              <span className="text-xs text-brand-muted block">Live posts audited</span>
             </Card>
 
-            <Card className="space-y-1">
-              <span className="text-xxs uppercase tracking-wider text-brand-muted font-bold block">
+            <Card className="bg-brand-card border border-brand-border p-5 space-y-2">
+              <span className="text-sm text-brand-muted font-medium block">
                 Audited Impressions
               </span>
-              <span className="text-2xl font-black text-brand-text block">
+              <span className="text-3xl font-bold text-white block">
                 {totalViews.toLocaleString()}
               </span>
-              <span className="text-xxs text-brand-muted block">Total views across platforms</span>
+              <span className="text-xs text-brand-muted block">Total views across platforms</span>
             </Card>
 
-            <Card className="space-y-1">
-              <span className="text-xxs uppercase tracking-wider text-brand-muted font-bold block">
+            <Card className="bg-brand-card border border-brand-border p-5 space-y-2">
+              <span className="text-sm text-brand-muted font-medium block">
                 Positive Sentiment Ratio
               </span>
-              <span className="text-2xl font-black text-sentiment-pos block">
+              <span className="text-3xl font-bold text-[#34D399] block">
                 {totalSentiment > 0 ? Math.round((totalPos / totalSentiment) * 100) : 0}%
               </span>
-              <span className="text-xxs text-brand-muted block">{totalPos.toLocaleString()} positive comments</span>
+              <span className="text-xs text-brand-muted block">{totalPos.toLocaleString()} positive comments</span>
             </Card>
           </div>
 
@@ -581,68 +588,72 @@ export default function CampaignDetail() {
           </div>
 
           {/* Deliverables grid table */}
-          <Card className="space-y-4 border-brand-border">
-            <h3 className="text-sm font-bold text-brand-text uppercase tracking-wider text-brand-muted">
-              Tracked Sponsored Posts
-            </h3>
+          <Card className="p-0 overflow-hidden bg-brand-card border border-brand-border rounded-2xl">
+            <div className="p-5 border-b border-brand-border">
+              <h3 className="text-sm font-bold text-brand-text">
+                Tracked Sponsored Posts
+              </h3>
+            </div>
 
             {allPosts.length === 0 ? (
-              <div className="text-center py-8 text-brand-muted text-xs">
+              <div className="text-center py-8 text-brand-muted text-sm">
                 No sponsored posts tracked yet. Click &quot;Capture Post Link&quot; to start auditing views and comments sentiment!
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
+                <table className="w-full text-left border-collapse text-sm">
                   <thead>
-                    <tr className="border-b border-brand-border text-xxs uppercase tracking-wider text-brand-muted font-bold">
-                      <th className="pb-3">Creator</th>
-                      <th className="pb-3">Platform</th>
-                      <th className="pb-3">Post Link</th>
-                      <th className="pb-3 text-right">Views</th>
-                      <th className="pb-3 text-right">Likes</th>
-                      <th className="pb-3 text-right">Comments</th>
-                      <th className="pb-3 text-right">Sentiment (Pos/Neg)</th>
-                      <th className="pb-3 text-center">Benchmarks</th>
+                    <tr className="border-b border-brand-border text-brand-muted uppercase tracking-wider text-[10px] font-bold bg-brand-bg/50">
+                      <th className="py-4 px-6 font-medium">Creator</th>
+                      <th className="py-4 px-4 font-medium">Platform</th>
+                      <th className="py-4 px-4 font-medium">Post Link</th>
+                      <th className="py-4 px-4 font-medium text-right">Views</th>
+                      <th className="py-4 px-4 font-medium text-right">Likes</th>
+                      <th className="py-4 px-4 font-medium text-right">Comments</th>
+                      <th className="py-4 px-4 font-medium text-right">Sentiment (Pos/Neg)</th>
+                      <th className="py-4 px-6 font-medium text-center">Benchmarks</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-brand-border/40">
+                  <tbody className="divide-y divide-white/5">
                     {allPosts.map((p) => {
                       const totalSent = p.sentiment_positive + p.sentiment_negative;
                       const posPct = totalSent > 0 ? Math.round((p.sentiment_positive / totalSent) * 100) : 0;
                       
                       return (
-                        <tr key={p.id} className="hover:bg-brand-card/50 transition-colors">
-                          <td className="py-3 font-semibold text-brand-text">{p.creator_name}</td>
-                          <td className="py-3">
-                            <span className={`px-2 py-0.5 rounded text-xxs font-bold ${
-                              p.platform === 'IG' ? 'bg-pink-500/10 text-pink-500' :
-                              p.platform === 'TT' ? 'bg-black text-brand-text border border-brand-border' :
-                              'bg-blue-500/10 text-blue-500'
-                            }`}>
-                              {p.platform}
+                        <tr key={p.id} className="hover:bg-white/[0.02] transition-colors">
+                          <td className="py-4 px-6 font-semibold text-brand-text whitespace-nowrap">{p.creator_name}</td>
+                          <td className="py-4 px-4 whitespace-nowrap">
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold uppercase bg-brand-bg border border-brand-border">
+                              {p.platform === 'IG' ? (
+                                <><Image src="/instagram.png" alt="IG" width={14} height={14} /> Instagram</>
+                              ) : p.platform === 'TT' ? (
+                                <><Image src="/tiktok.png" alt="TT" width={14} height={14} /> TikTok</>
+                              ) : (
+                                <><Image src="/twitter.png" alt="X" width={14} height={14} /> {p.platform}</>
+                              )}
                             </span>
                           </td>
-                          <td className="py-3">
+                          <td className="py-4 px-4 whitespace-nowrap">
                             <a 
                               href={p.post_url} 
                               target="_blank" 
                               rel="noreferrer" 
-                              className="text-brand-primary hover:underline inline-flex items-center gap-1 font-semibold"
+                              className="px-3 py-1.5 bg-brand-bg hover:bg-brand-border text-brand-text border border-brand-border rounded font-semibold text-xs transition-colors"
                             >
-                              View Link <LinkIcon size={12} />
+                              View Post <LinkIcon size={14} />
                             </a>
                           </td>
-                          <td className="py-3 text-right font-bold text-brand-text">{p.views.toLocaleString()}</td>
-                          <td className="py-3 text-right text-brand-muted">{p.likes.toLocaleString()}</td>
-                          <td className="py-3 text-right text-brand-muted">{p.comments_count.toLocaleString()}</td>
-                          <td className="py-3 text-right font-bold">
-                            <span className="text-sentiment-pos">{posPct}% Pos</span> /{' '}
-                            <span className="text-sentiment-neg">{totalSent > 0 ? 100 - posPct : 0}% Neg</span>
+                          <td className="py-4 px-4 text-right font-bold text-brand-text whitespace-nowrap">{p.views.toLocaleString()}</td>
+                          <td className="py-4 px-4 text-right text-brand-muted whitespace-nowrap">{p.likes.toLocaleString()}</td>
+                          <td className="py-4 px-4 text-right text-brand-muted whitespace-nowrap">{p.comments_count.toLocaleString()}</td>
+                          <td className="py-4 px-4 text-right font-bold whitespace-nowrap">
+                            <span className="text-[#34D399]">{posPct}% Pos</span> /{' '}
+                            <span className="text-red-400">{totalSent > 0 ? 100 - posPct : 0}% Neg</span>
                           </td>
-                          <td className="py-3 text-center">
+                          <td className="py-4 px-6 text-center whitespace-nowrap">
                             <button
                               onClick={() => setSelectedPostIdForCompare(p.id)}
-                              className="px-2 py-1 bg-brand-border hover:bg-brand-primary hover:text-brand-bg rounded font-semibold text-xxs transition-colors"
+                              className="px-3 py-1.5 bg-brand-bg hover:bg-brand-border text-brand-text border border-brand-border rounded font-semibold text-xs transition-colors"
                             >
                               Compare
                             </button>
@@ -658,122 +669,122 @@ export default function CampaignDetail() {
 
           {/* Benchmark comparison drawer */}
           {selectedPostIdForCompare && (
-            <Card className="space-y-4 border-brand-primary/30">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-brand-text uppercase tracking-wider text-brand-muted">
-                  Sponsored post vs. Organic baseline benchmarks
+            <Card className="bg-brand-card border border-brand-primary/30 p-5 space-y-4">
+              <div className="flex justify-between items-center">
+                <h3 className="text-sm font-bold text-brand-text flex items-center gap-2">
+                   Sponsored post vs. Organic baseline benchmarks
                 </h3>
                 <button 
                   onClick={() => setSelectedPostIdForCompare(null)}
-                  className="text-xxs font-bold text-sentiment-neg hover:underline"
+                  className="text-sm font-medium text-red-400 hover:text-red-300 transition-colors"
                 >
                   Close Comparison
                 </button>
               </div>
 
               {isLoadingCompare ? (
-                <div className="text-center py-6 text-brand-muted text-xs">Loading baseline data...</div>
+                <div className="text-center py-6 text-brand-muted text-sm">Loading baseline data...</div>
               ) : comparisonData ? (
                 <div className="space-y-6">
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-2">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
                     <div className="p-4 bg-brand-bg rounded-xl border border-brand-border">
-                      <div className="text-xxs uppercase tracking-wider text-brand-muted font-bold">Views comparison</div>
-                      <div className="text-lg font-extrabold text-brand-text mt-1">
-                        {comparisonData.benchmarks.avg_views ? comparisonData.benchmarks.avg_views.toLocaleString() : '0'} (avg)
+                      <div className="text-xs text-brand-muted font-medium mb-1">Views comparison</div>
+                      <div className="text-2xl font-bold text-brand-text">
+                        {comparisonData.benchmarks.avg_views ? comparisonData.benchmarks.avg_views.toLocaleString() : '0'} <span className="text-sm text-brand-muted font-normal">(avg)</span>
                       </div>
-                      <div className={`text-xs font-bold mt-2 ${comparisonData.views_diff_pct >= 0 ? 'text-brand-primary' : 'text-sentiment-neg'}`}>
+                      <div className={`text-sm font-semibold mt-2 ${comparisonData.views_diff_pct >= 0 ? 'text-sentiment-pos' : 'text-sentiment-neg'}`}>
                         {comparisonData.views_diff_pct >= 0 ? '+' : ''}{comparisonData.views_diff_pct}% vs baseline
                       </div>
                     </div>
 
-                    <div className="p-4 bg-brand-bg rounded-xl border border-brand-border">
-                      <div className="text-xxs uppercase tracking-wider text-brand-muted font-bold">Likes comparison</div>
-                      <div className="text-lg font-extrabold text-brand-text mt-1">
-                        {comparisonData.benchmarks.avg_likes ? comparisonData.benchmarks.avg_likes.toLocaleString() : '0'} (avg)
+                    <div className="p-4 bg-[#1A1625] rounded-xl border border-white/5">
+                      <div className="text-xs text-brand-muted font-medium mb-1">Likes comparison</div>
+                      <div className="text-2xl font-bold text-white">
+                        {comparisonData.benchmarks.avg_likes ? comparisonData.benchmarks.avg_likes.toLocaleString() : '0'} <span className="text-sm text-brand-muted font-normal">(avg)</span>
                       </div>
-                      <div className={`text-xs font-bold mt-2 ${comparisonData.likes_diff_pct >= 0 ? 'text-brand-primary' : 'text-sentiment-neg'}`}>
+                      <div className={`text-sm font-semibold mt-2 ${comparisonData.likes_diff_pct >= 0 ? 'text-[#34D399]' : 'text-red-400'}`}>
                         {comparisonData.likes_diff_pct >= 0 ? '+' : ''}{comparisonData.likes_diff_pct}% vs baseline
                       </div>
                     </div>
 
                     <div className="p-4 bg-brand-bg rounded-xl border border-brand-border">
-                      <div className="text-xxs uppercase tracking-wider text-brand-muted font-bold">Engagement comparison</div>
-                      <div className="text-lg font-extrabold text-brand-text mt-1">
-                        {comparisonData.benchmarks.avg_engagement_total ? comparisonData.benchmarks.avg_engagement_total.toLocaleString() : '0.00'} (avg)
+                      <div className="text-xs text-brand-muted font-medium mb-1">Engagement comparison</div>
+                      <div className="text-2xl font-bold text-brand-text">
+                        {comparisonData.benchmarks.avg_engagement_total ? comparisonData.benchmarks.avg_engagement_total.toLocaleString() : '0.00'} <span className="text-sm text-brand-muted font-normal">(avg)</span>
                       </div>
-                      <div className={`text-xs font-bold mt-2 ${comparisonData.engagement_diff_pct >= 0 ? 'text-brand-primary' : 'text-sentiment-neg'}`}>
+                      <div className={`text-sm font-semibold mt-2 ${comparisonData.engagement_diff_pct >= 0 ? 'text-[#34D399]' : 'text-red-400'}`}>
                         {comparisonData.engagement_diff_pct >= 0 ? '+' : ''}{comparisonData.engagement_diff_pct}% vs baseline
                       </div>
                     </div>
                   </div>
                 </div>
               ) : (
-                <div className="text-xs text-brand-muted text-center py-4">No organic benchmark baseline available for comparison.</div>
+                <div className="text-sm text-brand-muted text-center py-4">No organic benchmark baseline available for comparison.</div>
               )}
             </Card>
           )}
 
           {/* RECENT COMMENTS & INFLUENCER SENTIMENT SECTION */}
-          <Card className="space-y-4 border-brand-border">
-            <div className="flex justify-between items-center">
+          <Card className="bg-brand-card border border-brand-border p-5 space-y-5">
+            <div className="flex justify-between items-center border-b border-brand-border pb-4">
               <div>
-                <h3 className="text-sm font-bold text-brand-text uppercase tracking-wider text-brand-muted flex items-center gap-2">
-                  <MessageSquare size={16} className="text-brand-primary" /> Audited Recent Comments &amp; Influencer Activity
+                <h3 className="text-sm font-bold text-brand-text flex items-center gap-2">
+                  <MessageSquare size={18} className="text-brand-primary" /> Audited Recent Comments &amp; Influencer Activity
                 </h3>
-                <p className="text-xs text-brand-muted mt-0.5">
+                <p className="text-sm text-brand-muted mt-1">
                   Real-time sentiment and emotion analysis of comments captured on this campaign&apos;s posts.
                 </p>
               </div>
             </div>
 
             {recentComments.length === 0 ? (
-              <div className="text-center py-8 text-brand-muted text-xs">
+              <div className="text-center py-8 text-brand-muted text-sm">
                 No recent comments parsed for this campaign yet. Captured post comments will automatically show up here.
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {recentComments.map((comment) => (
-                  <div key={comment.id} className="p-4 bg-brand-bg rounded-xl border border-brand-border/60 space-y-2.5">
+                  <div key={comment.id} className="p-4 bg-brand-bg rounded-xl border border-brand-border space-y-3">
                     {/* Creator Context */}
                     <div className="flex justify-between items-start">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-3">
                         {comment.influencer_avatar ? (
                           /* eslint-disable-next-line @next/next/no-img-element */
                           <img 
                             src={comment.influencer_avatar} 
                             alt={comment.influencer_name} 
-                            className="w-7 h-7 rounded-full object-cover border border-brand-border"
+                            className="w-10 h-10 rounded-full object-cover border border-[#2A244D]"
                           />
                         ) : (
-                          <div className="w-7 h-7 rounded-full bg-brand-border flex items-center justify-center font-bold text-brand-text text-xxs">
+                          <div className="w-10 h-10 rounded-full bg-brand-border flex items-center justify-center font-bold text-brand-text text-xs">
                             {comment.influencer_name.substring(0, 2).toUpperCase()}
                           </div>
                         )}
                         <div>
-                          <div className="text-xs font-bold text-brand-text">{comment.influencer_name}</div>
-                          <div className="text-[10px] text-brand-muted">
+                          <div className="text-sm font-bold text-brand-text">{comment.influencer_name}</div>
+                          <div className="text-xs text-brand-muted">
                             Author: <span className="text-brand-text font-medium">@{comment.author_handle}</span>
                           </div>
                         </div>
                       </div>
 
                       {/* Sentiment Badge */}
-                      <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase ${
-                        comment.sentiment === 'POS' ? 'bg-sentiment-pos/15 text-sentiment-pos' :
-                        comment.sentiment === 'NEG' ? 'bg-sentiment-neg/15 text-sentiment-neg' :
-                        'bg-brand-border text-brand-muted'
+                      <span className={`px-2.5 py-1 rounded text-[10px] font-bold uppercase ${
+                        comment.sentiment === 'POS' ? 'bg-[#064E3B] text-[#34D399]' :
+                        comment.sentiment === 'NEG' ? 'bg-red-500/20 text-red-400' :
+                        'bg-brand-border text-brand-text'
                       }`}>
                         {comment.sentiment === 'POS' ? 'Positive' : comment.sentiment === 'NEG' ? 'Negative' : 'Neutral'}
                       </span>
                     </div>
 
                     {/* Comment text */}
-                    <p className="text-xs text-brand-text italic leading-relaxed bg-brand-card/40 p-2.5 rounded-lg border border-brand-border/30">
+                    <p className="text-sm text-brand-text italic leading-relaxed bg-brand-card p-3 rounded-lg border border-brand-border">
                       &quot;{comment.text}&quot;
                     </p>
 
                     {/* Bottom Metadata */}
-                    <div className="flex items-center justify-between text-[10px] text-brand-muted pt-1">
+                    <div className="flex items-center justify-between text-xs text-brand-muted pt-2 border-t border-brand-border">
                       <span className="flex items-center gap-1 font-semibold text-brand-primary">
                         Emotion: {comment.emotion_category}
                       </span>
@@ -781,9 +792,9 @@ export default function CampaignDetail() {
                         href={comment.post_url} 
                         target="_blank" 
                         rel="noreferrer"
-                        className="text-brand-muted hover:text-brand-primary truncate max-w-[180px] inline-flex items-center gap-1"
+                        className="text-brand-muted hover:text-brand-text transition-colors truncate max-w-[180px] inline-flex items-center gap-1.5"
                       >
-                        View Post <LinkIcon size={10} />
+                        View Post <LinkIcon size={12} />
                       </a>
                     </div>
                   </div>
@@ -890,9 +901,9 @@ export default function CampaignDetail() {
                   <div className="text-center py-6 text-brand-muted text-xs">No creators assigned to this campaign yet.</div>
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse text-xs">
+                    <table className="w-full text-left border-collapse text-sm">
                       <thead>
-                        <tr className="border-b border-brand-border text-xxs uppercase tracking-wider text-brand-muted font-bold">
+                        <tr className="border-b border-brand-border text-xs uppercase tracking-wider text-brand-muted font-bold">
                           <th className="pb-3">Creator</th>
                           <th className="pb-3 text-right">Fee</th>
                           <th className="pb-3 text-right">Posts</th>
@@ -935,10 +946,10 @@ export default function CampaignDetail() {
                 {/* Active Schedules (1/3) */}
                 <Card className="lg:col-span-1 space-y-4 flex flex-col max-h-[500px]">
                   <div>
-                    <h3 className="text-sm font-bold text-brand-text uppercase tracking-wider text-brand-muted flex items-center gap-1.5">
-                      <Clock size={14} className="text-brand-primary" /> Active Polling Schedules
+                    <h3 className="text-base font-bold text-brand-text uppercase tracking-wider flex items-center gap-2">
+                      <Clock size={18} className="text-brand-primary" /> Active Polling Schedules
                     </h3>
-                    <p className="text-[11px] text-brand-muted mt-0.5">
+                    <p className="text-xs text-brand-muted mt-1">
                       Monitored posts next automated scraper query schedules.
                     </p>
                   </div>
@@ -950,27 +961,33 @@ export default function CampaignDetail() {
                       </div>
                     ) : (
                       analyticsData.active_schedules.map((sched, idx) => (
-                        <div key={sched.id} className={`pt-3 ${idx === 0 ? 'pt-0' : ''} space-y-1.5`}>
-                          <div className="flex justify-between items-center text-xxs font-bold text-brand-text">
-                            <span className="truncate max-w-[150px]">{sched.creator}</span>
-                            <span className="bg-brand-border px-1.5 py-0.5 rounded text-[9px]">
-                              {sched.platform}
+                        <div key={sched.id} className={`pt-4 ${idx === 0 ? 'pt-0' : ''} space-y-2`}>
+                          <div className="flex justify-between items-center text-sm font-bold text-brand-text">
+                            <span className="truncate max-w-[200px]">{sched.creator}</span>
+                            <span className="bg-brand-border px-2 py-1 rounded text-xs flex items-center gap-1">
+                              {sched.platform === 'IG' ? (
+                                <><Image src="/instagram.png" alt="IG" width={12} height={12} /> IG</>
+                              ) : sched.platform === 'TT' ? (
+                                <><Image src="/tiktok.png" alt="TT" width={12} height={12} /> TT</>
+                              ) : (
+                                <><Image src="/twitter.png" alt="X" width={12} height={12} /> {sched.platform}</>
+                              )}
                             </span>
                           </div>
                           <a 
                             href={sched.post_url}
                             target="_blank" 
                             rel="noreferrer"
-                            className="text-[10px] text-brand-primary hover:underline truncate block"
+                            className="text-xs text-brand-primary hover:underline truncate block"
                           >
                             {sched.post_url}
                           </a>
-                          <div className="flex justify-between text-[10px] text-brand-muted pt-0.5">
+                          <div className="flex justify-between text-xs text-brand-muted pt-1">
                             <span>
                               Last: {sched.last_fetched_at ? new Date(sched.last_fetched_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : 'Never'}
                             </span>
-                            <span className="text-brand-text font-semibold flex items-center gap-1">
-                              <Clock size={9} /> Next: {sched.next_poll_at ? new Date(sched.next_poll_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : 'Pending'}
+                            <span className="text-brand-text font-semibold flex items-center gap-1.5">
+                              <Clock size={12} /> Next: {sched.next_poll_at ? new Date(sched.next_poll_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : 'Pending'}
                             </span>
                           </div>
                         </div>
@@ -982,10 +999,10 @@ export default function CampaignDetail() {
                 {/* Scraper Logs List (2/3) */}
                 <Card className="lg:col-span-2 space-y-4 flex flex-col max-h-[500px]">
                   <div>
-                    <h3 className="text-sm font-bold text-brand-text uppercase tracking-wider text-brand-muted">
+                    <h3 className="text-base font-bold text-brand-text uppercase tracking-wider">
                       Campaign Scraper Run Logs
                     </h3>
-                    <p className="text-[11px] text-brand-muted mt-0.5">
+                    <p className="text-xs text-brand-muted mt-1">
                       Audit trail of recent API scraper requests for this campaign.
                     </p>
                   </div>

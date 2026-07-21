@@ -36,7 +36,7 @@ class CampaignSerializer(serializers.ModelSerializer):
         model = Campaign
         fields = (
             'id', 'workspace', 'name', 'brand', 'brand_name', 'budget', 
-            'start_date', 'end_date', 'goal', 'status', 
+            'start_date', 'end_date', 'goal', 'roi_estimate', 'status', 
             'campaign_influencers', 'created_at'
         )
 

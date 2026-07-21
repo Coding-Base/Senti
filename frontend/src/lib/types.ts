@@ -46,10 +46,12 @@ export interface Influencer {
   tiktok_handle?: string;
   x_handle?: string;
   centi_score: number;
-  sentiment_rating: 'POSITIVE' | 'NEUTRAL' | 'NEGATIVE';
+  sentiment_rating: string;
   fake_follower_score: number;
+  consistency_score: number;
+  reach_score: number;
   platform_metrics: PlatformMetrics[];
-  total_followers: number;
+  total_followers?: number;
   created_at: string;
   updated_at: string;
   consecutive_fetch_failures?: number;
@@ -111,7 +113,8 @@ export interface Campaign {
   budget: number;
   start_date: string;
   end_date: string;
-  goal?: string;
+  goal: string;
+  roi_estimate?: number;
   status: 'DRAFT' | 'ACTIVE' | 'STOPPED' | 'COMPLETED' | 'ARCHIVED';
   campaign_influencers: CampaignInfluencer[];
   created_at: string;

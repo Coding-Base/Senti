@@ -11,6 +11,7 @@ import {
   ChevronDown,
   User as UserIcon,
   Activity,
+  Flame,
 } from "lucide-react";
 import { useAuthStore } from "@/stores/authStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -31,12 +32,12 @@ export const Sidebar: React.FC = () => {
   return (
     <aside className="w-64 bg-brand-card border-r border-brand-border flex flex-col h-screen fixed left-0 top-0 text-brand-text">
       {/* Brand Header */}
-      <div className="p-6 border-b border-brand-border flex items-center justify-between">
-        <span className="text-xl font-black tracking-wider text-brand-primary">
-          SENTIMENTRI
-        </span>
-        <span className="bg-brand-primary/10 text-brand-primary text-xxs font-extrabold px-2 py-1 rounded">
-          MVP
+      <div className="p-6 border-b border-brand-border flex items-center gap-3">
+        <div className="w-8 h-8 rounded-full bg-brand-primary/10 flex items-center justify-center">
+          <Flame className="text-brand-primary fill-brand-primary/20" size={18} />
+        </div>
+        <span className="text-xl font-bold tracking-wide text-white">
+          Sentimentri
         </span>
       </div>
 
@@ -110,13 +111,13 @@ export const Sidebar: React.FC = () => {
             <Link
               key={link.path}
               href={link.path}
-              className={`flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-semibold transition-all duration-200 ${
+              className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all duration-200 ${
                 isActive
-                  ? "bg-brand-primary/10 text-brand-primary border-l-4 border-brand-primary"
-                  : "text-brand-muted hover:text-brand-text hover:bg-brand-bg"
+                  ? "bg-brand-primary text-white"
+                  : "text-brand-muted hover:text-brand-text hover:bg-brand-bg/50"
               }`}
             >
-              <Icon size={18} />
+              <Icon size={18} className={isActive ? "text-white" : "text-brand-muted"} />
               {link.name}
             </Link>
           );
@@ -124,28 +125,21 @@ export const Sidebar: React.FC = () => {
       </nav>
 
       {/* Footer Profile Details */}
-      <div className="p-4 border-t border-brand-border flex flex-col gap-3">
-        <div className="flex items-center gap-3">
-          <div className="bg-brand-border p-2 rounded-lg text-brand-primary">
-            <UserIcon size={16} />
+      <div className="p-4 border-t border-brand-border">
+        <div className="flex items-center justify-between p-2 rounded-xl hover:bg-brand-bg/50 cursor-pointer transition-colors group">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-full overflow-hidden bg-brand-border">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="https://i.pravatar.cc/150?u=a042581f4e29026704d" alt="User" className="w-full h-full object-cover" />
+            </div>
+            <div className="flex items-center gap-1 text-sm font-medium text-brand-muted group-hover:text-white transition-colors">
+              <ChevronDown size={14} />
+            </div>
           </div>
-          <div className="flex-1 min-w-0">
-            <div className="text-xs font-bold text-brand-text truncate">
-              {user?.email}
-            </div>
-            <div className="text-xxs text-brand-muted uppercase font-bold">
-              {user?.role} • {activeWorkspace?.type}
-            </div>
+          <div className="px-3 py-1 rounded-full bg-[#1A1625] text-xs font-semibold text-brand-primary border border-brand-primary/20">
+            Pro Plan
           </div>
         </div>
-
-        <button
-          onClick={logout}
-          className="flex items-center justify-center gap-2 w-full py-2 bg-brand-bg hover:bg-brand-border border border-brand-border rounded-lg text-xs font-bold text-sentiment-neg hover:text-red-500 transition-colors"
-        >
-          <LogOut size={14} />
-          Sign Out
-        </button>
       </div>
     </aside>
   );

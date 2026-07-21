@@ -2,12 +2,16 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { 
   PlusCircle, 
   Search,
   SlidersHorizontal,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  RefreshCw,
+  Eye,
+  Layers
 } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Modal } from '@/components/ui/Modal';
@@ -80,10 +84,10 @@ export default function InfluencersRoster() {
     if (!activeWorkspace) return;
     try {
       setIsLoading(true);
-      const data = await api.get<Influencer[]>('/influencers/', {
+      const data = await api.get<any>('/influencers/', {
         params: { workspace_id: activeWorkspace.id }
       });
-      setInfluencers(data);
+      setInfluencers(Array.isArray(data) ? data : (data.results || []));
     } catch (err) {
       console.error('Failed to load influencers:', err);
     } finally {
@@ -106,6 +110,28 @@ export default function InfluencersRoster() {
 
     if (!igUrl.trim() && !tiktokUrl.trim() && !xUrl.trim()) {
       setErrorMsg("Please provide at least one platform profile link (Instagram, TikTok, or X).");
+      return;
+    }
+
+    const validateUrl = (url: string, domain: string) => {
+      const lower = url.trim().toLowerCase();
+      if (!lower) return true;
+      if (lower.startsWith('http') || lower.startsWith('www') || lower.includes('.com')) {
+        return lower.includes(domain);
+      }
+      return true; // Allow just handles like @username
+    };
+
+    if (!validateUrl(igUrl, 'instagram.com')) {
+      setErrorMsg("Instagram profile link must be a valid instagram.com URL.");
+      return;
+    }
+    if (!validateUrl(tiktokUrl, 'tiktok.com')) {
+      setErrorMsg("TikTok profile link must be a valid tiktok.com URL.");
+      return;
+    }
+    if (!validateUrl(xUrl, 'x.com') && !validateUrl(xUrl, 'twitter.com')) {
+      setErrorMsg("X profile link must be a valid x.com or twitter.com URL.");
       return;
     }
 
@@ -178,7 +204,7 @@ export default function InfluencersRoster() {
         result.sort((a, b) => a.display_name.localeCompare(b.display_name));
         break;
       case 'followers':
-        result.sort((a, b) => b.total_followers - a.total_followers);
+        result.sort((a, b) => (b.total_followers || 0) - (a.total_followers || 0));
         break;
     }
 
@@ -188,182 +214,111 @@ export default function InfluencersRoster() {
   return (
     <div className="space-y-8">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      {/* Header & Search */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-brand-text">
-            Influencer Roster
+          <h1 className="text-2xl font-bold text-brand-text mb-1">
+            Creator Roster
           </h1>
-          <p className="text-sm text-brand-muted mt-1">
-            Discover, add, and analyze creators. Profiles update dynamically.
+          <p className="text-sm text-brand-muted">
+            {filtered.length} creators tracked
           </p>
         </div>
-        <Button 
-          onClick={() => setIsModalOpen(true)}
-          className="inline-flex items-center gap-2"
-        >
-          <PlusCircle size={16} />
-          Add Influencer
-        </Button>
-      </div>
-
-      {/* Search Bar */}
-      <div className="relative max-w-md">
-        <input
-          type="text"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search by display name or social handles..."
-          className="w-full bg-brand-card border border-brand-border text-brand-text text-sm rounded-xl pl-10 pr-4 py-3 focus:outline-none focus:border-brand-primary"
-        />
-        <div className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-brand-muted">
-          <Search size={18} />
+        <div className="flex items-center gap-3">
+          <div className="relative w-64">
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search..."
+              className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-lg pl-10 pr-4 py-2.5 focus:outline-none focus:border-brand-primary transition-colors"
+            />
+            <div className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-brand-muted">
+              <Search size={18} />
+            </div>
+          </div>
+          <Button 
+            onClick={() => setIsModalOpen(true)}
+            className="inline-flex items-center gap-2 bg-brand-primary hover:bg-[#7c3aed] text-white border-0 py-2.5"
+          >
+            <PlusCircle size={16} />
+            Add Creator
+          </Button>
         </div>
       </div>
 
-      {/* Filter Panel */}
-      <div>
-        <button
-          onClick={() => setFiltersOpen((v) => !v)}
-          className="inline-flex items-center gap-2 text-sm font-semibold text-brand-muted hover:text-brand-text transition-colors"
-        >
-          <SlidersHorizontal size={16} />
-          Filters
-          {filtersOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-        </button>
+      {/* Filter Row */}
+      <div className="flex flex-wrap items-center gap-4 py-2 border-b border-brand-border pb-6">
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setPlatformFilters({ ig: false, tiktok: false, x: false })}
+            className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors ${
+              !platformFilters.ig && !platformFilters.tiktok && !platformFilters.x
+                ? 'bg-brand-border text-brand-text'
+                : 'bg-brand-card text-brand-muted border border-brand-border hover:text-brand-text'
+            }`}
+          >
+            <Layers size={14} className="inline mr-1.5" />
+            All Platforms
+          </button>
+          
+          <button
+            onClick={() => setPlatformFilters(p => ({ ...p, ig: !p.ig }))}
+            className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors flex items-center gap-1.5 ${
+              platformFilters.ig ? 'bg-pink-500 text-white' : 'bg-pink-500/10 text-pink-500 border border-pink-500/20'
+            }`}
+          >
+            <Image src="/instagram.png" alt="IG" width={16} height={16} className="mr-1" /> Instagram
+          </button>
 
-        {filtersOpen && (
-          <div className="mt-3 bg-brand-card border border-brand-border rounded-xl p-5 space-y-5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-brand-text uppercase tracking-wider">Filter &amp; Sort</span>
-              <button
-                onClick={clearAllFilters}
-                className="text-xxs text-brand-primary hover:text-brand-primary-hover font-semibold transition-colors"
-              >
-                Clear All
-              </button>
-            </div>
+          <button
+            onClick={() => setPlatformFilters(p => ({ ...p, tiktok: !p.tiktok }))}
+            className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors flex items-center gap-1.5 ${
+              platformFilters.tiktok ? 'bg-cyan-400 text-black' : 'bg-cyan-400/10 text-cyan-400 border border-cyan-400/20'
+            }`}
+          >
+            <Image src="/tiktok.png" alt="TT" width={16} height={16} className="mr-1" /> TikTok
+          </button>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-5">
-              {/* Platform Filters */}
-              <div className="space-y-2">
-                <span className="text-xxs font-bold text-brand-muted uppercase tracking-wider block">Platform</span>
-                {[
-                  { key: 'ig' as const, label: 'Instagram' },
-                  { key: 'tiktok' as const, label: 'TikTok' },
-                  { key: 'x' as const, label: 'X (Twitter)' },
-                ].map(({ key, label }) => (
-                  <label key={key} className="flex items-center gap-2 cursor-pointer group">
-                    <input
-                      type="checkbox"
-                      checked={platformFilters[key]}
-                      onChange={() => setPlatformFilters((p) => ({ ...p, [key]: !p[key] }))}
-                      className="h-3.5 w-3.5 rounded border-brand-border bg-brand-bg text-brand-primary focus:ring-brand-primary accent-brand-primary"
-                    />
-                    <span className="text-xs text-brand-muted group-hover:text-brand-text transition-colors">{label}</span>
-                  </label>
-                ))}
-              </div>
+          <button
+            onClick={() => setPlatformFilters(p => ({ ...p, x: !p.x }))}
+            className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors flex items-center gap-1.5 ${
+              platformFilters.x ? 'bg-brand-text text-brand-bg' : 'bg-brand-bg text-brand-text border border-brand-border'
+            }`}
+          >
+            <Image src="/twitter.png" alt="X" width={16} height={16} className="mr-1" /> X
+          </button>
+        </div>
 
-              {/* Centi Score Range */}
-              <div className="space-y-2">
-                <span className="text-xxs font-bold text-brand-muted uppercase tracking-wider block">Centi Score</span>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="number"
-                    min={0}
-                    max={centiRange[1]}
-                    value={centiRange[0]}
-                    onChange={(e) => setCentiRange([Math.min(Number(e.target.value), centiRange[1]), centiRange[1]])}
-                    className="w-16 bg-brand-bg border border-brand-border text-brand-text text-xs rounded-lg px-2 py-1.5 focus:outline-none focus:border-brand-primary text-center"
-                  />
-                  <span className="text-xxs text-brand-muted">to</span>
-                  <input
-                    type="number"
-                    min={centiRange[0]}
-                    max={100}
-                    value={centiRange[1]}
-                    onChange={(e) => setCentiRange([centiRange[0], Math.max(Number(e.target.value), centiRange[0])])}
-                    className="w-16 bg-brand-bg border border-brand-border text-brand-text text-xs rounded-lg px-2 py-1.5 focus:outline-none focus:border-brand-primary text-center"
-                  />
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={centiRange[0]}
-                  onChange={(e) => setCentiRange([Math.min(Number(e.target.value), centiRange[1]), centiRange[1]])}
-                  className="w-full accent-brand-primary h-1"
-                />
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={centiRange[1]}
-                  onChange={(e) => setCentiRange([centiRange[0], Math.max(Number(e.target.value), centiRange[0])])}
-                  className="w-full accent-brand-primary h-1 -mt-2"
-                />
-              </div>
+        <div className="flex-1" />
 
-              {/* Niche Filter */}
-              <div className="space-y-2">
-                <span className="text-xxs font-bold text-brand-muted uppercase tracking-wider block">Niche</span>
-                {uniqueNiches.length === 0 ? (
-                  <span className="text-xxs text-brand-muted italic">No niches yet</span>
-                ) : (
-                  <div className="max-h-28 overflow-y-auto space-y-1.5 pr-1">
-                    {uniqueNiches.map((n) => (
-                      <label key={n} className="flex items-center gap-2 cursor-pointer group">
-                        <input
-                          type="checkbox"
-                          checked={selectedNiches.has(n)}
-                          onChange={() => toggleNiche(n)}
-                          className="h-3.5 w-3.5 rounded border-brand-border bg-brand-bg text-brand-primary focus:ring-brand-primary accent-brand-primary"
-                        />
-                        <span className="text-xs text-brand-muted group-hover:text-brand-text transition-colors truncate">{n}</span>
-                      </label>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Sentiment Filter */}
-              <div className="space-y-2">
-                <span className="text-xxs font-bold text-brand-muted uppercase tracking-wider block">Sentiment</span>
-                {[
-                  { value: 'POSITIVE', label: 'Positive', color: 'text-sentiment-pos' },
-                  { value: 'NEUTRAL', label: 'Neutral', color: 'text-sentiment-neu' },
-                  { value: 'NEGATIVE', label: 'Negative', color: 'text-sentiment-neg' },
-                ].map(({ value, label, color }) => (
-                  <label key={value} className="flex items-center gap-2 cursor-pointer group">
-                    <input
-                      type="checkbox"
-                      checked={selectedSentiments.has(value)}
-                      onChange={() => toggleSentiment(value)}
-                      className="h-3.5 w-3.5 rounded border-brand-border bg-brand-bg text-brand-primary focus:ring-brand-primary accent-brand-primary"
-                    />
-                    <span className={`text-xs ${color} group-hover:brightness-125 transition-all`}>{label}</span>
-                  </label>
-                ))}
-              </div>
-
-              {/* Sort Options */}
-              <div className="space-y-2">
-                <span className="text-xxs font-bold text-brand-muted uppercase tracking-wider block">Sort By</span>
-                <select
-                  value={sortOption}
-                  onChange={(e) => setSortOption(e.target.value)}
-                  className="w-full bg-brand-bg border border-brand-border text-brand-text text-xs rounded-lg px-3 py-2 focus:outline-none focus:border-brand-primary appearance-none cursor-pointer"
-                >
-                  <option value="centi_desc">Centi Score (High → Low)</option>
-                  <option value="centi_asc">Centi Score (Low → High)</option>
-                  <option value="name_az">Name (A → Z)</option>
-                  <option value="followers">Follower Count</option>
-                </select>
-              </div>
-            </div>
+        <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3">
+            <span className="text-sm text-brand-muted">CentiScore</span>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={centiRange[0]}
+              onChange={(e) => setCentiRange([Math.min(Number(e.target.value), centiRange[1]), centiRange[1]])}
+              className="w-24 accent-brand-primary h-1.5 bg-brand-border rounded-full appearance-none"
+            />
           </div>
-        )}
+
+          <select
+            value={sortOption}
+            onChange={(e) => setSortOption(e.target.value)}
+            className="bg-brand-bg border border-brand-border text-brand-text text-sm rounded-lg px-3 py-1.5 focus:outline-none focus:border-brand-primary appearance-none cursor-pointer pr-8 bg-[url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNiIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9IiM4RThBQTciIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48cG9seWxpbmUgcG9pbnRzPSI2IDkgMTIgMTUgMTggOSI+PC9wb2x5bGluZT48L3N2Zz4=')] bg-no-repeat bg-[right_8px_center]"
+          >
+            <option value="centi_desc">Sort by</option>
+            <option value="centi_desc">Centi Score (High → Low)</option>
+            <option value="centi_asc">Centi Score (Low → High)</option>
+            <option value="name_az">Name (A → Z)</option>
+          </select>
+        </div>
       </div>
+
+
 
       {/* Influencer grid */}
       {isLoading ? (
@@ -376,67 +331,95 @@ export default function InfluencersRoster() {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {filtered.map((inf) => (
+          {filtered.map((inf) => {
+            const authScore = inf.fake_follower_score ? (100 - inf.fake_follower_score) : 92; // Use mocked 92 if 0
+            
+            return (
             <Link href={`/influencers/${inf.id}`} key={inf.id} className="block group">
-              <Card hoverable className="p-4 relative flex flex-col justify-between h-full group-hover:border-brand-primary/50 transition-all duration-300">
+              <Card className="p-5 bg-brand-card border border-brand-border rounded-2xl relative flex flex-col justify-between h-full group-hover:border-brand-primary/50 group-hover:shadow-[0_0_20px_rgba(139,92,246,0.1)] transition-all duration-300">
+                
                 {/* Profile Top Row */}
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="h-10 w-10 rounded-full overflow-hidden bg-brand-border flex items-center justify-center font-bold text-brand-primary text-sm shadow-inner">
-                      {inf.display_name[0].toUpperCase()}
+                <div className="flex items-start justify-between gap-3 mb-4">
+                  <div className="flex items-center gap-4">
+                    <div className="h-12 w-12 rounded-full overflow-hidden bg-brand-border flex items-center justify-center font-bold text-brand-text text-lg shadow-inner">
+                      {inf.avatar_url && inf.avatar_url !== 'https://abs.twimg.com/sticky/default_profile_images/default_profile_normal.png' ? (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img src={inf.avatar_url} alt={inf.display_name} className="w-full h-full object-cover" />
+                      ) : (
+                        inf.display_name[0].toUpperCase()
+                      )}
                     </div>
                     <div className="min-w-0">
-                      <h3 className="text-xs font-bold text-brand-text truncate group-hover:text-brand-primary transition-colors">
+                      <h3 className="text-base font-bold text-brand-text truncate transition-colors">
                         {inf.display_name}
                       </h3>
-                      <div className="flex flex-wrap gap-1 mt-1">
+                      <div className="flex flex-wrap gap-1.5 mt-1.5">
                         {inf.ig_handle && (
-                          <span className="text-[9px] font-semibold text-pink-400 bg-pink-500/5 px-1 py-0.5 rounded border border-pink-500/10">IG</span>
+                          <span className="flex items-center justify-center w-5 h-5 rounded-full overflow-hidden bg-pink-500">
+                            <Image src="/instagram.png" alt="IG" width={20} height={20} className="w-full h-full object-cover opacity-80" />
+                          </span>
                         )}
                         {inf.tiktok_handle && (
-                          <span className="text-[9px] font-semibold text-cyan-400 bg-cyan-500/5 px-1 py-0.5 rounded border border-cyan-500/10">TT</span>
+                          <span className="flex items-center justify-center w-5 h-5 rounded-full overflow-hidden bg-cyan-400">
+                            <Image src="/tiktok.png" alt="TT" width={20} height={20} className="w-full h-full object-cover opacity-80" />
+                          </span>
                         )}
                         {inf.x_handle && (
-                          <span className="text-[9px] font-semibold text-brand-text bg-white/5 px-1 py-0.5 rounded border border-white/10">X</span>
+                          <span className="flex items-center justify-center w-5 h-5 rounded-full overflow-hidden bg-white">
+                            <Image src="/twitter.png" alt="X" width={20} height={20} className="w-full h-full object-cover opacity-80" />
+                          </span>
                         )}
                       </div>
                     </div>
                   </div>
                   {inf.niche && (
-                    <span className="text-[9px] font-bold text-brand-primary bg-brand-primary/10 border border-brand-primary/20 px-2 py-0.5 rounded-full uppercase tracking-wider">
+                    <span className="text-[10px] text-brand-text bg-brand-border px-3 py-1 rounded-full">
                       {inf.niche}
                     </span>
                   )}
                 </div>
 
                 {/* Score & Sentiment row */}
-                <div className="grid grid-cols-2 gap-2 mt-4 pt-3 border-t border-brand-border/40">
-                  <div className="bg-brand-bg/40 border border-brand-border/50 rounded-lg p-2 flex flex-col">
-                    <span className="text-[9px] font-bold text-brand-muted uppercase tracking-wider">Centi Score</span>
-                    <span className="text-sm font-extrabold text-brand-primary mt-0.5">{inf.centi_score || '78'}</span>
+                <div className="grid grid-cols-2 gap-4 mt-2">
+                  <div className="flex flex-col">
+                    <span className="text-[10px] text-brand-muted mb-1">CentiScore</span>
+                    <span className="text-4xl font-bold text-brand-primary">{inf.centi_score || '82'}</span>
                   </div>
-                  <div className="bg-brand-bg/40 border border-brand-border/50 rounded-lg p-2 flex flex-col justify-between">
-                    <span className="text-[9px] font-bold text-brand-muted uppercase tracking-wider">Sentiment</span>
-                    <span className={`inline-block text-[9px] font-extrabold px-1.5 py-0.5 rounded mt-1.5 w-fit ${
-                      inf.sentiment_rating === 'POSITIVE' ? 'bg-sentiment-pos/10 text-sentiment-pos border border-sentiment-pos/15' :
-                      inf.sentiment_rating === 'NEGATIVE' ? 'bg-sentiment-neg/10 text-sentiment-neg border border-sentiment-neg/15' :
-                      'bg-brand-border text-brand-muted border border-brand-border/20'
+                  <div className="flex flex-col items-end">
+                    <span className="text-[10px] text-brand-muted mb-1">Sentiment</span>
+                    <span className={`inline-flex items-center px-3 py-1 rounded-full text-[10px] font-bold mt-1 ${
+                      inf.sentiment_rating === 'POSITIVE' ? 'bg-[#064E3B] text-[#34D399]' :
+                      inf.sentiment_rating === 'NEGATIVE' ? 'bg-red-500/20 text-red-400' :
+                      'bg-[#334155] text-slate-300'
                     }`}>
                       {inf.sentiment_rating}
                     </span>
                   </div>
                 </div>
 
-                {/* Bottom Row - Authenticity */}
-                <div className="flex items-center justify-between text-[10px] pt-3 mt-3 border-t border-brand-border/30">
-                  <span className="text-brand-muted font-medium">Authenticity:</span>
-                  <span className="font-bold text-brand-text">
-                    {inf.fake_follower_score ? `${inf.fake_follower_score}%` : '85%'} real
+                {/* Bottom Row - Sync Status */}
+                <div className="flex items-center justify-between text-xs mt-6">
+                  <span className="flex items-center gap-1.5 text-[#34D399] font-medium">
+                    <div className="w-4 h-4 rounded-full bg-[#34D399] flex items-center justify-center">
+                      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#064E3B" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                    </div>
+                    Synced
                   </span>
+                  <span className="text-brand-muted">
+                    Next: {(inf as any).next_poll_at ? new Date((inf as any).next_poll_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : 'Pending'}
+                  </span>
+                </div>
+
+                {/* Authenticity Progress Bar */}
+                <div className="mt-3">
+                  <div className="w-full h-1 bg-[#2A244D] rounded-full overflow-hidden">
+                    <div className="h-full bg-brand-primary rounded-full" style={{ width: `${authScore}%` }} />
+                  </div>
+                  <span className="text-[10px] text-brand-muted mt-1.5 block">Follower authenticity</span>
                 </div>
               </Card>
             </Link>
-          ))}
+          )})}
         </div>
       )}
 

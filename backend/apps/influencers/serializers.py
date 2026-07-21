@@ -34,12 +34,14 @@ class InfluencerSerializer(serializers.ModelSerializer):
             'id', 'workspace', 'display_name', 'niche', 'avatar_url',
             'ig_handle', 'tiktok_handle', 'x_handle',
             'centi_score', 'sentiment_rating', 'fake_follower_score',
+            'consistency_score', 'reach_score',
             'platform_metrics', 'total_followers', 'created_at', 'updated_at',
             'next_poll_at', 'last_fetch_attempt_at', 'last_successful_fetch_at',
             'last_fetch_error', 'consecutive_fetch_failures'
         )
         read_only_fields = (
             'workspace', 'centi_score', 'sentiment_rating', 'fake_follower_score',
+            'consistency_score', 'reach_score',
             'next_poll_at', 'last_fetch_attempt_at', 'last_successful_fetch_at',
             'last_fetch_error', 'consecutive_fetch_failures'
         )

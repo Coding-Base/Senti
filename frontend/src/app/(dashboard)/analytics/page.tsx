@@ -136,14 +136,14 @@ export default function AnalyticsPage() {
         <Card className="lg:col-span-2 space-y-4">
           <div className="flex justify-between items-start">
             <div>
-              <h3 className="text-xs font-bold text-brand-muted uppercase tracking-wider">
+              <h3 className="text-sm font-semibold text-brand-muted uppercase tracking-wider">
                 API Budget Consumption (Last 24h)
               </h3>
-              <p className="text-2xl font-black text-brand-text mt-1">
-                ${data.budget_used_24h.toFixed(4)} <span className="text-sm font-normal text-brand-muted">/ ${data.budget_cap.toFixed(2)}</span>
+              <p className="text-3xl font-black text-brand-text mt-2">
+                ${data.budget_used_24h.toFixed(4)} <span className="text-base font-medium text-brand-muted">/ ${data.budget_cap.toFixed(2)}</span>
               </p>
             </div>
-            <div className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
+            <div className={`px-3 py-1 rounded-md text-xs font-bold uppercase ${
               data.budget_pct > 80 ? 'bg-sentiment-neg/20 text-sentiment-neg' : 
               data.budget_pct > 50 ? 'bg-yellow-500/20 text-yellow-500' : 'bg-brand-primary/20 text-brand-primary'
             }`}>
@@ -161,43 +161,41 @@ export default function AnalyticsPage() {
               }`}
             />
           </div>
-          <p className="text-xxs text-brand-muted">
+          <p className="text-xs text-brand-muted mt-2">
             Daily Budget Cap protects against run-away Celery retries or scraper loops.
           </p>
         </Card>
 
         {/* Total Monitoring Posts */}
-        <Card className="space-y-2">
-          <div className="text-xxs uppercase tracking-wider text-brand-muted font-bold flex items-center gap-1">
-            <Cpu size={12} className="text-brand-primary" /> Active Post Pollers
+        <Card className="space-y-3">
+          <div className="text-sm uppercase tracking-wider text-brand-muted font-semibold flex items-center gap-2">
+            <Cpu size={16} className="text-brand-primary" /> Active Post Pollers
           </div>
-          <div className="text-3xl font-black text-brand-text pt-1">
+          <div className="text-4xl font-black text-brand-text pt-2">
             {data.overall_stats.total_monitoring_posts}
           </div>
-          <p className="text-xxs text-brand-muted">
+          <p className="text-xs text-brand-muted">
             Posts currently scheduled for decaying sentiment checks.
           </p>
         </Card>
 
         {/* Scraper Jobs Stats */}
-        <Card className="space-y-3">
-          <h3 className="text-xxs uppercase tracking-wider text-brand-muted font-bold">
+        <Card className="space-y-4">
+          <h3 className="text-sm uppercase tracking-wider text-brand-muted font-semibold">
             Scraper Run Success Ratio
           </h3>
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            <div className="p-2 bg-brand-bg rounded-lg border border-brand-border flex items-center gap-2">
-              <CheckCircle className="text-brand-primary" size={14} />
-              <div>
-                <div className="text-xs font-bold text-brand-text">{data.overall_stats.total_completed_jobs}</div>
-                <div className="text-[9px] text-brand-muted uppercase font-bold">Success</div>
+          <div className="grid grid-cols-2 gap-3 pt-2">
+            <div className="p-3 bg-brand-bg rounded-xl border border-brand-border flex flex-col justify-center gap-1">
+              <div className="flex items-center gap-2 text-brand-muted uppercase font-bold text-xs">
+                <CheckCircle className="text-brand-primary" size={16} /> Success
               </div>
+              <div className="text-2xl font-bold text-brand-text">{data.overall_stats.total_completed_jobs}</div>
             </div>
-            <div className="p-2 bg-brand-bg rounded-lg border border-brand-border flex items-center gap-2">
-              <XCircle className="text-sentiment-neg" size={14} />
-              <div>
-                <div className="text-xs font-bold text-brand-text">{data.overall_stats.total_failed_jobs}</div>
-                <div className="text-[9px] text-brand-muted uppercase font-bold">Failed</div>
+            <div className="p-3 bg-brand-bg rounded-xl border border-brand-border flex flex-col justify-center gap-1">
+              <div className="flex items-center gap-2 text-brand-muted uppercase font-bold text-xs">
+                <XCircle className="text-sentiment-neg" size={16} /> Failed
               </div>
+              <div className="text-2xl font-bold text-brand-text">{data.overall_stats.total_failed_jobs}</div>
             </div>
           </div>
         </Card>
@@ -209,25 +207,25 @@ export default function AnalyticsPage() {
         {/* Active Schedules (1/3 width) */}
         <Card className="lg:col-span-1 space-y-4 flex flex-col max-h-[600px]">
           <div>
-            <h3 className="text-sm font-bold text-brand-text uppercase tracking-wider text-brand-muted flex items-center gap-1.5">
-              <Clock size={14} className="text-brand-primary" /> Active Schedules
+            <h3 className="text-base font-bold text-brand-text uppercase tracking-wider flex items-center gap-2">
+              <Clock size={18} className="text-brand-primary" /> Active Schedules
             </h3>
-            <p className="text-[11px] text-brand-muted mt-0.5">
+            <p className="text-xs text-brand-muted mt-1">
               Monitored posts next automated scraper query schedules.
             </p>
           </div>
 
           <div className="flex-1 overflow-y-auto space-y-3 pr-1 divide-y divide-brand-border/40">
             {data.active_schedules.length === 0 ? (
-              <div className="text-xs text-brand-muted text-center py-10">
+              <div className="text-sm text-brand-muted text-center py-10">
                 No posts are currently being monitored.
               </div>
             ) : (
               data.active_schedules.map((sched, idx) => (
-                <div key={sched.id} className={`pt-3 ${idx === 0 ? 'pt-0' : ''} space-y-1.5`}>
-                  <div className="flex justify-between items-center text-xxs font-bold text-brand-text">
-                    <span className="truncate max-w-[150px]">{sched.creator}</span>
-                    <span className="bg-brand-border px-1.5 py-0.5 rounded text-[9px]">
+                <div key={sched.id} className={`pt-4 ${idx === 0 ? 'pt-0' : ''} space-y-2`}>
+                  <div className="flex justify-between items-center text-sm font-bold text-brand-text">
+                    <span className="truncate max-w-[200px]">{sched.creator}</span>
+                    <span className="bg-brand-border px-2 py-1 rounded text-xs">
                       {sched.platform}
                     </span>
                   </div>
@@ -235,16 +233,16 @@ export default function AnalyticsPage() {
                     href={sched.post_url}
                     target="_blank" 
                     rel="noreferrer"
-                    className="text-[10px] text-brand-primary hover:underline truncate block"
+                    className="text-xs text-brand-primary hover:underline truncate block"
                   >
                     {sched.post_url}
                   </a>
-                  <div className="flex justify-between text-[10px] text-brand-muted pt-0.5">
+                  <div className="flex justify-between text-xs text-brand-muted pt-1">
                     <span>
                       Last: {sched.last_fetched_at ? new Date(sched.last_fetched_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : 'Never'}
                     </span>
-                    <span className="text-brand-text font-semibold flex items-center gap-1">
-                      <Clock size={9} /> Next: {sched.next_poll_at ? new Date(sched.next_poll_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : 'Pending'}
+                    <span className="text-brand-text font-semibold flex items-center gap-1.5">
+                      <Clock size={12} /> Next: {sched.next_poll_at ? new Date(sched.next_poll_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : 'Pending'}
                     </span>
                   </div>
                 </div>
