@@ -81,6 +81,8 @@ class OrganicBenchmark(models.Model):
     comments_count = models.IntegerField(default=0)
     shares = models.IntegerField(default=0)
     engagement_total = models.FloatField(default=0.0)
+    post_text = models.TextField(blank=True, null=True)
+    post_created_at = models.DateTimeField(blank=True, null=True)
     fetched_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):

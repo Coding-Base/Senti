@@ -2,351 +2,966 @@
 <html>
 <head>
     <meta charset="utf-8">
-    <title>Campaign Performance Report - {{ campaign.name }}</title>
+    <title>Campaign Performance Audit — {{ campaign.name }}</title>
     <style>
+        /* ================================================================
+           SENTIMENTRI — EXECUTIVE CAMPAIGN AUDIT PDF STYLESHEET
+           ================================================================ */
+
         @page {
             size: A4;
-            margin: 2cm;
+            margin: 1.2cm 1.5cm 1.5cm 1.5cm;
             @bottom-right {
                 content: "Page " counter(page) " of " counter(pages);
                 font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
-                font-size: 8pt;
-                color: #718096;
+                font-size: 7.5pt;
+                color: #94a3b8;
             }
             @bottom-left {
-                content: "Sentimentri Intelligence Report";
+                content: "Sentimentri Intelligence Report • Confidential";
                 font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
-                font-size: 8pt;
-                color: #718096;
+                font-size: 7.5pt;
+                color: #94a3b8;
+            }
+            @top-right {
+                content: "CONFIDENTIAL";
+                font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+                font-size: 6.5pt;
+                font-weight: bold;
+                letter-spacing: 1.5px;
+                color: #cbd5e1;
             }
         }
+
+        @page :first {
+            @bottom-right { content: none; }
+            @bottom-left { content: none; }
+            @top-right { content: none; }
+        }
+
+        /* --- Base Typography --- */
         body {
             font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
-            color: #2d3748;
+            color: #1e293b;
             line-height: 1.5;
-            font-size: 10pt;
+            font-size: 9pt;
+            margin: 0;
+            padding: 0;
         }
         h1, h2, h3, h4 {
-            color: #1a202c;
+            color: #0f172a;
             margin-top: 0;
+            line-height: 1.2;
         }
-        .header {
-            border-bottom: 2px solid #e2e8f0;
-            padding-bottom: 15px;
-            margin-bottom: 30px;
+        p { margin-bottom: 6px; }
+        strong { font-weight: 700; }
+
+        /* --- Utility Classes --- */
+        .clear { clear: both; }
+        .text-right { text-align: right; }
+        .text-center { text-align: center; }
+        .text-muted { color: #64748b; }
+        .text-sm { font-size: 8pt; }
+        .text-xs { font-size: 7pt; }
+        .mt-0 { margin-top: 0; }
+        .mb-0 { margin-bottom: 0; }
+        .mb-sm { margin-bottom: 6px; }
+        .mb-md { margin-bottom: 12px; }
+        .page-block { page-break-inside: avoid; margin-bottom: 20px; }
+        .page-break { page-break-before: always; }
+
+        /* ================================================================
+           HEADER / BANNER
+           ================================================================ */
+        .report-header {
+            border-bottom: 2px solid #059669;
+            padding-bottom: 12px;
+            margin-bottom: 20px;
         }
-        .logo-text {
+        .header-logo {
             font-size: 24pt;
-            font-weight: bold;
-            color: #059669; /* Emerald theme */
+            font-weight: 800;
+            color: #059669;
+            letter-spacing: -0.5px;
             display: inline-block;
         }
-        .meta-info {
+        .header-tagline {
+            font-size: 8.5pt;
+            color: #64748b;
+            margin-top: 2px;
+        }
+        .header-meta {
             float: right;
             text-align: right;
-            font-size: 9pt;
-            color: #4a5568;
+            font-size: 8.5pt;
+            color: #475569;
         }
-        .meta-info table {
-            border-collapse: collapse;
+        .header-meta-label {
+            font-weight: 700;
+            color: #94a3b8;
+            font-size: 7.5pt;
+            text-transform: uppercase;
         }
-        .meta-info td {
-            padding: 2px 5px;
+
+        /* ================================================================
+           SECTION HEADERS
+           ================================================================ */
+        .section-header {
+            font-size: 13pt;
+            font-weight: 800;
+            color: #0f172a;
+            padding-bottom: 6px;
+            margin-top: 18px;
+            margin-bottom: 12px;
+            border-bottom: 2px solid #059669;
         }
-        .meta-label {
-            font-weight: bold;
-            color: #718096;
+        .section-number {
+            color: #059669;
+            margin-right: 6px;
         }
-        .clear {
-            clear: both;
+        .section-subtitle {
+            font-size: 8.5pt;
+            color: #64748b;
+            margin-top: -8px;
+            margin-bottom: 14px;
         }
-        .campaign-title-block {
-            margin-bottom: 30px;
-        }
-        .campaign-title {
-            font-size: 20pt;
-            font-weight: bold;
-            margin-bottom: 5px;
-        }
-        .campaign-dates {
+        .subsection-header {
             font-size: 10pt;
-            color: #718096;
+            font-weight: 700;
+            color: #334155;
+            margin-top: 14px;
+            margin-bottom: 8px;
+            padding-bottom: 4px;
+            border-bottom: 1px solid #e2e8f0;
         }
-        .metrics-grid {
-            margin-bottom: 30px;
+
+        /* ================================================================
+           KPI HERO CARDS
+           ================================================================ */
+        .kpi-grid {
+            width: 100%;
+            margin-bottom: 14px;
         }
-        .metric-card {
-            width: 30%;
+        .kpi-card {
+            width: 31%;
             float: left;
-            background-color: #f7fafc;
-            border: 1px solid #edf2f7;
+            background: linear-gradient(135deg, #f0fdf4 0%, #f8fafc 100%);
+            border: 1px solid #d1fae5;
             border-radius: 8px;
-            padding: 15px;
-            margin-right: 3%;
+            padding: 12px 10px;
+            margin-right: 3.5%;
             box-sizing: border-box;
             text-align: center;
         }
-        .metric-card:last-child {
+        .kpi-card:last-child {
             margin-right: 0;
         }
-        .metric-val {
+        .kpi-card-accent {
+            background: linear-gradient(135deg, #f5f3ff 0%, #f8fafc 100%);
+            border-color: #ddd6fe;
+        }
+        .kpi-value {
             font-size: 18pt;
-            font-weight: bold;
-            color: #2d3748;
-            margin: 5px 0;
+            font-weight: 800;
+            color: #0f172a;
+            margin: 2px 0;
+            line-height: 1.1;
         }
-        .metric-lbl {
-            font-size: 8pt;
+        .kpi-value-emerald { color: #059669; }
+        .kpi-value-violet { color: #7c3aed; }
+        .kpi-label {
+            font-size: 7pt;
             text-transform: uppercase;
             letter-spacing: 0.5px;
-            color: #718096;
+            color: #64748b;
+            font-weight: 700;
         }
-        .section-header {
-            border-bottom: 1px solid #edf2f7;
-            padding-bottom: 5px;
-            margin-bottom: 15px;
-            font-size: 12pt;
-            font-weight: bold;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            color: #4a5568;
+        .kpi-sub {
+            font-size: 7pt;
+            color: #94a3b8;
+            margin-top: 2px;
         }
-        .sentiment-block {
-            background-color: #f8fafc;
+
+        /* ================================================================
+           CARDS & BLOCKS
+           ================================================================ */
+        .info-card {
+            background: #f8fafc;
             border: 1px solid #e2e8f0;
             border-radius: 8px;
-            padding: 20px;
-            margin-bottom: 30px;
+            padding: 12px 14px;
+            margin-bottom: 14px;
         }
+        .info-card-emerald {
+            background: #f0fdf4;
+            border-color: #bbf7d0;
+        }
+        .info-card-violet {
+            background: #f5f3ff;
+            border-color: #ddd6fe;
+        }
+        .info-card-red {
+            background: #fef2f2;
+            border-color: #fecaca;
+        }
+
+        /* ================================================================
+           TABLES
+           ================================================================ */
+        table.data-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 14px;
+            font-size: 8.5pt;
+            table-layout: fixed;
+        }
+        table.data-table th {
+            background: #f1f5f9;
+            border-bottom: 2px solid #cbd5e1;
+            padding: 7px 8px;
+            text-align: left;
+            font-size: 7pt;
+            font-weight: 700;
+            color: #475569;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        table.data-table td {
+            border-bottom: 1px solid #e2e8f0;
+            padding: 7px 8px;
+            vertical-align: middle;
+            word-wrap: break-word;
+        }
+        table.data-table tr:nth-child(even) {
+            background: #f8fafc;
+        }
+        .table-label {
+            font-weight: 600;
+            color: #334155;
+        }
+        .table-num {
+            text-align: right;
+            font-weight: 700;
+            color: #0f172a;
+        }
+        .table-centi {
+            font-weight: 800;
+            color: #059669;
+        }
+
+        /* ================================================================
+           BADGES
+           ================================================================ */
+        .badge {
+            display: inline-block;
+            padding: 2px 6px;
+            font-size: 6.5pt;
+            font-weight: 700;
+            border-radius: 4px;
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+        }
+        .badge-pos { background: #d1fae5; color: #065f46; }
+        .badge-neu { background: #f1f5f9; color: #475569; }
+        .badge-neg { background: #fee2e2; color: #991b1b; }
+        .badge-platform-ig { background: #fce7f3; color: #9d174d; }
+        .badge-platform-tt { background: #cffafe; color: #155e75; }
+        .badge-platform-x { background: #dbeafe; color: #1e40af; }
+
+        /* ================================================================
+           SENTIMENT BAR
+           ================================================================ */
         .sentiment-bar-container {
-            background-color: #e2e8f0;
+            background: #e2e8f0;
             height: 12px;
             border-radius: 6px;
             overflow: hidden;
-            margin: 15px 0;
+            margin: 8px 0 6px;
         }
         .sentiment-bar-pos {
-            background-color: #10b981;
+            background: linear-gradient(90deg, #059669, #10b981);
             height: 100%;
             float: left;
         }
         .sentiment-bar-neu {
-            background-color: #94a3b8;
+            background: #94a3b8;
             height: 100%;
             float: left;
         }
         .sentiment-bar-neg {
-            background-color: #ef4444;
+            background: linear-gradient(90deg, #ef4444, #dc2626);
             height: 100%;
             float: left;
         }
-        .sentiment-stats {
-            margin-top: 10px;
-        }
-        .sentiment-stat-item {
-            width: 32%;
+        .sentiment-legend-item {
             display: inline-block;
-            text-align: center;
-            font-size: 9pt;
+            width: 32%;
+            font-size: 8pt;
         }
         .sentiment-dot {
             display: inline-block;
-            width: 8px;
-            height: 8px;
+            width: 7px;
+            height: 7px;
             border-radius: 50%;
-            margin-right: 5px;
+            margin-right: 4px;
+            vertical-align: middle;
         }
-        .dot-pos { background-color: #10b981; }
-        .dot-neu { background-color: #94a3b8; }
-        .dot-neg { background-color: #ef4444; }
-        
-        table.roster-table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-bottom: 30px;
+        .dot-pos { background: #10b981; }
+        .dot-neu { background: #94a3b8; }
+        .dot-neg { background: #ef4444; }
+
+        /* ================================================================
+           CHART CONTAINERS
+           ================================================================ */
+        .chart-container {
+            text-align: center;
+            margin: 10px 0;
         }
-        table.roster-table th {
-            background-color: #f7fafc;
-            border-bottom: 2px solid #edf2f7;
-            padding: 10px;
-            text-align: left;
-            font-size: 9pt;
-            font-weight: bold;
-            color: #718096;
-            text-transform: uppercase;
+        .chart-container img {
+            max-width: 100%;
+            height: auto;
+            max-height: 220px;
         }
-        table.roster-table td {
-            border-bottom: 1px solid #edf2f7;
-            padding: 10px;
-            font-size: 9.5pt;
+        .chart-caption {
+            font-size: 7pt;
+            color: #94a3b8;
+            text-align: center;
+            margin-top: 2px;
+            font-style: italic;
         }
-        .text-right {
-            text-align: right;
+
+        /* ================================================================
+           COMMENTS SHOWCASE
+           ================================================================ */
+        .comment-card {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-left: 3px solid #10b981;
+            border-radius: 6px;
+            padding: 8px 10px;
+            margin-bottom: 6px;
         }
-        .badge {
-            display: inline-block;
-            padding: 2px 6px;
+        .comment-card-neg { border-left-color: #ef4444; }
+        .comment-card-brand { border-left-color: #3b82f6; }
+        .comment-author { font-size: 7.5pt; font-weight: 700; color: #334155; }
+        .comment-meta { font-size: 7pt; color: #94a3b8; margin-left: 6px; }
+        .comment-text { font-size: 8pt; color: #475569; margin-top: 2px; line-height: 1.4; }
+
+        /* ================================================================
+           RECOMMENDATION CARDS
+           ================================================================ */
+        .rec-card {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 10px 12px;
+            margin-bottom: 8px;
+            page-break-inside: avoid;
+        }
+        .rec-icon { font-size: 12pt; margin-right: 6px; vertical-align: middle; }
+        .rec-title { font-size: 9.5pt; font-weight: 700; color: #0f172a; display: inline; vertical-align: middle; }
+        .rec-body { font-size: 8.5pt; color: #475569; margin-top: 4px; line-height: 1.45; }
+
+        /* ================================================================
+           CREATOR DEEP-DIVE CARDS
+           ================================================================ */
+        .creator-block {
+            page-break-inside: avoid;
+            margin-bottom: 22px;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 14px;
+            background: #ffffff;
+        }
+        .creator-header {
+            background: linear-gradient(135deg, #f0fdf4 0%, #f5f3ff 100%);
+            border-radius: 6px;
+            padding: 10px 12px;
+            margin-bottom: 12px;
+        }
+        .creator-name { font-size: 13pt; font-weight: 800; color: #0f172a; }
+        .creator-handles { font-size: 7.5pt; color: #64748b; margin-top: 2px; }
+        .creator-stats-grid { width: 100%; margin-top: 8px; }
+        .creator-stat { width: 25%; float: left; text-align: center; }
+        .creator-stat-value { font-size: 13pt; font-weight: 800; color: #0f172a; }
+        .creator-stat-label { font-size: 6.5pt; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 700; }
+
+        /* ================================================================
+           TWO-COLUMN LAYOUT
+           ================================================================ */
+        .two-col { width: 100%; }
+        .col-left { width: 48%; float: left; }
+        .col-right { width: 48%; float: right; }
+
+        /* ================================================================
+           METHODOLOGY & SIGN-OFF
+           ================================================================ */
+        .methodology-note {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 12px 14px;
             font-size: 7.5pt;
-            font-weight: bold;
-            border-radius: 4px;
-            text-transform: uppercase;
+            color: #64748b;
+            line-height: 1.5;
         }
-        .badge-pos {
-            background-color: #d1fae5;
-            color: #065f46;
-        }
-        .badge-neu {
-            background-color: #f3f4f6;
-            color: #374151;
-        }
-        .badge-neg {
-            background-color: #fee2e2;
-            color: #991b1b;
+        .signature-block {
+            margin-top: 30px;
+            padding-top: 16px;
+            border-top: 1px solid #e2e8f0;
+            page-break-inside: avoid;
         }
     </style>
 </head>
 <body>
 
-    <div class="header">
-        <div class="logo-text">SENTIMENTRI</div>
-        <div class="meta-info">
-            <table>
-                <tr>
-                    <td class="meta-label">Generated:</td>
-                    <td>{{ generated_at }}</td>
-                </tr>
-                <tr>
-                    <td class="meta-label">Workspace:</td>
-                    <td>{{ campaign.workspace.name }}</td>
-                </tr>
-                <tr>
-                    <td class="meta-label">Brand:</td>
-                    <td>{{ campaign.brand.name }}</td>
-                </tr>
-            </table>
+<!-- ================================================================
+     HEADER / BANNER
+     ================================================================ -->
+<div class="report-header">
+    <div class="header-logo">SENTIMENTRI</div>
+    <div class="header-tagline">Campaign Intelligence & Sentiment Performance Audit</div>
+    
+    <div class="header-meta">
+        <div><span class="header-meta-label">Campaign:</span> <strong>{{ campaign.name }}</strong></div>
+        <div><span class="header-meta-label">Client Brand:</span> {{ campaign.brand.name }}</div>
+        <div><span class="header-meta-label">Workspace:</span> {{ campaign.workspace.name }}</div>
+        <div><span class="header-meta-label">Period:</span> {{ campaign.start_date|date:"M d, Y" }} — {{ campaign.end_date|date:"M d, Y" }} ({{ campaign_duration }}d)</div>
+        <div><span class="header-meta-label">Generated:</span> {{ generated_at }}</div>
+    </div>
+    <div class="clear"></div>
+</div>
+
+
+<!-- ================================================================
+     SECTION 1: EXECUTIVE PERFORMANCE SUMMARY
+     ================================================================ -->
+<div class="page-block">
+    <div class="section-header"><span class="section-number">01</span> Executive Performance Summary</div>
+    <p class="section-subtitle">High-level campaign reach, engagement, and audience resonance overview.</p>
+
+    {% if campaign.goal %}
+    <div class="info-card mb-md">
+        <strong style="color: #059669; font-size: 7.5pt; text-transform: uppercase; letter-spacing: 0.5px;">Campaign Objective</strong>
+        <p style="margin-top: 4px; margin-bottom: 0; font-size: 9pt; color: #334155;">{{ campaign.goal }}</p>
+    </div>
+    {% endif %}
+
+    <!-- Hero KPI Cards — Row 1 -->
+    <div class="kpi-grid">
+        <div class="kpi-card">
+            <div class="kpi-label">Total Views / Reach</div>
+            <div class="kpi-value">{{ total_views_fmt }}</div>
+            <div class="kpi-sub">{{ total_posts }} tracked post{{ total_posts|pluralize }}</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-label">Total Engagement</div>
+            <div class="kpi-value">{{ total_engagement_fmt }}</div>
+            <div class="kpi-sub">Likes, Comments, Shares, Saves</div>
+        </div>
+        <div class="kpi-card kpi-card-accent">
+            <div class="kpi-label">Engagement Rate</div>
+            <div class="kpi-value kpi-value-violet">{{ engagement_rate_str }}</div>
+            <div class="kpi-sub">Industry avg: 1.0–3.0%</div>
         </div>
         <div class="clear"></div>
     </div>
 
-    <div class="campaign-title-block">
-        <div class="campaign-title">{{ campaign.name }}</div>
-        <div class="campaign-dates">Campaign Period: {{ campaign.start_date }} to {{ campaign.end_date }}</div>
-    </div>
-
-    <div class="section-header">Key Performance Aggregates</div>
-    <div class="metrics-grid">
-        <div class="metric-card">
-            <div class="metric-val">{{ total_views }}</div>
-            <div class="metric-lbl">Total Video Views</div>
+    <!-- Hero KPI Cards — Row 2 -->
+    <div class="kpi-grid">
+        <div class="kpi-card">
+            <div class="kpi-label">Sentiment Score</div>
+            <div class="kpi-value kpi-value-emerald">{{ pos_pct_str }}</div>
+            <div class="kpi-sub">Positive resonance</div>
         </div>
-        <div class="metric-card">
-            <div class="metric-val">{{ total_engagement }}</div>
-            <div class="metric-lbl">Total Engagement</div>
+        <div class="kpi-card">
+            <div class="kpi-label">Avg Centi Score</div>
+            <div class="kpi-value">{{ avg_centi_score_str }}<span style="font-size: 9pt; color: #94a3b8;">/100</span></div>
+            <div class="kpi-sub">Creator quality index</div>
         </div>
-        <div class="metric-card">
-            <div class="metric-val">${{ campaign.budget }}</div>
-            <div class="metric-lbl">Total Budget</div>
+        <div class="kpi-card kpi-card-accent">
+            <div class="kpi-label">Campaign Roster</div>
+            <div class="kpi-value kpi-value-violet">{{ total_influencers }}</div>
+            <div class="kpi-sub">Active creator{{ total_influencers|pluralize }}</div>
         </div>
         <div class="clear"></div>
     </div>
 
-    <div class="section-header">Audience Sentiment & Brand Perception</div>
-    <div class="sentiment-block">
-        <h3>Comment Polarity Breakdown</h3>
-        <p style="font-size: 9pt; color:#718096; margin-top:-10px;">Aggregated across all campaign comments analysis ({{ pos_comments|add:neu_comments|add:neg_comments }} comments processed)</p>
-        
-        <div class="sentiment-bar-container">
-            <div class="sentiment-bar-pos" style="width: {{ pos_pct }}%"></div>
-            <div class="sentiment-bar-neu" style="width: {{ neu_pct }}%"></div>
-            <div class="sentiment-bar-neg" style="width: {{ neg_pct }}%"></div>
-            <div class="clear"></div>
-        </div>
-
-        <div class="sentiment-stats">
-            <div class="sentiment-stat-item">
-                <span class="sentiment-dot dot-pos"></span> Positive: <strong>{{ pos_pct }}%</strong> ({{ pos_comments }})
-            </div>
-            <div class="sentiment-stat-item">
-                <span class="sentiment-dot dot-neu"></span> Neutral: <strong>{{ neu_pct }}%</strong> ({{ neu_comments }})
-            </div>
-            <div class="sentiment-stat-item">
-                <span class="sentiment-dot dot-neg"></span> Negative: <strong>{{ neg_pct }}%</strong> ({{ neg_comments }})
-            </div>
-        </div>
-
-        <h3 style="margin-top:20px; border-top:1px solid #e2e8f0; padding-top:15px;">Brand Mentions Layer</h3>
-        <p style="font-size: 9pt; color:#4a5568;">
-            Out of the total comments, comments specifically referring to the brand <strong>{{ campaign.brand.name }}</strong> were detected.
-            Brand specific sentiment outcomes:
-        </p>
-        <table style="width:100%; border-collapse:collapse; font-size:9.5pt;">
-            <tr>
-                <td style="padding:5px 0;">Positive Mentions:</td>
-                <td style="font-weight:bold; color:#059669; padding:5px 0;">{{ brand_pos }}</td>
-            </tr>
-            <tr>
-                <td style="padding:5px 0;">Negative Mentions:</td>
-                <td style="font-weight:bold; color:#ef4444; padding:5px 0;">{{ brand_neg }}</td>
-            </tr>
-        </table>
-    </div>
-
-    <div class="section-header">Creator Performance Breakdown</div>
-    <table class="roster-table">
+    <!-- Granular Engagement Breakdown Table -->
+    <div class="subsection-header">Granular Engagement Breakdown</div>
+    <table class="data-table">
+        <colgroup>
+            <col style="width: 30%;">
+            <col style="width: 20%;">
+            <col style="width: 30%;">
+            <col style="width: 20%;">
+        </colgroup>
         <thead>
             <tr>
-                <th>Creator Name</th>
-                <th class="text-right">Followers</th>
-                <th class="text-right">Views</th>
-                <th class="text-right">Engagement</th>
-                <th class="text-right">Centi Score</th>
-                <th>Sentiment</th>
+                <th>Interaction Metric</th>
+                <th class="text-right">Count</th>
+                <th>Interaction Metric</th>
+                <th class="text-right">Count</th>
             </tr>
         </thead>
         <tbody>
-            {% for item in influencers %}
             <tr>
-                <td style="font-weight:bold;">{{ item.name }}</td>
-                <td class="text-right">{{ item.followers }}</td>
-                <td class="text-right">{{ item.views }}</td>
-                <td class="text-right">{{ item.engagement }}</td>
-                <td class="text-right" style="font-weight:bold; color:#059669;">{{ item.centi_score }} / 100</td>
+                <td class="table-label">Likes</td>
+                <td class="table-num">{{ total_likes_fmt }}</td>
+                <td class="table-label">Shares</td>
+                <td class="table-num">{{ total_shares_fmt }}</td>
+            </tr>
+            <tr>
+                <td class="table-label">Comments</td>
+                <td class="table-num">{{ total_comments_fmt }}</td>
+                <td class="table-label">Saves</td>
+                <td class="table-num">{{ total_saves_fmt }}</td>
+            </tr>
+            <tr>
+                <td class="table-label">Retweets</td>
+                <td class="table-num">{{ total_retweets_fmt }}</td>
+                <td class="table-label">Avg Engagement / Post</td>
+                <td class="table-num">{{ avg_engagement_per_post_fmt }}</td>
+            </tr>
+        </tbody>
+    </table>
+</div>
+
+
+<!-- ================================================================
+     SECTION 2: ENGAGEMENT VELOCITY & PLATFORM PERFORMANCE
+     ================================================================ -->
+<div class="page-block">
+    <div class="section-header"><span class="section-number">02</span> Engagement Velocity & Platform Breakdown</div>
+    <p class="section-subtitle">Content momentum over time and comparative results across Instagram, TikTok, and Twitter/X.</p>
+
+    {% if charts.engagement_velocity %}
+    <div class="chart-container">
+        <img src="data:image/png;base64,{{ charts.engagement_velocity }}" alt="Daily Engagement Velocity Chart" />
+        <div class="chart-caption">Figure 1: Daily engagement volume fluctuations across platforms during the campaign period</div>
+    </div>
+    {% endif %}
+
+    {% if platform_data %}
+    <table class="data-table">
+        <colgroup>
+            <col style="width: 22%;">
+            <col style="width: 11%;">
+            <col style="width: 17%;">
+            <col style="width: 17%;">
+            <col style="width: 13%;">
+            <col style="width: 10%;">
+            <col style="width: 10%;">
+        </colgroup>
+        <thead>
+            <tr>
+                <th>Platform</th>
+                <th class="text-right">Posts</th>
+                <th class="text-right">Views</th>
+                <th class="text-right">Engagement</th>
+                <th class="text-right">Eng. Rate</th>
+                <th class="text-right">Share %</th>
+                <th class="text-right">Pos. %</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for p in platform_data %}
+            <tr>
                 <td>
-                    {% if item.sentiment == 'POSITIVE' %}
-                        <span class="badge badge-pos">Positive</span>
-                    {% elif item.sentiment == 'NEGATIVE' %}
-                        <span class="badge badge-neg">Negative</span>
-                    {% else %}
-                        <span class="badge badge-neu">Neutral</span>
-                    {% endif %}
+                    {% if p.platform == 'IG' %}<span class="badge badge-platform-ig">Instagram</span>
+                    {% elif p.platform == 'TT' %}<span class="badge badge-platform-tt">TikTok</span>
+                    {% elif p.platform == 'X' %}<span class="badge badge-platform-x">Twitter/X</span>
+                    {% else %}{{ p.platform_name }}{% endif %}
                 </td>
+                <td class="table-num">{{ p.posts_count }}</td>
+                <td class="table-num">{{ p.views_fmt }}</td>
+                <td class="table-num">{{ p.engagement_fmt }}</td>
+                <td class="table-num">{{ p.engagement_rate_str }}</td>
+                <td class="table-num">{{ p.view_contribution_pct_str }}</td>
+                <td class="table-num">{{ p.sentiment_pos_pct_str }}</td>
             </tr>
             {% endfor %}
         </tbody>
     </table>
+    {% endif %}
+</div>
 
-    <div class="section-header" style="margin-top: 30px;">Executive Insights & Strategic Recommendations</div>
-    <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 20px; font-size: 9.5pt; color: #1e3a1e;">
-        <h4 style="color: #065f46; margin-bottom: 8px; font-weight: bold; font-size: 11pt;">Audience Sentiment Assessment</h4>
-        <p style="margin-top: 0; margin-bottom: 12px; line-height: 1.6;">
-            {% if pos_pct >= 60 %}
-                The campaign achieved an exceptionally positive audience reception, with positive sentiment reaching <strong>{{ pos_pct }}%</strong>. The messaging resonated well with the target demographic, driving strong brand affinity and high quality organic interactions.
-            {% elif neg_pct >= 30 %}
-                The campaign encountered notable audience friction, with negative sentiment at <strong>{{ neg_pct }}%</strong>. Feedback suggests content styling or product alignment could be optimized. We recommend addressing key criticism points in upcoming posts.
-            {% else %}
-                The campaign generated a balanced, organic mix of audience reactions (<strong>{{ pos_pct }}%</strong> Positive, <strong>{{ neu_pct }}%</strong> Neutral). This neutral-skewed distribution indicates stable, steady product awareness without polarizing discussions.
+
+<!-- ================================================================
+     SECTION 3: AUDIENCE SENTIMENT INTELLIGENCE
+     ================================================================ -->
+<div class="page-block">
+    <div class="section-header"><span class="section-number">03</span> Audience Sentiment Intelligence</div>
+    <p class="section-subtitle">How the audience emotionally responded to content — NLP analysis of {{ total_sentiment_comments|default:"0" }} comments.</p>
+
+    <!-- Sentiment Distribution -->
+    <div class="two-col">
+        <div class="col-left">
+            {% if charts.sentiment_donut %}
+            <div class="chart-container">
+                <img src="data:image/png;base64,{{ charts.sentiment_donut }}" alt="Sentiment Distribution" style="max-height: 200px;" />
+            </div>
             {% endif %}
-        </p>
+        </div>
+        <div class="col-right">
+            <div class="info-card" style="margin-top: 6px;">
+                <strong style="font-size: 9pt; color: #0f172a;">Comment Polarity Breakdown</strong>
+                <div class="sentiment-bar-container" style="margin: 10px 0 6px;">
+                    <div class="sentiment-bar-pos" style="width: {{ pos_pct }}%"></div>
+                    <div class="sentiment-bar-neu" style="width: {{ neu_pct }}%"></div>
+                    <div class="sentiment-bar-neg" style="width: {{ neg_pct }}%"></div>
+                    <div class="clear"></div>
+                </div>
+                <div class="sentiment-legend" style="margin-top: 6px;">
+                    <div class="sentiment-legend-item">
+                        <span class="sentiment-dot dot-pos"></span> <strong>{{ pos_pct_str }}</strong> Positive
+                    </div>
+                    <div class="sentiment-legend-item">
+                        <span class="sentiment-dot dot-neu"></span> <strong>{{ neu_pct_str }}</strong> Neutral
+                    </div>
+                    <div class="sentiment-legend-item">
+                        <span class="sentiment-dot dot-neg"></span> <strong>{{ neg_pct_str }}</strong> Negative
+                    </div>
+                </div>
+            </div>
 
-        <h4 style="color: #065f46; margin-bottom: 8px; font-weight: bold; font-size: 11pt;">Creator ROI Optimization</h4>
-        <p style="margin-top: 0; margin-bottom: 0; line-height: 1.6;">
-            Based on Centi Scores and average platform benchmarks:
-            <br/>
-            • <strong>High Performers:</strong> Focus future budget allocations on creators who outperformed their baseline engagement rates and maintain high authenticity scores.
-            <br/>
-            • <strong>Channel Strategy:</strong> Leverage platforms displaying the highest virality indexes (video views to engagement ratios) to maximize visual asset distribution.
+            <div class="info-card" style="margin-top: 8px;">
+                <strong style="font-size: 8.5pt;">Sentiment Quality Score</strong>
+                <div style="font-size: 16pt; font-weight: 800; color: #059669; margin: 4px 0;">{{ sentiment_quality_str }}</div>
+                <div class="text-xs text-muted">Positive resonance ratio across audience interactions</div>
+            </div>
+        </div>
+        <div class="clear"></div>
+    </div>
+
+    <!-- Emotion Categories -->
+    {% if charts.emotion_categories %}
+    <div class="subsection-header">Emotion Category Breakdown</div>
+    <div class="chart-container">
+        <img src="data:image/png;base64,{{ charts.emotion_categories }}" alt="Emotion Category Distribution" />
+    </div>
+    {% endif %}
+
+    <!-- Top Comments Showcase -->
+    {% if top_positive_comments or top_negative_comments %}
+    <div class="subsection-header">Audience Reaction Showcase</div>
+    <div class="two-col">
+        <div class="col-left">
+            <div style="font-size: 7.5pt; font-weight: 700; color: #059669; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px;">
+                ▲ Positive Highlights
+            </div>
+            {% for c in top_positive_comments|slice:":4" %}
+            <div class="comment-card">
+                <span class="comment-author">@{{ c.author }}</span>
+                <span class="comment-meta">on {{ c.influencer_name }} • {{ c.date }}</span>
+                <div class="comment-text">"{{ c.text }}"</div>
+            </div>
+            {% endfor %}
+        </div>
+        <div class="col-right">
+            <div style="font-size: 7.5pt; font-weight: 700; color: #ef4444; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px;">
+                ▼ Negative Feedback
+            </div>
+            {% for c in top_negative_comments|slice:":4" %}
+            <div class="comment-card comment-card-neg">
+                <span class="comment-author">@{{ c.author }}</span>
+                <span class="comment-meta">on {{ c.influencer_name }} • {{ c.date }}</span>
+                <div class="comment-text">"{{ c.text }}"</div>
+            </div>
+            {% endfor %}
+        </div>
+        <div class="clear"></div>
+    </div>
+    {% endif %}
+</div>
+
+
+<!-- ================================================================
+     SECTION 4: BRAND PERCEPTION ANALYSIS
+     ================================================================ -->
+<div class="page-block">
+    <div class="section-header"><span class="section-number">04</span> Brand Perception Analysis</div>
+    <p class="section-subtitle">How the audience specifically feels about <strong>{{ campaign.brand.name }}</strong>.</p>
+
+    <div class="two-col">
+        <div class="col-left">
+            <div class="info-card info-card-emerald">
+                <div class="kpi-label mb-sm">Positive Brand Mentions</div>
+                <div style="font-size: 18pt; font-weight: 800; color: #059669;">{{ brand_pos }}</div>
+                <div class="text-xs text-muted">{{ brand_pos_pct_str }} of total brand references</div>
+            </div>
+        </div>
+        <div class="col-right">
+            <div class="info-card info-card-red">
+                <div class="kpi-label mb-sm">Negative Brand Mentions</div>
+                <div style="font-size: 18pt; font-weight: 800; color: #ef4444;">{{ brand_neg }}</div>
+                <div class="text-xs text-muted">{{ brand_neg_pct_str }} of total brand references</div>
+            </div>
+        </div>
+        <div class="clear"></div>
+    </div>
+
+    {% if brand_mentioned_comments %}
+    <div class="subsection-header">Notable Brand-Specific Comments</div>
+    {% for c in brand_mentioned_comments|slice:":3" %}
+    <div class="comment-card comment-card-brand">
+        <span class="comment-author">@{{ c.author }}</span>
+        <span class="comment-meta">on {{ c.influencer_name }} • {{ c.date }}</span>
+        {% if c.brand_sentiment == 'POS' %}<span class="badge badge-pos" style="float:right;">Positive</span>
+        {% elif c.brand_sentiment == 'NEG' %}<span class="badge badge-neg" style="float:right;">Negative</span>
+        {% else %}<span class="badge badge-neu" style="float:right;">Neutral</span>{% endif %}
+        <div class="comment-text">"{{ c.text }}"</div>
+    </div>
+    {% endfor %}
+    {% endif %}
+</div>
+
+
+<!-- ================================================================
+     SECTION 5: CREATOR ROSTER PERFORMANCE MATRIX
+     ================================================================ -->
+<div class="page-block">
+    <div class="section-header"><span class="section-number">05</span> Creator Roster Performance Matrix</div>
+    <p class="section-subtitle">Comprehensive creator performance ranking by audience engagement contribution.</p>
+
+    {% if charts.creator_ranking %}
+    <div class="chart-container">
+        <img src="data:image/png;base64,{{ charts.creator_ranking }}" alt="Creator Performance Ranking" />
+    </div>
+    {% endif %}
+
+    <table class="data-table">
+        <colgroup>
+            <col style="width: 5%;">
+            <col style="width: 30%;">
+            <col style="width: 10%;">
+            <col style="width: 18%;">
+            <col style="width: 18%;">
+            <col style="width: 14%;">
+            <col style="width: 15%;">
+        </colgroup>
+        <thead>
+            <tr>
+                <th>#</th>
+                <th>Creator</th>
+                <th class="text-right">Posts</th>
+                <th class="text-right">Views</th>
+                <th class="text-right">Engagement</th>
+                <th class="text-right">Eng. Rate</th>
+                <th class="text-right">Centi Score</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for inf in influencers %}
+            <tr>
+                <td style="color: #94a3b8; font-weight: 700;">{{ forloop.counter }}</td>
+                <td style="font-weight: 700; color: #0f172a;">{{ inf.name }}</td>
+                <td class="table-num">{{ inf.posts_count }}</td>
+                <td class="table-num">{{ inf.views_fmt }}</td>
+                <td class="table-num" style="font-weight: 700;">{{ inf.engagement_fmt }}</td>
+                <td class="table-num">{{ inf.engagement_rate_str }}</td>
+                <td class="table-num table-centi">{{ inf.centi_score_str }}/100</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+
+<!-- ================================================================
+     SECTION 6: INDIVIDUAL CREATOR DEEP-DIVES
+     ================================================================ -->
+<div class="section-header"><span class="section-number">06</span> Individual Creator Deep-Dives</div>
+<p class="section-subtitle">Granular engagement, sentiment, and organic benchmark metrics per creator.</p>
+
+{% for inf in influencers %}
+<div class="creator-block">
+    <div class="creator-header">
+        <div class="creator-name">{{ inf.name }}</div>
+        <div class="creator-handles">
+            {% if inf.handles.ig %}@{{ inf.handles.ig }} (IG) {% endif %}
+            {% if inf.handles.tt %}• @{{ inf.handles.tt }} (TT) {% endif %}
+            {% if inf.handles.x %}• @{{ inf.handles.x }} (X) {% endif %}
+        </div>
+        <div class="creator-stats-grid">
+            <div class="creator-stat">
+                <div class="creator-stat-value">{{ inf.views_fmt }}</div>
+                <div class="creator-stat-label">Views</div>
+            </div>
+            <div class="creator-stat">
+                <div class="creator-stat-value">{{ inf.engagement_fmt }}</div>
+                <div class="creator-stat-label">Engagement</div>
+            </div>
+            <div class="creator-stat">
+                <div class="creator-stat-value" style="color: #059669;">{{ inf.centi_score_str }}/100</div>
+                <div class="creator-stat-label">Centi Score</div>
+            </div>
+            <div class="creator-stat">
+                <div class="creator-stat-value" style="color: #7c3aed;">{{ inf.engagement_rate_str }}</div>
+                <div class="creator-stat-label">Eng. Rate</div>
+            </div>
+            <div class="clear"></div>
+        </div>
+    </div>
+
+    <!-- Creator Metrics Table -->
+    <table class="data-table">
+        <colgroup>
+            <col style="width: 30%;">
+            <col style="width: 20%;">
+            <col style="width: 30%;">
+            <col style="width: 20%;">
+        </colgroup>
+        <thead>
+            <tr>
+                <th>Interaction Metric</th>
+                <th class="text-right">Count</th>
+                <th>Interaction Metric</th>
+                <th class="text-right">Count</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td class="table-label">Posts Tracked</td>
+                <td class="table-num">{{ inf.posts_count }}</td>
+                <td class="table-label">Total Followers</td>
+                <td class="table-num">{{ inf.followers_fmt }}</td>
+            </tr>
+            <tr>
+                <td class="table-label">Likes</td>
+                <td class="table-num">{{ inf.likes_fmt }}</td>
+                <td class="table-label">Comments</td>
+                <td class="table-num">{{ inf.comments_fmt }}</td>
+            </tr>
+            <tr>
+                <td class="table-label">Shares</td>
+                <td class="table-num">{{ inf.shares_fmt }}</td>
+                <td class="table-label">Saves</td>
+                <td class="table-num">{{ inf.saves_fmt }}</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <!-- Creator Sentiment & Benchmark -->
+    <div class="two-col">
+        <div class="col-left">
+            <div class="info-card">
+                <strong style="font-size: 8.5pt;">Sentiment Breakdown</strong>
+                <div class="sentiment-bar-container" style="margin-top: 6px;">
+                    {% if inf.sentiment_pos or inf.sentiment_neu or inf.sentiment_neg %}
+                    <div class="sentiment-bar-pos" style="width: {{ inf.sentiment_pos_pct }}%"></div>
+                    <div class="sentiment-bar-neu" style="width: {{ inf.sentiment_neu_pct }}%"></div>
+                    <div class="sentiment-bar-neg" style="width: {{ inf.sentiment_neg_pct }}%"></div>
+                    {% endif %}
+                    <div class="clear"></div>
+                </div>
+                <div class="text-xs" style="margin-top: 4px;">
+                    <span class="sentiment-dot dot-pos"></span> {{ inf.sentiment_pos }} Pos
+                    <span class="sentiment-dot dot-neu" style="margin-left: 6px;"></span> {{ inf.sentiment_neu }} Neu
+                    <span class="sentiment-dot dot-neg" style="margin-left: 6px;"></span> {{ inf.sentiment_neg }} Neg
+                </div>
+            </div>
+        </div>
+        <div class="col-right">
+            <div class="info-card">
+                <strong style="font-size: 8.5pt;">Organic Benchmark Comparison</strong>
+                <table style="width: 100%; font-size: 8pt; margin-top: 4px;">
+                    <tr>
+                        <td>Engagement vs Baseline</td>
+                        <td class="text-right" style="font-weight: 700; color: {% if inf.benchmark.diff_pct >= 0 %}#059669{% else %}#ef4444{% endif %};">
+                            {{ inf.benchmark.diff_pct_str }}
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>Views vs Baseline</td>
+                        <td class="text-right" style="font-weight: 700; color: {% if inf.benchmark.views_diff_pct >= 0 %}#059669{% else %}#ef4444{% endif %};">
+                            {{ inf.benchmark.views_diff_pct_str }}
+                        </td>
+                    </tr>
+                </table>
+            </div>
+        </div>
+        <div class="clear"></div>
+    </div>
+</div>
+{% endfor %}
+
+
+<!-- ================================================================
+     SECTION 7: ORGANIC BENCHMARK COMPARISON
+     ================================================================ -->
+{% if charts.benchmark_comparison %}
+<div class="page-block">
+    <div class="section-header"><span class="section-number">07</span> Organic vs Sponsored Benchmark</div>
+    <p class="section-subtitle">Campaign content performance relative to creators' organic baselines.</p>
+
+    <div class="chart-container">
+        <img src="data:image/png;base64,{{ charts.benchmark_comparison }}" alt="Benchmark Comparison" />
+    </div>
+
+    <div class="info-card text-sm">
+        <strong>Benchmark Insight:</strong> Bars above the organic baseline indicate campaign content that outperformed 
+        the creator's typical organic posts. Positive values (green) signal that sponsored messaging resonated strongly 
+        with the creator's core audience.
+    </div>
+</div>
+{% endif %}
+
+
+<!-- ================================================================
+     SECTION 8: STRATEGIC RECOMMENDATIONS & SIGN-OFF
+     ================================================================ -->
+<div class="page-block">
+    <div class="section-header"><span class="section-number">08</span> Strategic Recommendations</div>
+    <p class="section-subtitle">Data-driven insights and action items for future campaign briefs.</p>
+
+    {% for rec in recommendations %}
+    <div class="rec-card">
+        <span class="rec-icon">{{ rec.icon }}</span>
+        <span class="rec-title">{{ rec.title }}</span>
+        <div class="rec-body">{{ rec.body }}</div>
+    </div>
+    {% endfor %}
+
+    {% if top_performer %}
+    <div class="info-card info-card-emerald" style="margin-top: 12px;">
+        <strong style="color: #065f46; font-size: 9pt;">★ Campaign MVP: {{ top_performer.name }}</strong>
+        <p style="margin-top: 4px; margin-bottom: 0; font-size: 8.5pt; color: #1e3a1e;">
+            Led the campaign with <strong>{{ top_performer.engagement_fmt }}</strong> total engagement actions, 
+            an engagement rate of <strong>{{ top_performer.engagement_rate_str }}</strong>, 
+            and a Centi Score of <strong>{{ top_performer.centi_score_str }}/100</strong>.
         </p>
     </div>
+    {% endif %}
+</div>
+
+
+<!-- ================================================================
+     METHODOLOGY & SIGN-OFF BLOCK
+     ================================================================ -->
+<div class="signature-block">
+    <div class="subsection-header">Methodology & Data Notes</div>
+    <div class="methodology-note">
+        <strong>Sentiment Analysis:</strong> Comments are processed through a server-side NLP pipeline 
+        (VADER lexicon + DistilBERT transformer model) that classifies each comment as Positive, Neutral, or Negative, 
+        and further categorizes emotional tone into granular categories.
+        <br/><br/>
+        <strong>Brand Sentiment Layer:</strong> A secondary NLP filter isolates variations of the target brand name 
+        within comment text and evaluates brand perception distinct from general creator engagement.
+        <br/><br/>
+        <strong>Centi Score:</strong> Sentimentri's proprietary creator quality index (0–100) combining engagement 
+        authenticity, sentiment quality, fake follower rating, content consistency, audience relevance, brand alignment, 
+        and historical performance into a single weighted score.
+        <br/><br/>
+        <em style="color: #94a3b8;">This report was auto-generated by the Sentimentri Intelligence Engine. 
+        © {{ report_year }} Sentimentri. Confidential.</em>
+    </div>
+
+    <div style="margin-top: 24px; text-align: center;">
+        <div style="font-size: 14pt; font-weight: 800; color: #059669; margin-bottom: 2px;">SENTIMENTRI</div>
+        <div style="font-size: 7pt; color: #94a3b8; letter-spacing: 1px;">MEASURE WHAT TRULY MATTERS</div>
+    </div>
+</div>
 
 </body>
 </html>

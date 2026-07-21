@@ -85,3 +85,5 @@ export const api = {
   delete: <T = any>(path: string, options?: RequestOptions) =>
     apiRequest<T>(path, { method: 'DELETE', ...options }),
 };
+
+export default api;

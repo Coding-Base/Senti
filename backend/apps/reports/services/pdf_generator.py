@@ -1,102 +1,454 @@
 import logging
 import os
+from collections import defaultdict
+from decimal import Decimal
+
 from django.conf import settings
+from django.db.models import Sum, Avg, Count, Q
 from django.template.loader import render_to_string
 from django.utils import timezone
-from apps.campaigns.models import Campaign, TrackedPost
+
+from apps.campaigns.models import Campaign, CampaignInfluencer, TrackedPost
+from apps.influencers.models import OrganicBenchmark, PlatformMetrics, FetchJob
+from apps.influencers.services.benchmark_engine import BenchmarkEngine
 from apps.reports.models import GeneratedReport
+from apps.sentiment.models import Comment
 
 logger = logging.getLogger(__name__)
 
 
 class PDFReportGenerator:
+    """
+    Comprehensive PDF report generator that aggregates all campaign data
+    from TrackedPost, Comment, OrganicBenchmark, CentiScoreHistory, and PlatformMetrics
+    models to produce a detailed executive campaign audit focused on performance, 
+    sentiment, and creator analysis without internal fee/cost disclosures.
+    """
+
     @classmethod
     def generate_campaign_pdf_report(cls, report):
         """
-        Aggregates campaign performance data, renders it to an HTML template,
-        and uses WeasyPrint to output a beautifully formatted PDF report.
+        Aggregates campaign performance data, generates charts, renders to an
+        HTML template, and uses WeasyPrint to output a multi-page executive PDF.
         Updates the existing GeneratedReport db record.
         """
         campaign = report.campaign
 
-        # 1. Aggregate metrics across all tracked posts in this campaign
-        posts = TrackedPost.objects.filter(campaign_inf__campaign=campaign)
+        # ====================================================================
+        # 1. CORE DATA AGGREGATION
+        # ====================================================================
+        posts = TrackedPost.objects.filter(
+            campaign_inf__campaign=campaign
+        ).select_related('campaign_inf__influencer')
         
-        total_views = sum(p.views for p in posts)
-        total_likes = sum(p.likes for p in posts)
-        total_comments = sum(p.comments_count for p in posts)
-        total_shares = sum(p.shares for p in posts)
-        total_saves = sum(p.saves for p in posts)
-        total_retweets = sum(p.retweets for p in posts)
-        
+        posts_list = list(posts)
+        total_posts = len(posts_list)
+
+        # --- Gross KPIs ---
+        total_views = sum(p.views for p in posts_list)
+        total_likes = sum(p.likes for p in posts_list)
+        total_comments = sum(p.comments_count for p in posts_list)
+        total_shares = sum(p.shares for p in posts_list)
+        total_saves = sum(p.saves for p in posts_list)
+        total_retweets = sum(p.retweets for p in posts_list)
         total_engagement = total_likes + total_comments + total_shares + total_saves + total_retweets
         
-        # 2. Sentiment Breakdown
-        pos_comments = sum(p.sentiment_positive for p in posts)
-        neu_comments = sum(p.sentiment_neutral for p in posts)
-        neg_comments = sum(p.sentiment_negative for p in posts)
+        engagement_rate = round((total_engagement / total_views * 100), 2) if total_views > 0 else 0.0
+        avg_engagement_per_post = round(total_engagement / total_posts, 1) if total_posts > 0 else 0
+        avg_views_per_post = round(total_views / total_posts, 1) if total_posts > 0 else 0
+
+        # String formatting for guarantee
+        engagement_rate_str = f"{engagement_rate:.2f}%" if total_views > 0 else "0.0%"
+        avg_engagement_per_post_fmt = f"{avg_engagement_per_post:,.1f}"
+        avg_views_per_post_fmt = f"{avg_views_per_post:,.1f}"
+
+        # --- Sentiment Aggregation ---
+        pos_comments = sum(p.sentiment_positive for p in posts_list)
+        neu_comments = sum(p.sentiment_neutral for p in posts_list)
+        neg_comments = sum(p.sentiment_negative for p in posts_list)
+        total_sentiment_comments = pos_comments + neu_comments + neg_comments
         
-        total_comments_sentiment = pos_comments + neu_comments + neg_comments
-        if total_comments_sentiment > 0:
-            pos_pct = round((pos_comments / total_comments_sentiment) * 100, 1)
-            neu_pct = round((neu_comments / total_comments_sentiment) * 100, 1)
-            neg_pct = round((neg_comments / total_comments_sentiment) * 100, 1)
+        if total_sentiment_comments > 0:
+            pos_pct = round((pos_comments / total_sentiment_comments) * 100, 1)
+            neu_pct = round((neu_comments / total_sentiment_comments) * 100, 1)
+            neg_pct = round((neg_comments / total_sentiment_comments) * 100, 1)
         else:
             pos_pct = neu_pct = neg_pct = 0.0
 
-        # Brand sentiment
-        brand_pos = sum(p.brand_sentiment_pos for p in posts)
-        brand_neg = sum(p.brand_sentiment_neg for p in posts)
+        pos_pct_str = f"{pos_pct:.1f}%"
+        neu_pct_str = f"{neu_pct:.1f}%"
+        neg_pct_str = f"{neg_pct:.1f}%"
 
-        # 3. Influencer table list
-        influencers_data = []
-        for ci in campaign.campaign_influencers.all():
-            inf = ci.influencer
-            # Platform details
-            followers_count = sum(pm.followers for pm in inf.platform_metrics.all())
+        # --- Brand Sentiment ---
+        brand_pos = sum(p.brand_sentiment_pos for p in posts_list)
+        brand_neg = sum(p.brand_sentiment_neg for p in posts_list)
+        brand_total = brand_pos + brand_neg
+        brand_pos_pct = round((brand_pos / brand_total * 100), 1) if brand_total > 0 else 0.0
+        brand_neg_pct = round((brand_neg / brand_total * 100), 1) if brand_total > 0 else 0.0
+
+        brand_pos_pct_str = f"{brand_pos_pct:.1f}%"
+        brand_neg_pct_str = f"{brand_neg_pct:.1f}%"
+
+        # --- Sentiment Quality Score ---
+        sentiment_quality = round((pos_comments / total_sentiment_comments * 100), 1) if total_sentiment_comments > 0 else 0.0
+        sentiment_quality_str = f"{sentiment_quality:.1f}%"
+
+        # ====================================================================
+        # 2. EMOTION CATEGORY BREAKDOWN (from Comment model)
+        # ====================================================================
+        post_ids = [p.id for p in posts_list]
+        emotion_counts = dict(
+            Comment.objects.filter(tracked_post_id__in=post_ids)
+            .values_list('emotion_category')
+            .annotate(count=Count('id'))
+            .values_list('emotion_category', 'count')
+        ) if post_ids else {}
+
+        # ====================================================================
+        # 3. TOP COMMENTS (positive & negative)
+        # ====================================================================
+        top_positive_comments = list(
+            Comment.objects.filter(
+                tracked_post_id__in=post_ids,
+                sentiment='POS'
+            ).select_related('tracked_post__campaign_inf__influencer')
+            .order_by('-created_at')[:8]
+        ) if post_ids else []
+
+        top_negative_comments = list(
+            Comment.objects.filter(
+                tracked_post_id__in=post_ids,
+                sentiment='NEG'
+            ).select_related('tracked_post__campaign_inf__influencer')
+            .order_by('-created_at')[:8]
+        ) if post_ids else []
+
+        # Format for template
+        formatted_pos_comments = cls._format_comments(top_positive_comments)
+        formatted_neg_comments = cls._format_comments(top_negative_comments)
+
+        # Brand-mentioned comments
+        brand_mentioned_comments = list(
+            Comment.objects.filter(
+                tracked_post_id__in=post_ids,
+                brand_mentioned=True
+            ).select_related('tracked_post__campaign_inf__influencer')
+            .order_by('-created_at')[:6]
+        ) if post_ids else []
+        formatted_brand_comments = cls._format_comments(brand_mentioned_comments)
+
+        # ====================================================================
+        # 4. PLATFORM BREAKDOWN
+        # ====================================================================
+        platform_data = []
+        platform_map = {'IG': 'Instagram', 'TT': 'TikTok', 'X': 'Twitter/X'}
+        
+        for platform_code, platform_name in platform_map.items():
+            p_posts = [p for p in posts_list if p.platform == platform_code]
+            if not p_posts:
+                continue
             
-            # Post stats for this influencer in this campaign
-            inf_posts = posts.filter(campaign_inf=ci)
-            inf_views = sum(p.views for p in inf_posts)
-            inf_eng = sum(p.likes + p.comments_count + p.shares for p in inf_posts)
-
-            influencers_data.append({
-                'name': inf.display_name,
-                'fee': ci.fee,
-                'followers': followers_count,
-                'views': inf_views,
-                'engagement': inf_eng,
-                'centi_score': inf.centi_score,
-                'sentiment': inf.sentiment_rating
+            p_views = sum(p.views for p in p_posts)
+            p_likes = sum(p.likes for p in p_posts)
+            p_comments = sum(p.comments_count for p in p_posts)
+            p_shares = sum(p.shares for p in p_posts)
+            p_saves = sum(p.saves for p in p_posts)
+            p_retweets = sum(p.retweets for p in p_posts)
+            p_eng = p_likes + p_comments + p_shares + p_saves + p_retweets
+            p_eng_rate = round((p_eng / p_views * 100), 2) if p_views > 0 else 0.0
+            
+            p_pos = sum(p.sentiment_positive for p in p_posts)
+            p_neu = sum(p.sentiment_neutral for p in p_posts)
+            p_neg = sum(p.sentiment_negative for p in p_posts)
+            p_sent_total = p_pos + p_neu + p_neg
+            p_sent_pos_pct = round(p_pos / p_sent_total * 100, 1) if p_sent_total > 0 else 0.0
+            
+            platform_data.append({
+                'platform': platform_code,
+                'platform_name': platform_name,
+                'posts_count': len(p_posts),
+                'views': p_views,
+                'views_fmt': f"{p_views:,}",
+                'likes': p_likes,
+                'likes_fmt': f"{p_likes:,}",
+                'comments': p_comments,
+                'comments_fmt': f"{p_comments:,}",
+                'shares': p_shares,
+                'shares_fmt': f"{p_shares:,}",
+                'engagement': p_eng,
+                'engagement_fmt': f"{p_eng:,}",
+                'engagement_rate': p_eng_rate,
+                'engagement_rate_str': f"{p_eng_rate:.2f}%",
+                'sentiment_pos': p_pos,
+                'sentiment_neu': p_neu,
+                'sentiment_neg': p_neg,
+                'sentiment_total': p_sent_total,
+                'sentiment_pos_pct': p_sent_pos_pct,
+                'sentiment_pos_pct_str': f"{p_sent_pos_pct:.1f}%",
+                'view_contribution_pct': round(p_views / total_views * 100, 1) if total_views > 0 else 0.0,
+                'view_contribution_pct_str': f"{round(p_views / total_views * 100, 1):.1f}%" if total_views > 0 else "0.0%",
+                'eng_contribution_pct': round(p_eng / total_engagement * 100, 1) if total_engagement > 0 else 0.0,
+                'eng_contribution_pct_str': f"{round(p_eng / total_engagement * 100, 1):.1f}%" if total_engagement > 0 else "0.0%",
             })
 
-        # 4. Context for rendering
+        # ====================================================================
+        # 5. DAILY ENGAGEMENT TIMELINE
+        # ====================================================================
+        daily_data = cls._compute_daily_engagement(posts_list)
+
+        # ====================================================================
+        # 6. PER-INFLUENCER DEEP DATA
+        # ====================================================================
+        influencers_data = []
+        campaign_influencers = campaign.campaign_influencers.select_related('influencer').all()
+        
+        for ci in campaign_influencers:
+            inf = ci.influencer
+            inf_posts = [p for p in posts_list if p.campaign_inf_id == ci.id]
+            
+            # Core metrics
+            inf_views = sum(p.views for p in inf_posts)
+            inf_likes = sum(p.likes for p in inf_posts)
+            inf_comments = sum(p.comments_count for p in inf_posts)
+            inf_shares = sum(p.shares for p in inf_posts)
+            inf_saves = sum(p.saves for p in inf_posts)
+            inf_retweets = sum(p.retweets for p in inf_posts)
+            inf_eng = inf_likes + inf_comments + inf_shares + inf_saves + inf_retweets
+            inf_eng_rate = round((inf_eng / inf_views * 100), 2) if inf_views > 0 else 0.0
+            
+            # Sentiment per influencer
+            inf_pos = sum(p.sentiment_positive for p in inf_posts)
+            inf_neu = sum(p.sentiment_neutral for p in inf_posts)
+            inf_neg = sum(p.sentiment_negative for p in inf_posts)
+            inf_sent_total = inf_pos + inf_neu + inf_neg
+            inf_pos_pct = round(inf_pos / inf_sent_total * 100, 1) if inf_sent_total > 0 else 0.0
+            inf_neu_pct = round(inf_neu / inf_sent_total * 100, 1) if inf_sent_total > 0 else 0.0
+            inf_neg_pct = round(inf_neg / inf_sent_total * 100, 1) if inf_sent_total > 0 else 0.0
+            
+            # Brand sentiment per influencer
+            inf_brand_pos = sum(p.brand_sentiment_pos for p in inf_posts)
+            inf_brand_neg = sum(p.brand_sentiment_neg for p in inf_posts)
+            
+            # Followers across platforms
+            followers_count = sum(pm.followers for pm in inf.platform_metrics.all())
+            
+            # Benchmark comparison
+            benchmark_data = cls._compute_influencer_benchmark(inf, inf_posts)
+            
+            # Platform breakdown for this influencer
+            inf_platforms = []
+            for platform_code in ['IG', 'TT', 'X']:
+                pp = [p for p in inf_posts if p.platform == platform_code]
+                if pp:
+                    p_views_sum = sum(p.views for p in pp)
+                    p_eng_sum = sum(p.likes + p.comments_count + p.shares + p.saves for p in pp)
+                    inf_platforms.append({
+                        'platform': platform_map.get(platform_code, platform_code),
+                        'posts': len(pp),
+                        'views': p_views_sum,
+                        'views_fmt': f"{p_views_sum:,}",
+                        'engagement': p_eng_sum,
+                        'engagement_fmt': f"{p_eng_sum:,}",
+                    })
+            
+            # Top comments for this influencer
+            inf_post_ids = [p.id for p in inf_posts]
+            inf_top_comments = list(
+                Comment.objects.filter(
+                    tracked_post_id__in=inf_post_ids
+                ).order_by('-created_at')[:5]
+            ) if inf_post_ids else []
+            
+            # Determine sentiment badge
+            if inf_pos_pct >= 60:
+                sentiment_badge = 'POSITIVE'
+            elif inf_sent_total > 0 and (inf_neg / inf_sent_total * 100) >= 30:
+                sentiment_badge = 'NEGATIVE'
+            else:
+                sentiment_badge = 'NEUTRAL'
+            
+            influencers_data.append({
+                'name': inf.display_name,
+                'avatar_url': inf.avatar_url,
+                'handles': {
+                    'ig': inf.ig_handle,
+                    'tt': inf.tiktok_handle,
+                    'x': inf.x_handle,
+                },
+                'followers': followers_count,
+                'followers_fmt': f"{followers_count:,}",
+                'posts_count': len(inf_posts),
+                'views': inf_views,
+                'views_fmt': f"{inf_views:,}",
+                'likes': inf_likes,
+                'likes_fmt': f"{inf_likes:,}",
+                'comments': inf_comments,
+                'comments_fmt': f"{inf_comments:,}",
+                'shares': inf_shares,
+                'shares_fmt': f"{inf_shares:,}",
+                'saves': inf_saves,
+                'saves_fmt': f"{inf_saves:,}",
+                'engagement': inf_eng,
+                'engagement_fmt': f"{inf_eng:,}",
+                'engagement_rate': inf_eng_rate,
+                'engagement_rate_str': f"{inf_eng_rate:.2f}%",
+                'centi_score': inf.centi_score,
+                'centi_score_str': f"{inf.centi_score}",
+                'sentiment_badge': sentiment_badge,
+                'sentiment_pos': inf_pos,
+                'sentiment_neu': inf_neu,
+                'sentiment_neg': inf_neg,
+                'sentiment_pos_pct': inf_pos_pct,
+                'sentiment_neu_pct': inf_neu_pct,
+                'sentiment_neg_pct': inf_neg_pct,
+                'brand_pos': inf_brand_pos,
+                'brand_neg': inf_brand_neg,
+                'benchmark': benchmark_data,
+                'platforms': inf_platforms,
+                'top_comments': cls._format_comments(inf_top_comments),
+            })
+        
+        # Sort by engagement descending
+        influencers_data.sort(key=lambda x: x['engagement'], reverse=True)
+
+        # ====================================================================
+        # 7. CAMPAIGN TIMELINE METADATA
+        # ====================================================================
+        campaign_duration = (campaign.end_date - campaign.start_date).days + 1
+        days_active = campaign_duration
+
+        # ====================================================================
+        # 8. CENTI SCORE AGGREGATION
+        # ====================================================================
+        centi_scores = [inf.centi_score for inf in [ci.influencer for ci in campaign_influencers] if inf.centi_score > 0]
+        avg_centi_score = round(sum(centi_scores) / len(centi_scores), 1) if centi_scores else 0
+        avg_centi_score_str = f"{avg_centi_score:.0f}" if avg_centi_score > 0 else "N/A"
+        
+        top_performer = max(influencers_data, key=lambda x: x['engagement']) if influencers_data else None
+        lowest_performer = min(influencers_data, key=lambda x: x['engagement']) if influencers_data else None
+
+        # ====================================================================
+        # 9. GENERATE CHARTS
+        # ====================================================================
+        charts = cls._generate_all_charts(
+            daily_data=daily_data,
+            pos_comments=pos_comments,
+            neu_comments=neu_comments,
+            neg_comments=neg_comments,
+            emotion_counts=emotion_counts,
+            platform_data=platform_data,
+            influencers_data=influencers_data,
+        )
+
+        # ====================================================================
+        # 10. AUTO-GENERATED STRATEGIC RECOMMENDATIONS
+        # ====================================================================
+        campaign_budget = float(campaign.budget or 0)
+        recommendations = cls._generate_recommendations(
+            pos_pct=pos_pct, neg_pct=neg_pct, neu_pct=neu_pct,
+            engagement_rate=engagement_rate,
+            influencers_data=influencers_data,
+            platform_data=platform_data,
+            total_views=total_views,
+            total_engagement=total_engagement,
+            campaign_budget=campaign_budget,
+            sentiment_quality=sentiment_quality,
+            avg_centi_score=avg_centi_score,
+        )
+
+        # ====================================================================
+        # 11. BUILD TEMPLATE CONTEXT
+        # ====================================================================
         context = {
+            # Campaign identity
             'campaign': campaign,
+            'campaign_duration': campaign_duration,
+            'days_active': days_active,
+            'generated_at': timezone.now().strftime('%B %d, %Y at %I:%M %p'),
+            'report_year': timezone.now().year,
+            
+            # Gross KPIs (Raw + Formatted Strings)
             'total_views': total_views,
             'total_engagement': total_engagement,
             'total_likes': total_likes,
             'total_comments': total_comments,
+            'total_shares': total_shares,
+            'total_saves': total_saves,
+            'total_retweets': total_retweets,
+            'total_posts': total_posts,
+            'engagement_rate': engagement_rate,
+            'engagement_rate_str': engagement_rate_str,
+            'avg_engagement_per_post': avg_engagement_per_post,
+            'avg_engagement_per_post_fmt': avg_engagement_per_post_fmt,
+            'avg_views_per_post': avg_views_per_post,
+            'avg_views_per_post_fmt': avg_views_per_post_fmt,
+            
+            # Formatted KPIs
+            'total_views_fmt': cls._format_number(total_views),
+            'total_engagement_fmt': cls._format_number(total_engagement),
+            'total_likes_fmt': cls._format_number(total_likes),
+            'total_comments_fmt': cls._format_number(total_comments),
+            'total_shares_fmt': cls._format_number(total_shares),
+            'total_saves_fmt': cls._format_number(total_saves),
+            'total_retweets_fmt': cls._format_number(total_retweets),
+            
+            # Sentiment
             'pos_comments': pos_comments,
             'neu_comments': neu_comments,
             'neg_comments': neg_comments,
+            'total_sentiment_comments': total_sentiment_comments,
             'pos_pct': pos_pct,
+            'pos_pct_str': pos_pct_str,
             'neu_pct': neu_pct,
+            'neu_pct_str': neu_pct_str,
             'neg_pct': neg_pct,
+            'neg_pct_str': neg_pct_str,
+            'sentiment_quality': sentiment_quality,
+            'sentiment_quality_str': sentiment_quality_str,
+            
+            # Brand sentiment
             'brand_pos': brand_pos,
             'brand_neg': brand_neg,
+            'brand_total': brand_total,
+            'brand_pos_pct': brand_pos_pct,
+            'brand_pos_pct_str': brand_pos_pct_str,
+            'brand_neg_pct': brand_neg_pct,
+            'brand_neg_pct_str': brand_neg_pct_str,
+            
+            # Emotion categories
+            'emotion_counts': emotion_counts,
+            
+            # Top comments
+            'top_positive_comments': formatted_pos_comments,
+            'top_negative_comments': formatted_neg_comments,
+            'brand_mentioned_comments': formatted_brand_comments,
+            
+            # Platform breakdown
+            'platform_data': platform_data,
+            
+            # Influencers
             'influencers': influencers_data,
-            'generated_at': timezone.now().strftime('%B %d, %Y at %I:%M %p'),
-            'logo_url': getattr(settings, 'MEDIA_URL', '/media/') + 'logo.png'
+            'total_influencers': len(influencers_data),
+            'avg_centi_score': avg_centi_score,
+            'avg_centi_score_str': avg_centi_score_str,
+            'top_performer': top_performer,
+            'lowest_performer': lowest_performer,
+            
+            # Charts (base64 PNG strings)
+            'charts': charts,
+            
+            # Recommendations
+            'recommendations': recommendations,
         }
 
-        # 5. Render HTML string
+        # ====================================================================
+        # 12. RENDER & COMPILE PDF
+        # ====================================================================
         html_content = render_to_string('reports/campaign_report.html', context)
 
-        # 6. Compile to PDF using WeasyPrint
         reports_dir = os.path.join(settings.MEDIA_ROOT, 'reports')
         os.makedirs(reports_dir, exist_ok=True)
-        
+
         filename = f"campaign_{campaign.id}_report_{int(timezone.now().timestamp())}.pdf"
         filepath = os.path.join(reports_dir, filename)
 
@@ -104,7 +456,6 @@ class PDFReportGenerator:
             from weasyprint import HTML
             HTML(string=html_content).write_pdf(filepath)
             
-            # 7. Update report object
             report.file_path = os.path.join('reports', filename)
             report.save()
             logger.info(f"Successfully generated PDF report at: {filepath}")
@@ -112,14 +463,259 @@ class PDFReportGenerator:
 
         except Exception as e:
             logger.error(f"WeasyPrint PDF compilation failed: {str(e)}")
-            # Fallback to creating a mock text/html file if weasyprint isn't compiled fully
+            # Fallback to creating an HTML file if weasyprint isn't compiled fully
             mock_filepath = filepath.replace('.pdf', '.html')
             with open(mock_filepath, 'w', encoding='utf-8') as f:
                 f.write(html_content)
-            
-            # Update report object with fallback HTML file path
+
             report.file_path = os.path.join('reports', filename.replace('.pdf', '.html'))
             report.save()
             logger.warning(f"Compiled HTML report fallback saved at: {mock_filepath}")
             return True
 
+    # ========================================================================
+    # HELPER METHODS
+    # ========================================================================
+
+    @classmethod
+    def _format_number(cls, num):
+        """Format large numbers for display (e.g. 1,245,800 or 1.2M)."""
+        if num >= 1_000_000:
+            return f"{num / 1_000_000:.1f}M"
+        elif num >= 1_000:
+            return f"{num:,}"
+        return str(num)
+
+    @classmethod
+    def _format_comments(cls, comments):
+        """Format Comment model instances for template display."""
+        formatted = []
+        for c in comments:
+            try:
+                influencer_name = c.tracked_post.campaign_inf.influencer.display_name
+            except Exception:
+                influencer_name = 'Unknown'
+            
+            text = c.text
+            if len(text) > 200:
+                text = text[:200] + '...'
+            
+            formatted.append({
+                'author': c.author_handle or 'Anonymous',
+                'text': text,
+                'sentiment': c.sentiment,
+                'emotion': c.emotion_category,
+                'brand_mentioned': c.brand_mentioned,
+                'brand_sentiment': c.brand_sentiment,
+                'influencer_name': influencer_name,
+                'date': c.created_at.strftime('%b %d, %Y') if c.created_at else 'N/A',
+            })
+        return formatted
+
+    @classmethod
+    def _compute_daily_engagement(cls, posts_list):
+        """
+        Compute daily engagement breakdown from post data.
+        """
+        daily = defaultdict(lambda: defaultdict(int))
+        for p in posts_list:
+            date_val = p.published_at or p.created_at
+            if date_val:
+                date_key = date_val.strftime('%Y-%m-%d')
+                eng = p.likes + p.comments_count + p.shares + p.saves + p.retweets
+                daily[date_key][p.platform] += eng
+                daily[date_key]['total'] += eng
+        return dict(daily)
+
+    @classmethod
+    def _compute_influencer_benchmark(cls, influencer, inf_posts):
+        """
+        Compute organic benchmark comparison for an influencer.
+        """
+        if not inf_posts:
+            return {
+                'sponsored_eng': 0,
+                'sponsored_eng_fmt': "0",
+                'organic_avg_eng': 0,
+                'organic_avg_eng_fmt': "0",
+                'diff_pct': 0.0,
+                'diff_pct_str': "0.0%",
+                'views_diff_pct': 0.0,
+                'views_diff_pct_str': "0.0%",
+            }
+        
+        sponsored_eng = sum(
+            p.likes + p.comments_count + p.shares + p.saves 
+            for p in inf_posts
+        )
+        sponsored_views = sum(p.views for p in inf_posts)
+        
+        platforms_used = set(p.platform for p in inf_posts)
+        organic_eng_total = 0
+        organic_views_total = 0
+        organic_count = 0
+        
+        for platform in platforms_used:
+            benchmarks = BenchmarkEngine.calculate_platform_benchmarks(influencer, platform)
+            if benchmarks['posts_count'] > 0:
+                organic_eng_total += benchmarks['avg_engagement_total'] * benchmarks['posts_count']
+                organic_views_total += benchmarks['avg_views'] * benchmarks['posts_count']
+                organic_count += benchmarks['posts_count']
+        
+        organic_avg_eng = round(organic_eng_total / organic_count) if organic_count > 0 else 0
+        organic_avg_views = round(organic_views_total / organic_count) if organic_count > 0 else 0
+        
+        if organic_avg_eng > 0:
+            eng_diff_pct = round(((sponsored_eng / len(inf_posts)) - organic_avg_eng) / organic_avg_eng * 100, 1)
+        else:
+            eng_diff_pct = 100.0 if sponsored_eng > 0 else 0.0
+        
+        if organic_avg_views > 0:
+            views_diff_pct = round(((sponsored_views / len(inf_posts)) - organic_avg_views) / organic_avg_views * 100, 1)
+        else:
+            views_diff_pct = 100.0 if sponsored_views > 0 else 0.0
+        
+        diff_sign = '+' if eng_diff_pct >= 0 else ''
+        views_diff_sign = '+' if views_diff_pct >= 0 else ''
+
+        return {
+            'sponsored_eng': sponsored_eng,
+            'sponsored_eng_fmt': f"{sponsored_eng:,}",
+            'sponsored_avg_eng': round(sponsored_eng / len(inf_posts)) if inf_posts else 0,
+            'organic_avg_eng': organic_avg_eng,
+            'organic_avg_eng_fmt': f"{organic_avg_eng:,}",
+            'diff_pct': eng_diff_pct,
+            'diff_pct_str': f"{diff_sign}{eng_diff_pct:.1f}%",
+            'views_diff_pct': views_diff_pct,
+            'views_diff_pct_str': f"{views_diff_sign}{views_diff_pct:.1f}%",
+        }
+
+    @classmethod
+    def _generate_all_charts(cls, daily_data, pos_comments, neu_comments, neg_comments,
+                              emotion_counts, platform_data, influencers_data):
+        """Generate all performance charts (excluding internal financial/fee charts)."""
+        charts = {}
+        try:
+            from apps.reports.services.chart_generator import ChartGenerator
+            
+            charts['engagement_velocity'] = ChartGenerator.generate_engagement_velocity_chart(daily_data)
+            charts['sentiment_donut'] = ChartGenerator.generate_sentiment_donut_chart(
+                pos_comments, neu_comments, neg_comments
+            )
+            charts['emotion_categories'] = ChartGenerator.generate_emotion_category_chart(emotion_counts)
+            charts['platform_comparison'] = ChartGenerator.generate_platform_comparison_chart(platform_data)
+            charts['creator_ranking'] = ChartGenerator.generate_creator_comparison_chart(influencers_data)
+            
+            # Benchmark comparison chart
+            benchmark_data = [{
+                'name': inf['name'],
+                'sponsored_eng': inf['benchmark']['sponsored_eng'],
+                'organic_avg_eng': inf['benchmark']['organic_avg_eng'],
+                'diff_pct': inf['benchmark']['diff_pct'],
+            } for inf in influencers_data if inf['benchmark']['organic_avg_eng'] > 0]
+            charts['benchmark_comparison'] = ChartGenerator.generate_benchmark_comparison_chart(benchmark_data)
+            
+        except Exception as e:
+            logger.error(f"Chart generation failed: {str(e)}")
+        
+        return charts
+
+    @classmethod
+    def _generate_recommendations(cls, pos_pct, neg_pct, neu_pct, engagement_rate,
+                                   influencers_data, platform_data, total_views,
+                                   total_engagement, campaign_budget, sentiment_quality,
+                                   avg_centi_score):
+        """Generate intelligent, data-driven strategic recommendations."""
+        recs = []
+        
+        # --- Sentiment Assessment ---
+        if pos_pct >= 70:
+            recs.append({
+                'title': 'Exceptional Audience Sentiment',
+                'icon': '🟢',
+                'body': f'The campaign achieved outstanding positive sentiment at {pos_pct:.1f}%. '
+                        f'This audience resonance is well above industry benchmarks (typically 45-55%). '
+                        f'The content messaging and creator selection clearly aligned with audience expectations.'
+            })
+        elif pos_pct >= 50:
+            recs.append({
+                'title': 'Healthy Audience Sentiment',
+                'icon': '🟡',
+                'body': f'Positive sentiment reached {pos_pct:.1f}% — a solid, healthy result indicating '
+                        f'good audience reception. To push sentiment higher, consider deeper audience '
+                        f'alignment by using creators whose organic content style closely matches the '
+                        f'brand\'s tone and values.'
+            })
+        elif neg_pct >= 25:
+            recs.append({
+                'title': 'Sentiment Risk Alert',
+                'icon': '🔴',
+                'body': f'Negative sentiment reached {neg_pct:.1f}%, which signals audience friction. '
+                        f'Review the top negative comments to identify recurring themes — common issues '
+                        f'include perceived inauthenticity, pricing complaints, or product-creator mismatch.'
+            })
+        else:
+            recs.append({
+                'title': 'Balanced Audience Response',
+                'icon': '🔵',
+                'body': f'The campaign generated a balanced mix of reactions ({pos_pct:.1f}% positive, '
+                        f'{neu_pct:.1f}% neutral). This neutral-skewed distribution indicates stable '
+                        f'awareness-building without polarizing discussions.'
+            })
+        
+        # --- Engagement Rate Assessment ---
+        if engagement_rate >= 5.0:
+            recs.append({
+                'title': 'High Engagement Velocity',
+                'icon': '📈',
+                'body': f'Campaign engagement rate of {engagement_rate:.2f}% is exceptionally strong, '
+                        f'significantly exceeding the 1-3% industry average. This suggests excellent '
+                        f'creator-audience fit and compelling content.'
+            })
+        elif engagement_rate >= 2.0:
+            recs.append({
+                'title': 'Solid Engagement Performance',
+                'icon': '📊',
+                'body': f'At {engagement_rate:.2f}%, engagement rate is within healthy industry benchmarks. '
+                        f'To optimize further, analyze which content formats (carousel, video, reel) '
+                        f'generated the highest response rates per creator.'
+            })
+        elif engagement_rate > 0:
+            recs.append({
+                'title': 'Engagement Optimization Needed',
+                'icon': '⚠️',
+                'body': f'Campaign engagement rate of {engagement_rate:.2f}% is below the 1-3% industry '
+                        f'benchmark. Recommend testing smaller, niche-focused creators with higher natural '
+                        f'engagement rates on the next brief.'
+            })
+        
+        # --- Platform Strategy ---
+        if platform_data:
+            best_platform = max(platform_data, key=lambda x: x['engagement_rate'])
+            recs.append({
+                'title': 'Platform Strategy Insight',
+                'icon': '📱',
+                'body': f'{best_platform["platform_name"]} delivered the highest engagement rate '
+                        f'({best_platform["engagement_rate_str"]}) across {best_platform["posts_count"]} posts. '
+                        f'We recommend prioritizing content distribution on this channel for future briefs.'
+            })
+        
+        # --- Centi Score Assessment ---
+        if avg_centi_score > 0:
+            if avg_centi_score >= 75:
+                recs.append({
+                    'title': 'High-Quality Creator Roster',
+                    'icon': '⭐',
+                    'body': f'Average Centi Score across the roster is {avg_centi_score:.0f}/100 — '
+                            f'indicating a premium-quality creator lineup with strong engagement authenticity '
+                            f'and positive audience sentiment.'
+                })
+            elif avg_centi_score < 50:
+                recs.append({
+                    'title': 'Creator Quality Review Recommended',
+                    'icon': '🔎',
+                    'body': f'Average Centi Score of {avg_centi_score:.0f}/100 suggests room for improvement '
+                            f'in creator selection for future campaigns.'
+                })
+        
+        return recs

@@ -158,7 +158,9 @@ class ProfileFetcher:
                     likes=likes,
                     comments_count=comments,
                     shares=0,
-                    engagement_total=likes + comments
+                    engagement_total=likes + comments,
+                    post_text=post.get('caption') or post.get('text') or '',
+                    post_created_at=post.get('timestamp') or post.get('datetime') or None
                 )
 
             # Mark job successful
@@ -277,7 +279,9 @@ class ProfileFetcher:
                     likes=likes,
                     comments_count=comments,
                     shares=shares,
-                    engagement_total=likes + comments + shares
+                    engagement_total=likes + comments + shares,
+                    post_text=post.get('text') or post.get('desc') or '',
+                    post_created_at=post.get('createTimeISO') or post.get('createTime') or None
                 )
 
             job.status = 'DONE'
@@ -354,10 +358,19 @@ class ProfileFetcher:
             )
 
             OrganicBenchmark.objects.filter(influencer=influencer, platform='X').delete()
+            from dateutil import parser as date_parser
             for tweet in tweets[:10]:
                 likes = tweet.get('favorite_count', 0)
                 replies = tweet.get('reply_count', 0)
                 retweets = tweet.get('retweet_count', 0)
+                
+                t_date = None
+                if tweet.get('created_at'):
+                    try:
+                        t_date = date_parser.parse(tweet.get('created_at'))
+                    except Exception:
+                        pass
+
                 OrganicBenchmark.objects.create(
                     influencer=influencer,
                     platform='X',
@@ -366,7 +379,9 @@ class ProfileFetcher:
                     likes=likes,
                     comments_count=replies,
                     shares=retweets,
-                    engagement_total=likes + replies + retweets
+                    engagement_total=likes + replies + retweets,
+                    post_text=tweet.get('full_text') or tweet.get('text') or '',
+                    post_created_at=t_date
                 )
 
             job.status = 'DONE'
