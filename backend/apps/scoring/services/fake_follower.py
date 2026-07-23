@@ -25,21 +25,46 @@ class FakeFollowerDetector:
         for metric in metrics:
             followers = metric.followers
             er = metric.engagement_rate  # 0.0 to 100.0
+            avg_likes = metric.avg_likes
+            avg_comments = metric.avg_comments
 
-            # Rule 1: High followers with extremely low engagement rate indicates bots
-            if followers > 100000 and er < 0.2:
-                score = 40
-            elif followers > 50000 and er < 0.5:
-                score = 55
-            elif followers > 10000 and er < 0.8:
-                score = 70
-            elif er > 4.0:
-                score = 95
-            elif er > 2.0:
-                score = 90
+            if followers == 0:
+                scores.append(85)
+                continue
+
+            score = 80 # Base score
+
+            # 1. Engagement Rate Anomalies
+            if followers > 10000:
+                if er < 0.5:
+                    score -= 30
+                elif er < 1.0:
+                    score -= 15
+            
+            if er > 15.0:
+                score -= 20 # Suspiciously high ER often indicates bot likes/comments
+            elif 2.0 <= er <= 10.0:
+                score += 10 # Healthy ER
+
+            # 2. Likes to Comments Ratio (LCR)
+            if avg_comments > 0:
+                lcr = avg_likes / avg_comments
+            elif avg_likes > 100:
+                lcr = 9999 # Huge red flag: tons of likes but 0 comments
             else:
-                score = 85
-
+                lcr = 0
+            
+            if lcr > 500:
+                score -= 30
+            elif lcr > 200:
+                score -= 15
+            elif lcr < 2 and avg_comments > 10:
+                score -= 15 # Comment pods/spam
+            elif 5 <= lcr <= 100:
+                score += 10 # Healthy organic ratio
+            
+            # Ensure score is within 0-100 bounds
+            score = max(0, min(100, score))
             scores.append(score)
 
         # Average the scores across platforms

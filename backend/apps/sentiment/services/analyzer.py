@@ -1,6 +1,7 @@
 import logging
 import re
 import nltk
+import emoji
 from django.conf import settings
 
 # Preemptively download vader lexicon
@@ -15,10 +16,9 @@ except Exception as e:
 logger = logging.getLogger(__name__)
 
 
-class DistilBertClassifier:
+class SocialSentimentClassifier:
     """
-    Pluggable DistilBERT classifier. Currently runs as a mock fallback,
-    but lists the exact implementation for Hugging Face transformer integration.
+    Pluggable RoBERTa classifier for social media sentiment.
     """
     def __init__(self):
         self.pipeline = None
@@ -28,13 +28,15 @@ class DistilBertClassifier:
         """Method to initialize the actual Hugging Face pipeline when needed."""
         try:
             from transformers import pipeline
-            # Load fine-tuned DistilBERT for sentiment analysis
+            # Load fine-tuned RoBERTa for sentiment analysis
             self.pipeline = pipeline(
                 "sentiment-analysis", 
-                model="distilbert-base-uncased-finetuned-sst-2-english"
+                model="cardiffnlp/twitter-roberta-base-sentiment-latest",
+                max_length=512,
+                truncation=True
             )
             self.initialized = True
-            logger.info("DistilBERT model loaded successfully.")
+            logger.info("RoBERTa model loaded successfully.")
         except Exception as e:
             logger.warning(f"Could not load Hugging Face transformers: {str(e)}. Running in Mock mode.")
             self.initialized = False
@@ -48,14 +50,19 @@ class DistilBertClassifier:
         if self.initialized and self.pipeline:
             try:
                 results = self.pipeline(text)
-                # Format: [{'label': 'POSITIVE', 'score': 0.99}]
-                label = results[0]['label']
+                # Format: [{'label': 'positive', 'score': 0.99}]
+                label = results[0]['label'].lower()
                 score = results[0]['score']
                 
-                sentiment = 'POS' if label == 'POSITIVE' else 'NEG'
+                if label == 'positive':
+                    sentiment = 'POS'
+                elif label == 'negative':
+                    sentiment = 'NEG'
+                else:
+                    sentiment = 'NEU'
                 return sentiment, score
             except Exception as e:
-                logger.error(f"DistilBERT prediction failed: {str(e)}")
+                logger.error(f"RoBERTa prediction failed: {str(e)}")
 
         # Fallback Mock / Rule logic for ambiguous comments
         # Looking for ambiguous patterns
@@ -82,12 +89,17 @@ class SentimentAnalyzer:
             self.sia = None
             logger.error(f"VADER Lexicon is not available: {vader_error}")
         
-        self.distilbert = DistilBertClassifier()
+        self.social_model = SocialSentimentClassifier()
 
     def clean_text(self, text):
         """Cleans usernames, links and excessive spaces from comments."""
         if not text:
             return ""
+        # Convert emojis to text
+        try:
+            text = emoji.demojize(text, delimiters=(" ", " "))
+        except Exception:
+            pass
         # Remove URLs
         text = re.sub(r'https?://\S+|www\.\S+', '', text)
         # Remove Mentions (@username)
@@ -110,7 +122,7 @@ class SentimentAnalyzer:
 
         # Fallback if VADER fails to load
         if not self.sia:
-            return self.distilbert.predict(cleaned)
+            return self.social_model.predict(cleaned)
 
         # 1. Run VADER
         scores = self.sia.polarity_scores(cleaned)
@@ -132,7 +144,7 @@ class SentimentAnalyzer:
             logger.debug(f"High VADER confidence ({confidence:.2f}) for: '{cleaned}'")
             return vader_sentiment, confidence
         else:
-            # 3. Route to DistilBERT if VADER confidence is low
-            logger.debug(f"Low VADER confidence ({confidence:.2f}) for: '{cleaned}'. Routing to DistilBERT.")
-            db_sentiment, db_confidence = self.distilbert.predict(cleaned)
+            # 3. Route to RoBERTa if VADER confidence is low
+            logger.debug(f"Low VADER confidence ({confidence:.2f}) for: '{cleaned}'. Routing to RoBERTa.")
+            db_sentiment, db_confidence = self.social_model.predict(cleaned)
             return db_sentiment, db_confidence

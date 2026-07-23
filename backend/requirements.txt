@@ -13,3 +13,6 @@ requests
 gunicorn
 uvicorn
 django-environ
+transformers>=4.38
+torch>=2.2
+emoji>=2.10
