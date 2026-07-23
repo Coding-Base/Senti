@@ -58,7 +58,26 @@ export async function apiRequest<T = any>(
         throw new Error('Session expired. Redirecting to login.');
       }
       // Map DRF error format or fallback
-      const errorMsg = data?.error?.message || data?.detail || 'An API error occurred';
+      let errorMsg = 'An API error occurred';
+      if (data?.error?.message) {
+        errorMsg = data.error.message;
+      } else if (data?.detail) {
+        errorMsg = data.detail;
+      } else if (typeof data === 'object' && data !== null) {
+        const errorList: string[] = [];
+        for (const [key, val] of Object.entries(data)) {
+          if (Array.isArray(val)) {
+            errorList.push(`${key}: ${val.join(', ')}`);
+          } else if (typeof val === 'string') {
+            errorList.push(`${key}: ${val}`);
+          } else if (typeof val === 'object' && val !== null) {
+            errorList.push(`${key}: ${JSON.stringify(val)}`);
+          }
+        }
+        if (errorList.length > 0) {
+          errorMsg = errorList.join(' | ');
+        }
+      }
       throw new Error(errorMsg);
     }
 

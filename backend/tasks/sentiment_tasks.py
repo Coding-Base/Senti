@@ -50,6 +50,10 @@ def analyze_post_comments_task(tracked_post_id):
     # If no comments returned, do not generate mock fallback data
     if not raw_comments:
         raw_comments = []
+        
+    # Limit to max 100 comments to save CPU and RAM resources
+    if len(raw_comments) > 100:
+        raw_comments = raw_comments[:100]
 
 
     # Initialize analyzer services
