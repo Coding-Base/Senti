@@ -96,7 +96,8 @@ class ProfileFetcher:
                 f_count = (
                     p.get('ownerProfile', {}).get('followersCount') or
                     p.get('owner', {}).get('followersCount') or
-                    p.get('followersCount')
+                    p.get('followersCount') or
+                    p.get('followers_count')
                 )
                 if f_count:
                     try:
@@ -109,6 +110,8 @@ class ProfileFetcher:
             avatar = None
             for p in results:
                 avatar = (
+                    p.get('profilePicUrl') or
+                    p.get('profilePicUrlHD') or
                     p.get('authorMeta', {}).get('avatar') or
                     p.get('authorMeta', {}).get('profilePicUrl') or
                     p.get('ownerProfile', {}).get('profilePicUrl')
@@ -119,9 +122,16 @@ class ProfileFetcher:
                 influencer.avatar_url = avatar
                 influencer.save()
 
-            likes_total = sum((p.get('likesCount') or p.get('like_count') or p.get('likes') or 0) for p in results)
-            comments_total = sum((p.get('commentsCount') or p.get('comment_count') or p.get('comments') or 0) for p in results)
-            posts_count = len(results)
+            # Extract posts: loop over nested latestPosts if present, otherwise treat results as posts list
+            posts = []
+            if results and isinstance(results[0], dict) and 'latestPosts' in results[0]:
+                posts = results[0].get('latestPosts', [])
+            else:
+                posts = results
+
+            likes_total = sum((p.get('likesCount') or p.get('like_count') or p.get('likes') or 0) for p in posts)
+            comments_total = sum((p.get('commentsCount') or p.get('comment_count') or p.get('comments') or 0) for p in posts)
+            posts_count = len(posts)
             
             # Engagement rate = (Avg likes + Avg comments) / Followers
             avg_likes = likes_total / posts_count if posts_count > 0 else 0
@@ -145,7 +155,7 @@ class ProfileFetcher:
 
             # Store organic benchmarks (top 10 posts)
             OrganicBenchmark.objects.filter(influencer=influencer, platform='IG').delete()
-            for post in results[:10]:
+            for post in posts[:10]:
                 likes = post.get('likesCount') or post.get('like_count') or post.get('likes') or 0
                 comments = post.get('commentsCount') or post.get('comment_count') or post.get('comments') or 0
                 views = post.get('videoViewCount') or post.get('view_count') or post.get('views') or 0
@@ -328,10 +338,12 @@ class ProfileFetcher:
             likes_total = sum(t.get('favorite_count', 0) for t in tweets)
             comments_total = sum(t.get('reply_count', 0) for t in tweets)
             retweets_total = sum(t.get('retweet_count', 0) for t in tweets)
+            views_total = sum(t.get('views_count', 0) or 0 for t in tweets)
             
             avg_likes = likes_total / tweets_count if tweets_count > 0 else 0
             avg_comments = comments_total / tweets_count if tweets_count > 0 else 0
             avg_retweets = retweets_total / tweets_count if tweets_count > 0 else 0
+            avg_views = views_total / tweets_count if tweets_count > 0 else 0
             
             # For Twitter, engagement is usually likes + retweets + replies
             avg_engagement = avg_likes + avg_retweets + avg_comments
@@ -349,7 +361,7 @@ class ProfileFetcher:
                 defaults={
                     'followers': followers,
                     'engagement_rate': round(engagement_rate, 4),
-                    'avg_views': 0,  # Twitter views might not be in mock, set to 0
+                    'avg_views': int(avg_views),
                     'avg_likes': int(avg_likes),
                     'avg_comments': int(avg_comments),
                     'raw_api_response': {'profile': profile, 'tweets': tweets},
@@ -365,9 +377,10 @@ class ProfileFetcher:
                 retweets = tweet.get('retweet_count', 0)
                 
                 t_date = None
-                if tweet.get('created_at'):
+                created_at_val = tweet.get('tweet_created_at') or tweet.get('created_at')
+                if created_at_val:
                     try:
-                        t_date = date_parser.parse(tweet.get('created_at'))
+                        t_date = date_parser.parse(created_at_val)
                     except Exception:
                         pass
 
@@ -375,7 +388,7 @@ class ProfileFetcher:
                     influencer=influencer,
                     platform='X',
                     post_url=f"https://x.com/{influencer.x_handle}/status/{tweet.get('id_str', '')}",
-                    views=0,
+                    views=tweet.get('views_count', 0) or 0,
                     likes=likes,
                     comments_count=replies,
                     shares=retweets,

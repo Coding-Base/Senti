@@ -71,6 +71,14 @@ def fetch_tracked_post_metrics_task(tracked_post_id):
                 post.comments_count = data.get('commentsCount', 0)
                 post.views = data.get('videoViewCount', 0) or 0
                 post.raw_api_response = data
+                
+                pub_date_str = data.get('timestamp') or data.get('datetime')
+                if pub_date_str:
+                    try:
+                        from dateutil import parser as date_parser
+                        post.published_at = date_parser.parse(pub_date_str)
+                    except Exception:
+                        pass
             else:
                 raise Exception("Apify Instagram scraper returned no dataset results")
             
@@ -86,6 +94,14 @@ def fetch_tracked_post_metrics_task(tracked_post_id):
                 post.views = data.get('playCount', 0)
                 post.shares = data.get('shareCount', 0)
                 post.raw_api_response = data
+                
+                pub_date_str = data.get('createTimeISO') or data.get('createTime')
+                if pub_date_str:
+                    try:
+                        from dateutil import parser as date_parser
+                        post.published_at = date_parser.parse(pub_date_str)
+                    except Exception:
+                        pass
             else:
                 raise Exception("Apify TikTok scraper returned no dataset results")
 
@@ -100,6 +116,14 @@ def fetch_tracked_post_metrics_task(tracked_post_id):
                 post.shares = tweet.get('retweet_count', 0)
                 post.views = tweet.get('views_count', 0) or 0
                 post.raw_api_response = tweet
+                
+                pub_date_str = tweet.get('tweet_created_at') or tweet.get('created_at')
+                if pub_date_str:
+                    try:
+                        from dateutil import parser as date_parser
+                        post.published_at = date_parser.parse(pub_date_str)
+                    except Exception:
+                        pass
 
         success_now = timezone.now()
         post.last_fetched_at = success_now
