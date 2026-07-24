@@ -27,6 +27,7 @@ class OrganicBenchmarkSerializer(serializers.ModelSerializer):
 class InfluencerSerializer(serializers.ModelSerializer):
     platform_metrics = PlatformMetricsSerializer(many=True, read_only=True)
     total_followers = serializers.SerializerMethodField()
+    avatar_url = serializers.SerializerMethodField()
 
     class Meta:
         model = Influencer
@@ -48,6 +49,15 @@ class InfluencerSerializer(serializers.ModelSerializer):
 
     def get_total_followers(self, obj):
         return sum(m.followers for m in obj.platform_metrics.all())
+
+    def get_avatar_url(self, obj):
+        if not obj.avatar_url or 'default_profile_images/default_profile' in obj.avatar_url:
+            return 'https://abs.twimg.com/sticky/default_profile_images/default_profile_normal.png'
+        
+        request = self.context.get('request')
+        if request:
+            return request.build_absolute_uri(f'/api/v1/influencers/{obj.id}/avatar/')
+        return f'/api/v1/influencers/{obj.id}/avatar/'
 
 
 class AddInfluencerSerializer(serializers.Serializer):

@@ -1,8 +1,13 @@
 import logging
 import re
 import nltk
-import emoji
 from django.conf import settings
+
+try:
+    import emoji
+    emoji_available = True
+except ImportError:
+    emoji_available = False
 
 # Preemptively download vader lexicon
 try:
@@ -96,10 +101,11 @@ class SentimentAnalyzer:
         if not text:
             return ""
         # Convert emojis to text
-        try:
-            text = emoji.demojize(text, delimiters=(" ", " "))
-        except Exception:
-            pass
+        if emoji_available:
+            try:
+                text = emoji.demojize(text, delimiters=(" ", " "))
+            except Exception:
+                pass
         # Remove URLs
         text = re.sub(r'https?://\S+|www\.\S+', '', text)
         # Remove Mentions (@username)
@@ -118,7 +124,7 @@ class SentimentAnalyzer:
         """
         cleaned = self.clean_text(text)
         if not cleaned:
-            return 'NEU', 1.0, 'NEUTRAL'
+            return 'NEU', 1.0
 
         # Fallback if VADER fails to load
         if not self.sia:

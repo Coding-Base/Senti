@@ -349,9 +349,12 @@ class ProfileFetcher:
             avg_engagement = avg_likes + avg_retweets + avg_comments
             engagement_rate = (avg_engagement / followers) * 100 if followers > 0 else 0.0
 
-            # Dynamically update creator avatar if it is currently a default placeholder image
+            # X (Twitter) avatars are highly reliable and do not expire or have CORS issues like IG/TikTok.
+            # We prioritize them and always overwrite to ensure the UI has a working image.
             avatar = profile.get('profile_image_url_https')
-            if avatar and (not influencer.avatar_url or 'default_profile' in influencer.avatar_url):
+            if avatar:
+                # Fetch a higher resolution image instead of the small thumbnail
+                avatar = avatar.replace('_normal', '_400x400')
                 influencer.avatar_url = avatar
                 influencer.save()
 
