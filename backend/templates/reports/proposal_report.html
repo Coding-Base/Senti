@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Campaign Proposal - {{ campaign_name }}</title>
+    <style>
+        @page {
+            size: A4;
+            margin: 20mm 15mm;
+            @bottom-right {
+                content: "Page " counter(page) " of " counter(pages);
+                font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+                font-size: 9pt;
+                color: #888;
+            }
+            @bottom-left {
+                content: "Sentimentri Executive Proposal & Projections";
+                font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+                font-size: 9pt;
+                color: #888;
+            }
+        }
+        body {
+            font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+            color: #1F2937;
+            margin: 0;
+            padding: 0;
+            font-size: 11pt;
+            line-height: 1.5;
+            background: #FFFFFF;
+        }
+        .header {
+            border-bottom: 3px solid #3B82F6;
+            padding-bottom: 20px;
+            margin-bottom: 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+        }
+        .title-area h1 {
+            margin: 0;
+            font-size: 28pt;
+            color: #111827;
+            font-weight: 800;
+            letter-spacing: -0.5px;
+        }
+        .title-area h2 {
+            margin: 5px 0 0 0;
+            font-size: 14pt;
+            color: #3B82F6;
+            font-weight: 500;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        .meta-area {
+            text-align: right;
+            font-size: 10pt;
+            color: #4B5563;
+        }
+        .meta-area strong {
+            color: #111827;
+        }
+        .section-title {
+            font-size: 14pt;
+            font-weight: 700;
+            color: #111827;
+            border-left: 4px solid #3B82F6;
+            padding-left: 10px;
+            margin-top: 30px;
+            margin-bottom: 15px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .kpi-grid {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 15px;
+            margin-left: -15px;
+            margin-right: -15px;
+        }
+        .kpi-card {
+            background: #F8FAFC;
+            border: 1px solid #E2E8F0;
+            border-radius: 8px;
+            padding: 15px;
+            text-align: center;
+        }
+        .kpi-label {
+            font-size: 9pt;
+            text-transform: uppercase;
+            color: #64748B;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+        }
+        .kpi-value {
+            font-size: 20pt;
+            font-weight: 800;
+            color: #0F172A;
+            margin-top: 8px;
+        }
+        .kpi-sub {
+            font-size: 8pt;
+            color: #3B82F6;
+            margin-top: 4px;
+            font-weight: 500;
+        }
+        .table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+        }
+        .table th {
+            background: #F1F5F9;
+            color: #334155;
+            font-size: 9pt;
+            font-weight: 700;
+            text-transform: uppercase;
+            padding: 10px 8px;
+            text-align: left;
+            border-bottom: 2px solid #CBD5E1;
+        }
+        .table td {
+            padding: 12px 8px;
+            border-bottom: 1px solid #E2E8F0;
+            font-size: 10pt;
+            vertical-align: middle;
+        }
+        .table tr:nth-child(even) td {
+            background: #F8FAFC;
+        }
+        .badge {
+            display: inline-block;
+            padding: 3px 8px;
+            border-radius: 9999px;
+            font-size: 8pt;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+        .badge-elite { background: #DCFCE7; color: #166534; border: 1px solid #86EFAC; }
+        .badge-strong { background: #DBEAFE; color: #1E40AF; border: 1px solid #93C5FD; }
+        .badge-average { background: #FEF9C3; color: #854D0E; border: 1px solid #FDE047; }
+        .badge-below { background: #FEE2E2; color: #991B1B; border: 1px solid #FCA5A5; }
+        
+        .score-circle {
+            display: inline-block;
+            width: 32px;
+            height: 32px;
+            line-height: 32px;
+            text-align: center;
+            border-radius: 50%;
+            font-weight: 800;
+            font-size: 10pt;
+            color: #FFFFFF;
+        }
+        .score-elite { background: #10B981; }
+        .score-strong { background: #3B82F6; }
+        .score-average { background: #F59E0B; }
+        .score-below { background: #EF4444; }
+
+        .summary-box {
+            background: #EFF6FF;
+            border: 1px solid #BFDBFE;
+            border-radius: 8px;
+            padding: 20px;
+            margin-top: 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .summary-title {
+            font-size: 13pt;
+            font-weight: 700;
+            color: #1E3A8A;
+        }
+        .summary-text {
+            font-size: 10pt;
+            color: #3B82F6;
+            margin-top: 4px;
+        }
+        .summary-cost {
+            font-size: 24pt;
+            font-weight: 800;
+            color: #1E3A8A;
+            text-align: right;
+        }
+        .footer-note {
+            margin-top: 40px;
+            padding-top: 15px;
+            border-top: 1px solid #E2E8F0;
+            font-size: 8.5pt;
+            color: #64748B;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <div class="title-area">
+            <h1>{{ campaign_name }}</h1>
+            <h2>Stage 1: Client Campaign Proposal</h2>
+        </div>
+        <div class="meta-area">
+            <div><strong>Client / Brand:</strong> {{ brand_name }}</div>
+            <div><strong>Goal:</strong> {{ goal }}</div>
+            <div><strong>Timeline:</strong> {{ start_date }} – {{ end_date }}</div>
+            <div><strong>Date Generated:</strong> {{ generated_at }}</div>
+        </div>
+    </div>
+
+    <div class="section-title">Projected Campaign Impact & ROI Metrics</div>
+    <table class="kpi-grid">
+        <tr>
+            <td class="kpi-card" width="25%">
+                <div class="kpi-label">Est. Total Reach</div>
+                <div class="kpi-value">{{ projections.summary.estimated_reach|default:"0" }}</div>
+                <div class="kpi-sub">Total Followers Across Lineup</div>
+            </td>
+            <td class="kpi-card" width="25%">
+                <div class="kpi-label">Est. Video Views / Impressions</div>
+                <div class="kpi-value">{{ projections.summary.estimated_views|default:"0" }}</div>
+                <div class="kpi-sub">AAR: {{ projections.summary.estimated_aar }}%</div>
+            </td>
+            <td class="kpi-card" width="25%">
+                <div class="kpi-label">Est. Total Engagement</div>
+                <div class="kpi-value">{{ projections.summary.estimated_engagement|default:"0" }}</div>
+                <div class="kpi-sub">CR: {{ projections.summary.estimated_cr }}%</div>
+            </td>
+            <td class="kpi-card" width="25%">
+                <div class="kpi-label">Resonance Efficiency (RE)</div>
+                <div class="kpi-value">{{ projections.summary.estimated_re|default:"0" }}%</div>
+                <div class="kpi-sub">Avg Senti Score: {{ projections.summary.avg_senti_score }}/100</div>
+            </td>
+        </tr>
+    </table>
+
+    <div class="section-title">Selected Influencers & Performance Projections</div>
+    <table class="table">
+        <thead>
+            <tr>
+                <th width="25%">Creator</th>
+                <th width="12%">Senti Score</th>
+                <th width="13%">Est. Reach</th>
+                <th width="13%">Est. Views</th>
+                <th width="13%">Est. Eng.</th>
+                <th width="12%">Est. RE</th>
+                <th width="12%">Fee ({{ currency_code }})</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for inf in projections.influencers %}
+            <tr>
+                <td>
+                    <strong>{{ inf.display_name }}</strong><br>
+                    <span style="font-size: 8.5pt; color: #64748B;">
+                        {% if inf.ig_handle %}IG: @{{ inf.ig_handle }} {% endif %}
+                        {% if inf.tiktok_handle %}TT: @{{ inf.tiktok_handle }} {% endif %}
+                        {% if inf.x_handle %}X: @{{ inf.x_handle }}{% endif %}
+                    </span>
+                </td>
+                <td>
+                    {% if inf.senti_score >= 90 %}
+                        <span class="badge badge-elite">{{ inf.senti_score }} • Elite</span>
+                    {% elif inf.senti_score >= 75 %}
+                        <span class="badge badge-strong">{{ inf.senti_score }} • Strong</span>
+                    {% elif inf.senti_score >= 60 %}
+                        <span class="badge badge-average">{{ inf.senti_score }} • Average</span>
+                    {% else %}
+                        <span class="badge badge-below">{{ inf.senti_score }} • Below</span>
+                    {% endif %}
+                </td>
+                <td>{{ inf.estimated_reach }}</td>
+                <td>{{ inf.estimated_views }}</td>
+                <td>{{ inf.estimated_engagement }}</td>
+                <td><strong>{{ inf.estimated_re }}%</strong></td>
+                <td>{{ currency_symbol }}{{ inf.fee }}</td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="7" style="text-align: center; color: #64748B; padding: 20px;">No influencers assigned to this proposal yet.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <div class="summary-box">
+        <div>
+            <div class="summary-title">Total Proposed Campaign Investment</div>
+            <div class="summary-text">
+                Cost Per Engagement (CPE): <strong>{{ currency_symbol }}{{ projections.summary.cost_per_engagement }}</strong> &nbsp;|&nbsp; 
+                Cost Per Mille Views (CPM): <strong>{{ currency_symbol }}{{ projections.summary.cost_per_mille_views }}</strong>
+            </div>
+        </div>
+        <div class="summary-cost">
+            {{ currency_symbol }}{{ projections.summary.total_budget_required }}
+        </div>
+    </div>
+
+    <div class="footer-note">
+        This document is an interactive predictive proposal generated by Sentimentri's AI scoring algorithm. 
+        Upon client sign-off, the campaign will transition immediately to Stage 2 (Execution), enabling live real-time post tracking, comment NLP classification, and audience resonance monitoring.
+    </div>
+
+</body>
+</html>

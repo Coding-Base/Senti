@@ -13,6 +13,7 @@ from apps.influencers.models import OrganicBenchmark, PlatformMetrics, FetchJob
 from apps.influencers.services.benchmark_engine import BenchmarkEngine
 from apps.reports.models import GeneratedReport
 from apps.sentiment.models import Comment
+from apps.campaigns.services.proposal_engine import ProposalEngine
 
 logger = logging.getLogger(__name__)
 
@@ -471,6 +472,43 @@ class PDFReportGenerator:
             report.file_path = os.path.join('reports', filename.replace('.pdf', '.html'))
             report.save()
             logger.warning(f"Compiled HTML report fallback saved at: {mock_filepath}")
+            return True
+
+    @classmethod
+    def generate_proposal_pdf_report(cls, report):
+        """
+        Generates a predictive Stage 1 Campaign Proposal PDF report using WeasyPrint.
+        """
+        campaign = report.campaign
+        payload = ProposalEngine.generate_proposal_report_payload(campaign)
+        payload['generated_at'] = timezone.now().strftime('%B %d, %Y')
+        
+        html_content = render_to_string('reports/proposal_report.html', payload)
+
+        reports_dir = os.path.join(settings.MEDIA_ROOT, 'reports')
+        os.makedirs(reports_dir, exist_ok=True)
+
+        filename = f"campaign_proposal_{campaign.id}_{int(timezone.now().timestamp())}.pdf"
+        filepath = os.path.join(reports_dir, filename)
+
+        try:
+            from weasyprint import HTML
+            HTML(string=html_content).write_pdf(filepath)
+            
+            report.file_path = os.path.join('reports', filename)
+            report.save()
+            logger.info(f"Successfully generated proposal PDF report at: {filepath}")
+            return True
+
+        except Exception as e:
+            logger.error(f"WeasyPrint proposal PDF compilation failed: {str(e)}")
+            mock_filepath = filepath.replace('.pdf', '.html')
+            with open(mock_filepath, 'w', encoding='utf-8') as f:
+                f.write(html_content)
+
+            report.file_path = os.path.join('reports', filename.replace('.pdf', '.html'))
+            report.save()
+            logger.warning(f"Compiled HTML proposal report fallback saved at: {mock_filepath}")
             return True
 
     # ========================================================================

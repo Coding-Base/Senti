@@ -46,6 +46,10 @@ class Comment(models.Model):
         null=True
     )
     
+    # C3 Comment Quality & Pod Detection Flags
+    is_substantive = models.BooleanField(default=True)
+    is_pod_flagged = models.BooleanField(default=False)
+    
     processed_at = models.DateTimeField(auto_now=True)
     created_at = models.DateTimeField()  # Ingested platform comment created date
 

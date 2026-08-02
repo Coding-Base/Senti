@@ -31,6 +31,12 @@ export interface PlatformMetrics {
   avg_views: number;
   avg_likes: number;
   avg_comments: number;
+  avg_shares?: number;
+  avg_saves?: number;
+  avg_reposts?: number;
+  aar?: number;
+  cr?: number;
+  resonance_efficiency?: number;
   raw_api_response?: any;
   fetched_at: string;
 }
@@ -45,11 +51,15 @@ export interface Influencer {
   ig_handle?: string;
   tiktok_handle?: string;
   x_handle?: string;
+  senti_score?: number;
+  senti_label?: string;
+  senti_components?: any;
   centi_score: number;
   sentiment_rating: string;
   fake_follower_score: number;
   consistency_score: number;
   reach_score: number;
+  resonance_efficiency?: number;
   platform_metrics: PlatformMetrics[];
   total_followers?: number;
   created_at: string;
@@ -94,6 +104,12 @@ export interface CampaignInfluencer {
   campaign: number;
   influencer: Influencer;
   fee: number;
+  estimated_reach?: number;
+  estimated_views?: number;
+  estimated_engagement?: number;
+  estimated_aar?: number;
+  estimated_cr?: number;
+  estimated_re?: number;
   assigned_at: string;
   tracked_posts: TrackedPost[];
 }
@@ -113,11 +129,22 @@ export interface Campaign {
   brand: number;
   brand_name: string;
   budget: number;
-  start_date: string;
-  end_date: string;
+  currency?: string;
+  start_date?: string | null;
+  end_date?: string | null;
   goal: string;
   roi_estimate?: number;
-  status: 'DRAFT' | 'ACTIVE' | 'STOPPED' | 'COMPLETED' | 'ARCHIVED';
+  estimated_reach?: number;
+  estimated_views?: number;
+  estimated_engagement?: number;
+  estimated_aar?: number;
+  estimated_cr?: number;
+  estimated_re?: number;
+  estimated_cpe?: number;
+  estimated_cpm?: number;
+  proposal_approved_at?: string;
+  proposal_data?: any;
+  status: 'DRAFT' | 'PROPOSAL' | 'APPROVED' | 'ACTIVE' | 'STOPPED' | 'COMPLETED' | 'ARCHIVED';
   campaign_influencers: CampaignInfluencer[];
   created_at: string;
 }
@@ -126,7 +153,7 @@ export interface CampaignComment {
   id: number;
   author_handle: string;
   text: string;
-  sentiment: 'POS' | 'NEU' | 'NEG';
+  sentiment: 'POS' | 'NEU' | 'NEG' | 'POSITIVE' | 'NEUTRAL' | 'NEGATIVE';
   emotion_category: string;
   brand_mentioned: boolean;
   brand_sentiment?: string;
@@ -202,7 +229,7 @@ export interface CampaignAnalyticsData {
 export interface GeneratedReport {
   id: number;
   campaign?: number;
-  report_type: 'CAMPAIGN_PERFORMANCE' | 'INFLUENCER_BENCHMARK' | 'SENTIMENT_ANALYSIS';
+  report_type: 'CAMPAIGN_PERFORMANCE' | 'INFLUENCER_BENCHMARK' | 'SENTIMENT_ANALYSIS' | 'CAMPAIGN_PROPOSAL';
   file_path: string;
   generated_at: string;
   generated_by?: number;

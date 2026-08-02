@@ -6,6 +6,7 @@ from apps.sentiment.models import Comment
 from apps.sentiment.services.analyzer import SentimentAnalyzer
 from apps.sentiment.services.brand_extractor import BrandExtractor
 from apps.sentiment.services.emotion_classifier import EmotionClassifier
+from apps.sentiment.services.quality_classifier import CommentQualityClassifier
 from apps.integrations.apify.client import ApifyClient
 from apps.integrations.socialdata.client import SocialDataClient
 from apps.integrations.router import IntegrationRouter
@@ -60,6 +61,7 @@ def analyze_post_comments_task(tracked_post_id):
     analyzer = SentimentAnalyzer()
     brand_extractor = BrandExtractor()
     emotion_classifier = EmotionClassifier()
+    quality_classifier = CommentQualityClassifier()
 
     pos_count = 0
     neu_count = 0
@@ -94,6 +96,8 @@ def analyze_post_comments_task(tracked_post_id):
         sentiment, _ = analyzer.analyze_comment(text)
         emotion = emotion_classifier.classify_emotion(text)
         brand_mentioned, brand_sent = brand_extractor.extract_brand_sentiment(text, brand_name)
+        is_substantive = quality_classifier.is_substantive(text)
+        is_pod = quality_classifier.is_pod_signature(text, author)
 
         # Increment counts
         if sentiment == 'POS':
@@ -120,6 +124,8 @@ def analyze_post_comments_task(tracked_post_id):
                 'emotion_category': emotion,
                 'brand_mentioned': brand_mentioned,
                 'brand_sentiment': brand_sent,
+                'is_substantive': is_substantive,
+                'is_pod_flagged': is_pod,
                 'processed_at': timezone.now(),
                 'created_at': created_date
             }

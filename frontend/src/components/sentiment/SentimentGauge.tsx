@@ -18,6 +18,10 @@ export const SentimentGauge: React.FC<SentimentGaugeProps> = ({
   const posPct = total > 0 ? (positive / total) * 100 : 0;
   const neuPct = total > 0 ? (neutral / total) * 100 : 0;
   const negPct = total > 0 ? (negative / total) * 100 : 0;
+  
+  const netSentiment = total > 0 ? Math.round(((positive - negative) / total) * 100) : 0;
+  const signedNetSentiment = netSentiment > 0 ? `+${netSentiment}%` : `${netSentiment}%`;
+  const netColor = netSentiment > 0 ? 'text-emerald-400' : netSentiment < 0 ? 'text-rose-400' : 'text-slate-400';
 
   // Arc math
   const radius = 50;
@@ -104,11 +108,11 @@ export const SentimentGauge: React.FC<SentimentGaugeProps> = ({
         
         {/* Inner Centered Label */}
         <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-3xl font-extrabold text-brand-text">
-            {total > 0 ? `${Math.round(posPct)}%` : '0%'}
+          <span className={`text-3xl font-extrabold ${netColor}`}>
+            {total > 0 ? signedNetSentiment : '0%'}
           </span>
-          <span className="text-xxs uppercase tracking-wider font-semibold text-brand-primary">
-            Positive
+          <span className="text-xxs uppercase tracking-wider font-semibold text-brand-muted">
+            Net Sentiment
           </span>
         </div>
       </div>

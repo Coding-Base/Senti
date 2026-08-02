@@ -16,12 +16,15 @@ class Influencer(models.Model):
     x_handle = models.CharField(max_length=100, blank=True, null=True)
     
     # Aggregated metrics
-    centi_score = models.IntegerField(default=0)
-    sentiment_rating = models.CharField(max_length=20, default='NEUTRAL')
+    centi_score = models.IntegerField(default=0)  # Deprecated alias
+    senti_score = models.IntegerField(default=0)
+    sentiment_rating = models.CharField(max_length=20, default='NEUTRAL')  # Deprecated alias
+    senti_label = models.CharField(max_length=30, default='AVERAGE') # ELITE, STRONG, AVERAGE, BELOW_AVG, POOR
     fake_follower_score = models.IntegerField(default=0)
     consistency_score = models.IntegerField(default=0)
     reach_score = models.IntegerField(default=0)
     
+
     # Sync tracking fields
     next_poll_at = models.DateTimeField(blank=True, null=True)
     last_fetch_attempt_at = models.DateTimeField(blank=True, null=True)
@@ -53,6 +56,12 @@ class PlatformMetrics(models.Model):
     avg_views = models.IntegerField(default=0)
     avg_likes = models.IntegerField(default=0)
     avg_comments = models.IntegerField(default=0)
+    avg_shares = models.IntegerField(default=0)
+    avg_saves = models.IntegerField(default=0)
+    avg_reposts = models.IntegerField(default=0)
+    aar = models.FloatField(default=0.0)  # Audience Activity Rate
+    cr = models.FloatField(default=0.0)   # Content Resonance
+    resonance_efficiency = models.FloatField(default=0.0)
     raw_api_response = models.JSONField(blank=True, null=True)
     fetched_at = models.DateTimeField(auto_now=True)
 
@@ -80,6 +89,8 @@ class OrganicBenchmark(models.Model):
     likes = models.IntegerField(default=0)
     comments_count = models.IntegerField(default=0)
     shares = models.IntegerField(default=0)
+    saves = models.IntegerField(default=0)
+    reposts = models.IntegerField(default=0)
     engagement_total = models.FloatField(default=0.0)
     post_text = models.TextField(blank=True, null=True)
     post_created_at = models.DateTimeField(blank=True, null=True)

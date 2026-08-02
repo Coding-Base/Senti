@@ -5,7 +5,9 @@ from apps.influencers.models import Influencer
 
 class Campaign(models.Model):
     class Statuses(models.TextChoices):
-        DRAFT = 'DRAFT', 'Draft'
+        PROPOSAL = 'PROPOSAL', 'Proposal'
+        APPROVED = 'APPROVED', 'Approved'
+        DRAFT = 'DRAFT', 'Draft'  # Legacy status
         ACTIVE = 'ACTIVE', 'Active'
         STOPPED = 'STOPPED', 'Stopped'
         COMPLETED = 'COMPLETED', 'Completed'
@@ -23,15 +25,23 @@ class Campaign(models.Model):
         related_name='campaigns'
     )
     budget = models.DecimalField(max_digits=12, decimal_places=2, default=0.00)
-    start_date = models.DateField()
-    end_date = models.DateField()
+    start_date = models.DateField(blank=True, null=True)
+    end_date = models.DateField(blank=True, null=True)
+    currency = models.CharField(max_length=10, default='NGN')
     goal = models.TextField(blank=True, null=True)
     roi_estimate = models.DecimalField(max_digits=5, decimal_places=2, default=0.00)
     status = models.CharField(
         max_length=15,
         choices=Statuses.choices,
-        default=Statuses.DRAFT
+        default=Statuses.PROPOSAL
     )
+    estimated_engagement = models.IntegerField(default=0)
+    estimated_reach = models.IntegerField(default=0)
+    estimated_views = models.IntegerField(default=0)
+    estimated_aar = models.FloatField(default=0.0)
+    estimated_cr = models.FloatField(default=0.0)
+    estimated_re = models.FloatField(default=0.0)
+    proposal_approved_at = models.DateTimeField(blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
@@ -51,6 +61,12 @@ class CampaignInfluencer(models.Model):
     )
     assigned_at = models.DateTimeField(auto_now_add=True)
     fee = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
+    estimated_engagement = models.IntegerField(default=0)
+    estimated_reach = models.IntegerField(default=0)
+    estimated_views = models.IntegerField(default=0)
+    estimated_aar = models.FloatField(default=0.0)
+    estimated_cr = models.FloatField(default=0.0)
+    estimated_re = models.FloatField(default=0.0)
 
     class Meta:
         unique_together = ('campaign', 'influencer')

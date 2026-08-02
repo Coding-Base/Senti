@@ -21,7 +21,10 @@ def generate_pdf_report_task(report_id):
         
         logger.info(f"Report {report_id}: Status set to PROCESSING. Beginning data aggregation and chart generation...")
         
-        success = PDFReportGenerator.generate_campaign_pdf_report(report)
+        if report.report_type == GeneratedReport.ReportTypes.CAMPAIGN_PROPOSAL:
+            success = PDFReportGenerator.generate_proposal_pdf_report(report)
+        else:
+            success = PDFReportGenerator.generate_campaign_pdf_report(report)
         if success:
             report.status = GeneratedReport.ReportStatus.COMPLETED
             logger.info(f"Report {report_id}: Successfully generated. File: {report.file_path}")

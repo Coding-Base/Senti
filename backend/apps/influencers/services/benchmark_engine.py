@@ -30,6 +30,8 @@ class BenchmarkEngine:
             avg_likes=Avg('likes'),
             avg_comments=Avg('comments_count'),
             avg_shares=Avg('shares'),
+            avg_saves=Avg('saves'),
+            avg_reposts=Avg('reposts'),
             avg_eng=Avg('engagement_total')
         )
 
@@ -38,6 +40,8 @@ class BenchmarkEngine:
             'avg_likes': round(aggregates['avg_likes'] or 0),
             'avg_comments': round(aggregates['avg_comments'] or 0),
             'avg_shares': round(aggregates['avg_shares'] or 0),
+            'avg_saves': round(aggregates['avg_saves'] or 0),
+            'avg_reposts': round(aggregates['avg_reposts'] or 0),
             'avg_engagement_total': round(aggregates['avg_eng'] or 0.0, 2),
             'posts_count': count
         }
@@ -133,11 +137,23 @@ class BenchmarkEngine:
                     if len(organic_data) >= 10:
                         break
 
+        # Calculate Campaign CR vs Benchmark CR per Senti Score specs
+        benchmark_cr = 0.0
+        if benchmarks['avg_views'] > 0:
+            benchmark_cr = round((benchmarks['avg_engagement_total'] / benchmarks['avg_views']) * 100.0, 4)
+        
+        campaign_cr = 0.0
+        if tracked_post.views > 0:
+            campaign_cr = round((tracked_engagement / tracked_post.views) * 100.0, 4)
+
         return {
             'views_diff_pct': pct_diff(tracked_post.views, benchmarks['avg_views']),
             'likes_diff_pct': pct_diff(tracked_post.likes, benchmarks['avg_likes']),
             'comments_diff_pct': pct_diff(tracked_post.comments_count, benchmarks['avg_comments']),
             'engagement_diff_pct': pct_diff(tracked_engagement, benchmarks['avg_engagement_total']),
+            'campaign_cr': campaign_cr,
+            'benchmark_cr': benchmark_cr,
+            'cr_diff_pct': pct_diff(campaign_cr, benchmark_cr),
             'benchmarks': benchmarks,
             'sponsored_comments': sponsored_data,
             'organic_comments': organic_data
