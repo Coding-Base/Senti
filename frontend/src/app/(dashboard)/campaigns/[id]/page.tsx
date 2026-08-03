@@ -873,8 +873,10 @@ export default function CampaignDetail() {
                   </thead>
                   <tbody className="divide-y divide-brand-border/60">
                     {allPosts.map((p) => {
-                      const totalSent = (p.sentiment_positive || 0) + (p.sentiment_negative || 0);
-                      const posPct = totalSent > 0 ? Math.round(((p.sentiment_positive || 0) / totalSent) * 100) : 100;
+                      const posCount = p.sentiment_positive || 0;
+                      const negCount = p.sentiment_negative || 0;
+                      const totalSent = posCount + negCount;
+                      const posPct = totalSent > 0 ? Math.round((posCount / totalSent) * 100) : 0;
                       const avatarSrc = `${BASE_URL}/influencers/${p.creator_id || 1}/avatar/`;
 
                       return (
@@ -919,13 +921,19 @@ export default function CampaignDetail() {
                           <td className="py-4 px-4 text-right font-mono font-black text-brand-primary whitespace-nowrap">{p.comments_count?.toLocaleString() || '0'}</td>
                           
                           <td className="py-4 px-4 text-center whitespace-nowrap">
-                            <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xxs font-black font-mono border ${
-                              posPct >= 70 ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30' : 
-                              posPct >= 40 ? 'bg-amber-500/20 text-amber-400 border-amber-500/30' : 
-                              'bg-rose-500/20 text-rose-400 border-rose-500/30'
-                            }`}>
-                              {posPct}% Pos Ratio
-                            </span>
+                            {totalSent > 0 ? (
+                              <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xxs font-black font-mono border ${
+                                posPct >= 70 ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30' : 
+                                posPct >= 40 ? 'bg-amber-500/20 text-amber-400 border-amber-500/30' : 
+                                'bg-rose-500/20 text-rose-400 border-rose-500/30'
+                              }`}>
+                                {posPct}% Pos Ratio
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xxs font-black font-mono bg-brand-bg text-brand-muted border border-brand-border">
+                                No Audited Comments
+                              </span>
+                            )}
                           </td>
 
                           <td className="py-4 px-6 text-center whitespace-nowrap">
@@ -964,35 +972,41 @@ export default function CampaignDetail() {
               </div>
             ) : (
               <div className="divide-y divide-brand-border/60">
-                {recentComments.map((c) => (
-                  <div key={c.id} className="p-4 flex items-start justify-between gap-4 hover:bg-brand-bg/50 transition-colors">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-extrabold text-brand-text font-mono">@{c.author_handle || 'user'}</span>
-                        {c.emotion_category && (
-                          <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase bg-purple-500/20 text-purple-300 border border-purple-500/30">
-                            {c.emotion_category}
-                          </span>
-                        )}
-                        {c.brand_mentioned && (
-                          <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase bg-blue-500/20 text-blue-300 border border-blue-500/30">
-                            Brand Mention
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-brand-text/90 font-medium leading-relaxed">{c.text}</p>
-                      <span className="text-[10px] text-brand-muted block">On creator post by <strong className="text-brand-text">{c.influencer_name}</strong></span>
-                    </div>
+                {recentComments.map((c) => {
+                  const isPos = c.sentiment === 'POS' || c.sentiment === 'POSITIVE';
+                  const isNeg = c.sentiment === 'NEG' || c.sentiment === 'NEGATIVE';
+                  const showEmotion = c.emotion_category && c.emotion_category.toUpperCase() !== 'NEUTRAL';
 
-                    <span className={`px-2.5 py-1 rounded-lg text-xxs font-black uppercase tracking-wider flex-shrink-0 border ${
-                      c.sentiment === 'POSITIVE' ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30' :
-                      c.sentiment === 'NEGATIVE' ? 'bg-rose-500/20 text-rose-400 border-rose-500/30' :
-                      'bg-slate-500/20 text-slate-300 border-slate-500/30'
-                    }`}>
-                      {c.sentiment}
-                    </span>
-                  </div>
-                ))}
+                  return (
+                    <div key={c.id} className="p-4 flex items-start justify-between gap-4 hover:bg-brand-bg/50 transition-colors">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-extrabold text-brand-text font-mono">@{c.author_handle || 'user'}</span>
+                          {showEmotion && (
+                            <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                              {c.emotion_category}
+                            </span>
+                          )}
+                          {c.brand_mentioned && (
+                            <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase bg-blue-500/20 text-blue-300 border border-blue-500/30">
+                              Brand Mention
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-brand-text/90 font-medium leading-relaxed">{c.text}</p>
+                        <span className="text-[10px] text-brand-muted block">On creator post by <strong className="text-brand-text">{c.influencer_name}</strong></span>
+                      </div>
+
+                      <span className={`px-2.5 py-1 rounded-lg text-xxs font-black uppercase tracking-wider flex-shrink-0 border ${
+                        isPos ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30' :
+                        isNeg ? 'bg-rose-500/20 text-rose-400 border-rose-500/30' :
+                        'bg-slate-500/20 text-slate-300 border-slate-500/30'
+                      }`}>
+                        {isPos ? 'POS' : isNeg ? 'NEG' : 'NEU'}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </Card>
@@ -1160,31 +1174,43 @@ export default function CampaignDetail() {
                   <span className="text-xxs text-brand-muted">Performance compared against organic post average</span>
                 </div>
                 <span className="text-2xl font-black text-purple-400 font-mono">
-                  {comparisonData.resonance_efficiency ? `${comparisonData.resonance_efficiency.toFixed(1)}%` : '108.4%'}
+                  {comparisonData.resonance_efficiency !== undefined ? `${comparisonData.resonance_efficiency.toFixed(1)}%` : '0.0%'}
                 </span>
               </div>
 
               <div className="grid grid-cols-2 gap-4 text-xs">
                 <div className="p-3.5 bg-brand-bg rounded-xl border border-brand-border space-y-1">
                   <span className="text-xxs text-brand-muted uppercase font-bold block">Sponsored Post Views</span>
-                  <strong className="text-base font-black text-brand-text font-mono block">{comparisonData.sponsored_views?.toLocaleString() || '14,200'}</strong>
-                  <span className="text-xxs text-emerald-400 font-bold block">+18% above organic norm</span>
+                  <strong className="text-base font-black text-brand-text font-mono block">
+                    {comparisonData.sponsored_views !== undefined ? comparisonData.sponsored_views.toLocaleString() : '0'}
+                  </strong>
+                  {comparisonData.views_diff_pct !== undefined && (
+                    <span className={`text-xxs font-bold block ${comparisonData.views_diff_pct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                      {comparisonData.views_diff_pct >= 0 ? '+' : ''}{comparisonData.views_diff_pct.toFixed(1)}% {comparisonData.views_diff_pct >= 0 ? 'above' : 'below'} organic norm
+                    </span>
+                  )}
                 </div>
 
                 <div className="p-3.5 bg-brand-bg rounded-xl border border-brand-border space-y-1">
                   <span className="text-xxs text-brand-muted uppercase font-bold block">Organic Benchmark Average</span>
-                  <strong className="text-base font-black text-brand-muted font-mono block">{comparisonData.organic_avg_views?.toLocaleString() || '12,050'}</strong>
+                  <strong className="text-base font-black text-brand-muted font-mono block">
+                    {comparisonData.organic_avg_views !== undefined ? comparisonData.organic_avg_views.toLocaleString() : '0'}
+                  </strong>
                   <span className="text-xxs text-brand-muted block">Calculated from last 10 posts</span>
                 </div>
 
                 <div className="p-3.5 bg-brand-bg rounded-xl border border-brand-border space-y-1">
                   <span className="text-xxs text-brand-muted uppercase font-bold block">Sponsored Engagement Rate</span>
-                  <strong className="text-base font-black text-emerald-400 font-mono block">{comparisonData.sponsored_eng_rate ? `${comparisonData.sponsored_eng_rate.toFixed(2)}%` : '4.85%'}</strong>
+                  <strong className="text-base font-black text-emerald-400 font-mono block">
+                    {comparisonData.sponsored_eng_rate !== undefined ? `${comparisonData.sponsored_eng_rate.toFixed(2)}%` : '0.00%'}
+                  </strong>
                 </div>
 
                 <div className="p-3.5 bg-brand-bg rounded-xl border border-brand-border space-y-1">
                   <span className="text-xxs text-brand-muted uppercase font-bold block">Organic Engagement Rate</span>
-                  <strong className="text-base font-black text-brand-muted font-mono block">{comparisonData.organic_eng_rate ? `${comparisonData.organic_eng_rate.toFixed(2)}%` : '4.10%'}</strong>
+                  <strong className="text-base font-black text-brand-muted font-mono block">
+                    {comparisonData.organic_eng_rate !== undefined ? `${comparisonData.organic_eng_rate.toFixed(2)}%` : '0.00%'}
+                  </strong>
                 </div>
               </div>
 

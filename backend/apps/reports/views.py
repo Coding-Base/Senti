@@ -82,9 +82,17 @@ class GeneratedReportViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['get'])
     def download(self, request, pk=None):
         report = self.get_object()
+        
+        if not report.file_path or report.status != GeneratedReport.ReportStatus.COMPLETED:
+            if report.status == GeneratedReport.ReportStatus.PROCESSING:
+                return Response({'error': 'Report generation is still processing'}, status=status.HTTP_202_ACCEPTED)
+            elif report.status == GeneratedReport.ReportStatus.FAILED:
+                return Response({'error': 'Report generation failed. Please try re-compiling.'}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({'error': 'Report file not ready or not found'}, status=status.HTTP_404_NOT_FOUND)
+
         filepath = os.path.join(settings.MEDIA_ROOT, report.file_path)
 
-        if not os.path.exists(filepath):
+        if not os.path.exists(filepath) or os.path.isdir(filepath):
             raise Http404("Report file does not exist")
 
         with open(filepath, 'rb') as f:

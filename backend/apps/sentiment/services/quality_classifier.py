@@ -70,6 +70,19 @@ class CommentQualityClassifier:
         return True
 
     @classmethod
+    def is_pod_signature(cls, text: str, author: str = None) -> bool:
+        """
+        Determines if a single comment exhibits spam / pod signature traits.
+        """
+        if not text or not text.strip():
+            return False
+        text_lower = text.lower().strip()
+        for phrase in cls.SPAM_PHRASES:
+            if phrase in text_lower:
+                return True
+        return False
+
+    @classmethod
     def detect_pods(cls, comments: List[Dict[str, Any]], text_key: str = 'text', id_key: str = 'id') -> Set[Any]:
         """
         Detects engagement pod signatures within a single post's comments:
