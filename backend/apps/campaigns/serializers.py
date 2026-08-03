@@ -24,7 +24,11 @@ class CampaignInfluencerSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = CampaignInfluencer
-        fields = ('id', 'campaign', 'influencer', 'influencer_id', 'fee', 'assigned_at', 'tracked_posts')
+        fields = (
+            'id', 'campaign', 'influencer', 'influencer_id', 'fee', 'assigned_at', 
+            'estimated_engagement', 'estimated_reach', 'estimated_views',
+            'estimated_aar', 'estimated_cr', 'estimated_re', 'tracked_posts'
+        )
         read_only_fields = ('campaign', 'assigned_at')
 
 
@@ -35,8 +39,10 @@ class CampaignSerializer(serializers.ModelSerializer):
     class Meta:
         model = Campaign
         fields = (
-            'id', 'workspace', 'name', 'brand', 'brand_name', 'budget', 
+            'id', 'workspace', 'name', 'brand', 'brand_name', 'budget', 'currency',
             'start_date', 'end_date', 'goal', 'roi_estimate', 'status', 
+            'estimated_engagement', 'estimated_reach', 'estimated_views',
+            'estimated_aar', 'estimated_cr', 'estimated_re', 'proposal_approved_at',
             'campaign_influencers', 'created_at'
         )
 
@@ -47,11 +53,13 @@ class CampaignCreateSerializer(serializers.ModelSerializer):
         write_only=True,
         required=False
     )
+    start_date = serializers.DateField(required=False, allow_null=True)
+    end_date = serializers.DateField(required=False, allow_null=True)
 
     class Meta:
         model = Campaign
         fields = (
-            'id', 'workspace', 'name', 'brand', 'budget', 
+            'id', 'workspace', 'name', 'brand', 'budget', 'currency',
             'start_date', 'end_date', 'goal', 'status', 'influencers'
         )
 
@@ -69,6 +77,8 @@ class CampaignCreateSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         influencers_data = validated_data.pop('influencers', [])
+        if 'status' not in validated_data:
+            validated_data['status'] = Campaign.Statuses.PROPOSAL
         campaign = Campaign.objects.create(**validated_data)
         
         # Link assigned influencers
@@ -84,16 +94,22 @@ class CampaignCreateSerializer(serializers.ModelSerializer):
             if post_url:
                 parsed = IntegrationRouter.parse_url(post_url)
                 if parsed and parsed['type'] == 'post':
+                    post_status = 'MONITORING' if campaign.status in ['ACTIVE', 'APPROVED'] else 'PAUSED'
                     post = TrackedPost.objects.create(
                         campaign_inf=ci,
                         platform=parsed['platform'],
                         post_url=post_url,
-                        status='MONITORING',
+                        status=post_status,
                         consecutive_fetch_failures=0
                     )
-                    # Trigger Celery background task to pull metrics & comments
-                    from tasks.fetch_tasks import fetch_tracked_post_metrics_task
-                    fetch_tracked_post_metrics_task.delay(post.id)
+                    if post_status == 'MONITORING':
+                        from tasks.fetch_tasks import fetch_tracked_post_metrics_task
+                        fetch_tracked_post_metrics_task.delay(post.id)
+            
+        # Compute and attach Stage 1 proposal KPI projections
+        if influencers_data:
+            from apps.campaigns.services.proposal_engine import ProposalEngine
+            ProposalEngine.apply_projections_to_campaign(campaign, influencers_data)
             
         return campaign
 

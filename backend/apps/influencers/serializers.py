@@ -27,6 +27,8 @@ class OrganicBenchmarkSerializer(serializers.ModelSerializer):
 class InfluencerSerializer(serializers.ModelSerializer):
     platform_metrics = PlatformMetricsSerializer(many=True, read_only=True)
     total_followers = serializers.SerializerMethodField()
+    avatar_url = serializers.SerializerMethodField()
+    senti_components = serializers.SerializerMethodField()
 
     class Meta:
         model = Influencer
@@ -35,6 +37,7 @@ class InfluencerSerializer(serializers.ModelSerializer):
             'ig_handle', 'tiktok_handle', 'x_handle',
             'centi_score', 'sentiment_rating', 'fake_follower_score',
             'consistency_score', 'reach_score',
+            'senti_score', 'senti_label', 'senti_components',
             'platform_metrics', 'total_followers', 'created_at', 'updated_at',
             'next_poll_at', 'last_fetch_attempt_at', 'last_successful_fetch_at',
             'last_fetch_error', 'consecutive_fetch_failures'
@@ -42,12 +45,29 @@ class InfluencerSerializer(serializers.ModelSerializer):
         read_only_fields = (
             'workspace', 'centi_score', 'sentiment_rating', 'fake_follower_score',
             'consistency_score', 'reach_score',
+            'senti_score', 'senti_label',
             'next_poll_at', 'last_fetch_attempt_at', 'last_successful_fetch_at',
             'last_fetch_error', 'consecutive_fetch_failures'
         )
 
     def get_total_followers(self, obj):
         return sum(m.followers for m in obj.platform_metrics.all())
+
+    def get_avatar_url(self, obj):
+        if not obj.avatar_url or 'default_profile_images/default_profile' in obj.avatar_url:
+            return 'https://abs.twimg.com/sticky/default_profile_images/default_profile_normal.png'
+        
+        request = self.context.get('request')
+        if request:
+            return request.build_absolute_uri(f'/api/v1/influencers/{obj.id}/avatar/')
+        return f'/api/v1/influencers/{obj.id}/avatar/'
+
+    def get_senti_components(self, obj):
+        from apps.scoring.models import SentiScoreHistory
+        latest = SentiScoreHistory.objects.filter(influencer=obj).first()
+        if latest:
+            return latest.components
+        return None
 
 
 class AddInfluencerSerializer(serializers.Serializer):

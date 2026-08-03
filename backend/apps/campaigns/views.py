@@ -14,6 +14,8 @@ from apps.campaigns.serializers import (
     TrackedPostSerializer,
 )
 from apps.influencers.services.benchmark_engine import BenchmarkEngine
+from apps.campaigns.services.proposal_engine import ProposalEngine
+from apps.scoring.services.metrics_engine import MetricsEngine
 
 
 class CampaignPagination(PageNumberPagination):
@@ -101,6 +103,43 @@ class CampaignViewSet(viewsets.ModelViewSet):
             'message': 'Campaign stopped successfully. Background monitoring paused.',
             'campaign': CampaignSerializer(campaign).data
         }, status=status.HTTP_200_OK)
+
+    @action(detail=False, methods=['post'])
+    def estimate_proposal(self, request):
+        """Calculates real-time projected KPIs for selected influencers and budgets in the creation wizard."""
+        influencers_data = request.data.get('influencers', [])
+        projections = ProposalEngine.estimate_campaign_kpis(influencers_data)
+        return Response(projections, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['post'])
+    def approve(self, request, pk=None):
+        """Transitions campaign from Stage 1 (Proposal) to Stage 2 (Execution / Active)."""
+        campaign = self.get_object()
+        campaign.status = Campaign.Statuses.ACTIVE
+        campaign.proposal_approved_at = timezone.now()
+        campaign.save()
+
+        # Switch any pre-captured posts to active monitoring
+        now = timezone.now()
+        posts = TrackedPost.objects.filter(campaign_inf__campaign=campaign, status=TrackedPost.Statuses.PAUSED)
+        posts.update(status=TrackedPost.Statuses.MONITORING, next_poll_at=now)
+
+        from tasks.fetch_tasks import fetch_tracked_post_metrics_task
+        for post in posts:
+            fetch_tracked_post_metrics_task.delay(post.id)
+
+        return Response({
+            'status': campaign.status,
+            'message': 'Campaign proposal approved! Moved to execution stage.',
+            'campaign': CampaignSerializer(campaign).data
+        }, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['get'])
+    def proposal_summary(self, request, pk=None):
+        """Returns structured proposal projections and context for UI preview and PDF rendering."""
+        campaign = self.get_object()
+        payload = ProposalEngine.generate_proposal_report_payload(campaign)
+        return Response(payload, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['post'])
     def restart(self, request, pk=None):
@@ -352,11 +391,21 @@ class CampaignViewSet(viewsets.ModelViewSet):
                     'positive': pos,
                     'neutral': neu,
                     'negative': neg,
-                    'total': pos + neu + neg
+                    'total': pos + neu + neg,
+                    'net_sentiment': MetricsEngine.net_sentiment(pos, neg)
                 },
                 'brand_perception': {
                     'positive': brand_pos,
-                    'negative': brand_neg
+                    'negative': brand_neg,
+                    'net_brand_sentiment': MetricsEngine.net_sentiment(brand_pos, brand_neg)
+                },
+                'projections': {
+                    'estimated_reach': campaign.estimated_reach,
+                    'estimated_views': campaign.estimated_views,
+                    'estimated_engagement': campaign.estimated_engagement,
+                    'estimated_aar': campaign.estimated_aar,
+                    'estimated_cr': campaign.estimated_cr,
+                    'estimated_re': campaign.estimated_re,
                 }
             },
             'jobs_logs': jobs_list,

@@ -17,3 +17,21 @@ class CentiScoreHistory(models.Model):
 
     def __str__(self):
         return f"{self.influencer.display_name} - {self.score} at {self.calculated_at.date()}"
+
+
+class SentiScoreHistory(models.Model):
+    influencer = models.ForeignKey(
+        Influencer,
+        on_delete=models.CASCADE,
+        related_name='senti_score_history'
+    )
+    score = models.IntegerField()
+    senti_label = models.CharField(max_length=30, default='AVERAGE')
+    components = models.JSONField()  # Breakdown: c1_net_sentiment, c2_resonance_efficiency, c3_comment_quality, c4_posting_consistency
+    calculated_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-calculated_at']
+
+    def __str__(self):
+        return f"{self.influencer.display_name} - {self.score} ({self.senti_label}) at {self.calculated_at.date()}"

@@ -21,6 +21,9 @@ class InfluencerViewSet(viewsets.ModelViewSet):
         return InfluencerSerializer
 
     def get_queryset(self):
+        if self.action == 'avatar':
+            return Influencer.objects.all()
+
         from django.db.models import Q
         workspace_id = self.request.query_params.get('workspace_id')
         # Filter influencers that belong to workspaces owned or membered by the user
@@ -45,6 +48,45 @@ class InfluencerViewSet(viewsets.ModelViewSet):
         instance = serializer.save()
         from tasks.fetch_tasks import fetch_influencer_profile_task
         fetch_influencer_profile_task(instance.id)
+
+    @action(detail=True, methods=['post'])
+    def refresh(self, request, pk=None):
+        influencer = self.get_object()
+        
+        from django.utils import timezone
+        influencer.last_fetch_attempt_at = timezone.now()
+        influencer.consecutive_fetch_failures = 0
+        influencer.save(update_fields=['last_fetch_attempt_at', 'consecutive_fetch_failures'])
+
+        from tasks.fetch_tasks import fetch_influencer_profile_task
+        fetch_influencer_profile_task.delay(influencer.id)
+        
+        return Response({'status': 'refresh_started'})
+
+    @action(detail=True, methods=['get'], permission_classes=[permissions.AllowAny])
+    def avatar(self, request, pk=None):
+        influencer = self.get_object()
+        if not influencer.avatar_url or 'default_profile_images/default_profile' in influencer.avatar_url:
+            from django.http import Http404
+            raise Http404("No custom avatar set")
+        
+        import requests
+        from django.http import HttpResponse, HttpResponseRedirect
+        try:
+            # Bypass referrer blocks by sending a generic desktop User-Agent
+            headers = {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+                'Referer': 'https://www.instagram.com/' if 'instagram' in influencer.avatar_url else ''
+            }
+            response = requests.get(influencer.avatar_url, headers=headers, timeout=5)
+            response.raise_for_status()
+            
+            django_response = HttpResponse(response.content, content_type=response.headers.get('Content-Type', 'image/jpeg'))
+            django_response['Cache-Control'] = 'public, max-age=86400'
+            return django_response
+        except Exception as e:
+            # Redirect to fallback ui-avatars if fetching from CDN fails (e.g. expired link)
+            return HttpResponseRedirect(f"https://ui-avatars.com/api/?name={influencer.display_name}&background=1e1e2d&color=fff&size=150")
 
 
 

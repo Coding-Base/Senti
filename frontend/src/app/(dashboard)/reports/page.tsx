@@ -61,7 +61,7 @@ export default function ReportsPage() {
       if (res && res.id) {
         // Poll status until COMPLETED or FAILED
         let attempts = 0;
-        const maxAttempts = 30; // 30 seconds max
+        const maxAttempts = 120; // 120 seconds max
         const pollInterval = setInterval(async () => {
           attempts++;
           try {

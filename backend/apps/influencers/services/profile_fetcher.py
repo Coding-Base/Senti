@@ -131,12 +131,23 @@ class ProfileFetcher:
 
             likes_total = sum((p.get('likesCount') or p.get('like_count') or p.get('likes') or 0) for p in posts)
             comments_total = sum((p.get('commentsCount') or p.get('comment_count') or p.get('comments') or 0) for p in posts)
+            shares_total = sum((p.get('sharesCount') or p.get('share_count') or p.get('shares') or 0) for p in posts)
+            saves_total = sum((p.get('savesCount') or p.get('save_count') or p.get('saves') or p.get('saved_count') or 0) for p in posts)
+            views_total = sum((p.get('videoViewCount') or p.get('view_count') or p.get('views') or p.get('playCount') or 0) for p in posts)
             posts_count = len(posts)
             
-            # Engagement rate = (Avg likes + Avg comments) / Followers
             avg_likes = likes_total / posts_count if posts_count > 0 else 0
             avg_comments = comments_total / posts_count if posts_count > 0 else 0
-            engagement_rate = ((avg_likes + avg_comments) / followers) * 100 if followers > 0 else 0.0
+            avg_shares = shares_total / posts_count if posts_count > 0 else 0
+            avg_saves = saves_total / posts_count if posts_count > 0 else 0
+            avg_views = views_total / posts_count if posts_count > 0 else 0
+            
+            # If IG organic photo posts lack view count, approximate views as at least interactions * 5
+            total_avg_interactions = avg_likes + avg_comments + avg_shares + avg_saves
+            if avg_views == 0 and total_avg_interactions > 0:
+                avg_views = int(total_avg_interactions * 5)
+
+            engagement_rate = (total_avg_interactions / followers) * 100 if followers > 0 else 0.0
 
             # Update or create platform metrics
             PlatformMetrics.objects.update_or_create(
@@ -145,9 +156,12 @@ class ProfileFetcher:
                 defaults={
                     'followers': followers,
                     'engagement_rate': round(engagement_rate, 4),
-                    'avg_views': 0,  # IG organic posts might not have views easily
+                    'avg_views': int(avg_views),
                     'avg_likes': int(avg_likes),
                     'avg_comments': int(avg_comments),
+                    'avg_shares': int(avg_shares),
+                    'avg_saves': int(avg_saves),
+                    'avg_reposts': 0,
                     'raw_api_response': results,
                     'fetched_at': timezone.now()
                 }
@@ -158,7 +172,11 @@ class ProfileFetcher:
             for post in posts[:10]:
                 likes = post.get('likesCount') or post.get('like_count') or post.get('likes') or 0
                 comments = post.get('commentsCount') or post.get('comment_count') or post.get('comments') or 0
+                shares = post.get('sharesCount') or post.get('share_count') or post.get('shares') or 0
+                saves = post.get('savesCount') or post.get('save_count') or post.get('saves') or 0
                 views = post.get('videoViewCount') or post.get('view_count') or post.get('views') or 0
+                if views == 0 and (likes + comments) > 0:
+                    views = int((likes + comments) * 5)
                 post_url = post.get('url') or post.get('post_url') or post.get('link') or ''
                 OrganicBenchmark.objects.create(
                     influencer=influencer,
@@ -167,8 +185,10 @@ class ProfileFetcher:
                     views=views,
                     likes=likes,
                     comments_count=comments,
-                    shares=0,
-                    engagement_total=likes + comments,
+                    shares=shares,
+                    saves=saves,
+                    reposts=0,
+                    engagement_total=likes + comments + shares + saves,
                     post_text=post.get('caption') or post.get('text') or '',
                     post_created_at=post.get('timestamp') or post.get('datetime') or None
                 )
@@ -256,11 +276,16 @@ class ProfileFetcher:
             likes_total = sum(p.get('diggCount', 0) for p in results)
             comments_total = sum(p.get('commentCount', 0) for p in results)
             views_total = sum(p.get('playCount', 0) for p in results)
+            shares_total = sum(p.get('shareCount', 0) for p in results)
+            saves_total = sum((p.get('collectCount') or p.get('saveCount') or 0) for p in results)
             
             avg_likes = likes_total / posts_count if posts_count > 0 else 0
             avg_comments = comments_total / posts_count if posts_count > 0 else 0
             avg_views = views_total / posts_count if posts_count > 0 else 0
-            engagement_rate = ((avg_likes + avg_comments) / followers) * 100 if followers > 0 else 0.0
+            avg_shares = shares_total / posts_count if posts_count > 0 else 0
+            avg_saves = saves_total / posts_count if posts_count > 0 else 0
+            total_avg_eng = avg_likes + avg_comments + avg_shares + avg_saves
+            engagement_rate = (total_avg_eng / followers) * 100 if followers > 0 else 0.0
 
             PlatformMetrics.objects.update_or_create(
                 influencer=influencer,
@@ -271,6 +296,9 @@ class ProfileFetcher:
                     'avg_views': int(avg_views),
                     'avg_likes': int(avg_likes),
                     'avg_comments': int(avg_comments),
+                    'avg_shares': int(avg_shares),
+                    'avg_saves': int(avg_saves),
+                    'avg_reposts': 0,
                     'raw_api_response': results,
                     'fetched_at': timezone.now()
                 }
@@ -281,6 +309,7 @@ class ProfileFetcher:
                 likes = post.get('diggCount', 0)
                 comments = post.get('commentCount', 0)
                 shares = post.get('shareCount', 0)
+                saves = post.get('collectCount') or post.get('saveCount') or 0
                 OrganicBenchmark.objects.create(
                     influencer=influencer,
                     platform='TT',
@@ -289,7 +318,9 @@ class ProfileFetcher:
                     likes=likes,
                     comments_count=comments,
                     shares=shares,
-                    engagement_total=likes + comments + shares,
+                    saves=saves,
+                    reposts=0,
+                    engagement_total=likes + comments + shares + saves,
                     post_text=post.get('text') or post.get('desc') or '',
                     post_created_at=post.get('createTimeISO') or post.get('createTime') or None
                 )
@@ -338,20 +369,25 @@ class ProfileFetcher:
             likes_total = sum(t.get('favorite_count', 0) for t in tweets)
             comments_total = sum(t.get('reply_count', 0) for t in tweets)
             retweets_total = sum(t.get('retweet_count', 0) for t in tweets)
+            saves_total = sum(t.get('bookmark_count', 0) for t in tweets)
             views_total = sum(t.get('views_count', 0) or 0 for t in tweets)
             
             avg_likes = likes_total / tweets_count if tweets_count > 0 else 0
             avg_comments = comments_total / tweets_count if tweets_count > 0 else 0
             avg_retweets = retweets_total / tweets_count if tweets_count > 0 else 0
+            avg_saves = saves_total / tweets_count if tweets_count > 0 else 0
             avg_views = views_total / tweets_count if tweets_count > 0 else 0
             
-            # For Twitter, engagement is usually likes + retweets + replies
-            avg_engagement = avg_likes + avg_retweets + avg_comments
+            # For X, retweets act as reposts/shares and bookmarks act as saves
+            avg_engagement = avg_likes + avg_retweets + avg_comments + avg_saves
             engagement_rate = (avg_engagement / followers) * 100 if followers > 0 else 0.0
 
-            # Dynamically update creator avatar if it is currently a default placeholder image
+            # X (Twitter) avatars are highly reliable and do not expire or have CORS issues like IG/TikTok.
+            # We prioritize them and always overwrite to ensure the UI has a working image.
             avatar = profile.get('profile_image_url_https')
-            if avatar and (not influencer.avatar_url or 'default_profile' in influencer.avatar_url):
+            if avatar:
+                # Fetch a higher resolution image instead of the small thumbnail
+                avatar = avatar.replace('_normal', '_400x400')
                 influencer.avatar_url = avatar
                 influencer.save()
 
@@ -364,6 +400,9 @@ class ProfileFetcher:
                     'avg_views': int(avg_views),
                     'avg_likes': int(avg_likes),
                     'avg_comments': int(avg_comments),
+                    'avg_shares': 0,
+                    'avg_saves': int(avg_saves),
+                    'avg_reposts': int(avg_retweets),
                     'raw_api_response': {'profile': profile, 'tweets': tweets},
                     'fetched_at': timezone.now()
                 }
@@ -375,6 +414,7 @@ class ProfileFetcher:
                 likes = tweet.get('favorite_count', 0)
                 replies = tweet.get('reply_count', 0)
                 retweets = tweet.get('retweet_count', 0)
+                bookmarks = tweet.get('bookmark_count', 0)
                 
                 t_date = None
                 created_at_val = tweet.get('tweet_created_at') or tweet.get('created_at')
@@ -391,8 +431,10 @@ class ProfileFetcher:
                     views=tweet.get('views_count', 0) or 0,
                     likes=likes,
                     comments_count=replies,
-                    shares=retweets,
-                    engagement_total=likes + replies + retweets,
+                    shares=0,
+                    saves=bookmarks,
+                    reposts=retweets,
+                    engagement_total=likes + replies + retweets + bookmarks,
                     post_text=tweet.get('full_text') or tweet.get('text') or '',
                     post_created_at=t_date
                 )

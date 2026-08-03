@@ -8,6 +8,7 @@ class GeneratedReport(models.Model):
         CAMPAIGN_PERFORMANCE = 'CAMPAIGN_PERFORMANCE', 'Campaign Performance'
         INFLUENCER_BENCHMARK = 'INFLUENCER_BENCHMARK', 'Influencer Benchmark'
         SENTIMENT_ANALYSIS = 'SENTIMENT_ANALYSIS', 'Sentiment Analysis'
+        CAMPAIGN_PROPOSAL = 'CAMPAIGN_PROPOSAL', 'Campaign Proposal'
 
     class ReportStatus(models.TextChoices):
         PENDING = 'PENDING', 'Pending'

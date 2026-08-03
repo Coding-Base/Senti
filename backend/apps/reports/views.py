@@ -53,10 +53,12 @@ class GeneratedReportViewSet(viewsets.ModelViewSet):
         except Campaign.DoesNotExist:
             return Response({'error': 'Campaign not found'}, status=status.HTTP_404_NOT_FOUND)
 
+        report_type = request.data.get('report_type', GeneratedReport.ReportTypes.CAMPAIGN_PERFORMANCE)
+
         # Create a placeholder report record for the frontend to track
         report = GeneratedReport.objects.create(
             campaign=campaign,
-            report_type=GeneratedReport.ReportTypes.CAMPAIGN_PERFORMANCE,
+            report_type=report_type,
             status=GeneratedReport.ReportStatus.PENDING,
             generated_by=request.user,
         )
