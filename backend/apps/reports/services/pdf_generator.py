@@ -315,8 +315,12 @@ class PDFReportGenerator:
         # ====================================================================
         # 7. CAMPAIGN TIMELINE METADATA
         # ====================================================================
-        campaign_duration = (campaign.end_date - campaign.start_date).days + 1
-        days_active = campaign_duration
+        if campaign.start_date and campaign.end_date:
+            campaign_duration = (campaign.end_date - campaign.start_date).days + 1
+            days_active = campaign_duration
+        else:
+            campaign_duration = "Flexible Timeline"
+            days_active = "Active"
 
         # ====================================================================
         # 8. CENTI SCORE AGGREGATION

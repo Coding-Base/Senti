@@ -146,6 +146,18 @@ class BenchmarkEngine:
         if tracked_post.views > 0:
             campaign_cr = round((tracked_engagement / tracked_post.views) * 100.0, 4)
 
+        # Calculate Resonance Efficiency of sponsored vs organic baseline
+        import math
+        followers = platform_metrics.followers if platform_metrics else 0
+        
+        sponsored_aar = min(100.0, (tracked_post.views / followers) * 100.0) if followers > 0 else 0.0
+        sponsored_re = math.sqrt(sponsored_aar * campaign_cr) if (sponsored_aar > 0 and campaign_cr > 0) else 0.0
+
+        organic_aar = min(100.0, (benchmarks['avg_views'] / followers) * 100.0) if followers > 0 else 0.0
+        organic_re = math.sqrt(organic_aar * benchmark_cr) if (organic_aar > 0 and benchmark_cr > 0) else 0.0
+
+        resonance_efficiency = round((sponsored_re / organic_re) * 100.0, 1) if organic_re > 0 else (100.0 if sponsored_re > 0 else 0.0)
+
         return {
             'views_diff_pct': pct_diff(tracked_post.views, benchmarks['avg_views']),
             'likes_diff_pct': pct_diff(tracked_post.likes, benchmarks['avg_likes']),
@@ -154,6 +166,11 @@ class BenchmarkEngine:
             'campaign_cr': campaign_cr,
             'benchmark_cr': benchmark_cr,
             'cr_diff_pct': pct_diff(campaign_cr, benchmark_cr),
+            'resonance_efficiency': resonance_efficiency,
+            'sponsored_views': tracked_post.views,
+            'organic_avg_views': benchmarks['avg_views'],
+            'sponsored_eng_rate': campaign_cr,
+            'organic_eng_rate': benchmark_cr,
             'benchmarks': benchmarks,
             'sponsored_comments': sponsored_data,
             'organic_comments': organic_data
