@@ -111,6 +111,44 @@ class InfluencerViewSet(viewsets.ModelViewSet):
         ]
         return Response(data)
 
+    @action(detail=True, methods=['get'])
+    def authenticity_history(self, request, pk=None):
+        influencer = self.get_object()
+        from apps.scoring.models import AuthenticityScoreHistory
+        history = AuthenticityScoreHistory.objects.filter(influencer=influencer).order_by('calculated_at')
+        data = [
+            {
+                'overall_score': h.overall_score,
+                'confidence': h.confidence,
+                'platform_scores': h.platform_scores,
+                'signal_breakdown': h.signal_breakdown,
+                'risk_flags': h.risk_flags,
+                'calculated_at': h.calculated_at,
+            } for h in history
+        ]
+        return Response(data)
+
+    @action(detail=False, methods=['get', 'post'], url_path='workspace-settings')
+    def workspace_settings(self, request):
+        from apps.accounts.models import Workspace
+        workspace_id = request.query_params.get('workspace_id') or request.data.get('workspace_id')
+        if not workspace_id:
+            return Response({'error': 'workspace_id required'}, status=400)
+        try:
+            workspace = Workspace.objects.get(pk=workspace_id, owner=request.user)
+        except Workspace.DoesNotExist:
+            return Response({'error': 'Workspace not found'}, status=404)
+        
+        if request.method == 'POST':
+            show = request.data.get('show_authenticity_scores')
+            if show is not None:
+                workspace.show_authenticity_scores = bool(show)
+                workspace.save(update_fields=['show_authenticity_scores'])
+        
+        return Response({
+            'show_authenticity_scores': workspace.show_authenticity_scores,
+        })
+
 
 class SystemAnalyticsViewSet(viewsets.ViewSet):
     permission_classes = (permissions.IsAuthenticated,)

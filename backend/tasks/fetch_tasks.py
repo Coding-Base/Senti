@@ -18,9 +18,9 @@ def fetch_influencer_profile_task(influencer_id):
     fetcher = ProfileFetcher()
     success = fetcher.fetch_and_benchmark_influencer(influencer_id)
     if success:
-        # Trigger initial Centi Score calculation
+        # Trigger initial Centi Score calculation synchronously
         from tasks.scoring_tasks import calculate_centi_score_task
-        calculate_centi_score_task.delay(influencer_id)
+        calculate_centi_score_task(influencer_id)
     return success
 
 

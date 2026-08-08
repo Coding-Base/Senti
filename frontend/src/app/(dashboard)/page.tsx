@@ -23,23 +23,12 @@ import { useAuthStore } from '@/stores/authStore';
 import { api } from '@/lib/api';
 import { Campaign, Influencer } from '@/lib/types';
 
-const engagementTrendData = [
-  { day: 'Day 1', value: 32 },
-  { day: 'Day 5', value: 45 },
-  { day: 'Day 10', value: 41 },
-  { day: 'Day 15', value: 58 },
-  { day: 'Day 20', value: 64 },
-  { day: 'Day 25', value: 82 },
-  { day: 'Day 30', value: 74 },
-  { day: 'Day 35', value: 89 },
-  { day: 'Day 40', value: 78 },
-  { day: 'Day 45', value: 95 },
-];
+const engagementTrendData: any[] = [];
 
 const sentimentPieData = [
-  { name: 'Positive Lexicon', value: 65, color: '#10B981' },
-  { name: 'Neutral Lexicon', value: 22, color: '#64748B' },
-  { name: 'Negative Lexicon', value: 13, color: '#EF4444' },
+  { name: 'Positive Lexicon', value: 0, color: '#10B981' },
+  { name: 'Neutral Lexicon', value: 0, color: '#64748B' },
+  { name: 'Negative Lexicon', value: 0, color: '#EF4444' },
 ];
 
 const chartTooltipStyle = {
@@ -54,9 +43,7 @@ const chartTooltipStyle = {
   labelStyle: { color: '#8E8AA7', fontWeight: 700 },
 };
 
-const sparklineData = [
-  { value: 10 }, { value: 15 }, { value: 12 }, { value: 22 }, { value: 19 }, { value: 28 }, { value: 25 }
-];
+const sparklineData: any[] = [];
 
 export default function DashboardHome() {
   const { activeWorkspace, user } = useAuthStore();
@@ -91,12 +78,12 @@ export default function DashboardHome() {
   const activeCount = campaigns.filter(c => c.status === 'ACTIVE' || c.status === 'APPROVED').length;
   
   const avgSentiScore = influencers.length > 0 
-    ? Math.round(influencers.reduce((acc, i) => acc + (i.senti_score ?? i.centi_score ?? 85), 0) / influencers.length)
-    : 88;
+    ? Math.round(influencers.reduce((acc, i) => acc + (i.senti_score ?? i.centi_score ?? 0), 0) / influencers.length)
+    : 0;
 
   const avgRE = influencers.length > 0
-    ? (influencers.reduce((acc, i) => acc + (i.resonance_efficiency || 104.5), 0) / influencers.length).toFixed(1)
-    : '106.4';
+    ? (influencers.reduce((acc, i) => acc + (i.resonance_efficiency || 0), 0) / influencers.length).toFixed(1)
+    : '0';
 
   const currentDate = new Date().toLocaleDateString('en-US', {
     weekday: 'long',
@@ -154,9 +141,9 @@ export default function DashboardHome() {
             <div className="flex items-end justify-between mt-2">
               <div>
                 <span className="text-3xl font-black text-brand-text font-mono block">
-                  {influencers.length > 0 ? influencers.length.toLocaleString() : '124'}
+                  {influencers.length > 0 ? influencers.length.toLocaleString() : '0'}
                 </span>
-                <span className="text-xxs font-bold text-emerald-400 block mt-1">+8 profiled this month</span>
+                <span className="text-xxs font-bold text-brand-muted block mt-1">{influencers.length} total</span>
               </div>
               <div className="w-24 h-12">
                 <ResponsiveContainer width="100%" height="100%">
@@ -187,7 +174,7 @@ export default function DashboardHome() {
             <div>
               <div className="flex items-baseline justify-between mt-2">
                 <span className="text-3xl font-black text-brand-text font-mono">
-                  {proposalCount > 0 ? proposalCount : '3'}
+                  {proposalCount > 0 ? proposalCount : '0'}
                 </span>
                 <span className="text-xxs font-extrabold px-2.5 py-1 rounded-md bg-purple-500/20 text-purple-300 border border-purple-500/30">
                   Awaiting Sign-off
@@ -234,7 +221,7 @@ export default function DashboardHome() {
           </div>
           <div className="mt-2">
             <div className="flex items-baseline justify-between">
-              <span className="text-3xl font-black text-brand-text font-mono">{activeCount > 0 ? activeCount : '12'}</span>
+              <span className="text-3xl font-black text-brand-text font-mono">{activeCount > 0 ? activeCount : '0'}</span>
               <div className="text-right">
                 <span className="text-sm font-black text-blue-400 font-mono block">{avgRE}% RE</span>
                 <span className="text-xxs font-semibold text-brand-muted">Avg Resonance</span>
@@ -309,9 +296,9 @@ export default function DashboardHome() {
           </div>
 
           <div className="flex items-center justify-between gap-2 pt-4 border-t border-brand-border text-xs font-extrabold text-brand-muted">
-            <div className="flex items-center gap-1.5"><div className="w-2.5 h-2.5 rounded-full bg-[#10B981]" /> Positive (65%)</div>
-            <div className="flex items-center gap-1.5"><div className="w-2.5 h-2.5 rounded-full bg-[#64748B]" /> Neutral (22%)</div>
-            <div className="flex items-center gap-1.5"><div className="w-2.5 h-2.5 rounded-full bg-[#EF4444]" /> Negative (13%)</div>
+            <div className="flex items-center gap-1.5"><div className="w-2.5 h-2.5 rounded-full bg-[#10B981]" /> Positive (0%)</div>
+            <div className="flex items-center gap-1.5"><div className="w-2.5 h-2.5 rounded-full bg-[#64748B]" /> Neutral (0%)</div>
+            <div className="flex items-center gap-1.5"><div className="w-2.5 h-2.5 rounded-full bg-[#EF4444]" /> Negative (0%)</div>
           </div>
         </Card>
       </div>

@@ -423,8 +423,8 @@ export default function CampaignDetail() {
   });
 
   // Calculate actual observed Campaign CR vs Benchmark CR
-  const actualCR = totalViews > 0 ? ((totalCommentsCount / totalViews) * 100) : (campaign.estimated_cr || 3.45);
-  const benchmarkCR = campaign.estimated_cr || 3.10;
+  const actualCR = totalViews > 0 ? ((totalCommentsCount / totalViews) * 100) : (campaign.estimated_cr || 0);
+  const benchmarkCR = campaign.estimated_cr || 0;
   const crDiff = actualCR - benchmarkCR;
 
   const engagementBarData = [
@@ -603,7 +603,7 @@ export default function CampaignDetail() {
             <Card className="p-5 bg-brand-card border border-brand-border rounded-2xl space-y-2 shadow-sm">
               <span className="text-xxs font-black text-brand-muted uppercase tracking-wider block">Estimated Audience Reach</span>
               <span className="text-3xl font-black text-brand-text font-mono block">
-                {campaign.estimated_reach ? campaign.estimated_reach.toLocaleString() : '850,000+'}
+                {campaign.estimated_reach ? campaign.estimated_reach.toLocaleString() : '0'}
               </span>
               <span className="text-xxs font-bold text-emerald-400 block">Combined authentic follower pool</span>
             </Card>
@@ -611,7 +611,7 @@ export default function CampaignDetail() {
             <Card className="p-5 bg-brand-card border border-brand-border rounded-2xl space-y-2 shadow-sm">
               <span className="text-xxs font-black text-brand-muted uppercase tracking-wider block">Projected Total Views</span>
               <span className="text-3xl font-black text-blue-400 font-mono block">
-                {campaign.estimated_views ? campaign.estimated_views.toLocaleString() : '320,000+'}
+                {campaign.estimated_views ? campaign.estimated_views.toLocaleString() : '0'}
               </span>
               <span className="text-xxs font-bold text-brand-muted block">Algorithmic view expectation</span>
             </Card>
@@ -620,9 +620,9 @@ export default function CampaignDetail() {
               <span className="text-xxs font-black text-brand-muted uppercase tracking-wider block">Est. Engagement & AAR</span>
               <div className="flex items-baseline gap-2">
                 <span className="text-3xl font-black text-purple-400 font-mono">
-                  {campaign.estimated_engagement ? campaign.estimated_engagement.toLocaleString() : '28,500'}
+                  {campaign.estimated_engagement ? campaign.estimated_engagement.toLocaleString() : '0'}
                 </span>
-                <span className="text-xs font-black text-brand-muted font-mono">({campaign.estimated_aar ? campaign.estimated_aar.toFixed(1) : '24.8'}% AAR)</span>
+                <span className="text-xs font-black text-brand-muted font-mono">({campaign.estimated_aar ? campaign.estimated_aar.toFixed(1) : '0'}% AAR)</span>
               </div>
               <span className="text-xxs font-bold text-brand-muted block">Expected interactions & attention</span>
             </Card>
@@ -631,10 +631,10 @@ export default function CampaignDetail() {
               <span className="text-xxs font-black text-brand-muted uppercase tracking-wider block">Cost Efficiency (CPE & CPM)</span>
               <div className="flex items-baseline gap-3">
                 <span className="text-2xl font-black text-emerald-400 font-mono">
-                  {currencySymbol}{campaign.estimated_cpe ? campaign.estimated_cpe.toFixed(2) : '0.12'} <span className="text-xxs text-brand-muted font-normal">CPE</span>
+                  {currencySymbol}{campaign.estimated_cpe ? campaign.estimated_cpe.toFixed(2) : '0'} <span className="text-xxs text-brand-muted font-normal">CPE</span>
                 </span>
                 <span className="text-xl font-black text-brand-text font-mono">
-                  {currencySymbol}{campaign.estimated_cpm ? campaign.estimated_cpm.toFixed(2) : '8.50'} <span className="text-xxs text-brand-muted font-normal">CPM</span>
+                  {currencySymbol}{campaign.estimated_cpm ? campaign.estimated_cpm.toFixed(2) : '0'} <span className="text-xxs text-brand-muted font-normal">CPM</span>
                 </span>
               </div>
               <span className="text-xxs font-bold text-brand-muted block">Based on {currencySymbol}{Number(campaign.budget).toLocaleString()} budget</span>
@@ -672,7 +672,7 @@ export default function CampaignDetail() {
                   <tbody className="divide-y divide-brand-border/60">
                     {campaign.campaign_influencers.map((ci) => {
                       const inf = ci.influencer;
-                      const score = inf?.senti_score ?? inf?.centi_score ?? 82;
+                      const score = inf?.senti_score ?? inf?.centi_score ?? 0;
                       const avatarSrc = `${BASE_URL}/influencers/${inf?.id || 1}/avatar/`;
                       
                       return (
@@ -702,7 +702,7 @@ export default function CampaignDetail() {
                           </td>
 
                           <td className="py-4 px-4 whitespace-nowrap text-emerald-400 font-mono font-bold">
-                            {inf?.fake_follower_score || 94}% Genuine Audience
+                            {inf?.fake_follower_score || 0}% Genuine Audience
                           </td>
 
                           <td className="py-4 px-4 whitespace-nowrap font-mono font-black text-sm text-brand-text">
@@ -710,7 +710,7 @@ export default function CampaignDetail() {
                           </td>
 
                           <td className="py-4 px-6 text-right whitespace-nowrap text-brand-muted font-medium">
-                            Est. ~{(inf?.total_followers ? Math.round(inf.total_followers * 0.25) : 45000).toLocaleString()} views & 4.2% CR
+                            Est. ~{(inf?.total_followers ? Math.round(inf.total_followers * 0.25) : 0).toLocaleString()} views & {campaign.estimated_cr ? campaign.estimated_cr + '% CR' : '—'}
                           </td>
                         </tr>
                       );

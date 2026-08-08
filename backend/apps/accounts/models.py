@@ -40,6 +40,7 @@ class Workspace(models.Model):
         related_name='owned_workspaces'
     )
     created_at = models.DateTimeField(auto_now_add=True)
+    show_authenticity_scores = models.BooleanField(default=False)
 
     def __str__(self):
         return f"{self.name} ({self.type})"
