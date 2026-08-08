@@ -43,7 +43,10 @@ class ProfileFetcher:
             if influencer.x_handle:
                 self._fetch_twitter_profile(influencer)
 
-            influencer.last_successful_fetch_at = timezone.now()
+            # Recalculate Senti Score and per-platform RE/AAR/CR metrics
+            from apps.scoring.services.calculator import SentiScoreCalculator
+            SentiScoreCalculator.calculate_senti_score(influencer.id)
+
             influencer.consecutive_fetch_failures = 0
             influencer.last_fetch_error = None
             influencer.save()

@@ -10,7 +10,8 @@ class PlatformMetricsSerializer(serializers.ModelSerializer):
         model = PlatformMetrics
         fields = (
             'id', 'platform', 'platform_display', 'followers', 'engagement_rate', 
-            'avg_views', 'avg_likes', 'avg_comments', 'raw_api_response', 'fetched_at'
+            'avg_views', 'avg_likes', 'avg_comments', 'avg_shares', 'avg_saves', 'avg_reposts',
+            'aar', 'cr', 'resonance_efficiency', 'raw_api_response', 'fetched_at'
         )
 
 
@@ -29,6 +30,7 @@ class InfluencerSerializer(serializers.ModelSerializer):
     total_followers = serializers.SerializerMethodField()
     avatar_url = serializers.SerializerMethodField()
     senti_components = serializers.SerializerMethodField()
+    authenticity_breakdown = serializers.SerializerMethodField()
 
     class Meta:
         model = Influencer
@@ -36,6 +38,7 @@ class InfluencerSerializer(serializers.ModelSerializer):
             'id', 'workspace', 'display_name', 'niche', 'avatar_url',
             'ig_handle', 'tiktok_handle', 'x_handle',
             'centi_score', 'sentiment_rating', 'fake_follower_score',
+            'authenticity_confidence', 'authenticity_risk_flags', 'authenticity_breakdown',
             'consistency_score', 'reach_score',
             'senti_score', 'senti_label', 'senti_components',
             'platform_metrics', 'total_followers', 'created_at', 'updated_at',
@@ -44,6 +47,7 @@ class InfluencerSerializer(serializers.ModelSerializer):
         )
         read_only_fields = (
             'workspace', 'centi_score', 'sentiment_rating', 'fake_follower_score',
+            'authenticity_confidence', 'authenticity_risk_flags', 'authenticity_breakdown',
             'consistency_score', 'reach_score',
             'senti_score', 'senti_label',
             'next_poll_at', 'last_fetch_attempt_at', 'last_successful_fetch_at',
@@ -67,6 +71,20 @@ class InfluencerSerializer(serializers.ModelSerializer):
         latest = SentiScoreHistory.objects.filter(influencer=obj).first()
         if latest:
             return latest.components
+        return None
+
+    def get_authenticity_breakdown(self, obj):
+        from apps.scoring.models import AuthenticityScoreHistory
+        latest = AuthenticityScoreHistory.objects.filter(influencer=obj).first()
+        if latest:
+            return {
+                'overall_score': latest.overall_score,
+                'confidence': latest.confidence,
+                'platform_scores': latest.platform_scores,
+                'signal_breakdown': latest.signal_breakdown,
+                'risk_flags': latest.risk_flags,
+                'calculated_at': latest.calculated_at
+            }
         return None
 
 

@@ -19,7 +19,13 @@ import {
   Award,
   Activity,
   BarChart2,
-  CheckCircle2
+  CheckCircle2,
+  ShieldAlert,
+  ToggleLeft,
+  ToggleRight,
+  AlertTriangle,
+  Lock,
+  Unlock
 } from "lucide-react";
 import {
   AreaChart,
@@ -42,14 +48,7 @@ import { api, BASE_URL } from "@/lib/api";
 import { Influencer } from "@/lib/types";
 
 // Fallback historical trend if backend history is empty
-const defaultSentiHistory = [
-  { month: "Jan", score: 72 },
-  { month: "Feb", score: 74 },
-  { month: "Mar", score: 75 },
-  { month: "Apr", score: 79 },
-  { month: "May", score: 81 },
-  { month: "Jun", score: 84 },
-];
+const defaultSentiHistory: { month: string; score: number }[] = [];
 
 const chartTooltipStyle = {
   contentStyle: {
@@ -84,6 +83,26 @@ export default function InfluencerDetail() {
   // Organic post benchmarks state
   const [benchmarks, setBenchmarks] = useState<any[]>([]);
   const [isLoadingBenchmarks, setIsLoadingBenchmarks] = useState(false);
+
+  // Authenticity Audit state
+  const [showAuthenticity, setShowAuthenticity] = useState(false);
+  const [workspaceShowAuth, setWorkspaceShowAuth] = useState(false);
+
+  const handleToggleVisibility = async () => {
+    if (!influencer?.workspace) return;
+    const newState = !showAuthenticity;
+    setShowAuthenticity(newState);
+    try {
+      await api.post(`/influencers/workspace-settings/`, { 
+        workspace_id: influencer.workspace, 
+        show_authenticity_scores: newState 
+      });
+      setWorkspaceShowAuth(newState);
+    } catch (err) {
+      console.error(err);
+      setShowAuthenticity(!newState);
+    }
+  };
 
   const handleRefresh = async () => {
     if (!influencer) return;
@@ -138,6 +157,16 @@ export default function InfluencerDetail() {
         if (data.x_handle) setActiveTab("X");
         else if (data.ig_handle) setActiveTab("IG");
         else if (data.tiktok_handle) setActiveTab("TT");
+
+        if (data.workspace) {
+          try {
+            const wsData = await api.get<any>(`/influencers/workspace-settings/?workspace_id=${data.workspace}`);
+            setWorkspaceShowAuth(wsData.show_authenticity_scores);
+            setShowAuthenticity(wsData.show_authenticity_scores);
+          } catch (e) {
+            console.error("Failed to load workspace settings:", e);
+          }
+        }
 
         // Try loading historical score trend
         try {
@@ -197,9 +226,9 @@ export default function InfluencerDetail() {
         handle: influencer.ig_handle,
         followers: pm ? formatNumber(pm.followers) : "Pending",
         eng: pm ? `${pm.engagement_rate.toFixed(1)}%` : "Pending",
-        aar: pm?.aar ? `${pm.aar.toFixed(1)}%` : "24.5%",
-        cr: pm?.cr ? `${pm.cr.toFixed(2)}%` : "3.12%",
-        re: pm?.resonance_efficiency ? pm.resonance_efficiency.toFixed(0) : (influencer.senti_score || 82),
+        aar: pm?.aar ? `${pm.aar.toFixed(1)}%` : "N/A",
+        cr: pm?.cr ? `${pm.cr.toFixed(2)}%` : "N/A",
+        re: pm?.resonance_efficiency !== undefined && pm?.resonance_efficiency !== null ? `${pm.resonance_efficiency.toFixed(1)}` : "N/A",
         views: pm ? formatNumber(pm.avg_views || Math.round(pm.followers * 0.2)) : "0",
         likes: pm ? formatNumber(pm.avg_likes) : "0",
         comments: pm ? formatNumber(pm.avg_comments) : "0",
@@ -215,9 +244,9 @@ export default function InfluencerDetail() {
         handle: influencer.tiktok_handle,
         followers: pm ? formatNumber(pm.followers) : "Pending",
         eng: pm ? `${pm.engagement_rate.toFixed(1)}%` : "Pending",
-        aar: pm?.aar ? `${pm.aar.toFixed(1)}%` : "42.8%",
-        cr: pm?.cr ? `${pm.cr.toFixed(2)}%` : "5.40%",
-        re: pm?.resonance_efficiency ? pm.resonance_efficiency.toFixed(0) : (influencer.senti_score || 88),
+        aar: pm?.aar ? `${pm.aar.toFixed(1)}%` : "N/A",
+        cr: pm?.cr ? `${pm.cr.toFixed(2)}%` : "N/A",
+        re: pm?.resonance_efficiency !== undefined && pm?.resonance_efficiency !== null ? `${pm.resonance_efficiency.toFixed(1)}` : "N/A",
         views: pm ? formatNumber(pm.avg_views || Math.round(pm.followers * 0.45)) : "0",
         likes: pm ? formatNumber(pm.avg_likes) : "0",
         comments: pm ? formatNumber(pm.avg_comments) : "0",
@@ -233,13 +262,13 @@ export default function InfluencerDetail() {
         handle: influencer.x_handle,
         followers: pm ? formatNumber(pm.followers) : "Pending",
         eng: pm ? `${pm.engagement_rate.toFixed(1)}%` : "Pending",
-        aar: pm?.aar ? `${pm.aar.toFixed(1)}%` : "18.2%",
-        cr: pm?.cr ? `${pm.cr.toFixed(2)}%` : "4.15%",
-        re: pm?.resonance_efficiency ? pm.resonance_efficiency.toFixed(0) : (influencer.senti_score || 79),
+        aar: pm?.aar ? `${pm.aar.toFixed(1)}%` : "N/A",
+        cr: pm?.cr ? `${pm.cr.toFixed(2)}%` : "N/A",
+        re: pm?.resonance_efficiency !== undefined && pm?.resonance_efficiency !== null ? `${pm.resonance_efficiency.toFixed(1)}` : "N/A",
         views: pm ? formatNumber(pm.avg_views || Math.round(pm.followers * 0.18)) : "0",
         likes: pm ? formatNumber(pm.avg_likes) : "0",
         comments: pm ? formatNumber(pm.avg_comments) : "0",
-        color: "white",
+        color: "blue",
       });
     }
 
@@ -248,12 +277,27 @@ export default function InfluencerDetail() {
 
   const radarData = (() => {
     if (!influencer) return [];
+    const metrics = influencer.platform_metrics || [];
+    const getPm = (platform: string) => metrics.find((m) => m.platform === platform) || {} as any;
+    const igPm = getPm("IG");
+    const ttPm = getPm("TT");
+    const xPm = getPm("X");
+
+    const normFollowers = (followers?: number) => {
+      if (!followers) return 0;
+      const val = (followers / 1000000) * 100;
+      return Math.min(100, Math.max(0, val));
+    };
+
+    const c1Score = influencer.senti_components?.c1_net_sentiment?.score || 0;
+    const authScore = influencer.fake_follower_score || 0;
+
     return [
-      { metric: "Audience Pool", IG: 85, TT: 92, X: 78 },
-      { metric: "AAR (Attention)", IG: 88, TT: 96, X: 74 },
-      { metric: "CR (Comments)", IG: 82, TT: 90, X: 85 },
-      { metric: "Net Sentiment", IG: 90, TT: 88, X: 82 },
-      { metric: "Authenticity", IG: 92, TT: 89, X: 94 },
+      { metric: "Audience Pool", IG: normFollowers(igPm.followers), TT: normFollowers(ttPm.followers), X: normFollowers(xPm.followers) },
+      { metric: "AAR (Attention)", IG: igPm.aar || 0, TT: ttPm.aar || 0, X: xPm.aar || 0 },
+      { metric: "CR (Comments)", IG: igPm.cr || 0, TT: ttPm.cr || 0, X: xPm.cr || 0 },
+      { metric: "Net Sentiment", IG: c1Score, TT: c1Score, X: c1Score },
+      { metric: "Authenticity", IG: authScore, TT: authScore, X: authScore },
     ];
   })();
 
@@ -312,8 +356,8 @@ export default function InfluencerDetail() {
     );
   }
 
-  const score = influencer.senti_score ?? influencer.centi_score ?? 84;
-  const authScore = influencer.fake_follower_score || 92;
+  const score = influencer.senti_score ?? influencer.centi_score ?? 0;
+  const authScore = influencer.fake_follower_score || 0;
   const avatarSrc = `${BASE_URL}/influencers/${influencer.id}/avatar/`;
 
   let tierLabel = "Average";
@@ -336,10 +380,21 @@ export default function InfluencerDetail() {
 
   // Use actual component scores computed by the backend if present
   const comps = influencer.senti_components || {};
-  const c1_score = comps.c1_net_sentiment?.score ?? Math.min(100, Math.round(score * 0.98));
-  const c2_score = comps.c2_resonance_efficiency?.score ?? Math.min(100, Math.round(score * 1.02));
-  const c3_score = comps.c3_comment_quality?.score ?? authScore;
-  const c4_score = comps.c4_posting_consistency?.score ?? Math.min(100, Math.round(score * 0.95));
+  const c1_score = comps.c1_net_sentiment?.score ?? 0;
+  const c2_score = comps.c2_resonance_efficiency?.score ?? 0;
+  const c3_score = comps.c3_comment_quality?.score ?? 0;
+  const c4_score = comps.c4_posting_consistency?.score ?? 0;
+
+  const trendSubtitle = (() => {
+    if (sentiHistory.length < 2) return "—";
+    const first = sentiHistory[0].score;
+    const last = sentiHistory[sentiHistory.length - 1].score;
+    if (first === 0) return "—";
+    const diff = last - first;
+    const pct = ((diff / first) * 100).toFixed(1);
+    const sign = diff > 0 ? "+" : "";
+    return `${sign}${pct}% over last ${sentiHistory.length} periods`;
+  })();
 
   return (
     <div className="space-y-8 max-w-7xl mx-auto pb-16">
@@ -395,7 +450,7 @@ export default function InfluencerDetail() {
                     {influencer.niche}
                   </span>
                 )}
-                <span>Audience Pool: <strong className="text-brand-text font-bold">{influencer.total_followers ? influencer.total_followers.toLocaleString() : "250,000+"}</strong> followers</span>
+                <span>Audience Pool: <strong className="text-brand-text font-bold">{influencer.total_followers ? influencer.total_followers.toLocaleString() : "0"}</strong> followers</span>
               </div>
             </div>
           </div>
@@ -608,6 +663,179 @@ export default function InfluencerDetail() {
         )}
       </div>
 
+      {/* Audience Authenticity Audit */}
+      <div className="space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-base font-extrabold text-brand-text uppercase tracking-wider">
+              Audience Authenticity Audit
+            </h3>
+            <span className="text-xs font-bold text-brand-muted">AI-powered bot detection & audience quality analysis</span>
+          </div>
+          <button 
+            onClick={handleToggleVisibility}
+            className="flex items-center gap-2 text-xs font-bold text-brand-muted hover:text-brand-text transition-colors"
+          >
+            {showAuthenticity ? <ToggleRight size={24} className="text-brand-primary" /> : <ToggleLeft size={24} />}
+            {showAuthenticity ? "Visibility ON" : "Visibility OFF"}
+          </button>
+        </div>
+
+        {!showAuthenticity ? (
+          <Card className="p-12 bg-brand-card border border-brand-border rounded-2xl relative overflow-hidden flex flex-col items-center justify-center text-center">
+            <div className="absolute inset-0 filter blur-[8px] bg-brand-bg/50 pointer-events-none opacity-40">
+              <div className="p-8 grid grid-cols-3 gap-6 h-full">
+                <div className="bg-brand-card rounded-xl"></div>
+                <div className="bg-brand-card rounded-xl"></div>
+                <div className="bg-brand-card rounded-xl"></div>
+              </div>
+            </div>
+            <div className="relative z-10 flex flex-col items-center max-w-sm">
+              <div className="w-16 h-16 bg-brand-bg rounded-full border border-brand-border flex items-center justify-center mb-4 text-brand-muted shadow-lg">
+                <Lock size={28} />
+              </div>
+              <h4 className="text-lg font-black text-brand-text mb-2">Audience Authenticity Audit — Hidden</h4>
+              <p className="text-xs text-brand-muted mb-6 leading-relaxed">
+                This analysis contains sensitive scoring data. Enable visibility to review.
+              </p>
+              <Button onClick={handleToggleVisibility} className="bg-brand-primary hover:bg-brand-primary/90 text-white py-2.5 px-5 text-xs font-extrabold shadow-md">
+                Reveal Authenticity Analysis
+              </Button>
+            </div>
+          </Card>
+        ) : (!influencer.authenticity_breakdown && !influencer.fake_follower_score) ? (
+          <Card className="p-8 bg-brand-card border border-brand-border rounded-2xl text-center space-y-2">
+            <div className="w-12 h-12 bg-brand-bg rounded-full border border-brand-border flex items-center justify-center mx-auto mb-3 text-brand-muted">
+              <ShieldAlert size={20} />
+            </div>
+            <p className="text-sm font-extrabold text-brand-text">Audience authenticity has not been analyzed yet.</p>
+            <p className="text-xs text-brand-muted">Click 'Recalculate Senti Score' to run the AI audit engine.</p>
+          </Card>
+        ) : (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              <Card className="p-6 bg-brand-card border border-brand-border rounded-2xl shadow-md flex flex-col justify-between">
+                <div className="flex items-center gap-2 mb-2">
+                  <ShieldCheck size={16} className="text-brand-primary" />
+                  <span className="text-xs font-extrabold text-brand-text uppercase tracking-wider">Overall Authenticity</span>
+                </div>
+                <div className="my-3">
+                  <span className={`text-5xl font-black font-mono tracking-tighter ${
+                    (influencer.fake_follower_score || 0) >= 80 ? 'text-emerald-400' :
+                    (influencer.fake_follower_score || 0) >= 60 ? 'text-blue-400' :
+                    (influencer.fake_follower_score || 0) >= 40 ? 'text-amber-400' :
+                    'text-rose-400'
+                  }`}>
+                    {influencer.fake_follower_score || 0}%
+                  </span>
+                </div>
+                <div className="space-y-1">
+                  <span className={`text-sm font-extrabold ${
+                    (influencer.fake_follower_score || 0) >= 80 ? 'text-emerald-400' :
+                    (influencer.fake_follower_score || 0) >= 60 ? 'text-blue-400' :
+                    (influencer.fake_follower_score || 0) >= 40 ? 'text-amber-400' :
+                    'text-rose-400'
+                  }`}>
+                    {(influencer.fake_follower_score || 0) >= 80 ? "Highly Authentic" :
+                     (influencer.fake_follower_score || 0) >= 60 ? "Mostly Authentic" :
+                     (influencer.fake_follower_score || 0) >= 40 ? "Mixed Signals" :
+                     "High Bot Risk"}
+                  </span>
+                  <div className="text-xxs text-brand-muted font-bold bg-brand-bg px-2 py-1 rounded inline-block mt-2 border border-brand-border">
+                    Analysis Confidence: {influencer.authenticity_breakdown?.confidence?.toUpperCase() || 'HIGH'}
+                  </div>
+                </div>
+              </Card>
+
+              <Card className="p-6 bg-brand-card border border-brand-border rounded-2xl shadow-md space-y-4">
+                <h4 className="text-xs font-extrabold text-brand-text uppercase tracking-wider mb-2">Platform Breakdown</h4>
+                <div className="space-y-3">
+                  {['IG', 'TT', 'X'].map(plat => {
+                    const platScore = influencer.authenticity_breakdown?.platform_scores?.[plat];
+                    return (
+                      <div key={plat} className="space-y-1.5">
+                        <div className="flex justify-between text-xs font-extrabold">
+                          <span className="text-brand-text flex items-center gap-1.5">{plat} Score</span>
+                          <span className="font-mono text-brand-muted">{platScore ? `${platScore}%` : 'N/A'}</span>
+                        </div>
+                        <div className="w-full h-1.5 bg-brand-bg rounded-full overflow-hidden border border-brand-border">
+                          <div className="h-full bg-brand-primary rounded-full" style={{ width: `${platScore || 0}%` }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </Card>
+
+              <Card className="p-6 bg-brand-card border border-brand-border rounded-2xl shadow-md">
+                <h4 className="text-xs font-extrabold text-brand-text uppercase tracking-wider mb-4">Audience Risk Signals</h4>
+                {!influencer.authenticity_risk_flags || influencer.authenticity_risk_flags.length === 0 ? (
+                  <div className="flex items-center gap-2 p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-emerald-400 text-xs font-bold">
+                    <CheckCircle2 size={16} /> No Risk Flags Detected
+                  </div>
+                ) : (
+                  <div className="space-y-2 max-h-[140px] overflow-y-auto pr-1 custom-scrollbar">
+                    {influencer.authenticity_risk_flags.map((flag: any, idx: number) => (
+                      <div key={idx} className={`p-2.5 rounded-xl border text-[11px] font-bold flex items-start gap-2 ${
+                        flag.severity === 'CRITICAL' ? 'bg-rose-500/10 border-rose-500/30 text-rose-400' :
+                        flag.severity === 'WARNING' ? 'bg-amber-500/10 border-amber-500/30 text-amber-400' :
+                        'bg-blue-500/10 border-blue-500/30 text-blue-400'
+                      }`}>
+                        <AlertTriangle size={14} className="flex-shrink-0 mt-0.5" />
+                        <span>{flag.message || flag.type}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Card>
+            </div>
+
+            <Card className="p-6 bg-brand-card border border-brand-border rounded-2xl shadow-md space-y-5">
+              <div className="border-b border-brand-border pb-3">
+                <h3 className="text-sm font-extrabold text-brand-text uppercase tracking-wider">5-Component Authenticity Decomposition</h3>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+                {[
+                  { id: 'S1', name: 'Engagement Rate Anomaly', icon: TrendingUp, weight: 25 },
+                  { id: 'S2', name: 'Follower Growth Spikes', icon: Activity, weight: 20 },
+                  { id: 'S3', name: 'Comment Quality NLP', icon: MessageSquare, weight: 25 },
+                  { id: 'S4', name: 'View-to-Like Ratio', icon: Eye, weight: 15 },
+                  { id: 'S5', name: 'Like-to-Comment Ratio', icon: Heart, weight: 15 }
+                ].map((sig, idx) => {
+                  const sigData = influencer.authenticity_breakdown?.signal_breakdown?.[sig.id];
+                  const sigScore = sigData?.score || 0;
+                  const sigGrade = sigData?.grade || 'N/A';
+                  
+                  return (
+                    <div key={sig.id} className="p-4 bg-brand-bg/80 border border-brand-border rounded-xl flex flex-col space-y-3">
+                      <div className="flex items-center gap-2">
+                        <sig.icon size={14} className="text-brand-primary" />
+                        <span className="text-[10px] font-black text-brand-text uppercase">{sig.id} <span className="text-brand-muted">({sig.weight}%)</span></span>
+                      </div>
+                      <div className="text-[11px] font-bold text-brand-muted leading-tight min-h-[28px]">{sig.name}</div>
+                      
+                      <div className="flex items-end justify-between mt-auto pt-2 border-t border-brand-border/50">
+                        <div>
+                          <span className="text-lg font-black font-mono text-brand-text block leading-none">{sigScore}<span className="text-[10px] text-brand-muted">/100</span></span>
+                        </div>
+                        <span className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded ${
+                          sigScore >= 80 ? 'bg-emerald-500/20 text-emerald-400' :
+                          sigScore >= 60 ? 'bg-blue-500/20 text-blue-400' :
+                          sigScore >= 40 ? 'bg-amber-500/20 text-amber-400' :
+                          'bg-rose-500/20 text-rose-400'
+                        }`}>
+                          {sigGrade}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </Card>
+          </div>
+        )}
+      </div>
+
       {/* Radar Chart & Senti Score Trend */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card className="p-6 bg-brand-card border border-brand-border shadow-lg space-y-4">
@@ -637,7 +865,7 @@ export default function InfluencerDetail() {
             <h3 className="text-sm font-extrabold text-brand-text uppercase tracking-wider">
               Senti Score Historical Trend
             </h3>
-            <span className="text-xxs font-bold text-emerald-400">+12% over last 6 periods</span>
+            <span className="text-xxs font-bold text-emerald-400">{trendSubtitle}</span>
           </div>
           <div className="h-[280px]">
             <ResponsiveContainer width="100%" height="100%">

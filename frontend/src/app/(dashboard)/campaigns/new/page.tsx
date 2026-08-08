@@ -777,7 +777,7 @@ export default function CreateCampaignWizard() {
                 <h3 className="font-extrabold text-brand-text text-base">Live Impact Engine</h3>
               </div>
               <span className="text-xxs uppercase tracking-wider font-extrabold text-emerald-400 px-2 py-0.5 bg-emerald-500/10 border border-emerald-500/20 rounded-full">
-                Real-Time AI
+                Real Time 
               </span>
             </div>
 

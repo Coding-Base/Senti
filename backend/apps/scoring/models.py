@@ -35,3 +35,23 @@ class SentiScoreHistory(models.Model):
 
     def __str__(self):
         return f"{self.influencer.display_name} - {self.score} ({self.senti_label}) at {self.calculated_at.date()}"
+
+
+class AuthenticityScoreHistory(models.Model):
+    influencer = models.ForeignKey(
+        'influencers.Influencer',
+        on_delete=models.CASCADE,
+        related_name='authenticity_history'
+    )
+    overall_score = models.IntegerField()
+    confidence = models.CharField(max_length=10, default='LOW')  # LOW, MEDIUM, HIGH
+    platform_scores = models.JSONField(default=dict)  # {"IG": 85, "TT": 42, "X": 91}
+    signal_breakdown = models.JSONField(default=dict)  # {s1: {score, weight, label, detail, grade}, ...}
+    risk_flags = models.JSONField(default=list)  # [{severity, code, message, platform}]
+    calculated_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-calculated_at']
+
+    def __str__(self):
+        return f"{self.influencer.display_name} - Authenticity {self.overall_score}% at {self.calculated_at.date()}"

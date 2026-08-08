@@ -56,7 +56,7 @@ class SentiScoreCalculator:
             c1_result = MetricsEngine.c1_net_sentiment(pos_total, neg_total)
         else:
             # Default strong baseline if no comments scraped yet
-            c1_result = {"raw_value": 75.0, "score": 75, "grade": "Strong", "weight": 0.30}
+            c1_result = {"raw_value": 0.0, "score": 0, "grade": "No Data", "weight": 0.30}
 
         # --- 2. C2 Resonance Efficiency (30% weight) ---
         # Update each PlatformMetrics record with AAR, CR, RE and aggregate overall totals
@@ -93,7 +93,7 @@ class SentiScoreCalculator:
             c3_result = MetricsEngine.c3_comment_quality(substantive_count, total_comments_count)
         else:
             # Default to Good baseline if no individual comments stored yet
-            c3_result = {"substantive_count": 0, "total_comments": 0, "ratio": 50.0, "score": 70, "grade": "Good", "weight": 0.20}
+            c3_result = {"substantive_count": 0, "total_comments": 0, "ratio": 0.0, "score": 0, "grade": "No Data", "weight": 0.20}
 
         # --- 4. C4 Posting Consistency (20% weight) ---
         thirty_days_ago = timezone.now() - timedelta(days=30)

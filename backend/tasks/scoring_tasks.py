@@ -17,6 +17,14 @@ def calculate_centi_score_task(influencer_id):
     
     # 2. Run Centi Score calculations
     score = CentiScoreCalculator.calculate_centi_score(influencer_id)
+    
+    # Update fetch success timestamp after scoring completes
+    from django.utils import timezone
+    Influencer.objects.filter(id=influencer_id).update(
+        last_successful_fetch_at=timezone.now(),
+        consecutive_fetch_failures=0,
+        last_fetch_error=None
+    )
     return score
 
 

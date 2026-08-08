@@ -42,6 +42,54 @@ export interface PlatformMetrics {
 }
 
 
+export interface AuthenticitySignalBreakdown {
+  score: number;
+  weight: number;
+  label: string;
+  detail: string;
+  grade: string;
+}
+
+export interface AuthenticityRiskFlag {
+  severity: 'CRITICAL' | 'WARNING' | 'INFO';
+  code: string;
+  message: string;
+  platform?: string;
+}
+
+export interface AuthenticityBreakdown {
+  overall_score: number;
+  confidence: 'LOW' | 'MEDIUM' | 'HIGH';
+  platform_scores: Record<string, number>;
+  signal_breakdown: Record<string, AuthenticitySignalBreakdown>;
+  risk_flags: AuthenticityRiskFlag[];
+  calculated_at: string;
+}
+
+export interface AuthenticitySignalBreakdown {
+  score: number;
+  weight: number;
+  label: string;
+  detail: string;
+  grade: string;
+}
+
+export interface AuthenticityRiskFlag {
+  severity: 'CRITICAL' | 'WARNING' | 'INFO';
+  code: string;
+  message: string;
+  platform?: string;
+}
+
+export interface AuthenticityBreakdown {
+  overall_score: number;
+  confidence: 'LOW' | 'MEDIUM' | 'HIGH';
+  platform_scores: Record<string, number>;
+  signal_breakdown: Record<string, AuthenticitySignalBreakdown>;
+  risk_flags: AuthenticityRiskFlag[];
+  calculated_at: string;
+}
+
 export interface Influencer {
   id: number;
   workspace: number;
@@ -57,6 +105,9 @@ export interface Influencer {
   centi_score: number;
   sentiment_rating: string;
   fake_follower_score: number;
+  authenticity_breakdown?: AuthenticityBreakdown;
+  authenticity_confidence?: string;
+  authenticity_risk_flags?: AuthenticityRiskFlag[];
   consistency_score: number;
   reach_score: number;
   resonance_efficiency?: number;

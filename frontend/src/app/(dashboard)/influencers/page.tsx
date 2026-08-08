@@ -45,6 +45,9 @@ export default function InfluencersRoster() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
+  // Audience Authenticity toggle
+  const [showAuthScores, setShowAuthScores] = useState(false);
+
   // Fetch influencers
   const loadInfluencers = async () => {
     if (!activeWorkspace) return;
@@ -61,8 +64,19 @@ export default function InfluencersRoster() {
     }
   };
 
+  const loadWorkspaceSettings = async () => {
+    if (!activeWorkspace) return;
+    try {
+      const data = await api.get<any>(`/influencers/workspace-settings/?workspace_id=${activeWorkspace.id}`);
+      setShowAuthScores(data.show_authenticity_scores);
+    } catch (err) {
+      console.error('Failed to load workspace settings:', err);
+    }
+  };
+
   useEffect(() => {
     loadInfluencers();
+    loadWorkspaceSettings();
   }, [activeWorkspace]);
 
   // Handle batch refresh / recalculate scores
@@ -360,7 +374,7 @@ export default function InfluencersRoster() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {filtered.map((inf) => {
-            const authScore = inf.fake_follower_score || 92;
+            const authScore = inf.fake_follower_score || 0;
             const score = inf.senti_score ?? inf.centi_score ?? 0;
             const badge = getSentiBadge(score);
             const avatarSrc = `${BASE_URL}/influencers/${inf.id}/avatar/`;
@@ -436,10 +450,33 @@ export default function InfluencersRoster() {
                   <div className="mt-4 pt-3 border-t border-brand-border/60 space-y-2">
                     <div className="flex justify-between text-[11px] font-extrabold">
                       <span className="text-brand-muted">Audience Authenticity</span>
-                      <span className="text-emerald-400 font-mono">{authScore}% Genuine</span>
+                      {!showAuthScores ? (
+                        <span className="text-brand-muted font-mono">Score Hidden 🔒</span>
+                      ) : (
+                        <span className={`font-mono flex items-center gap-1 ${
+                          authScore >= 80 ? 'text-emerald-400' :
+                          authScore >= 60 ? 'text-blue-400' :
+                          authScore >= 40 ? 'text-amber-400' :
+                          'text-rose-400'
+                        }`}>
+                          {authScore}% Genuine
+                          {inf.authenticity_risk_flags?.some((f: any) => f.severity === 'CRITICAL') && (
+                            <span title="Critical risk detected">⚠️</span>
+                          )}
+                        </span>
+                      )}
                     </div>
                     <div className="w-full h-1.5 bg-brand-bg rounded-full overflow-hidden border border-brand-border">
-                      <div className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full" style={{ width: `${authScore}%` }} />
+                      {!showAuthScores ? (
+                        <div className="h-full bg-brand-muted rounded-full w-full opacity-30" />
+                      ) : (
+                        <div className={`h-full rounded-full ${
+                          authScore >= 80 ? 'bg-gradient-to-r from-emerald-500 to-teal-400' :
+                          authScore >= 60 ? 'bg-blue-400' :
+                          authScore >= 40 ? 'bg-amber-400' :
+                          'bg-rose-400'
+                        }`} style={{ width: `${authScore}%` }} />
+                      )}
                     </div>
 
                     <div className="flex items-center justify-between text-[10px] font-bold text-brand-muted pt-1">

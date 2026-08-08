@@ -23,6 +23,8 @@ class Influencer(models.Model):
     fake_follower_score = models.IntegerField(default=0)
     consistency_score = models.IntegerField(default=0)
     reach_score = models.IntegerField(default=0)
+    authenticity_confidence = models.CharField(max_length=10, default='LOW')
+    authenticity_risk_flags = models.JSONField(default=list, blank=True)
     
 
     # Sync tracking fields
