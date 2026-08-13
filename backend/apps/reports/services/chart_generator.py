@@ -474,6 +474,106 @@ class ChartGenerator:
         return b64
 
     @classmethod
+    def generate_sentiment_ratio_bars_chart(cls, creators_sentiment_data):
+        """
+        Generate a stacked horizontal bar chart showing positive, neutral, negative sentiment ratio per creator.
+        """
+        plt = _setup_matplotlib()
+        
+        if not creators_sentiment_data:
+            return cls._generate_empty_chart(plt, "No sentiment ratio data available")
+            
+        fig, ax = plt.subplots(figsize=(9, max(3.3, len(creators_sentiment_data) * 0.65)))
+        fig.set_facecolor('white')
+        
+        names = [c['name'] for c in creators_sentiment_data]
+        positives = [c.get('positive', 0) for c in creators_sentiment_data]
+        neutrals = [c.get('neutral', 0) for c in creators_sentiment_data]
+        negatives = [c.get('negative', 0) for c in creators_sentiment_data]
+        
+        y_pos = range(len(names))
+        
+        # Plot stacked bars
+        bars_pos = ax.barh(y_pos, positives, label='Positive', color=COLORS['positive'], height=0.55)
+        bars_neu = ax.barh(y_pos, neutrals, left=positives, label='Neutral', color=COLORS['neutral'], height=0.55)
+        left_neg = [p + n for p, n in zip(positives, neutrals)]
+        bars_neg = ax.barh(y_pos, negatives, left=left_neg, label='Negative', color=COLORS['negative'], height=0.55)
+        
+        ax.set_yticks(y_pos)
+        ax.set_yticklabels(names, fontweight='medium', color=COLORS['text_dark'])
+        ax.invert_yaxis()
+        ax.set_xlabel('Sentiment Percentage (%)', color=COLORS['text_mid'])
+        ax.set_xlim(0, 100)
+        ax.set_title('Creator Audience Sentiment Ratio', fontweight='bold', color=COLORS['text_dark'], pad=12)
+        ax.legend(loc='lower center', bbox_to_anchor=(0.5, -0.25), ncol=3, framealpha=0.9, edgecolor=COLORS['border'])
+        ax.spines['top'].set_visible(False)
+        ax.spines['right'].set_visible(False)
+        
+        # Add labels in the middle of bars
+        for i, (pos, neu, neg) in enumerate(zip(positives, neutrals, negatives)):
+            if pos > 8:
+                ax.text(pos / 2, i, f'{int(pos)}%', va='center', ha='center', color='white', fontsize=8, fontweight='bold')
+            if neu > 8:
+                ax.text(pos + neu / 2, i, f'{int(neu)}%', va='center', ha='center', color='white', fontsize=8, fontweight='bold')
+            if neg > 8:
+                ax.text(pos + neu + neg / 2, i, f'{int(neg)}%', va='center', ha='center', color='white', fontsize=8, fontweight='bold')
+                 
+        plt.tight_layout()
+        b64 = _fig_to_base64(fig)
+        plt.close(fig)
+        return b64
+
+    @classmethod
+    def generate_sentiment_ratio_bars_chart(cls, creators_sentiment_data):
+        """
+        Generate a stacked horizontal bar chart showing positive, neutral, negative sentiment ratio per creator.
+        """
+        plt = _setup_matplotlib()
+        
+        if not creators_sentiment_data:
+            return cls._generate_empty_chart(plt, "No sentiment ratio data available")
+            
+        fig, ax = plt.subplots(figsize=(9, max(3.3, len(creators_sentiment_data) * 0.65)))
+        fig.set_facecolor('white')
+        
+        names = [c['name'] for c in creators_sentiment_data]
+        positives = [c.get('positive', 0) for c in creators_sentiment_data]
+        neutrals = [c.get('neutral', 0) for c in creators_sentiment_data]
+        negatives = [c.get('negative', 0) for c in creators_sentiment_data]
+        
+        y_pos = range(len(names))
+        
+        # Plot stacked bars
+        bars_pos = ax.barh(y_pos, positives, label='Positive', color=COLORS['positive'], height=0.55)
+        bars_neu = ax.barh(y_pos, neutrals, left=positives, label='Neutral', color=COLORS['neutral'], height=0.55)
+        left_neg = [p + n for p, n in zip(positives, neutrals)]
+        bars_neg = ax.barh(y_pos, negatives, left=left_neg, label='Negative', color=COLORS['negative'], height=0.55)
+        
+        ax.set_yticks(y_pos)
+        ax.set_yticklabels(names, fontweight='medium', color=COLORS['text_dark'])
+        ax.invert_yaxis()
+        ax.set_xlabel('Sentiment Percentage (%)', color=COLORS['text_mid'])
+        ax.set_xlim(0, 100)
+        ax.set_title('Creator Audience Sentiment Ratio', fontweight='bold', color=COLORS['text_dark'], pad=12)
+        ax.legend(loc='lower center', bbox_to_anchor=(0.5, -0.25), ncol=3, framealpha=0.9, edgecolor=COLORS['border'])
+        ax.spines['top'].set_visible(False)
+        ax.spines['right'].set_visible(False)
+        
+        # Add labels in the middle of bars
+        for i, (pos, neu, neg) in enumerate(zip(positives, neutrals, negatives)):
+            if pos > 8:
+                ax.text(pos / 2, i, f'{int(pos)}%', va='center', ha='center', color='white', fontsize=8, fontweight='bold')
+            if neu > 8:
+                ax.text(pos + neu / 2, i, f'{int(neu)}%', va='center', ha='center', color='white', fontsize=8, fontweight='bold')
+            if neg > 8:
+                ax.text(pos + neu + neg / 2, i, f'{int(neg)}%', va='center', ha='center', color='white', fontsize=8, fontweight='bold')
+                 
+        plt.tight_layout()
+        b64 = _fig_to_base64(fig)
+        plt.close(fig)
+        return b64
+
+    @classmethod
     def _generate_empty_chart(cls, plt, message):
         """Generate a placeholder chart with a message when no data is available."""
         fig, ax = plt.subplots(figsize=(8, 3))

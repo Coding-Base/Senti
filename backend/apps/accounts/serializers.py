@@ -15,7 +15,7 @@ class UserSerializer(serializers.ModelSerializer):
 class WorkspaceSerializer(serializers.ModelSerializer):
     class Meta:
         model = Workspace
-        fields = ('id', 'name', 'type', 'owner', 'created_at')
+        fields = ('id', 'name', 'type', 'owner', 'created_at', 'use_llm_sentiment_analysis')
         read_only_fields = ('owner',)
 
 

@@ -12,6 +12,7 @@ import {
   User as UserIcon,
   Activity,
   Flame,
+  Settings,
 } from "lucide-react";
 import { useAuthStore } from "@/stores/authStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -27,6 +28,7 @@ export const Sidebar: React.FC = () => {
     { name: "Campaigns", path: "/campaigns", icon: Layers },
     { name: "Reports & Export", path: "/reports", icon: FileText },
     { name: "System Analytics", path: "/analytics", icon: Activity },
+    { name: "Workspace Settings", path: "/settings", icon: Settings },
   ];
 
   return (

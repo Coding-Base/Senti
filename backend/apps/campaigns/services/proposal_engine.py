@@ -154,6 +154,20 @@ class ProposalEngine:
             })
             
         projections = cls.estimate_campaign_kpis(ci_items)
+
+        # Map qualitative fields from CampaignInfluencer into projections list
+        ci_map = {ci.influencer_id: ci for ci in campaign.campaign_influencers.all()}
+        for inf_data in projections["influencers"]:
+            inf_id = inf_data["influencer_id"]
+            if inf_id in ci_map:
+                ci = ci_map[inf_id]
+                inf_data["llm_summary"] = ci.llm_summary
+                inf_data["llm_public_opinion"] = ci.llm_public_opinion
+                inf_data["llm_prediction"] = ci.llm_prediction
+                inf_data["llm_top_positive_comments"] = ci.llm_top_positive_comments
+                inf_data["llm_top_negative_comments"] = ci.llm_top_negative_comments
+                inf_data["llm_positive_keywords"] = ci.llm_positive_keywords
+                inf_data["llm_negative_keywords"] = ci.llm_negative_keywords
         
         currency_code = getattr(campaign, 'currency', 'NGN') or 'NGN'
         currency_symbol = {

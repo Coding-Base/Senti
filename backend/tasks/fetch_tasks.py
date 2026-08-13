@@ -21,6 +21,18 @@ def fetch_influencer_profile_task(influencer_id):
         # Trigger initial Centi Score calculation synchronously
         from tasks.scoring_tasks import calculate_centi_score_task
         calculate_centi_score_task(influencer_id)
+        
+        # Trigger comment scraping tasks for top 15 benchmark posts per platform (up to 45 posts total)
+        from apps.influencers.models import OrganicBenchmark
+        from tasks.sentiment_tasks import analyze_organic_post_comments_task
+        
+        for platform in ['IG', 'TT', 'X']:
+            benchmarks = OrganicBenchmark.objects.filter(
+                influencer_id=influencer_id, platform=platform
+            ).order_by('-post_created_at', '-id')[:15]
+            for post in benchmarks:
+                analyze_organic_post_comments_task.delay(post.id)
+                
     return success
 
 

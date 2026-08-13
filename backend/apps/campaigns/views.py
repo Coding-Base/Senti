@@ -142,6 +142,161 @@ class CampaignViewSet(viewsets.ModelViewSet):
         return Response(payload, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['post'])
+    def generate_insights(self, request, pk=None):
+        """Triggers the DeepSeek LLM service to generate qualitative insights for this proposal."""
+        campaign = self.get_object()
+        from apps.sentiment.services.llm_service import LLMService
+        
+        # 1. Generate overall campaign summary insights
+        insights = LLMService.generate_proposal_insights(campaign)
+        campaign.llm_summary = insights.get('summary', '')
+        campaign.llm_public_opinion = insights.get('public_opinion', '')
+        campaign.llm_prediction = insights.get('prediction', '')
+        campaign.llm_top_positive_comments = insights.get('top_positive_comments', [])
+        campaign.llm_top_negative_comments = insights.get('top_negative_comments', [])
+        campaign.llm_positive_keywords = insights.get('positive_keywords', [])
+        campaign.llm_negative_keywords = insights.get('negative_keywords', [])
+        campaign.llm_creators_analysis = insights.get('creators_analysis', [])
+        campaign.save()
+        
+        # 2. Generate creator-specific insights for each influencer in the lineup
+        for ci in campaign.campaign_influencers.all():
+            inf_insights = LLMService.generate_influencer_proposal_insights(ci)
+            ci.llm_summary = inf_insights.get('summary', '')
+            ci.llm_public_opinion = inf_insights.get('public_opinion', '')
+            ci.llm_prediction = inf_insights.get('prediction', '')
+            ci.llm_top_positive_comments = inf_insights.get('top_positive_comments', [])
+            ci.llm_top_negative_comments = inf_insights.get('top_negative_comments', [])
+            ci.llm_positive_keywords = inf_insights.get('positive_keywords', [])
+            ci.llm_negative_keywords = inf_insights.get('negative_keywords', [])
+            ci.save()
+            
+        return Response(CampaignSerializer(campaign).data, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['post'])
+    def update_influencer_insights(self, request, pk=None):
+        """Updates LLM insights and qualitative adjustments for a specific CampaignInfluencer in this campaign."""
+        campaign = self.get_object()
+        campaign_influencer_id = request.data.get('campaign_influencer_id')
+        
+        try:
+            ci = CampaignInfluencer.objects.get(id=campaign_influencer_id, campaign=campaign)
+        except CampaignInfluencer.DoesNotExist:
+            return Response({"detail": "Campaign influencer not found."}, status=status.HTTP_404_NOT_FOUND)
+            
+        ci.llm_summary = request.data.get('llm_summary', ci.llm_summary)
+        ci.llm_public_opinion = request.data.get('llm_public_opinion', ci.llm_public_opinion)
+        ci.llm_prediction = request.data.get('llm_prediction', ci.llm_prediction)
+        ci.llm_top_positive_comments = request.data.get('llm_top_positive_comments', ci.llm_top_positive_comments)
+        ci.llm_top_negative_comments = request.data.get('llm_top_negative_comments', ci.llm_top_negative_comments)
+        ci.llm_positive_keywords = request.data.get('llm_positive_keywords', ci.llm_positive_keywords)
+        ci.llm_negative_keywords = request.data.get('llm_negative_keywords', ci.llm_negative_keywords)
+        ci.save()
+        
+        return Response(CampaignSerializer(campaign).data, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['post'])
+    def generate_insights(self, request, pk=None):
+        """Triggers the DeepSeek LLM service to generate qualitative insights for this proposal."""
+        campaign = self.get_object()
+        from apps.sentiment.services.llm_service import LLMService
+        
+        # 1. Generate overall campaign summary insights
+        insights = LLMService.generate_proposal_insights(campaign)
+        campaign.llm_summary = insights.get('summary', '')
+        campaign.llm_public_opinion = insights.get('public_opinion', '')
+        campaign.llm_prediction = insights.get('prediction', '')
+        campaign.llm_top_positive_comments = insights.get('top_positive_comments', [])
+        campaign.llm_top_negative_comments = insights.get('top_negative_comments', [])
+        campaign.llm_positive_keywords = insights.get('positive_keywords', [])
+        campaign.llm_negative_keywords = insights.get('negative_keywords', [])
+        campaign.llm_creators_analysis = insights.get('creators_analysis', [])
+        campaign.save()
+        
+        # 2. Generate creator-specific insights for each influencer in the lineup
+        for ci in campaign.campaign_influencers.all():
+            inf_insights = LLMService.generate_influencer_proposal_insights(ci)
+            ci.llm_summary = inf_insights.get('summary', '')
+            ci.llm_public_opinion = inf_insights.get('public_opinion', '')
+            ci.llm_prediction = inf_insights.get('prediction', '')
+            ci.llm_top_positive_comments = inf_insights.get('top_positive_comments', [])
+            ci.llm_top_negative_comments = inf_insights.get('top_negative_comments', [])
+            ci.llm_positive_keywords = inf_insights.get('positive_keywords', [])
+            ci.llm_negative_keywords = inf_insights.get('negative_keywords', [])
+            ci.save()
+            
+        return Response(CampaignSerializer(campaign).data, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['post'])
+    def update_influencer_insights(self, request, pk=None):
+        """Updates LLM insights and qualitative adjustments for a specific CampaignInfluencer in this campaign."""
+        campaign = self.get_object()
+        campaign_influencer_id = request.data.get('campaign_influencer_id')
+        
+        try:
+            ci = CampaignInfluencer.objects.get(id=campaign_influencer_id, campaign=campaign)
+        except CampaignInfluencer.DoesNotExist:
+            return Response({"detail": "Campaign influencer not found."}, status=status.HTTP_404_NOT_FOUND)
+            
+        ci.llm_summary = request.data.get('llm_summary', ci.llm_summary)
+        ci.llm_public_opinion = request.data.get('llm_public_opinion', ci.llm_public_opinion)
+        ci.llm_prediction = request.data.get('llm_prediction', ci.llm_prediction)
+        ci.llm_top_positive_comments = request.data.get('llm_top_positive_comments', ci.llm_top_positive_comments)
+        ci.llm_top_negative_comments = request.data.get('llm_top_negative_comments', ci.llm_top_negative_comments)
+        ci.llm_positive_keywords = request.data.get('llm_positive_keywords', ci.llm_positive_keywords)
+        ci.llm_negative_keywords = request.data.get('llm_negative_keywords', ci.llm_negative_keywords)
+        ci.save()
+        
+        return Response(CampaignSerializer(campaign).data, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['post'])
+    def generate_execution_insights(self, request, pk=None):
+        """Triggers the DeepSeek LLM service to generate qualitative execution insights for this campaign."""
+        campaign = self.get_object()
+        from apps.sentiment.services.llm_service import LLMService
+        
+        # 1. Generate overall campaign execution insights
+        insights = LLMService.generate_execution_insights(campaign)
+        campaign.execution_llm_summary = insights.get('summary', '')
+        campaign.execution_llm_public_opinion = insights.get('public_opinion', '')
+        campaign.execution_llm_next_steps = insights.get('next_steps', '')
+        campaign.execution_llm_positive_keywords = insights.get('positive_keywords', [])
+        campaign.execution_llm_negative_keywords = insights.get('negative_keywords', [])
+        campaign.save()
+        
+        # 2. Generate creator-specific execution insights
+        for ci in campaign.campaign_influencers.all():
+            inf_insights = LLMService.generate_influencer_execution_insights(ci)
+            ci.execution_llm_summary = inf_insights.get('summary', '')
+            ci.execution_llm_public_opinion = inf_insights.get('public_opinion', '')
+            ci.execution_llm_next_steps = inf_insights.get('next_steps', '')
+            ci.execution_llm_positive_keywords = inf_insights.get('positive_keywords', [])
+            ci.execution_llm_negative_keywords = inf_insights.get('negative_keywords', [])
+            ci.save()
+            
+        return Response(CampaignSerializer(campaign).data, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['post'])
+    def update_influencer_execution_insights(self, request, pk=None):
+        """Updates execution insights and qualitative adjustments for a specific CampaignInfluencer in this campaign."""
+        campaign = self.get_object()
+        campaign_influencer_id = request.data.get('campaign_influencer_id')
+        
+        try:
+            ci = CampaignInfluencer.objects.get(id=campaign_influencer_id, campaign=campaign)
+        except CampaignInfluencer.DoesNotExist:
+            return Response({"detail": "Campaign influencer not found."}, status=status.HTTP_404_NOT_FOUND)
+            
+        ci.execution_llm_summary = request.data.get('execution_llm_summary', ci.execution_llm_summary)
+        ci.execution_llm_public_opinion = request.data.get('execution_llm_public_opinion', ci.execution_llm_public_opinion)
+        ci.execution_llm_next_steps = request.data.get('execution_llm_next_steps', ci.execution_llm_next_steps)
+        ci.execution_llm_positive_keywords = request.data.get('execution_llm_positive_keywords', ci.execution_llm_positive_keywords)
+        ci.execution_llm_negative_keywords = request.data.get('execution_llm_negative_keywords', ci.execution_llm_negative_keywords)
+        ci.save()
+        
+        return Response(CampaignSerializer(campaign).data, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['post'])
     def restart(self, request, pk=None):
         """Restarts a campaign, setting posts back to MONITORING and triggering polling."""
         campaign = self.get_object()

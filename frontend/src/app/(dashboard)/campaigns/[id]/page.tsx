@@ -98,6 +98,29 @@ export default function CampaignDetail() {
   const [comparisonData, setComparisonData] = useState<any | null>(null);
   const [isLoadingCompare, setIsLoadingCompare] = useState(false);
 
+  // LLM Insights States
+  const [llmSummary, setLlmSummary] = useState('');
+  const [llmPublicOpinion, setLlmPublicOpinion] = useState('');
+  const [llmPrediction, setLlmPrediction] = useState('');
+  const [llmTopPositive, setLlmTopPositive] = useState<{ author: string; text: string }[]>([]);
+  const [llmTopNegative, setLlmTopNegative] = useState<{ author: string; text: string }[]>([]);
+  const [llmPositiveKeywords, setLlmPositiveKeywords] = useState('');
+  const [llmNegativeKeywords, setLlmNegativeKeywords] = useState('');
+  const [llmCreatorsAnalysis, setLlmCreatorsAnalysis] = useState<{ name: string; qualitative_sentiment: string }[]>([]);
+  const [selectedLlmInfluencerId, setSelectedLlmInfluencerId] = useState<number | null>(null);
+  const [isGeneratingInsights, setIsGeneratingInsights] = useState(false);
+  const [isSavingInsights, setIsSavingInsights] = useState(false);
+
+  // LLM Execution Insights States
+  const [execLlmSummary, setExecLlmSummary] = useState('');
+  const [execLlmPublicOpinion, setExecLlmPublicOpinion] = useState('');
+  const [execLlmNextSteps, setExecLlmNextSteps] = useState('');
+  const [execLlmPositiveKeywords, setExecLlmPositiveKeywords] = useState('');
+  const [execLlmNegativeKeywords, setExecLlmNegativeKeywords] = useState('');
+  const [selectedExecLlmInfluencerId, setSelectedExecLlmInfluencerId] = useState<number | null>(null);
+  const [isGeneratingExecInsights, setIsGeneratingExecInsights] = useState(false);
+  const [isSavingExecInsights, setIsSavingExecInsights] = useState(false);
+
   const currencySymbol = {
     'NGN': '₦',
     'USD': '$',
@@ -111,6 +134,8 @@ export default function CampaignDetail() {
       setIsLoading(true);
       const data = await api.get<Campaign>(`/campaigns/${id}/`);
       setCampaign(data);
+
+      setLlmCreatorsAnalysis(data.llm_creators_analysis || []);
 
       if (!hasSetDefaultTab) {
         if (data.status === 'PROPOSAL' || data.status === 'DRAFT') {
@@ -157,6 +182,52 @@ export default function CampaignDetail() {
       setIsLoadingAnalytics(false);
     }
   };
+
+  useEffect(() => {
+    if (!campaign) return;
+    
+    if (selectedLlmInfluencerId === null) {
+      setLlmSummary(campaign.llm_summary || '');
+      setLlmPublicOpinion(campaign.llm_public_opinion || '');
+      setLlmPrediction(campaign.llm_prediction || '');
+      setLlmTopPositive(campaign.llm_top_positive_comments || []);
+      setLlmTopNegative(campaign.llm_top_negative_comments || []);
+      setLlmPositiveKeywords(Array.isArray(campaign.llm_positive_keywords) ? campaign.llm_positive_keywords.join(', ') : '');
+      setLlmNegativeKeywords(Array.isArray(campaign.llm_negative_keywords) ? campaign.llm_negative_keywords.join(', ') : '');
+    } else {
+      const currentCi = campaign.campaign_influencers.find((ci: any) => ci.id === selectedLlmInfluencerId);
+      if (currentCi) {
+        setLlmSummary(currentCi.llm_summary || '');
+        setLlmPublicOpinion(currentCi.llm_public_opinion || '');
+        setLlmPrediction(currentCi.llm_prediction || '');
+        setLlmTopPositive(currentCi.llm_top_positive_comments || []);
+        setLlmTopNegative(currentCi.llm_top_negative_comments || []);
+        setLlmPositiveKeywords(Array.isArray(currentCi.llm_positive_keywords) ? currentCi.llm_positive_keywords.join(', ') : '');
+        setLlmNegativeKeywords(Array.isArray(currentCi.llm_negative_keywords) ? currentCi.llm_negative_keywords.join(', ') : '');
+      }
+    }
+  }, [selectedLlmInfluencerId, campaign]);
+
+  useEffect(() => {
+    if (!campaign) return;
+    
+    if (selectedExecLlmInfluencerId === null) {
+      setExecLlmSummary(campaign.execution_llm_summary || '');
+      setExecLlmPublicOpinion(campaign.execution_llm_public_opinion || '');
+      setExecLlmNextSteps(campaign.execution_llm_next_steps || '');
+      setExecLlmPositiveKeywords(Array.isArray(campaign.execution_llm_positive_keywords) ? campaign.execution_llm_positive_keywords.join(', ') : '');
+      setExecLlmNegativeKeywords(Array.isArray(campaign.execution_llm_negative_keywords) ? campaign.execution_llm_negative_keywords.join(', ') : '');
+    } else {
+      const currentCi = campaign.campaign_influencers.find((ci: any) => ci.id === selectedExecLlmInfluencerId);
+      if (currentCi) {
+        setExecLlmSummary(currentCi.execution_llm_summary || '');
+        setExecLlmPublicOpinion(currentCi.execution_llm_public_opinion || '');
+        setExecLlmNextSteps(currentCi.execution_llm_next_steps || '');
+        setExecLlmPositiveKeywords(Array.isArray(currentCi.execution_llm_positive_keywords) ? currentCi.execution_llm_positive_keywords.join(', ') : '');
+        setExecLlmNegativeKeywords(Array.isArray(currentCi.execution_llm_negative_keywords) ? currentCi.execution_llm_negative_keywords.join(', ') : '');
+      }
+    }
+  }, [selectedExecLlmInfluencerId, campaign]);
 
   useEffect(() => {
     loadCampaign();
@@ -326,6 +397,127 @@ export default function CampaignDetail() {
       setErrorMsg(err.message || 'Failed to capture post URL.');
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleGenerateLLMInsights = async () => {
+    setIsGeneratingInsights(true);
+    try {
+      const data = await api.post<Campaign>(`/campaigns/${id}/generate_insights/`, {});
+      setCampaign(data);
+      setLlmCreatorsAnalysis(data.llm_creators_analysis || []);
+      alert('AI qualitative insights generated successfully!');
+    } catch (err) {
+      console.error('Failed to generate insights:', err);
+      alert('Failed to generate AI insights.');
+    } finally {
+      setIsGeneratingInsights(false);
+    }
+  };
+
+  const handleSaveLLMInsights = async () => {
+    setIsSavingInsights(true);
+    try {
+      const posKeys = llmPositiveKeywords.split(',').map(s => s.trim()).filter(Boolean);
+      const negKeys = llmNegativeKeywords.split(',').map(s => s.trim()).filter(Boolean);
+      
+      let data;
+      if (selectedLlmInfluencerId === null) {
+        data = await api.patch<Campaign>(`/campaigns/${id}/`, {
+          llm_summary: llmSummary,
+          llm_public_opinion: llmPublicOpinion,
+          llm_prediction: llmPrediction,
+          llm_top_positive_comments: llmTopPositive,
+          llm_top_negative_comments: llmTopNegative,
+          llm_positive_keywords: posKeys,
+          llm_negative_keywords: negKeys
+        });
+      } else {
+        data = await api.post<Campaign>(`/campaigns/${id}/update_influencer_insights/`, {
+          campaign_influencer_id: selectedLlmInfluencerId,
+          llm_summary: llmSummary,
+          llm_public_opinion: llmPublicOpinion,
+          llm_prediction: llmPrediction,
+          llm_top_positive_comments: llmTopPositive,
+          llm_top_negative_comments: llmTopNegative,
+          llm_positive_keywords: posKeys,
+          llm_negative_keywords: negKeys
+        });
+      }
+      setCampaign(data);
+      alert('AI qualitative insights updated successfully!');
+    } catch (err) {
+      console.error('Failed to update insights:', err);
+      alert('Failed to save insights.');
+    } finally {
+      setIsSavingInsights(false);
+    }
+  };
+
+  const handleGenerateExecLLMInsights = async () => {
+    setIsGeneratingExecInsights(true);
+    try {
+      const data = await api.post<Campaign>(`/campaigns/${id}/generate_execution_insights/`, {});
+      setCampaign(data);
+      alert('AI execution insights generated successfully!');
+    } catch (err) {
+      console.error('Failed to generate execution insights:', err);
+      alert('Failed to generate AI execution insights.');
+    } finally {
+      setIsGeneratingExecInsights(false);
+    }
+  };
+
+  const handleSaveExecLLMInsights = async () => {
+    setIsSavingExecInsights(true);
+    try {
+      const posKeys = execLlmPositiveKeywords.split(',').map(s => s.trim()).filter(Boolean);
+      const negKeys = execLlmNegativeKeywords.split(',').map(s => s.trim()).filter(Boolean);
+      
+      let data;
+      if (selectedExecLlmInfluencerId === null) {
+        data = await api.patch<Campaign>(`/campaigns/${id}/`, {
+          execution_llm_summary: execLlmSummary,
+          execution_llm_public_opinion: execLlmPublicOpinion,
+          execution_llm_next_steps: execLlmNextSteps,
+          execution_llm_positive_keywords: posKeys,
+          execution_llm_negative_keywords: negKeys
+        });
+      } else {
+        data = await api.post<Campaign>(`/campaigns/${id}/update_influencer_execution_insights/`, {
+          campaign_influencer_id: selectedExecLlmInfluencerId,
+          execution_llm_summary: execLlmSummary,
+          execution_llm_public_opinion: execLlmPublicOpinion,
+          execution_llm_next_steps: execLlmNextSteps,
+          execution_llm_positive_keywords: posKeys,
+          execution_llm_negative_keywords: negKeys
+        });
+      }
+      setCampaign(data);
+      alert('AI execution insights updated successfully!');
+    } catch (err) {
+      console.error('Failed to update execution insights:', err);
+      alert('Failed to save execution insights.');
+    } finally {
+      setIsSavingExecInsights(false);
+    }
+  };
+
+  const handleUpdateCreatorAnalysis = (index: number, field: 'name' | 'qualitative_sentiment', value: string) => {
+    const updated = [...llmCreatorsAnalysis];
+    updated[index] = { ...updated[index], [field]: value };
+    setLlmCreatorsAnalysis(updated);
+  };
+
+  const handleUpdateComment = (type: 'pos' | 'neg', index: number, field: 'author' | 'text', value: string) => {
+    if (type === 'pos') {
+      const updated = [...llmTopPositive];
+      updated[index] = { ...updated[index], [field]: value };
+      setLlmTopPositive(updated);
+    } else {
+      const updated = [...llmTopNegative];
+      updated[index] = { ...updated[index], [field]: value };
+      setLlmTopNegative(updated);
     }
   };
 
@@ -641,6 +833,249 @@ export default function CampaignDetail() {
             </Card>
           </div>
 
+          {/* AI Qualitative Insights Section */}
+          {activeWorkspace?.use_llm_sentiment_analysis && (
+            <Card className="p-6 bg-brand-card border border-brand-border rounded-2xl space-y-6 shadow-md">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-brand-border/60 pb-4">
+                <div className="space-y-1">
+                  <h3 className="text-base font-extrabold text-brand-text flex items-center gap-2">
+                    <Sparkles className="text-purple-400 fill-purple-400/10" size={18} />
+                    AI Qualitative Proposal Analysis
+                  </h3>
+                  <p className="text-xxs text-brand-muted font-medium">
+                    AI-generated insights summarizing public perception, sentiment drivers, and campaigns predictions.
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <Button
+                    onClick={handleGenerateLLMInsights}
+                    isLoading={isGeneratingInsights}
+                    disabled={isSavingInsights || isGeneratingInsights}
+                    className="bg-purple-600/10 hover:bg-purple-600/20 text-purple-400 border border-purple-500/30 text-xs py-2 px-4 inline-flex items-center gap-2"
+                  >
+                    <Sparkles size={14} /> {isGeneratingInsights ? 'Analyzing comments...' : 'Generate AI Insights'}
+                  </Button>
+                  <Button
+                    onClick={handleSaveLLMInsights}
+                    isLoading={isSavingInsights}
+                    disabled={isSavingInsights || isGeneratingInsights}
+                    className="bg-brand-primary hover:bg-brand-primary/95 text-white text-xs py-2 px-4 inline-flex items-center gap-2 border-0"
+                  >
+                    Save Adjustments
+                  </Button>
+                </div>
+              </div>
+
+              {/* Creator Selector Tabs */}
+              <div className="flex flex-wrap gap-2 border-b border-brand-border/60 pb-3">
+                <button
+                  type="button"
+                  onClick={() => setSelectedLlmInfluencerId(null)}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold border transition-all ${
+                    selectedLlmInfluencerId === null
+                      ? "bg-purple-600/20 text-purple-300 border-purple-500/40 shadow-sm font-black"
+                      : "bg-brand-bg text-brand-muted border-brand-border hover:text-brand-text"
+                  }`}
+                >
+                  ✨ Campaign Summary
+                </button>
+                {campaign.campaign_influencers?.map((ci: any) => (
+                  <button
+                    key={ci.id}
+                    type="button"
+                    onClick={() => setSelectedLlmInfluencerId(ci.id)}
+                    className={`px-3.5 py-1.5 rounded-lg text-xs font-bold border transition-all ${
+                      selectedLlmInfluencerId === ci.id
+                        ? "bg-purple-600/20 text-purple-300 border-purple-500/40 shadow-sm font-black"
+                        : "bg-brand-bg text-brand-muted border-brand-border hover:text-brand-text"
+                    }`}
+                  >
+                    {ci.influencer.display_name}
+                  </button>
+                ))}
+              </div>
+
+              {/* Form Grid */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div className="md:col-span-3 space-y-1.5">
+                  <label className="text-xs font-bold text-brand-muted uppercase tracking-wider block">
+                    1. Drivers of Senti Score (Summary)
+                  </label>
+                  <textarea
+                    value={llmSummary}
+                    onChange={(e) => setLlmSummary(e.target.value)}
+                    placeholder="Click 'Generate AI Insights' to generate the qualitative summary of comments driving creator sentiment scores..."
+                    rows={4}
+                    className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-xl px-4 py-3 focus:outline-none focus:border-brand-primary resize-y"
+                  />
+                </div>
+
+                <div className="md:col-span-1 space-y-1.5">
+                  <label className="text-xs font-bold text-brand-muted uppercase tracking-wider block">
+                    2. General Public Opinion
+                  </label>
+                  <textarea
+                    value={llmPublicOpinion}
+                    onChange={(e) => setLlmPublicOpinion(e.target.value)}
+                    placeholder="General thoughts of the audience..."
+                    rows={3}
+                    className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-xl px-4 py-3 focus:outline-none focus:border-brand-primary resize-y"
+                  />
+                </div>
+
+                <div className="md:col-span-2 space-y-1.5">
+                  <label className="text-xs font-bold text-brand-muted uppercase tracking-wider block">
+                    3. Strategic Prediction (ROI & Safety)
+                  </label>
+                  <textarea
+                    value={llmPrediction}
+                    onChange={(e) => setLlmPrediction(e.target.value)}
+                    placeholder="Realistic projection of what is likely to happen..."
+                    rows={3}
+                    className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-xl px-4 py-3 focus:outline-none focus:border-brand-primary resize-y"
+                  />
+                </div>
+
+                {/* Comma-separated Keywords */}
+                <div className="md:col-span-3 grid grid-cols-1 md:grid-cols-2 gap-6 pt-4 border-t border-brand-border/60">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-emerald-400 uppercase tracking-wider block">
+                      Positive Sentiment Keywords (Comma-separated)
+                    </label>
+                    <input
+                      type="text"
+                      value={llmPositiveKeywords}
+                      onChange={(e) => setLlmPositiveKeywords(e.target.value)}
+                      placeholder="e.g. suya pairing, authentic vibe, local match"
+                      className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-xl px-4 py-2.5 focus:outline-none focus:border-brand-primary"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-rose-400 uppercase tracking-wider block">
+                      Negative Sentiment Keywords (Comma-separated)
+                    </label>
+                    <input
+                      type="text"
+                      value={llmNegativeKeywords}
+                      onChange={(e) => setLlmNegativeKeywords(e.target.value)}
+                      placeholder="e.g. price increase, forced ad, too expensive"
+                      className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-xl px-4 py-2.5 focus:outline-none focus:border-brand-primary"
+                    />
+                  </div>
+                </div>
+
+                {/* Creator Qualitative & Quantitative Analysis Table */}
+                {selectedLlmInfluencerId === null && (
+                  <div className="md:col-span-3 pt-4 border-t border-brand-border/60 space-y-3">
+                  <label className="text-xs font-bold text-brand-muted uppercase tracking-wider block">
+                    Creator Qualitative & Quantitative Comparison
+                  </label>
+                  {llmCreatorsAnalysis.length === 0 ? (
+                    <p className="text-xxs text-brand-muted italic">No creators analysis data generated yet.</p>
+                  ) : (
+                    <div className="overflow-x-auto rounded-xl border border-brand-border">
+                      <table className="w-full text-left border-collapse text-xs bg-brand-bg/50">
+                        <thead>
+                          <tr className="border-b border-brand-border text-brand-muted uppercase text-xxs font-black bg-brand-bg">
+                            <th className="p-3">Creator Name</th>
+                            <th className="p-3">Qualitative Sentiment Driver Summary</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {llmCreatorsAnalysis.map((item, index) => (
+                            <tr key={index} className="border-b border-brand-border/40 hover:bg-brand-bg/25">
+                              <td className="p-3 font-bold w-1/4">
+                                <input
+                                  type="text"
+                                  value={item.name}
+                                  onChange={(e) => handleUpdateCreatorAnalysis(index, 'name', e.target.value)}
+                                  className="w-full bg-transparent border-0 text-brand-text font-bold text-xs p-1 focus:outline-none focus:ring-1 focus:ring-brand-primary rounded"
+                                />
+                              </td>
+                              <td className="p-3">
+                                <textarea
+                                  value={item.qualitative_sentiment}
+                                  onChange={(e) => handleUpdateCreatorAnalysis(index, 'qualitative_sentiment', e.target.value)}
+                                  rows={2}
+                                  className="w-full bg-transparent border-0 text-brand-text text-xs p-1 focus:outline-none focus:ring-1 focus:ring-brand-primary rounded resize-y"
+                                />
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+                )}
+
+                {/* Top Positive Comments */}
+                <div className="md:col-span-3 grid grid-cols-1 md:grid-cols-2 gap-6 pt-4 border-t border-brand-border/60">
+                  <div className="space-y-4">
+                    <h4 className="text-xs font-black text-emerald-400 uppercase tracking-wider">
+                      Highlight Top Positive Comments
+                    </h4>
+                    {llmTopPositive.length === 0 ? (
+                      <p className="text-xxs text-brand-muted italic">No positive highlights generated yet.</p>
+                    ) : (
+                      <div className="space-y-3">
+                        {llmTopPositive.map((c, i) => (
+                          <div key={i} className="flex gap-2">
+                            <input
+                              type="text"
+                              value={c.author}
+                              onChange={(e) => handleUpdateComment('pos', i, 'author', e.target.value)}
+                              placeholder="Author"
+                              className="w-1/4 bg-brand-bg border border-brand-border text-brand-text text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-brand-primary font-bold"
+                            />
+                            <input
+                              type="text"
+                              value={c.text}
+                              onChange={(e) => handleUpdateComment('pos', i, 'text', e.target.value)}
+                              placeholder="Comment Text"
+                              className="w-3/4 bg-brand-bg border border-brand-border text-brand-text text-xs rounded-lg px-3 py-1.5 focus:outline-none focus:border-brand-primary"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Top Negative Comments */}
+                  <div className="space-y-4">
+                    <h4 className="text-xs font-black text-rose-400 uppercase tracking-wider">
+                      Highlight Top Negative Comments
+                    </h4>
+                    {llmTopNegative.length === 0 ? (
+                      <p className="text-xxs text-brand-muted italic">No negative highlights generated yet.</p>
+                    ) : (
+                      <div className="space-y-3">
+                        {llmTopNegative.map((c, i) => (
+                          <div key={i} className="flex gap-2">
+                            <input
+                              type="text"
+                              value={c.author}
+                              onChange={(e) => handleUpdateComment('neg', i, 'author', e.target.value)}
+                              placeholder="Author"
+                              className="w-1/4 bg-brand-bg border border-brand-border text-brand-text text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-brand-primary font-bold"
+                            />
+                            <input
+                              type="text"
+                              value={c.text}
+                              onChange={(e) => handleUpdateComment('neg', i, 'text', e.target.value)}
+                              placeholder="Comment Text"
+                              className="w-3/4 bg-brand-bg border border-brand-border text-brand-text text-xs rounded-lg px-3 py-1.5 focus:outline-none focus:border-brand-primary"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </Card>
+          )}
+
           {/* Selected Roster & Fee Allocation Table */}
           <Card className="p-0 overflow-hidden bg-brand-card border border-brand-border rounded-2xl shadow-md">
             <div className="p-5 border-b border-brand-border flex items-center justify-between">
@@ -834,6 +1269,140 @@ export default function CampaignDetail() {
               </ResponsiveContainer>
             </ChartWrapper>
           </div>
+
+          {/* AI Campaign Performance Audit (Stage 2 execution insights) */}
+          {activeWorkspace?.use_llm_sentiment_analysis && (
+            <Card className="p-6 bg-brand-card border border-brand-border rounded-2xl space-y-6 shadow-md">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-brand-border/60 pb-4">
+                <div className="space-y-1">
+                  <h3 className="text-base font-extrabold text-brand-text flex items-center gap-2">
+                    <Sparkles className="text-emerald-400 fill-emerald-400/10" size={18} />
+                    AI Campaign Performance Audit
+                  </h3>
+                  <p className="text-xxs text-brand-muted font-medium">
+                    LLM-empowered qualitative analysis of active campaign performance and audience reception.
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <Button
+                    onClick={handleGenerateExecLLMInsights}
+                    isLoading={isGeneratingExecInsights}
+                    disabled={isSavingExecInsights || isGeneratingExecInsights}
+                    className="bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-xs py-2 px-4 inline-flex items-center gap-2"
+                  >
+                    <Sparkles size={14} /> {isGeneratingExecInsights ? 'Auditing comments...' : 'Run Performance Audit'}
+                  </Button>
+                  <Button
+                    onClick={handleSaveExecLLMInsights}
+                    isLoading={isSavingExecInsights}
+                    disabled={isSavingExecInsights || isGeneratingExecInsights}
+                    className="bg-brand-primary hover:bg-brand-primary/95 text-white text-xs py-2 px-4 inline-flex items-center gap-2 border-0"
+                  >
+                    Save Adjustments
+                  </Button>
+                </div>
+              </div>
+
+              {/* Creator Selector Tabs for Execution Audit */}
+              <div className="flex flex-wrap gap-2 border-b border-brand-border/60 pb-3">
+                <button
+                  type="button"
+                  onClick={() => setSelectedExecLlmInfluencerId(null)}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold border transition-all ${
+                    selectedExecLlmInfluencerId === null
+                      ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/40 shadow-sm font-black"
+                      : "bg-brand-bg text-brand-muted border-brand-border hover:text-brand-text"
+                  }`}
+                >
+                  ✨ Campaign Audit Summary
+                </button>
+                {campaign.campaign_influencers?.map((ci: any) => (
+                  <button
+                    key={ci.id}
+                    type="button"
+                    onClick={() => setSelectedExecLlmInfluencerId(ci.id)}
+                    className={`px-3.5 py-1.5 rounded-lg text-xs font-bold border transition-all ${
+                      selectedExecLlmInfluencerId === ci.id
+                        ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/40 shadow-sm font-black"
+                        : "bg-brand-bg text-brand-muted border-brand-border hover:text-brand-text"
+                    }`}
+                  >
+                    {ci.influencer.display_name}
+                  </button>
+                ))}
+              </div>
+
+              {/* Form Grid */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div className="md:col-span-3 space-y-1.5">
+                  <label className="text-xs font-bold text-brand-muted uppercase tracking-wider block">
+                    {selectedExecLlmInfluencerId === null ? "Campaign Qualitative Performance Summary" : "Creator Qualitative Performance Summary"}
+                  </label>
+                  <textarea
+                    value={execLlmSummary}
+                    onChange={(e) => setExecLlmSummary(e.target.value)}
+                    placeholder="Click 'Run Performance Audit' to generate qualitative audit summary based on live comment streams..."
+                    rows={4}
+                    className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-xl px-4 py-3 focus:outline-none focus:border-brand-primary resize-y"
+                  />
+                </div>
+
+                <div className="md:col-span-1 space-y-1.5">
+                  <label className="text-xs font-bold text-brand-muted uppercase tracking-wider block">
+                    General Public Opinion
+                  </label>
+                  <textarea
+                    value={execLlmPublicOpinion}
+                    onChange={(e) => setExecLlmPublicOpinion(e.target.value)}
+                    placeholder="Audience's response sentiment..."
+                    rows={3}
+                    className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-xl px-4 py-3 focus:outline-none focus:border-brand-primary resize-y"
+                  />
+                </div>
+
+                <div className="md:col-span-2 space-y-1.5">
+                  <label className="text-xs font-bold text-brand-muted uppercase tracking-wider block">
+                    Strategic Recommendations / Next Steps
+                  </label>
+                  <textarea
+                    value={execLlmNextSteps}
+                    onChange={(e) => setExecLlmNextSteps(e.target.value)}
+                    placeholder="Actionable recommendations for future runs..."
+                    rows={3}
+                    className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-xl px-4 py-3 focus:outline-none focus:border-brand-primary resize-y"
+                  />
+                </div>
+
+                {/* Comma-separated Keywords */}
+                <div className="md:col-span-3 grid grid-cols-1 md:grid-cols-2 gap-6 pt-4 border-t border-brand-border/60">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-emerald-400 uppercase tracking-wider block">
+                      Positive Resonance Keywords (Comma-separated)
+                    </label>
+                    <input
+                      type="text"
+                      value={execLlmPositiveKeywords}
+                      onChange={(e) => setExecLlmPositiveKeywords(e.target.value)}
+                      placeholder="e.g. delicious taste, very authentic, great promotion"
+                      className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-xl px-4 py-2.5 focus:outline-none focus:border-brand-primary"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-rose-400 uppercase tracking-wider block">
+                      Negative Friction Keywords (Comma-separated)
+                    </label>
+                    <input
+                      type="text"
+                      value={execLlmNegativeKeywords}
+                      onChange={(e) => setExecLlmNegativeKeywords(e.target.value)}
+                      placeholder="e.g. ad label, forced sponsor, delivery delay"
+                      className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-xl px-4 py-2.5 focus:outline-none focus:border-brand-primary"
+                    />
+                  </div>
+                </div>
+              </div>
+            </Card>
+          )}
 
           {/* Deliverables table */}
           <Card className="p-0 overflow-hidden bg-brand-card border border-brand-border rounded-2xl shadow-md">

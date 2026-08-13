@@ -1,3 +1,4 @@
+{% load humanize %}
 <!DOCTYPE html>
 <html>
 <head>
@@ -718,10 +719,75 @@
 
 
 <!-- ================================================================
-     SECTION 5: CREATOR ROSTER PERFORMANCE MATRIX
+     SECTION 5: AI CAMPAIGN PERFORMANCE AUDIT
+     ================================================================ -->
+{% if use_llm %}
+<div class="page-break"></div>
+<div class="page-block">
+    <div class="section-header"><span class="section-number">05</span> AI Campaign Performance Audit</div>
+    <p class="section-subtitle">LLM-empowered qualitative analysis of campaign reception and audience resonance.</p>
+
+    <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 15px; margin-bottom: 15px;">
+        <strong style="color: #065f46; font-size: 8.5pt; text-transform: uppercase; letter-spacing: 0.5px; display: block; margin-bottom: 6px;">Campaign Sentiment Drivers</strong>
+        <p style="font-size: 9pt; color: #1e293b; margin: 0; line-height: 1.5;">
+            {{ execution_llm_summary|default:"No campaign performance summary generated yet."|linebreaksbr }}
+        </p>
+    </div>
+
+    <div class="two-col" style="margin-bottom: 15px;">
+        <div class="col-left">
+            <div class="info-card" style="min-height: 100px;">
+                <strong style="color: #0f172a; font-size: 8.5pt; display: block; margin-bottom: 4px;">General Public Opinion</strong>
+                <p style="font-size: 8.5pt; color: #475569; margin: 0; line-height: 1.4;">
+                    {{ execution_llm_public_opinion|default:"No public opinion data generated yet." }}
+                </p>
+            </div>
+        </div>
+        <div class="col-right">
+            <div class="info-card" style="min-height: 100px;">
+                <strong style="color: #0f172a; font-size: 8.5pt; display: block; margin-bottom: 4px;">Strategic Next Steps</strong>
+                <p style="font-size: 8.5pt; color: #475569; margin: 0; line-height: 1.4;">
+                    {{ execution_llm_next_steps|default:"No next steps generated yet." }}
+                </p>
+            </div>
+        </div>
+        <div class="clear"></div>
+    </div>
+
+    <!-- Keyword Badges Section -->
+    <table style="width: 100%; border-collapse: collapse; margin-top: 10px;">
+        <tr>
+            <td style="width: 50%; padding-right: 10px; vertical-align: top;">
+                <strong style="color: #059669; font-size: 8.5pt; text-transform: uppercase; display: block; margin-bottom: 6px;">Positive Resonance Keywords</strong>
+                <div style="line-height: 2;">
+                    {% for kw in execution_llm_positive_keywords %}
+                        <span style="display: inline-block; background: #d1fae5; color: #065f46; padding: 4.5px 10px; border-radius: 4px; font-size: 7.5pt; font-weight: 600; margin-right: 4px; margin-bottom: 4px; border: 1px solid #a7f3d0;">{{ kw }}</span>
+                    {% empty %}
+                        <span style="font-size: 8pt; color: #94a3b8; font-style: italic;">No positive keywords extracted.</span>
+                    {% endfor %}
+                </div>
+            </td>
+            <td style="width: 50%; padding-left: 10px; vertical-align: top;">
+                <strong style="color: #dc2626; font-size: 8.5pt; text-transform: uppercase; display: block; margin-bottom: 6px;">Negative Friction Keywords</strong>
+                <div style="line-height: 2;">
+                    {% for kw in execution_llm_negative_keywords %}
+                        <span style="display: inline-block; background: #fee2e2; color: #991b1b; padding: 4.5px 10px; border-radius: 4px; font-size: 7.5pt; font-weight: 600; margin-right: 4px; margin-bottom: 4px; border: 1px solid #fca5a5;">{{ kw }}</span>
+                    {% empty %}
+                        <span style="font-size: 8pt; color: #94a3b8; font-style: italic;">No negative keywords extracted.</span>
+                    {% endfor %}
+                </div>
+            </td>
+        </tr>
+    </table>
+</div>
+{% endif %}
+
+
+<!-- ================================================================
+     SECTION 6: CREATOR ROSTER PERFORMANCE MATRIX
      ================================================================ -->
 <div class="page-block">
-    <div class="section-header"><span class="section-number">05</span> Creator Roster Performance Matrix</div>
+    <div class="section-header"><span class="section-number">06</span> Creator Roster Performance Matrix</div>
     <p class="section-subtitle">Comprehensive creator performance ranking by audience engagement contribution.</p>
 
     {% if charts.creator_ranking %}
@@ -769,9 +835,9 @@
 
 
 <!-- ================================================================
-     SECTION 6: INDIVIDUAL CREATOR DEEP-DIVES
+     SECTION 7: INDIVIDUAL CREATOR DEEP-DIVES
      ================================================================ -->
-<div class="section-header"><span class="section-number">06</span> Individual Creator Deep-Dives</div>
+<div class="section-header"><span class="section-number">07</span> Individual Creator Deep-Dives</div>
 <p class="section-subtitle">Granular engagement, sentiment, and organic benchmark metrics per creator.</p>
 
 {% for inf in influencers %}
@@ -883,16 +949,46 @@
         </div>
         <div class="clear"></div>
     </div>
+    
+    {% if use_llm %}
+    <div style="margin-top: 12px; padding: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; page-break-inside: avoid;">
+        <strong style="color: #0f172a; font-size: 8.5pt; display: block; margin-bottom: 4px;">AI Creator Performance Assessment</strong>
+        <p style="font-size: 8.5pt; color: #475569; margin: 0; line-height: 1.45;">
+            {{ inf.execution_llm_summary|default:"No assessment generated yet."|linebreaksbr }}
+        </p>
+        
+        <table style="width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 8pt;">
+            <tr>
+                <td style="width: 50%; vertical-align: top; padding-right: 10px;">
+                    <strong style="color: #059669; display: block; margin-bottom: 4px; font-size: 7.5pt; text-transform: uppercase;">Key Positive Drivers:</strong>
+                    {% for kw in inf.execution_llm_positive_keywords %}
+                        <span style="display: inline-block; background: #d1fae5; color: #065f46; padding: 2px 5px; border-radius: 3px; margin-right: 3px; margin-bottom: 3px; font-size: 7.5pt; font-weight: 600; border: 1px solid #a7f3d0;">{{ kw }}</span>
+                    {% empty %}
+                        <span style="color: #94a3b8; font-style: italic;">None.</span>
+                    {% endfor %}
+                </td>
+                <td style="width: 50%; vertical-align: top; padding-left: 10px;">
+                    <strong style="color: #dc2626; display: block; margin-bottom: 4px; font-size: 7.5pt; text-transform: uppercase;">Friction Points:</strong>
+                    {% for kw in inf.execution_llm_negative_keywords %}
+                        <span style="display: inline-block; background: #fee2e2; color: #991b1b; padding: 2px 5px; border-radius: 3px; margin-right: 3px; margin-bottom: 3px; font-size: 7.5pt; font-weight: 600; border: 1px solid #fca5a5;">{{ kw }}</span>
+                    {% empty %}
+                        <span style="color: #94a3b8; font-style: italic;">None.</span>
+                    {% endfor %}
+                </td>
+            </tr>
+        </table>
+    </div>
+    {% endif %}
 </div>
 {% endfor %}
 
 
 <!-- ================================================================
-     SECTION 7: ORGANIC BENCHMARK COMPARISON
+     SECTION 8: ORGANIC BENCHMARK COMPARISON
      ================================================================ -->
 {% if charts.benchmark_comparison %}
 <div class="page-block">
-    <div class="section-header"><span class="section-number">07</span> Organic vs Sponsored Benchmark</div>
+    <div class="section-header"><span class="section-number">08</span> Organic vs Sponsored Benchmark</div>
     <p class="section-subtitle">Campaign content performance relative to creators' organic baselines.</p>
 
     <div class="chart-container">
@@ -909,10 +1005,10 @@
 
 
 <!-- ================================================================
-     SECTION 8: STRATEGIC RECOMMENDATIONS & SIGN-OFF
+     SECTION 9: STRATEGIC RECOMMENDATIONS & SIGN-OFF
      ================================================================ -->
 <div class="page-block">
-    <div class="section-header"><span class="section-number">08</span> Strategic Recommendations</div>
+    <div class="section-header"><span class="section-number">09</span> Strategic Recommendations</div>
     <p class="section-subtitle">Data-driven insights and action items for future campaign briefs.</p>
 
     {% for rec in recommendations %}

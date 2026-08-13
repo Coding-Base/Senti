@@ -12,6 +12,7 @@ export interface Workspace {
   type: 'AGENCY' | 'BRAND';
   owner: number;
   created_at: string;
+  use_llm_sentiment_analysis?: boolean;
 }
 
 export interface Brand {
@@ -163,6 +164,18 @@ export interface CampaignInfluencer {
   estimated_re?: number;
   assigned_at: string;
   tracked_posts: TrackedPost[];
+  llm_summary?: string;
+  llm_public_opinion?: string;
+  llm_prediction?: string;
+  llm_top_positive_comments?: { author: string; text: string }[];
+  llm_top_negative_comments?: { author: string; text: string }[];
+  llm_positive_keywords?: string[];
+  llm_negative_keywords?: string[];
+  execution_llm_summary?: string;
+  execution_llm_public_opinion?: string;
+  execution_llm_next_steps?: string;
+  execution_llm_positive_keywords?: string[];
+  execution_llm_negative_keywords?: string[];
 }
 
 export interface PaginatedResponse<T> {
@@ -197,6 +210,19 @@ export interface Campaign {
   proposal_data?: any;
   status: 'DRAFT' | 'PROPOSAL' | 'APPROVED' | 'ACTIVE' | 'STOPPED' | 'COMPLETED' | 'ARCHIVED';
   campaign_influencers: CampaignInfluencer[];
+  llm_summary?: string;
+  llm_public_opinion?: string;
+  llm_prediction?: string;
+  llm_top_positive_comments?: { author: string; text: string }[];
+  llm_top_negative_comments?: { author: string; text: string }[];
+  llm_positive_keywords?: string[];
+  llm_negative_keywords?: string[];
+  llm_creators_analysis?: { name: string; qualitative_sentiment: string }[];
+  execution_llm_summary?: string;
+  execution_llm_public_opinion?: string;
+  execution_llm_next_steps?: string;
+  execution_llm_positive_keywords?: string[];
+  execution_llm_negative_keywords?: string[];
   created_at: string;
 }
 

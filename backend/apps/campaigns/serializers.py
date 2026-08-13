@@ -27,7 +27,12 @@ class CampaignInfluencerSerializer(serializers.ModelSerializer):
         fields = (
             'id', 'campaign', 'influencer', 'influencer_id', 'fee', 'assigned_at', 
             'estimated_engagement', 'estimated_reach', 'estimated_views',
-            'estimated_aar', 'estimated_cr', 'estimated_re', 'tracked_posts'
+            'estimated_aar', 'estimated_cr', 'estimated_re', 'tracked_posts',
+            'llm_summary', 'llm_public_opinion', 'llm_prediction',
+            'llm_top_positive_comments', 'llm_top_negative_comments',
+            'llm_positive_keywords', 'llm_negative_keywords',
+            'execution_llm_summary', 'execution_llm_public_opinion', 'execution_llm_next_steps',
+            'execution_llm_positive_keywords', 'execution_llm_negative_keywords'
         )
         read_only_fields = ('campaign', 'assigned_at')
 
@@ -43,6 +48,11 @@ class CampaignSerializer(serializers.ModelSerializer):
             'start_date', 'end_date', 'goal', 'roi_estimate', 'status', 
             'estimated_engagement', 'estimated_reach', 'estimated_views',
             'estimated_aar', 'estimated_cr', 'estimated_re', 'proposal_approved_at',
+            'llm_summary', 'llm_public_opinion', 'llm_prediction',
+            'llm_top_positive_comments', 'llm_top_negative_comments',
+            'llm_positive_keywords', 'llm_negative_keywords', 'llm_creators_analysis',
+            'execution_llm_summary', 'execution_llm_public_opinion', 'execution_llm_next_steps',
+            'execution_llm_positive_keywords', 'execution_llm_negative_keywords',
             'campaign_influencers', 'created_at'
         )
 
@@ -60,7 +70,9 @@ class CampaignCreateSerializer(serializers.ModelSerializer):
         model = Campaign
         fields = (
             'id', 'workspace', 'name', 'brand', 'budget', 'currency',
-            'start_date', 'end_date', 'goal', 'status', 'influencers'
+            'start_date', 'end_date', 'goal', 'status', 'influencers',
+            'llm_summary', 'llm_public_opinion', 'llm_prediction',
+            'llm_top_positive_comments', 'llm_top_negative_comments'
         )
 
     def validate(self, data):

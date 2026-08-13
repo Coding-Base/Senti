@@ -38,6 +38,7 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'django.contrib.humanize',
     
     # Third party apps
     'rest_framework',
@@ -166,6 +167,8 @@ CELERY_TIMEZONE = TIME_ZONE
 # Third Party API Integration Keys
 APIFY_API_TOKEN = env('APIFY_API_TOKEN')
 SOCIALDATA_API_KEY = env('SOCIALDATA_API_KEY')
+DEEP_SEEK_SECRET = env('DEEP_SEEK_SECRET', default='')
+DEEP_SEEK_SECRET = env('DEEP_SEEK_SECRET', default='')
 
 # Budget Caps
 DAILY_CREDIT_BUDGET_CAP = env('DAILY_CREDIT_BUDGET_CAP')

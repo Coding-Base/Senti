@@ -54,6 +54,7 @@ services:
       - APIFY_API_TOKEN=${APIFY_API_TOKEN}
       - SOCIALDATA_API_KEY=${SOCIALDATA_API_KEY}
       - DAILY_CREDIT_BUDGET_CAP=${DAILY_CREDIT_BUDGET_CAP:-50.00}
+      - DEEP_SEEK_SECRET=${DEEP_SEEK_SECRET}
     depends_on:
       db:
         condition: service_healthy
@@ -76,6 +77,7 @@ services:
       - APIFY_API_TOKEN=${APIFY_API_TOKEN}
       - SOCIALDATA_API_KEY=${SOCIALDATA_API_KEY}
       - DAILY_CREDIT_BUDGET_CAP=${DAILY_CREDIT_BUDGET_CAP:-50.00}
+      - DEEP_SEEK_SECRET=${DEEP_SEEK_SECRET}
     depends_on:
       - backend
 
@@ -95,6 +97,7 @@ services:
       - APIFY_API_TOKEN=${APIFY_API_TOKEN}
       - SOCIALDATA_API_KEY=${SOCIALDATA_API_KEY}
       - DAILY_CREDIT_BUDGET_CAP=${DAILY_CREDIT_BUDGET_CAP:-50.00}
+      - DEEP_SEEK_SECRET=${DEEP_SEEK_SECRET}
     depends_on:
       - backend
 
