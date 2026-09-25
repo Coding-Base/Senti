@@ -1,14 +1,16 @@
 from django.db.models import Q
 from rest_framework import generics, viewsets, permissions, status
+from rest_framework.decorators import action
 from rest_framework.response import Response
 from django.contrib.auth import get_user_model
-from apps.accounts.models import Workspace, Brand, WorkspaceMembership
+from apps.accounts.models import Workspace, Brand, WorkspaceMembership, AICreditUsage
 from apps.accounts.permissions import IsWorkspaceAdmin
 from apps.accounts.serializers import (
     UserSerializer,
     RegisterSerializer,
     WorkspaceSerializer,
     BrandSerializer,
+    AICreditUsageSerializer,
 )
 
 User = get_user_model()
@@ -38,27 +40,6 @@ class WorkspaceViewSet(viewsets.ModelViewSet):
             Q(owner=self.request.user) | Q(memberships__user=self.request.user)
         ).distinct()
         
-        if not qs.exists():
-            # Auto-create a default workspace
-            default_ws = Workspace.objects.create(
-                name=f"{self.request.user.username.capitalize()}'s Workspace",
-                type='BRAND',
-                owner=self.request.user
-            )
-            # Create a membership record
-            WorkspaceMembership.objects.create(
-                workspace=default_ws,
-                user=self.request.user,
-                role=WorkspaceMembership.Roles.ADMIN
-            )
-            # Create a default brand client for this workspace too so they can create campaigns!
-            Brand.objects.create(
-                workspace=default_ws,
-                name=f"{self.request.user.username.capitalize()} Brand"
-            )
-            qs = Workspace.objects.filter(
-                Q(owner=self.request.user) | Q(memberships__user=self.request.user)
-            ).distinct()
         return qs
 
     def perform_create(self, serializer):
@@ -69,6 +50,43 @@ class WorkspaceViewSet(viewsets.ModelViewSet):
             user=self.request.user,
             role=WorkspaceMembership.Roles.ADMIN
         )
+
+    @action(detail=True, methods=['get'], url_path='ai-credit-usage')
+    def ai_credit_usage(self, request, pk=None):
+        workspace = self.get_object()
+        usages = workspace.ai_credit_usages.all()
+        serializer = AICreditUsageSerializer(usages, many=True)
+        
+        # Calculate summary statistics
+        from django.db.models import Sum
+        totals = usages.aggregate(
+            total_tokens_sum=Sum('total_tokens', default=0),
+            prompt_tokens_sum=Sum('prompt_tokens', default=0),
+            completion_tokens_sum=Sum('completion_tokens', default=0),
+            total_cost_sum=Sum('cost', default=0),
+        )
+        total_tokens = totals['total_tokens_sum']
+        prompt_tokens = totals['prompt_tokens_sum']
+        completion_tokens = totals['completion_tokens_sum']
+        total_cost = float(totals['total_cost_sum'])
+        
+        # Breakdown by feature
+        feature_breakdown = {}
+        for u in usages:
+            feature_breakdown[u.feature] = feature_breakdown.get(u.feature, 0) + u.total_tokens
+            
+        return Response({
+            'summary': {
+                'total_tokens': total_tokens,
+                'prompt_tokens': prompt_tokens,
+                'completion_tokens': completion_tokens,
+                'total_cost': total_cost,
+                'calls_count': usages.count(),
+            },
+            'feature_breakdown': feature_breakdown,
+            'logs': serializer.data
+        })
+
 
 
 

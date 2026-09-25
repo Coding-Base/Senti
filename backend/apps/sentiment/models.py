@@ -59,6 +59,8 @@ class Comment(models.Model):
         indexes = [
             models.Index(fields=['sentiment'], name='idx_comment_sentiment'),
             models.Index(fields=['brand_mentioned'], name='idx_comment_brand_ment'),
+            models.Index(fields=['tracked_post', '-created_at']),
+            models.Index(fields=['platform_comment_id']),
         ]
 
     def __str__(self):
@@ -97,6 +99,8 @@ class OrganicComment(models.Model):
         ordering = ['-created_at']
         indexes = [
             models.Index(fields=['sentiment'], name='idx_orgcomment_sentiment'),
+            models.Index(fields=['organic_post', '-created_at']),
+            models.Index(fields=['platform_comment_id']),
         ]
 
     def __str__(self):

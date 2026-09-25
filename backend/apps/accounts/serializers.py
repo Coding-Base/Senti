@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.contrib.auth import get_user_model
-from apps.accounts.models import Workspace, Brand, WorkspaceMembership
+from apps.accounts.models import Workspace, Brand, WorkspaceMembership, AICreditUsage
 import uuid
 
 User = get_user_model()
@@ -15,8 +15,23 @@ class UserSerializer(serializers.ModelSerializer):
 class WorkspaceSerializer(serializers.ModelSerializer):
     class Meta:
         model = Workspace
-        fields = ('id', 'name', 'type', 'owner', 'created_at', 'use_llm_sentiment_analysis')
+        fields = (
+            'id', 'name', 'type', 'owner', 'created_at', 
+            'use_llm_sentiment_analysis',
+            't1_max_age_hours', 't1_interval_hours',
+            't2_max_age_hours', 't2_interval_hours',
+            't3_max_age_hours', 't3_interval_hours',
+            'proposal_theme', 'proposal_primary_color', 'proposal_font_style', 'proposal_show_watermark',
+            'report_theme', 'report_primary_color', 'report_font_style', 'report_show_watermark'
+        )
         read_only_fields = ('owner',)
+
+
+class AICreditUsageSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = AICreditUsage
+        fields = ('id', 'feature', 'model_name', 'prompt_tokens', 'completion_tokens', 'total_tokens', 'cost', 'metadata', 'used_at')
+
 
 
 class BrandSerializer(serializers.ModelSerializer):
@@ -45,17 +60,22 @@ class RegisterSerializer(serializers.ModelSerializer):
         
         email = validated_data['email']
         base_username = email.split('@')[0]
-        username = base_username
-        # Ensure uniqueness by appending a short random suffix if needed
-        while User.objects.filter(username=username).exists():
-            username = f"{base_username}_{uuid.uuid4().hex[:6]}"
+        from django.db import IntegrityError
         
-        user = User.objects.create_user(
-            username=username,
-            email=email,
-            password=password,
-            role=validated_data.get('role', User.Roles.ADMIN)
-        )
+        max_retries = 5
+        for i in range(max_retries):
+            username = f"{base_username}_{uuid.uuid4().hex[:6]}"
+            try:
+                user = User.objects.create_user(
+                    username=username,
+                    email=email,
+                    password=password,
+                    role=validated_data.get('role', User.Roles.ADMIN)
+                )
+                break
+            except IntegrityError:
+                if i == max_retries - 1:
+                    raise
 
         # Automatically create the first workspace for the user
         workspace = Workspace.objects.create(

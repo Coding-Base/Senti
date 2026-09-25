@@ -1,21 +1,21 @@
-@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400;1,600&family=Outfit:wght@400;500;600;700;800;900&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,600;0,700;0,800;1,400&display=swap");
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Plus Jakarta Sans", sans-serif;
-  --font-display: "Outfit", sans-serif;
+  --font-sans: "Inter", sans-serif;
+  --font-display: "Playfair Display", serif;
 
   /* Premium Obsidian & Amethyst Color Palette */
-  --color-brand-bg: #07070f;
-  --color-brand-card: #0e0d1b;
-  --color-brand-border: #1b182f;
+  --color-brand-bg: #030303;
+  --color-brand-card: #0c0c0e;
+  --color-brand-border: #18181b;
 
   /* Vibrant Electric Violet Primary Accents */
   --color-brand-primary: #8b5cf6;
   --color-brand-primary-hover: #a78bfa;
 
-  --color-brand-text: #f5f3ff;
-  --color-brand-muted: #8e8aa7;
+  --color-brand-text: #f4f4f5;
+  --color-brand-muted: #71717a;
 
   /* Soft Sentiment Indicators */
   --color-sentiment-pos: #10b981;
@@ -29,8 +29,8 @@
 }
 
 :root {
-  --background: #07070f;
-  --foreground: #f5f3ff;
+  --background: #030303;
+  --foreground: #f4f4f5;
   font-size: var(--font-size-sm);
 }
 
@@ -44,8 +44,8 @@ body {
 
   /* Amethyst & Indigo Ambient Radial Gradients */
   background-image:
-    radial-gradient(at 0% 0%, rgba(139, 92, 246, 0.08) 0px, transparent 50%),
-    radial-gradient(at 100% 0%, rgba(99, 102, 241, 0.05) 0px, transparent 50%);
+    radial-gradient(at 0% 0%, rgba(139, 92, 246, 0.05) 0px, transparent 50%),
+    radial-gradient(at 100% 0%, rgba(99, 102, 241, 0.03) 0px, transparent 50%);
   background-attachment: fixed;
 }
 
@@ -64,10 +64,10 @@ h6 {
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #07070f;
+  background: #030303;
 }
 ::-webkit-scrollbar-thumb {
-  background: #1b182f;
+  background: #18181b;
   border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
@@ -83,22 +83,22 @@ h6 {
 
 /* Light Theme Overrides */
 html.light {
-  --background: #f8fafc;
-  --foreground: #0f172a;
+  --background: #f4f4f5;
+  --foreground: #09090b;
 
-  --color-brand-bg: #f8fafc;
+  --color-brand-bg: #f4f4f5;
   --color-brand-card: #ffffff;
-  --color-brand-border: #e2e8f0;
+  --color-brand-border: #e4e4e7;
 
   --color-brand-primary: #7c3aed;
   --color-brand-primary-hover: #6d28d9;
 
-  --color-brand-text: #0f172a;
-  --color-brand-muted: #64748b;
+  --color-brand-text: #09090b;
+  --color-brand-muted: #71717a;
 
-  --color-glass-white-5: rgba(15, 23, 42, 0.02);
-  --color-glass-white-10: rgba(15, 23, 42, 0.04);
-  --color-glass-white-20: rgba(15, 23, 42, 0.08);
+  --color-glass-white-5: rgba(9, 9, 11, 0.01);
+  --color-glass-white-10: rgba(9, 9, 11, 0.02);
+  --color-glass-white-20: rgba(9, 9, 11, 0.04);
 }
 
 html.light body {

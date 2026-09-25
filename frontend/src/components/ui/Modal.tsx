@@ -6,6 +6,7 @@ interface ModalProps {
   onClose: () => void;
   title: string;
   children: React.ReactNode;
+  maxWidth?: string;
 }
 
 export const Modal: React.FC<ModalProps> = ({
@@ -13,6 +14,7 @@ export const Modal: React.FC<ModalProps> = ({
   onClose,
   title,
   children,
+  maxWidth = 'max-w-md',
 }) => {
   if (!isOpen) return null;
 
@@ -25,7 +27,7 @@ export const Modal: React.FC<ModalProps> = ({
       />
 
       {/* Content */}
-      <div className="relative bg-brand-card border border-brand-border rounded-xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto z-10 transition-transform transform scale-100">
+      <div className={`relative bg-brand-card border border-brand-border rounded-xl shadow-2xl w-full ${maxWidth} max-h-[90vh] overflow-y-auto z-10 transition-transform transform scale-100`}>
         {/* Header */}
         <div className="flex items-center justify-between p-5 border-b border-brand-border">
           <h3 className="text-lg font-bold text-brand-text">{title}</h3>

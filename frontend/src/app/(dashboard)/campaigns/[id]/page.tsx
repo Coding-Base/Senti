@@ -41,6 +41,7 @@ import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { SentimentGauge } from '@/components/sentiment/SentimentGauge';
 import { api, BASE_URL } from '@/lib/api';
+import { useToastStore } from '@/stores/toastStore';
 import { 
   Campaign, 
   TrackedPost, 
@@ -70,6 +71,7 @@ export default function CampaignDetail() {
   const { id } = useParams();
   const router = useRouter();
   const { token, activeWorkspace } = useAuthStore();
+  const { addToast } = useToastStore();
 
   const [activeTab, setActiveTab] = useState<'proposal' | 'execution' | 'analytics'>('execution');
   const [hasSetDefaultTab, setHasSetDefaultTab] = useState(false);
@@ -84,6 +86,37 @@ export default function CampaignDetail() {
   const [isTogglingStatus, setIsTogglingStatus] = useState(false);
   const [isApproving, setIsApproving] = useState(false);
   const [isCompilingReport, setIsCompilingReport] = useState(false);
+
+  // Combobox filters
+  const [postTrackingFilter, setPostTrackingFilter] = useState('all');
+  const [contentLevelFilter, setContentLevelFilter] = useState('all');
+  const [sentimentLevelFilter, setSentimentLevelFilter] = useState('all');
+  const [creatorPerformanceFilter, setCreatorPerformanceFilter] = useState('all');
+
+  // Sentiment comments modal state
+  const [sentimentModalOpen, setSentimentModalOpen] = useState(false);
+  const [sentimentModalInfluencerId, setSentimentModalInfluencerId] = useState<string>('all');
+  const [sentimentModalType, setSentimentModalType] = useState<'POS' | 'NEG'>('POS');
+  const [sentimentModalComments, setSentimentModalComments] = useState<Record<string, any[]>>({ IG: [], TT: [], X: [] });
+  const [isLoadingSentimentModalComments, setIsLoadingSentimentModalComments] = useState(false);
+
+  const openSentimentModal = async (influencerId: string, sentiment: 'POS' | 'NEG') => {
+    setSentimentModalInfluencerId(influencerId);
+    setSentimentModalType(sentiment);
+    setSentimentModalOpen(true);
+    setIsLoadingSentimentModalComments(true);
+    try {
+      const data = await api.get<any>(`/campaigns/${id}/influencer_sentiment_comments/`, {
+        params: { influencer_id: influencerId, sentiment }
+      });
+      setSentimentModalComments(data || { IG: [], TT: [], X: [] });
+    } catch (err) {
+      console.error('Failed to load sentiment comments:', err);
+      setSentimentModalComments({ IG: [], TT: [], X: [] });
+    } finally {
+      setIsLoadingSentimentModalComments(false);
+    }
+  };
 
   // Link capture modal state
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -316,8 +349,9 @@ export default function CampaignDetail() {
       await api.post(`/campaigns/${id}/approve/`, {});
       await loadCampaign();
       setActiveTab('execution');
+      addToast("Proposal approved successfully! Campaign is now active.", 'success');
     } catch (err: any) {
-      alert(err.message || "Failed to approve proposal and transition stage.");
+      addToast(err.message || "Failed to approve proposal and transition stage.", 'error');
     } finally {
       setIsApproving(false);
     }
@@ -406,10 +440,10 @@ export default function CampaignDetail() {
       const data = await api.post<Campaign>(`/campaigns/${id}/generate_insights/`, {});
       setCampaign(data);
       setLlmCreatorsAnalysis(data.llm_creators_analysis || []);
-      alert('AI qualitative insights generated successfully!');
+      addToast('AI qualitative insights generated successfully!', 'success');
     } catch (err) {
       console.error('Failed to generate insights:', err);
-      alert('Failed to generate AI insights.');
+      addToast('Failed to generate AI insights.', 'error');
     } finally {
       setIsGeneratingInsights(false);
     }
@@ -445,10 +479,10 @@ export default function CampaignDetail() {
         });
       }
       setCampaign(data);
-      alert('AI qualitative insights updated successfully!');
+      addToast('AI qualitative insights updated successfully!', 'success');
     } catch (err) {
       console.error('Failed to update insights:', err);
-      alert('Failed to save insights.');
+      addToast('Failed to save insights.', 'error');
     } finally {
       setIsSavingInsights(false);
     }
@@ -459,10 +493,10 @@ export default function CampaignDetail() {
     try {
       const data = await api.post<Campaign>(`/campaigns/${id}/generate_execution_insights/`, {});
       setCampaign(data);
-      alert('AI execution insights generated successfully!');
+      addToast('AI execution insights generated successfully!', 'success');
     } catch (err) {
       console.error('Failed to generate execution insights:', err);
-      alert('Failed to generate AI execution insights.');
+      addToast('Failed to generate AI execution insights.', 'error');
     } finally {
       setIsGeneratingExecInsights(false);
     }
@@ -494,10 +528,10 @@ export default function CampaignDetail() {
         });
       }
       setCampaign(data);
-      alert('AI execution insights updated successfully!');
+      addToast('AI execution insights updated successfully!', 'success');
     } catch (err) {
       console.error('Failed to update execution insights:', err);
-      alert('Failed to save execution insights.');
+      addToast('Failed to save execution insights.', 'error');
     } finally {
       setIsSavingExecInsights(false);
     }
@@ -541,10 +575,11 @@ export default function CampaignDetail() {
               clearInterval(pollInterval);
               setIsCompilingReport(false);
               window.open(`${BASE_URL}/reports/${report.id}/download/?token=${token || ''}`, '_blank');
+              addToast('PDF report compiled successfully! Opening download...', 'success');
             } else if (statusRes.status === 'FAILED' || attempts >= maxAttempts) {
               clearInterval(pollInterval);
               setIsCompilingReport(false);
-              alert('PDF compilation completed with fallback or timeout. Check Reports folder in backend.');
+              addToast('PDF compilation completed with fallback. Check Reports folder in backend.', 'info');
             }
           } catch (e) {
             clearInterval(pollInterval);
@@ -555,7 +590,7 @@ export default function CampaignDetail() {
     } catch (err) {
       console.error('Failed to compile PDF report:', err);
       setIsCompilingReport(false);
-      alert('PDF compilation failed. Report HTML backup remains available in server logs.');
+      addToast('PDF compilation failed. Report HTML backup remains available in server logs.', 'error');
     }
   };
 
@@ -629,6 +664,61 @@ export default function CampaignDetail() {
   const hasSentiment = totalSentiment > 0;
   const hasEngagement = totalViews > 0 || totalLikes > 0 || totalCommentsCount > 0;
 
+  // --- Computed data for the 5 execution dashboard sections ---
+  const influencerList = (campaign.campaign_influencers || []).map((ci: any) => ({
+    id: ci.influencer?.id,
+    name: ci.influencer?.display_name || 'Unknown',
+  }));
+
+  const followersPool = (campaign.campaign_influencers || []).reduce((sum: number, ci: any) => sum + (ci.influencer?.total_followers || 0), 0);
+  const totalEngagement = totalLikes + totalCommentsCount + totalShares;
+  const actualObservedAAR = followersPool > 0 ? Math.min(100, (totalViews / followersPool) * 100) : 0;
+  const actualObservedCR = totalViews > 0 ? (totalEngagement / totalViews) * 100 : 0;
+  const actualObservedRE = Math.sqrt(actualObservedAAR * actualObservedCR);
+
+  // Section 1 & 3: Filtered posts
+  const filteredTrackingPosts = allPosts.filter((post: any) => {
+    if (postTrackingFilter === 'all') return true;
+    return String(post.creator_id) === postTrackingFilter;
+  });
+  const filteredContentPosts = allPosts.filter((post: any) => {
+    if (contentLevelFilter === 'all') return true;
+    return String(post.creator_id) === contentLevelFilter;
+  });
+
+  // Section 4: Sentiment stats per influencer
+  const sentimentStats = (campaign.campaign_influencers || []).map((ci: any) => {
+    const ciPosts: any[] = ci.tracked_posts || [];
+    const pos = ciPosts.reduce((s: number, p: any) => s + (p.sentiment_positive || 0), 0);
+    const neu = ciPosts.reduce((s: number, p: any) => s + (p.sentiment_neutral || 0), 0);
+    const neg = ciPosts.reduce((s: number, p: any) => s + (p.sentiment_negative || 0), 0);
+    const views = ciPosts.reduce((s: number, p: any) => s + (p.views || 0), 0);
+    const comments = ciPosts.reduce((s: number, p: any) => s + (p.comments_count || 0), 0);
+    return { influencerId: ci.influencer?.id, name: ci.influencer?.display_name || 'Unknown', pos, neu, neg, views, comments };
+  });
+  const filteredSentimentStats = sentimentStats.filter((stat: any) => {
+    if (sentimentLevelFilter === 'all') return true;
+    return String(stat.influencerId) === sentimentLevelFilter;
+  });
+
+  // Section 5: Creator performance stats
+  const creatorPerformanceStats = (campaign.campaign_influencers || []).map((ci: any) => {
+    const ciPosts: any[] = ci.tracked_posts || [];
+    const postsCount = ciPosts.length;
+    const views = ciPosts.reduce((s: number, p: any) => s + (p.views || 0), 0);
+    const likes = ciPosts.reduce((s: number, p: any) => s + (p.likes || 0), 0);
+    const comments = ciPosts.reduce((s: number, p: any) => s + (p.comments_count || 0), 0);
+    const shares = ciPosts.reduce((s: number, p: any) => s + (p.shares || 0), 0);
+    const saves = ciPosts.reduce((s: number, p: any) => s + (p.saves || 0), 0);
+    const retweets = ciPosts.reduce((s: number, p: any) => s + (p.retweets || 0), 0);
+    const engagement = likes + comments + shares + saves + retweets;
+    return { influencerId: ci.influencer?.id, name: ci.influencer?.display_name || 'Unknown', postsCount, engagement, views, shares, saves };
+  });
+  const filteredCreatorPerformance = creatorPerformanceStats.filter((stat: any) => {
+    if (creatorPerformanceFilter === 'all') return true;
+    return String(stat.influencerId) === creatorPerformanceFilter;
+  });
+
   return (
     <div className="space-y-8 max-w-7xl mx-auto pb-20">
       {/* Back navigation */}
@@ -697,6 +787,16 @@ export default function CampaignDetail() {
               <Play size={14} className="fill-current" /> Resume Live Monitoring
             </Button>
           ) : null}
+
+          {campaign.status !== 'PROPOSAL' && (
+            <Button
+              variant="secondary"
+              onClick={() => router.push(`/campaigns/${campaign.id}/report-preview`)}
+              className="bg-brand-primary/10 hover:bg-brand-primary/20 text-brand-primary border-brand-primary/30 font-extrabold text-xs py-2.5 px-4 inline-flex items-center gap-2"
+            >
+              <Eye size={14} /> Preview Campaign Report
+            </Button>
+          )}
 
           <Button 
             variant="secondary"
@@ -1167,7 +1267,7 @@ export default function CampaignDetail() {
             <Card className="p-5 bg-brand-card border border-brand-border rounded-2xl shadow-sm flex flex-col justify-between items-center text-center">
               <span className="text-xxs font-black text-brand-muted uppercase tracking-wider mb-1">Lexicon Net Sentiment</span>
               <SentimentGauge positive={totalPos} neutral={totalNeu} negative={totalNeg} />
-              <span className="text-[11px] text-brand-muted font-semibold mt-1">English & Pidgin Lexicon AI</span>
+              <span className="text-[11px] text-brand-muted font-semibold mt-1">English & Pidgin Lexicon Analysis</span>
             </Card>
 
             {/* Campaign CR vs Benchmark CR */}
@@ -1199,7 +1299,7 @@ export default function CampaignDetail() {
                   {allPosts.length}
                 </span>
                 <span className="text-xxs text-emerald-400 font-extrabold flex items-center gap-1 mt-1">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping inline-block" /> Active Celery Workers Monitored
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping inline-block" /> Active Scraper Monitored
                 </span>
               </div>
               <span className="text-[11px] text-brand-muted font-bold pt-2 border-t border-brand-border/60">Auditing likes, comments & shares</span>
@@ -1222,7 +1322,7 @@ export default function CampaignDetail() {
             {/* Sentiment Distribution Pie */}
             <ChartWrapper
               title="Audited Comments Sentiment Breakdown"
-              subtitle={hasSentiment ? 'NLP breakdown across all live deliverables' : 'Sample data — capture post URLs to activate AI'}
+              subtitle={hasSentiment ? 'NLP breakdown across all live deliverables' : 'Sample data — capture post URLs to activate live auditing'}
               height={290}
             >
               <ResponsiveContainer width="100%" height={290}>
@@ -1238,25 +1338,30 @@ export default function CampaignDetail() {
                     stroke="#0E0D1B"
                     strokeWidth={2}
                   >
-                    {sentimentPieData.map((_, index) => (
-                      <Cell key={`cell-${index}`} fill={SENTIMENT_COLORS[index % SENTIMENT_COLORS.length]} />
+                    {sentimentPieData.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={SENTIMENT_COLORS[index]} />
                     ))}
                   </Pie>
                   <Tooltip {...chartTooltipStyle} />
-                  <Legend iconType="circle" wrapperStyle={{ fontSize: '11px', color: '#8E8AA7', fontWeight: 700 }} />
+                  <Legend 
+                    verticalAlign="bottom" 
+                    height={36} 
+                    iconType="circle"
+                    formatter={(value) => <span className="text-xs font-extrabold text-brand-text/90 ml-1">{value}</span>}
+                  />
                 </PieChart>
               </ResponsiveContainer>
             </ChartWrapper>
 
-            {/* Engagement Overview Bar Chart */}
+            {/* Live Engagement Volume */}
             <ChartWrapper
-              title="Interaction Volume & Deliverable Types"
-              subtitle={hasEngagement ? 'Verified totals across all tracked posts' : 'Sample data — capture post URLs to activate'}
+              title="Audited Engagement Distribution"
+              subtitle="Live volume across tracked deliverable URLs"
               height={290}
             >
               <ResponsiveContainer width="100%" height={290}>
-                <BarChart data={engagementBarData} margin={{ top: 15, right: 10, left: -10, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#2A244D" vertical={false} />
+                <BarChart data={engagementBarData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#2D2B3F" vertical={false} />
                   <XAxis dataKey="name" tick={{ fill: '#8E8AA7', fontSize: 11, fontWeight: 700 }} axisLine={false} tickLine={false} />
                   <YAxis tick={{ fill: '#8E8AA7', fontSize: 11, fontWeight: 700 }} axisLine={false} tickLine={false} />
                   <Tooltip {...chartTooltipStyle} />
@@ -1270,17 +1375,17 @@ export default function CampaignDetail() {
             </ChartWrapper>
           </div>
 
-          {/* AI Campaign Performance Audit (Stage 2 execution insights) */}
+          {/* Campaign Performance Insights (Stage 2 execution insights) */}
           {activeWorkspace?.use_llm_sentiment_analysis && (
             <Card className="p-6 bg-brand-card border border-brand-border rounded-2xl space-y-6 shadow-md">
               <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-brand-border/60 pb-4">
                 <div className="space-y-1">
                   <h3 className="text-base font-extrabold text-brand-text flex items-center gap-2">
                     <Sparkles className="text-emerald-400 fill-emerald-400/10" size={18} />
-                    AI Campaign Performance Audit
+                    Campaign Performance Insights
                   </h3>
                   <p className="text-xxs text-brand-muted font-medium">
-                    LLM-empowered qualitative analysis of active campaign performance and audience reception.
+                    Qualitative analysis of active campaign performance and audience reception.
                   </p>
                 </div>
                 <div className="flex items-center gap-3">
@@ -1404,114 +1509,84 @@ export default function CampaignDetail() {
             </Card>
           )}
 
-          {/* Deliverables table */}
+          {/* =================== SECTION 1: SPONSORED POST TRACKING =================== */}
           <Card className="p-0 overflow-hidden bg-brand-card border border-brand-border rounded-2xl shadow-md">
-            <div className="p-5 border-b border-brand-border flex items-center justify-between">
+            <div className="p-5 border-b border-brand-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <h3 className="text-base font-extrabold text-brand-text">Tracked Sponsored Deliverables</h3>
-                <p className="text-xxs text-brand-muted mt-0.5">Live monitoring of individual sponsor posts against organic baseline benchmarks.</p>
+                <h3 className="text-base font-extrabold text-brand-text">1. Sponsored Post Tracking</h3>
+                <p className="text-xxs text-brand-muted mt-0.5">Live metrics of individual campaign posts with engagement breakdown.</p>
               </div>
-              <Button 
-                onClick={() => setIsModalOpen(true)}
-                variant="secondary" 
-                className="py-1.5 px-3 text-xxs font-black uppercase tracking-wider border-brand-primary text-brand-primary hover:bg-brand-primary hover:text-white transition-all"
-              >
-                + Add Post URL
-              </Button>
+              <div className="flex items-center gap-3">
+                <select
+                  value={postTrackingFilter}
+                  onChange={(e) => setPostTrackingFilter(e.target.value)}
+                  className="bg-brand-bg border border-brand-border text-brand-text text-xs rounded-xl px-3 py-1.5 font-bold focus:outline-none focus:border-brand-primary"
+                >
+                  <option value="all">All Creators</option>
+                  {influencerList.map((inf: any) => (
+                    <option key={inf.id} value={inf.id}>{inf.name}</option>
+                  ))}
+                </select>
+                <Button
+                  onClick={() => setIsModalOpen(true)}
+                  variant="secondary"
+                  className="py-1.5 px-3 text-xxs font-black uppercase tracking-wider border-brand-primary text-brand-primary hover:bg-brand-primary hover:text-white transition-all"
+                >
+                  + Add Post URL
+                </Button>
+              </div>
             </div>
 
-            {allPosts.length === 0 ? (
+            {filteredTrackingPosts.length === 0 ? (
               <div className="text-center py-16 text-brand-muted space-y-2">
-                <p className="text-sm font-extrabold text-brand-text">No sponsored posts captured yet for execution tracking.</p>
-                <p className="text-xs text-brand-muted">Click &quot;Capture Deliverable Link&quot; above to begin live Celery scraping & Lexicon NLP auditing.</p>
+                <p className="text-sm font-extrabold text-brand-text">No sponsored posts captured yet.</p>
+                <p className="text-xs text-brand-muted">Click &quot;+ Add Post URL&quot; above to begin live tracking.</p>
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-brand-border text-brand-muted uppercase tracking-wider text-xxs font-black bg-brand-bg/80">
-                      <th className="py-4 px-6 font-medium">Creator</th>
+                      <th className="py-4 px-6 font-medium">Post</th>
+                      <th className="py-4 px-4 font-medium">Creator</th>
                       <th className="py-4 px-4 font-medium">Platform</th>
-                      <th className="py-4 px-4 font-medium">Post URL</th>
-                      <th className="py-4 px-4 font-medium text-right">Views</th>
-                      <th className="py-4 px-4 font-medium text-right">Likes</th>
-                      <th className="py-4 px-4 font-medium text-right">Comments</th>
-                      <th className="py-4 px-4 font-medium text-center">Lexicon Sentiment</th>
-                      <th className="py-4 px-6 font-medium text-center">Benchmark Compare</th>
+                      <th className="py-4 px-4 font-medium">Date</th>
+                      <th className="py-4 px-4 font-medium text-right">Reach (Views)</th>
+                      <th className="py-4 px-4 font-medium text-right">Engagement</th>
+                      <th className="py-4 px-4 font-medium text-right">ER %</th>
+                      <th className="py-4 px-6 font-medium text-center">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-brand-border/60">
-                    {allPosts.map((p) => {
-                      const posCount = p.sentiment_positive || 0;
-                      const negCount = p.sentiment_negative || 0;
-                      const totalSent = posCount + negCount;
-                      const posPct = totalSent > 0 ? Math.round((posCount / totalSent) * 100) : 0;
-                      const avatarSrc = `${BASE_URL}/influencers/${p.creator_id || 1}/avatar/`;
-
+                    {filteredTrackingPosts.map((p: any) => {
+                      const totalPostEng = (p.likes || 0) + (p.comments_count || 0) + (p.shares || 0) + (p.saves || 0) + (p.retweets || 0);
+                      const postER = p.views > 0 ? ((totalPostEng / p.views) * 100) : 0;
                       return (
                         <tr key={p.id} className="hover:bg-brand-bg/60 transition-colors">
-                          <td className="py-4 px-6 whitespace-nowrap font-extrabold text-brand-text">
-                            <div className="flex items-center gap-2.5">
-                              <div className="w-7 h-7 rounded-full overflow-hidden bg-brand-border flex-shrink-0 shadow-inner">
-                                <img src={avatarSrc} alt={p.creator_name} className="w-full h-full object-cover" onError={(e) => {
-                                  (e.target as HTMLImageElement).src = `https://ui-avatars.com/api/?name=${encodeURIComponent(p.creator_name)}&background=1e1e2d&color=fff&size=150`;
-                                }} />
-                              </div>
-                              <span className="truncate max-w-[150px]">{p.creator_name}</span>
-                            </div>
-                          </td>
-
-                          <td className="py-4 px-4 whitespace-nowrap">
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xxs font-black uppercase bg-brand-bg border border-brand-border">
-                              {p.platform === 'IG' ? (
-                                <><Image src="/instagram.png" alt="IG" width={13} height={13} /> Instagram</>
-                              ) : p.platform === 'TT' ? (
-                                <><Image src="/tiktok.png" alt="TT" width={13} height={13} /> TikTok</>
-                              ) : (
-                                <><Image src="/twitter.png" alt="X" width={13} height={13} /> Twitter/X</>
-                              )}
-                            </span>
-                          </td>
-
-                          <td className="py-4 px-4 whitespace-nowrap">
-                            <a 
-                              href={p.post_url} 
-                              target="_blank" 
-                              rel="noopener noreferrer"
-                              className="text-brand-primary hover:underline inline-flex items-center gap-1 font-bold text-xs max-w-[180px] truncate"
-                            >
-                              <ExternalLink size={13} className="flex-shrink-0" />
-                              {p.post_url}
+                          <td className="py-4 px-6 whitespace-nowrap">
+                            <a href={p.post_url} target="_blank" rel="noopener noreferrer" className="text-brand-primary hover:underline inline-flex items-center gap-1 font-bold text-xs max-w-[180px] truncate">
+                              <ExternalLink size={13} className="flex-shrink-0" /> Post Link
                             </a>
                           </td>
-
-                          <td className="py-4 px-4 text-right font-mono font-black text-brand-text whitespace-nowrap">{p.views?.toLocaleString() || '0'}</td>
-                          <td className="py-4 px-4 text-right font-mono font-black text-emerald-400 whitespace-nowrap">{p.likes?.toLocaleString() || '0'}</td>
-                          <td className="py-4 px-4 text-right font-mono font-black text-brand-primary whitespace-nowrap">{p.comments_count?.toLocaleString() || '0'}</td>
-                          
-                          <td className="py-4 px-4 text-center whitespace-nowrap">
-                            {totalSent > 0 ? (
-                              <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xxs font-black font-mono border ${
-                                posPct >= 70 ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30' : 
-                                posPct >= 40 ? 'bg-amber-500/20 text-amber-400 border-amber-500/30' : 
-                                'bg-rose-500/20 text-rose-400 border-rose-500/30'
-                              }`}>
-                                {posPct}% Pos Ratio
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xxs font-black font-mono bg-brand-bg text-brand-muted border border-brand-border">
-                                No Audited Comments
-                              </span>
-                            )}
+                          <td className="py-4 px-4 whitespace-nowrap font-extrabold text-brand-text">{p.creator_name}</td>
+                          <td className="py-4 px-4 whitespace-nowrap">
+                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xxs font-bold uppercase bg-brand-bg border border-brand-border">
+                              {p.platform === 'IG' ? 'Instagram' : p.platform === 'TT' ? 'TikTok' : 'Twitter/X'}
+                            </span>
                           </td>
-
+                          <td className="py-4 px-4 whitespace-nowrap text-brand-muted font-mono text-xxs">
+                            {p.published_at ? new Date(p.published_at).toLocaleDateString() : new Date(p.created_at).toLocaleDateString()}
+                          </td>
+                          <td className="py-4 px-4 text-right font-mono font-black text-brand-text">{(p.views || 0).toLocaleString()}</td>
+                          <td className="py-4 px-4 text-right font-mono text-brand-muted whitespace-nowrap text-xxs">
+                            <span className="text-brand-text font-bold">{(p.likes || 0).toLocaleString()}</span> likes<br/>
+                            <span className="text-brand-text font-bold">{(p.comments_count || 0).toLocaleString()}</span> comments<br/>
+                            <span className="text-brand-text font-bold">{(p.shares || 0).toLocaleString()}</span> shares &bull; <span className="text-brand-text font-bold">{(p.saves || 0).toLocaleString()}</span> saves
+                          </td>
+                          <td className="py-4 px-4 text-right font-mono font-black text-emerald-400">{postER.toFixed(2)}%</td>
                           <td className="py-4 px-6 text-center whitespace-nowrap">
-                            <Button 
-                              variant="secondary" 
-                              onClick={() => setSelectedPostIdForCompare(p.id)}
-                              className="py-1 px-3 text-xxs font-black uppercase tracking-wider border-brand-border hover:border-purple-500 hover:text-purple-300 transition-colors shadow-sm"
-                            >
-                              Compare vs Organic
+                            <Button variant="secondary" onClick={() => setSelectedPostIdForCompare(p.id)} className="py-1 px-2.5 text-xxs font-black uppercase tracking-wider border-brand-border hover:border-purple-500 hover:text-purple-300 transition-colors shadow-sm">
+                              Compare
                             </Button>
                           </td>
                         </tr>
@@ -1523,29 +1598,247 @@ export default function CampaignDetail() {
             )}
           </Card>
 
-          {/* Recent Lexicon Comments */}
+          {/* =================== SECTION 2: CAMPAIGN-LEVEL PERFORMANCE =================== */}
+          <Card className="p-6 bg-brand-card border border-brand-border rounded-2xl shadow-md space-y-4">
+            <div>
+              <h3 className="text-base font-extrabold text-brand-text">2. Campaign-Level Performance</h3>
+              <p className="text-xxs text-brand-muted mt-0.5">Side-by-side comparison of proposal projections vs live actual campaign outcomes.</p>
+            </div>
+            <div className="overflow-x-auto rounded-xl border border-brand-border">
+              <table className="w-full text-left border-collapse text-xs bg-brand-bg/40">
+                <thead>
+                  <tr className="border-b border-brand-border text-brand-muted uppercase text-xxs font-black bg-brand-bg/80">
+                    <th className="p-4">Performance KPI</th>
+                    <th className="p-4 text-right">Proposed</th>
+                    <th className="p-4 text-right">Actual</th>
+                    <th className="p-4 text-right">Variance</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-brand-border/60">
+                  {[
+                    { label: 'Audience Reach (Followers)', proposed: campaign.estimated_reach || 0, actual: followersPool, fmt: 'num' },
+                    { label: 'Total Views / Impressions', proposed: campaign.estimated_views || 0, actual: totalViews, fmt: 'num' },
+                    { label: 'Gross Interactions (Engagement)', proposed: campaign.estimated_engagement || 0, actual: totalEngagement, fmt: 'num' },
+                    { label: 'Audience Activity Rate (AAR)', proposed: campaign.estimated_aar || 0, actual: actualObservedAAR, fmt: 'pct' },
+                    { label: 'Content Resonance (CR)', proposed: campaign.estimated_cr || 0, actual: actualObservedCR, fmt: 'pct' },
+                    { label: 'Resonance Efficiency (RE)', proposed: campaign.estimated_re || 0, actual: actualObservedRE, fmt: 'pct' },
+                  ].map((row, i) => {
+                    const diff = row.actual - row.proposed;
+                    const isPositive = diff >= 0;
+                    return (
+                      <tr key={i} className="hover:bg-brand-bg/60 transition-colors">
+                        <td className="p-4 font-bold text-brand-text">{row.label}</td>
+                        <td className="p-4 text-right font-mono text-brand-muted">{row.fmt === 'pct' ? `${Number(row.proposed).toFixed(2)}%` : Number(row.proposed).toLocaleString()}</td>
+                        <td className="p-4 text-right font-mono font-bold text-brand-text">{row.fmt === 'pct' ? `${row.actual.toFixed(2)}%` : row.actual.toLocaleString()}</td>
+                        <td className={`p-4 text-right font-mono font-bold ${isPositive ? 'text-emerald-400' : 'text-rose-400'}`}>
+                          {isPositive ? '+' : ''}{row.fmt === 'pct' ? `${diff.toFixed(2)}%` : diff.toLocaleString()}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+
+          {/* =================== SECTION 3: CONTENT-LEVEL ANALYSIS =================== */}
           <Card className="p-0 overflow-hidden bg-brand-card border border-brand-border rounded-2xl shadow-md">
             <div className="p-5 border-b border-brand-border flex items-center justify-between">
               <div>
-                <h3 className="text-base font-extrabold text-brand-text">Live Lexicon Comment Stream</h3>
-                <p className="text-xxs text-brand-muted mt-0.5">Real-time comments categorized by English & Pidgin Lexicon models.</p>
+                <h3 className="text-base font-extrabold text-brand-text">3. Content-Level Evaluations</h3>
+                <p className="text-xxs text-brand-muted mt-0.5">Evaluation of all individual posts across X, TikTok, and Instagram.</p>
+              </div>
+              <select
+                value={contentLevelFilter}
+                onChange={(e) => setContentLevelFilter(e.target.value)}
+                className="bg-brand-bg border border-brand-border text-brand-text text-xs rounded-xl px-3 py-1.5 font-bold focus:outline-none focus:border-brand-primary"
+              >
+                <option value="all">All Creators</option>
+                {influencerList.map((inf: any) => (
+                  <option key={inf.id} value={inf.id}>{inf.name}</option>
+                ))}
+              </select>
+            </div>
+            {filteredContentPosts.length === 0 ? (
+              <div className="text-center py-16 text-brand-muted text-xs font-bold">No content items match this filter.</div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-brand-border text-brand-muted uppercase tracking-wider text-xxs font-black bg-brand-bg/80">
+                      <th className="py-4 px-6 font-medium">Influencer</th>
+                      <th className="py-4 px-4 font-medium">Platform</th>
+                      <th className="py-4 px-4 font-medium">Post URL</th>
+                      <th className="py-4 px-4 font-medium">Date Posted</th>
+                      <th className="py-4 px-4 text-right font-medium">Views</th>
+                      <th className="py-4 px-4 text-right font-medium">Likes</th>
+                      <th className="py-4 px-4 text-right font-medium">Comments</th>
+                      <th className="py-4 px-4 text-right font-medium">Shares</th>
+                      <th className="py-4 px-4 text-right font-medium">Saves</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-brand-border/60">
+                    {filteredContentPosts.map((p: any) => (
+                      <tr key={p.id} className="hover:bg-brand-bg/60 transition-colors">
+                        <td className="py-4 px-6 font-extrabold text-brand-text">{p.creator_name}</td>
+                        <td className="py-4 px-4">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xxs font-black uppercase bg-brand-bg border border-brand-border">
+                            {p.platform === 'IG' ? 'Instagram' : p.platform === 'TT' ? 'TikTok' : 'Twitter/X'}
+                          </span>
+                        </td>
+                        <td className="py-4 px-4">
+                          <a href={p.post_url} target="_blank" rel="noopener noreferrer" className="text-brand-primary hover:underline inline-flex items-center gap-1 font-bold text-xs max-w-[200px] truncate">
+                            <ExternalLink size={12} className="flex-shrink-0" /> {p.post_url}
+                          </a>
+                        </td>
+                        <td className="py-4 px-4 text-brand-muted font-mono text-xxs">{p.published_at ? new Date(p.published_at).toLocaleDateString() : new Date(p.created_at).toLocaleDateString()}</td>
+                        <td className="py-4 px-4 text-right font-mono font-black text-brand-text">{(p.views || 0).toLocaleString()}</td>
+                        <td className="py-4 px-4 text-right font-mono font-bold text-brand-text">{(p.likes || 0).toLocaleString()}</td>
+                        <td className="py-4 px-4 text-right font-mono font-bold text-brand-text">{(p.comments_count || 0).toLocaleString()}</td>
+                        <td className="py-4 px-4 text-right font-mono text-brand-muted">{(p.shares || 0).toLocaleString()}</td>
+                        <td className="py-4 px-4 text-right font-mono text-brand-muted">{(p.saves || 0).toLocaleString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+
+          {/* =================== SECTION 4: SENTIMENT-LEVEL ANALYSIS =================== */}
+          <Card className="p-0 overflow-hidden bg-brand-card border border-brand-border rounded-2xl shadow-md">
+            <div className="p-5 border-b border-brand-border flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-extrabold text-brand-text">4. Sentiment-Level Analysis</h3>
+                <p className="text-xxs text-brand-muted mt-0.5">Click Positive or Negative counts to drill down into sample comments per platform.</p>
+              </div>
+              <select
+                value={sentimentLevelFilter}
+                onChange={(e) => setSentimentLevelFilter(e.target.value)}
+                className="bg-brand-bg border border-brand-border text-brand-text text-xs rounded-xl px-3 py-1.5 font-bold focus:outline-none focus:border-brand-primary"
+              >
+                <option value="all">All Creators</option>
+                {influencerList.map((inf: any) => (
+                  <option key={inf.id} value={inf.id}>{inf.name}</option>
+                ))}
+              </select>
+            </div>
+            {filteredSentimentStats.length === 0 ? (
+              <div className="text-center py-16 text-brand-muted text-xs font-bold">No sentiment metrics match this filter.</div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-brand-border text-brand-muted uppercase tracking-wider text-xxs font-black bg-brand-bg/80">
+                      <th className="py-4 px-6 font-medium">Influencer</th>
+                      <th className="py-4 px-4 text-center font-medium">Positive</th>
+                      <th className="py-4 px-4 text-center font-medium">Negative</th>
+                      <th className="py-4 px-4 text-center font-medium">Neutral</th>
+                      <th className="py-4 px-4 text-right font-medium">Total Reach</th>
+                      <th className="py-4 px-4 text-right font-medium">Total Comments</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-brand-border/60">
+                    {filteredSentimentStats.map((stat: any) => {
+                      const totalSentC = stat.pos + stat.neg + stat.neu;
+                      const posPct = totalSentC > 0 ? Math.round((stat.pos / totalSentC) * 100) : 0;
+                      const negPct = totalSentC > 0 ? Math.round((stat.neg / totalSentC) * 100) : 0;
+                      return (
+                        <tr key={stat.influencerId} className="hover:bg-brand-bg/60 transition-colors">
+                          <td className="py-4 px-6 font-extrabold text-brand-text">{stat.name}</td>
+                          <td className="py-4 px-4 text-center whitespace-nowrap">
+                            <button type="button" onClick={() => openSentimentModal(String(stat.influencerId), 'POS')} className="px-3 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-black font-mono transition-all text-xxs inline-flex items-center gap-1 shadow-sm cursor-pointer">
+                              {stat.pos} ({posPct}%)
+                            </button>
+                          </td>
+                          <td className="py-4 px-4 text-center whitespace-nowrap">
+                            <button type="button" onClick={() => openSentimentModal(String(stat.influencerId), 'NEG')} className="px-3 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 font-black font-mono transition-all text-xxs inline-flex items-center gap-1 shadow-sm cursor-pointer">
+                              {stat.neg} ({negPct}%)
+                            </button>
+                          </td>
+                          <td className="py-4 px-4 text-center font-mono font-bold text-brand-muted">{stat.neu}</td>
+                          <td className="py-4 px-4 text-right font-mono font-black text-brand-text">{stat.views.toLocaleString()}</td>
+                          <td className="py-4 px-4 text-right font-mono font-bold text-brand-text">{stat.comments.toLocaleString()}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+
+          {/* =================== SECTION 5: CREATOR PERFORMANCE =================== */}
+          <Card className="p-0 overflow-hidden bg-brand-card border border-brand-border rounded-2xl shadow-md">
+            <div className="p-5 border-b border-brand-border flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-extrabold text-brand-text">5. Creator Performance</h3>
+                <p className="text-xxs text-brand-muted mt-0.5">Aggregated engagement metrics per creator across all platforms.</p>
+              </div>
+              <select
+                value={creatorPerformanceFilter}
+                onChange={(e) => setCreatorPerformanceFilter(e.target.value)}
+                className="bg-brand-bg border border-brand-border text-brand-text text-xs rounded-xl px-3 py-1.5 font-bold focus:outline-none focus:border-brand-primary"
+              >
+                <option value="all">All Creators</option>
+                {influencerList.map((inf: any) => (
+                  <option key={inf.id} value={inf.id}>{inf.name}</option>
+                ))}
+              </select>
+            </div>
+            {filteredCreatorPerformance.length === 0 ? (
+              <div className="text-center py-16 text-brand-muted text-xs font-bold">No performance metrics match this filter.</div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-brand-border text-brand-muted uppercase tracking-wider text-xxs font-black bg-brand-bg/80">
+                      <th className="py-4 px-6 font-medium">Influencer</th>
+                      <th className="py-4 px-4 text-center font-medium">No. of Posts</th>
+                      <th className="py-4 px-4 text-right font-medium">Total Engagement</th>
+                      <th className="py-4 px-4 text-right font-medium">Total Views</th>
+                      <th className="py-4 px-4 text-right font-medium">Shares</th>
+                      <th className="py-4 px-4 text-right font-medium">Saves</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-brand-border/60">
+                    {filteredCreatorPerformance.map((stat: any) => (
+                      <tr key={stat.influencerId} className="hover:bg-brand-bg/60 transition-colors">
+                        <td className="py-4 px-6 font-extrabold text-brand-text">{stat.name}</td>
+                        <td className="py-4 px-4 text-center font-mono font-bold text-brand-text">{stat.postsCount}</td>
+                        <td className="py-4 px-4 text-right font-mono font-black text-purple-400">{stat.engagement.toLocaleString()}</td>
+                        <td className="py-4 px-4 text-right font-mono font-black text-brand-text">{stat.views.toLocaleString()}</td>
+                        <td className="py-4 px-4 text-right font-mono font-bold text-brand-muted">{stat.shares.toLocaleString()}</td>
+                        <td className="py-4 px-4 text-right font-mono font-bold text-brand-muted">{stat.saves.toLocaleString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+
+          {/* Live Lexicon Comment Stream */}
+          <Card className="p-0 overflow-hidden bg-brand-card border border-brand-border rounded-2xl shadow-md">
+            <div className="p-5 border-b border-brand-border flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-extrabold text-brand-text">Live Comment Stream</h3>
+                <p className="text-xxs text-brand-muted mt-0.5">Real-time comments categorized by sentiment models.</p>
               </div>
               <span className="text-xxs font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1 rounded-full flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block animate-pulse" /> Live Feed
               </span>
             </div>
-            
             {recentComments.length === 0 ? (
               <div className="text-center py-12 text-brand-muted text-xs font-bold">
-                No audited comments in stream yet. Comments will populate automatically as Celery workers complete scraper cycles.
+                No comments in stream yet. Comments will populate automatically as workers complete scraper cycles.
               </div>
             ) : (
               <div className="divide-y divide-brand-border/60">
-                {recentComments.map((c) => {
+                {recentComments.map((c: any) => {
                   const isPos = c.sentiment === 'POS' || c.sentiment === 'POSITIVE';
                   const isNeg = c.sentiment === 'NEG' || c.sentiment === 'NEGATIVE';
                   const showEmotion = c.emotion_category && c.emotion_category.toUpperCase() !== 'NEUTRAL';
-
                   return (
                     <div key={c.id} className="p-4 flex items-start justify-between gap-4 hover:bg-brand-bg/50 transition-colors">
                       <div className="space-y-1">
@@ -1565,7 +1858,6 @@ export default function CampaignDetail() {
                         <p className="text-xs text-brand-text/90 font-medium leading-relaxed">{c.text}</p>
                         <span className="text-[10px] text-brand-muted block">On creator post by <strong className="text-brand-text">{c.influencer_name}</strong></span>
                       </div>
-
                       <span className={`px-2.5 py-1 rounded-lg text-xxs font-black uppercase tracking-wider flex-shrink-0 border ${
                         isPos ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30' :
                         isNeg ? 'bg-rose-500/20 text-rose-400 border-rose-500/30' :
@@ -1815,6 +2107,127 @@ export default function CampaignDetail() {
             </Button>
             <Button onClick={executeStopCampaign} isLoading={isTogglingStatus} className="flex-1 py-2.5 text-xs font-extrabold bg-rose-500 hover:bg-rose-600 text-white border-0 shadow-md">
               Confirm Pause
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Top 20 Sentiment Comments Drilldown Modal */}
+      <Modal
+        isOpen={sentimentModalOpen}
+        onClose={() => setSentimentModalOpen(false)}
+        title={`${sentimentModalType === 'POS' ? 'Top Positive' : 'Top Negative'} Comments Drilldown`}
+        maxWidth="max-w-5xl"
+      >
+        <div className="space-y-5">
+          {/* Modal Header Controls */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 bg-brand-bg/60 rounded-xl border border-brand-border">
+            <div>
+              <span className="text-xxs font-black text-brand-muted uppercase tracking-wider block">Audited Creator</span>
+              <h4 className="text-sm font-black text-brand-text">
+                {sentimentModalInfluencerId === 'all' 
+                  ? 'All Campaign Creators' 
+                  : (influencerList.find((i: any) => String(i.id) === sentimentModalInfluencerId)?.name || 'Campaign Creator')}
+              </h4>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => openSentimentModal(sentimentModalInfluencerId, 'POS')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all border ${
+                  sentimentModalType === 'POS'
+                    ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40 shadow-sm'
+                    : 'bg-brand-card text-brand-muted border-brand-border hover:text-brand-text'
+                }`}
+              >
+                Top Positive
+              </button>
+              <button
+                type="button"
+                onClick={() => openSentimentModal(sentimentModalInfluencerId, 'NEG')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all border ${
+                  sentimentModalType === 'NEG'
+                    ? 'bg-rose-500/20 text-rose-400 border-rose-500/40 shadow-sm'
+                    : 'bg-brand-card text-brand-muted border-brand-border hover:text-brand-text'
+                }`}
+              >
+                Top Negative
+              </button>
+            </div>
+          </div>
+
+          {/* Loading state */}
+          {isLoadingSentimentModalComments ? (
+            <div className="py-16 text-center text-brand-muted space-y-3">
+              <div className="w-8 h-8 border-2 border-brand-primary border-t-transparent rounded-full animate-spin mx-auto" />
+              <p className="text-xs font-bold">Fetching top 20 sample comments per platform...</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {/* Platforms */}
+              {[
+                { key: 'IG', name: 'Instagram', badgeBg: 'bg-pink-500/10 text-pink-400 border-pink-500/20', comments: sentimentModalComments.IG || [] },
+                { key: 'TT', name: 'TikTok', badgeBg: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20', comments: sentimentModalComments.TT || [] },
+                { key: 'X', name: 'Twitter / X', badgeBg: 'bg-blue-500/10 text-blue-400 border-blue-500/20', comments: sentimentModalComments.X || [] },
+              ].map((platform) => (
+                <div key={platform.key} className="bg-brand-bg/40 rounded-xl border border-brand-border flex flex-col h-[420px]">
+                  <div className="p-3.5 border-b border-brand-border flex items-center justify-between">
+                    <span className={`px-2.5 py-0.5 rounded text-xxs font-black uppercase border ${platform.badgeBg}`}>
+                      {platform.name}
+                    </span>
+                    <span className="text-xxs font-bold font-mono text-brand-muted">
+                      {platform.comments.length} comments
+                    </span>
+                  </div>
+
+                  <div className="p-3 overflow-y-auto space-y-2.5 flex-1 divide-y divide-brand-border/40">
+                    {platform.comments.length === 0 ? (
+                      <div className="text-center py-12 text-brand-muted text-xxs font-bold">
+                        No {sentimentModalType === 'POS' ? 'positive' : 'negative'} comments found.
+                      </div>
+                    ) : (
+                      platform.comments.map((c: any) => (
+                        <div key={c.id} className="pt-2 first:pt-0 space-y-1">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-xxs font-extrabold text-brand-text font-mono truncate">
+                              @{c.author_handle}
+                            </span>
+                            <div className="flex items-center gap-1 flex-shrink-0">
+                              {c.emotion_category && c.emotion_category.toUpperCase() !== 'NEUTRAL' && (
+                                <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-purple-500/20 text-purple-300">
+                                  {c.emotion_category}
+                                </span>
+                              )}
+                              {c.brand_mentioned && (
+                                <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-blue-500/20 text-blue-300">
+                                  Brand
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          <p className="text-xs text-brand-text/90 font-medium leading-relaxed bg-brand-bg/60 p-2 rounded-lg border border-brand-border/40">
+                            {c.text}
+                          </p>
+                          <div className="flex items-center justify-between text-[10px] text-brand-muted pt-0.5">
+                            <span>Creator: <strong className="text-brand-text font-bold">{c.influencer_name}</strong></span>
+                            {c.post_url && (
+                              <a href={c.post_url} target="_blank" rel="noopener noreferrer" className="text-brand-primary hover:underline inline-flex items-center gap-0.5 font-bold">
+                                <ExternalLink size={10} /> View Post
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="text-right pt-2 border-t border-brand-border">
+            <Button onClick={() => setSentimentModalOpen(false)} className="py-2 px-5 text-xs font-bold bg-brand-primary text-white">
+              Close Comments
             </Button>
           </div>
         </div>

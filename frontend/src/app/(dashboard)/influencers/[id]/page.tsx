@@ -46,6 +46,7 @@ import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { api, BASE_URL } from "@/lib/api";
 import { Influencer } from "@/lib/types";
+import { useToastStore } from "@/stores/toastStore";
 
 // Fallback historical trend if backend history is empty
 const defaultSentiHistory: { month: string; score: number }[] = [];
@@ -64,6 +65,7 @@ const chartTooltipStyle = {
 
 export default function InfluencerDetail() {
   const { id } = useParams();
+  const { addToast } = useToastStore();
   const [influencer, setInfluencer] = useState<Influencer | null>(null);
   const [sentiHistory, setSentiHistory] = useState<{ month: string; score: number }[]>(defaultSentiHistory);
   const [isLoading, setIsLoading] = useState(true);
@@ -312,15 +314,15 @@ export default function InfluencerDetail() {
     };
 
     if (!validateUrl(igHandle, "instagram.com")) {
-      alert("Instagram profile link must be a valid instagram.com URL.");
+      addToast("Instagram profile link must be a valid instagram.com URL.", 'error');
       return;
     }
     if (!validateUrl(tiktokHandle, "tiktok.com")) {
-      alert("TikTok profile link must be a valid tiktok.com URL.");
+      addToast("TikTok profile link must be a valid tiktok.com URL.", 'error');
       return;
     }
     if (!validateUrl(xHandle, "x.com") && !validateUrl(xHandle, "twitter.com")) {
-      alert("X profile link must be a valid x.com or twitter.com URL.");
+      addToast("X profile link must be a valid x.com or twitter.com URL.", 'error');
       return;
     }
 
@@ -333,8 +335,9 @@ export default function InfluencerDetail() {
       });
       setInfluencer(updated);
       setIsEditingHandles(false);
+      addToast("Social handles updated successfully!", 'success');
     } catch (err: any) {
-      alert(err.message || "Failed to update social profiles");
+      addToast(err.message || "Failed to update social profiles", 'error');
     } finally {
       setIsSavingHandles(false);
     }
@@ -891,18 +894,24 @@ export default function InfluencerDetail() {
       <div className="space-y-6 pt-2">
         <div className="flex items-center justify-between border-b border-brand-border pb-3">
           <div className="flex gap-6">
-            {(["X", "IG", "TT"] as const).map((tab) => (
-              <button
-                key={tab}
-                onClick={() => setActiveTab(tab)}
-                className={`text-sm font-extrabold pb-3 transition-all relative ${
-                  activeTab === tab ? "text-brand-text" : "text-brand-muted hover:text-brand-text"
-                }`}
-              >
-                {tab === "X" ? "X / Twitter Organic Feed" : tab === "IG" ? "Instagram Organic Feed" : "TikTok Organic Feed"}
-                {activeTab === tab && <div className="absolute bottom-[-13px] left-0 right-0 h-0.5 bg-brand-primary" />}
-              </button>
-            ))}
+            {(["X", "IG", "TT"] as const).map((tab) => {
+              const tabCount = benchmarks.filter((b) => b.platform === tab).length;
+              return (
+                <button
+                  key={tab}
+                  onClick={() => setActiveTab(tab)}
+                  className={`text-sm font-extrabold pb-3 transition-all relative flex items-center gap-2 ${
+                    activeTab === tab ? "text-brand-text" : "text-brand-muted hover:text-brand-text"
+                  }`}
+                >
+                  <span>{tab === "X" ? "X / Twitter Organic Feed" : tab === "IG" ? "Instagram Organic Feed" : "TikTok Organic Feed"}</span>
+                  <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full ${activeTab === tab ? "bg-brand-primary/20 text-brand-primary" : "bg-white/[0.05] text-slate-500"}`}>
+                    {tabCount}
+                  </span>
+                  {activeTab === tab && <div className="absolute bottom-[-13px] left-0 right-0 h-0.5 bg-brand-primary" />}
+                </button>
+              );
+            })}
           </div>
           <span className="text-xs font-bold text-brand-muted">Last 10 ingested organic benchmarks</span>
         </div>
@@ -950,9 +959,39 @@ export default function InfluencerDetail() {
                       {b.post_text || "Shared an organic deliverable update. Access the original post link below to view comments, replies, and full details."}
                     </p>
                     <div>
-                      <a href={b.post_url} target="_blank" rel="noreferrer" className="text-xxs font-extrabold text-brand-primary hover:underline inline-flex items-center gap-1">
-                        View Original Social Post &rarr;
-                      </a>
+                      {(() => {
+                        let targetUrl = (b.post_url || "").trim();
+                        if (targetUrl && !targetUrl.startsWith("http://") && !targetUrl.startsWith("https://")) {
+                          targetUrl = `https://${targetUrl}`;
+                        }
+                        if (!targetUrl) {
+                          if (activeTab === "IG" && influencer.ig_handle) {
+                            const h = influencer.ig_handle.replace(/^@/, "").trim();
+                            targetUrl = h.startsWith("http") ? h : `https://instagram.com/${h}`;
+                          } else if (activeTab === "TT" && influencer.tiktok_handle) {
+                            const h = influencer.tiktok_handle.replace(/^@/, "").trim();
+                            targetUrl = h.startsWith("http") ? h : `https://www.tiktok.com/@${h}`;
+                          } else if (activeTab === "X" && influencer.x_handle) {
+                            const h = influencer.x_handle.replace(/^@/, "").trim();
+                            targetUrl = h.startsWith("http") ? h : `https://x.com/${h}`;
+                          }
+                        }
+
+                        return targetUrl ? (
+                          <a
+                            href={targetUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-xxs font-extrabold text-brand-primary hover:underline inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            View Original Social Post &rarr;
+                          </a>
+                        ) : (
+                          <span className="text-xxs font-semibold text-brand-muted">
+                            Link unavailable
+                          </span>
+                        );
+                      })()}
                     </div>
                   </div>
 

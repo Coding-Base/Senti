@@ -27,17 +27,16 @@ class PDFReportGenerator:
     """
 
     @classmethod
-    def generate_campaign_pdf_report(cls, report):
+    def generate_campaign_report_context(cls, campaign):
         """
-        Aggregates campaign performance data, generates charts, renders to an
-        HTML template, and uses WeasyPrint to output a multi-page executive PDF.
-        Updates the existing GeneratedReport db record.
+        Aggregates all campaign performance data, metrics, platform statistics,
+        influencers performance, daily timelines, charts, recommendations, and
+        integrates LLM section insights or ReportDraft user overrides.
         """
-        campaign = report.campaign
+        import json
+        from apps.sentiment.services.llm_service import LLMService
+        from apps.reports.models import ReportDraft
 
-        # ====================================================================
-        # 1. CORE DATA AGGREGATION
-        # ====================================================================
         posts = TrackedPost.objects.filter(
             campaign_inf__campaign=campaign
         ).select_related('campaign_inf__influencer')
@@ -94,6 +93,15 @@ class PDFReportGenerator:
         sentiment_quality = round((pos_comments / total_sentiment_comments * 100), 1) if total_sentiment_comments > 0 else 0.0
         sentiment_quality_str = f"{sentiment_quality:.1f}%"
 
+        # --- Net Sentiment (Positive - Negative) / (Positive + Negative) * 100 ---
+        pos_neg_total = pos_comments + neg_comments
+        if pos_neg_total > 0:
+            net_sentiment = round(((pos_comments - neg_comments) / pos_neg_total) * 100, 1)
+        else:
+            net_sentiment = 0.0
+        net_sentiment_sign = '+' if net_sentiment >= 0 else ''
+        net_sentiment_str = f"{net_sentiment_sign}{net_sentiment:.1f}%"
+
         # ====================================================================
         # 2. EMOTION CATEGORY BREAKDOWN (from Comment model)
         # ====================================================================
@@ -134,7 +142,7 @@ class PDFReportGenerator:
                 tracked_post_id__in=post_ids,
                 brand_mentioned=True
             ).select_related('tracked_post__campaign_inf__influencer')
-            .order_by('-created_at')[:6]
+            .order_by('-created_at')[:20]
         ) if post_ids else []
         formatted_brand_comments = cls._format_comments(brand_mentioned_comments)
 
@@ -176,6 +184,10 @@ class PDFReportGenerator:
                 'comments_fmt': f"{p_comments:,}",
                 'shares': p_shares,
                 'shares_fmt': f"{p_shares:,}",
+                'saves': p_saves,
+                'saves_fmt': f"{p_saves:,}",
+                'retweets': p_retweets,
+                'retweets_fmt': f"{p_retweets:,}",
                 'engagement': p_eng,
                 'engagement_fmt': f"{p_eng:,}",
                 'engagement_rate': p_eng_rate,
@@ -232,6 +244,8 @@ class PDFReportGenerator:
             
             # Followers across platforms
             followers_count = sum(pm.followers for pm in inf.platform_metrics.all())
+            if followers_count == 0:
+                followers_count = 10000  # Safe fallback
             
             # Benchmark comparison
             benchmark_data = cls._compute_influencer_benchmark(inf, inf_posts)
@@ -268,6 +282,10 @@ class PDFReportGenerator:
             else:
                 sentiment_badge = 'NEUTRAL'
             
+            # Per-creator Audience Activeness & Resonance Efficiency
+            inf_audience_activeness = round((inf_views / followers_count) * 100, 2) if followers_count > 0 else 0.0
+            inf_resonance_efficiency = round(inf_eng_rate * (inf_views / followers_count), 2) if followers_count > 0 else 0.0
+
             influencers_data.append({
                 'name': inf.display_name,
                 'avatar_url': inf.avatar_url,
@@ -289,10 +307,16 @@ class PDFReportGenerator:
                 'shares_fmt': f"{inf_shares:,}",
                 'saves': inf_saves,
                 'saves_fmt': f"{inf_saves:,}",
+                'retweets': inf_retweets,
+                'retweets_fmt': f"{inf_retweets:,}",
                 'engagement': inf_eng,
                 'engagement_fmt': f"{inf_eng:,}",
                 'engagement_rate': inf_eng_rate,
                 'engagement_rate_str': f"{inf_eng_rate:.2f}%",
+                'audience_activeness': inf_audience_activeness,
+                'audience_activeness_str': f"{inf_audience_activeness:.2f}%",
+                'resonance_efficiency': inf_resonance_efficiency,
+                'resonance_efficiency_str': f"{inf_resonance_efficiency:.2f}%",
                 'centi_score': inf.centi_score,
                 'centi_score_str': f"{inf.centi_score}",
                 'sentiment_badge': sentiment_badge,
@@ -316,6 +340,11 @@ class PDFReportGenerator:
         
         # Sort by engagement descending
         influencers_data.sort(key=lambda x: x['engagement'], reverse=True)
+
+        # --- Aggregate Organic Reach (Total Followers) & Audience Activeness ---
+        total_followers = sum(inf['followers'] for inf in influencers_data)
+        audience_activeness = round((total_views / total_followers) * 100, 2) if total_followers > 0 else 0.0
+        audience_activeness_str = f"{audience_activeness:.2f}%"
 
         # ====================================================================
         # 7. CAMPAIGN TIMELINE METADATA
@@ -367,8 +396,110 @@ class PDFReportGenerator:
         )
 
         # ====================================================================
-        # 11. BUILD TEMPLATE CONTEXT
+        # 11. LLM INSIGHTS & REPORT DRAFT OVERRIDES
         # ====================================================================
+        metrics_context = {
+            'campaign_name': campaign.name,
+            'brand_name': campaign.brand.name if campaign.brand else 'General Brand',
+            'goal': campaign.goal or 'Brand Awareness',
+            'budget': float(campaign.budget or 0.0),
+            'currency': campaign.currency or 'USD',
+            'total_posts': total_posts,
+            'total_views': total_views,
+            'total_engagement': total_engagement,
+            'engagement_rate': engagement_rate,
+            'net_sentiment': net_sentiment,
+            'audience_activeness': audience_activeness,
+            'platform_data': [
+                {
+                    'platform': p['platform_name'],
+                    'posts': p['posts_count'],
+                    'views': p['views'],
+                    'engagement': p['engagement'],
+                    'engagement_rate': p['engagement_rate'],
+                } for p in platform_data
+            ],
+            'creators': [
+                {
+                    'name': inf['name'],
+                    'followers': inf['followers'],
+                    'posts': inf['posts_count'],
+                    'views': inf['views'],
+                    'engagement': inf['engagement'],
+                    'engagement_rate': inf['engagement_rate'],
+                    'sentiment_badge': inf['sentiment_badge'],
+                } for inf in influencers_data
+            ]
+        }
+
+        from apps.reports.models import ReportDraft
+        from apps.sentiment.services.llm_service import LLMService
+        draft = ReportDraft.objects.filter(campaign=campaign).first()
+
+        mock_insights = LLMService._get_report_section_mock_insights(campaign)
+        mock_intelligence = LLMService._get_campaign_intelligence_mock_insights(campaign)
+
+        needs_llm_insights = not draft or not draft.executive_summary_insight or not draft.positive_comments_summary
+        needs_llm_intelligence = not draft or not draft.campaign_intelligence_answers
+
+        llm_insights = {}
+        if needs_llm_insights:
+            llm_insights = LLMService.generate_report_section_insights(campaign, metrics_context) or {}
+            
+        llm_intelligence = {}
+        if needs_llm_intelligence:
+            llm_intelligence = LLMService.generate_campaign_intelligence(campaign, metrics_context) or {}
+
+        def get_val(field_name, draft_attr=None):
+            if draft:
+                val = getattr(draft, draft_attr or field_name, '')
+                if val and str(val).strip():
+                    return str(val).strip()
+            val = llm_insights.get(field_name)
+            if val and str(val).strip():
+                return str(val).strip()
+            return mock_insights.get(field_name, '')
+
+        insight_executive_summary = get_val('executive_summary_insight')
+        insight_platform_performance = get_val('platform_performance_insight')
+        insight_sentiment_analysis = get_val('sentiment_analysis_insight')
+        positive_comments_summary = get_val('positive_comments_summary')
+        negative_comments_summary = get_val('negative_comments_summary')
+        insight_brand_mentions = get_val('brand_mentions_insight')
+        brand_positive_qualitative = get_val('brand_positive_qualitative')
+        brand_negative_qualitative = get_val('brand_negative_qualitative')
+        insight_creator_performance = get_val('creator_performance_insight')
+        insight_creator_native_vs_campaign = get_val('creator_native_vs_campaign_insight')
+        
+        # Recommendations
+        if draft and draft.recommendations:
+            recommendations_list = draft.recommendations
+        else:
+            recommendations_list = llm_insights.get('recommendations') or mock_insights.get('recommendations', [])
+            if not recommendations_list:
+                recommendations_list = recommendations
+
+        # Campaign Intelligence Q&A
+        intelligence_answers = {}
+        if draft and draft.campaign_intelligence_answers and isinstance(draft.campaign_intelligence_answers, dict):
+            intelligence_answers = dict(draft.campaign_intelligence_answers)
+        elif llm_intelligence:
+            intelligence_answers = dict(llm_intelligence)
+        else:
+            intelligence_answers = dict(mock_intelligence)
+
+        # Ensure all 8 questions have answers
+        for k in ['q1', 'q2', 'q3', 'q4', 'q5', 'q6', 'q7', 'q8']:
+            if not intelligence_answers.get(k) or not str(intelligence_answers.get(k)).strip():
+                if llm_intelligence and llm_intelligence.get(k):
+                    intelligence_answers[k] = llm_intelligence.get(k)
+                else:
+                    intelligence_answers[k] = mock_intelligence.get(k, '')
+        
+        insight_campaign_intelligence = get_val('campaign_intelligence_insight')
+        if not insight_campaign_intelligence:
+            insight_campaign_intelligence = "Detailed strategic Q&A analysis of campaign content format, pacing, hooks, product integration, and platform performance."
+
         context = {
             # Campaign identity
             'campaign': campaign,
@@ -401,8 +532,12 @@ class PDFReportGenerator:
             'total_shares_fmt': cls._format_number(total_shares),
             'total_saves_fmt': cls._format_number(total_saves),
             'total_retweets_fmt': cls._format_number(total_retweets),
+            'total_followers': total_followers,
+            'total_followers_fmt': cls._format_number(total_followers),
+            'audience_activeness': audience_activeness,
+            'audience_activeness_str': audience_activeness_str,
             
-            # Sentiment
+            # Sentiment & Net Sentiment
             'pos_comments': pos_comments,
             'neu_comments': neu_comments,
             'neg_comments': neg_comments,
@@ -415,6 +550,8 @@ class PDFReportGenerator:
             'neg_pct_str': neg_pct_str,
             'sentiment_quality': sentiment_quality,
             'sentiment_quality_str': sentiment_quality_str,
+            'net_sentiment': net_sentiment,
+            'net_sentiment_str': net_sentiment_str,
             
             # Brand sentiment
             'brand_pos': brand_pos,
@@ -447,10 +584,22 @@ class PDFReportGenerator:
             # Charts (base64 PNG strings)
             'charts': charts,
             
-            # Recommendations
-            'recommendations': recommendations,
+            # Section Insights (LLM or User-edited)
+            'insight_executive_summary': insight_executive_summary,
+            'insight_platform_performance': insight_platform_performance,
+            'insight_sentiment_analysis': insight_sentiment_analysis,
+            'positive_comments_summary': positive_comments_summary,
+            'negative_comments_summary': negative_comments_summary,
+            'insight_brand_mentions': insight_brand_mentions,
+            'brand_positive_qualitative': brand_positive_qualitative,
+            'brand_negative_qualitative': brand_negative_qualitative,
+            'insight_creator_performance': insight_creator_performance,
+            'insight_creator_native_vs_campaign': insight_creator_native_vs_campaign,
+            'insight_campaign_intelligence': insight_campaign_intelligence,
+            'campaign_intelligence': intelligence_answers,
+            'recommendations': recommendations_list,
             
-            # LLM Execution Qualitative fields
+            # LLM Execution Qualitative fields (Legacy / backwards compatible)
             'use_llm': campaign.workspace.use_llm_sentiment_analysis,
             'execution_llm_summary': campaign.execution_llm_summary,
             'execution_llm_public_opinion': campaign.execution_llm_public_opinion,
@@ -458,7 +607,17 @@ class PDFReportGenerator:
             'execution_llm_positive_keywords': campaign.execution_llm_positive_keywords,
             'execution_llm_negative_keywords': campaign.execution_llm_negative_keywords,
         }
+        return context
 
+    @classmethod
+    def generate_campaign_pdf_report(cls, report):
+        """
+        Aggregates campaign performance data, generates charts, renders to an
+        HTML template, and uses WeasyPrint to output a multi-page executive PDF.
+        Updates the existing GeneratedReport db record.
+        """
+        campaign = report.campaign
+        context = cls.generate_campaign_report_context(campaign)
         # ====================================================================
         # 12. RENDER & COMPILE PDF
         # ====================================================================
@@ -499,6 +658,7 @@ class PDFReportGenerator:
         campaign = report.campaign
         payload = ProposalEngine.generate_proposal_report_payload(campaign)
         payload['generated_at'] = timezone.now().strftime('%B %d, %Y')
+        payload['workspace'] = campaign.workspace
         
         # Add LLM Qualitative insights
         payload['llm_summary'] = campaign.llm_summary
@@ -510,6 +670,106 @@ class PDFReportGenerator:
         payload['llm_negative_keywords'] = campaign.llm_negative_keywords
         payload['llm_creators_analysis'] = campaign.llm_creators_analysis
         payload['use_llm'] = campaign.workspace.use_llm_sentiment_analysis
+
+        # Add sentiment indicators and rich influencer validation data
+        from apps.influencers.models import Influencer
+        from apps.sentiment.models import OrganicComment
+        from apps.campaigns.services.proposal_engine import get_creator_tier, format_followers_short, get_senti_rating
+
+        for inf_data in payload['projections']['influencers']:
+            try:
+                inf = Influencer.objects.get(pk=inf_data["influencer_id"])
+                reach = inf_data.get('estimated_reach', 0)
+                creator_tier = get_creator_tier(reach)
+                followers_formatted = format_followers_short(reach)
+                inf_data['creator_tier'] = creator_tier
+                inf_data['followers_formatted'] = followers_formatted
+                inf_data['creator_classification'] = f"{creator_tier} | {followers_formatted}"
+
+                senti_score = inf.senti_score
+                senti_rating = get_senti_rating(senti_score)
+                inf_data['senti_score'] = senti_score
+                inf_data['senti_rating'] = senti_rating
+                inf_data['senti_label'] = inf.senti_label or senti_rating
+
+                # Query organic sentiment comments
+                pos_comments_qs = OrganicComment.objects.filter(organic_post__influencer=inf, sentiment='POS').order_by('-id')
+                neu_comments_qs = OrganicComment.objects.filter(organic_post__influencer=inf, sentiment='NEU').order_by('-id')
+                neg_comments_qs = OrganicComment.objects.filter(organic_post__influencer=inf, sentiment='NEG').order_by('-id')
+                
+                inf_pos = pos_comments_qs.count()
+                inf_neu = neu_comments_qs.count()
+                inf_neg = neg_comments_qs.count()
+                total = inf_pos + inf_neu + inf_neg
+
+                if total > 0:
+                    pos_pct = round((inf_pos / total) * 100)
+                    neg_pct = round((inf_neg / total) * 100)
+                    neu_pct = max(0, 100 - pos_pct - neg_pct)
+                    net_sentiment = round(((inf_pos - inf_neg) / total) * 100, 1)
+
+                    inf_data['pos_pct'] = pos_pct
+                    inf_data['neu_pct'] = neu_pct
+                    inf_data['neg_pct'] = neg_pct
+                    inf_data['net_sentiment'] = net_sentiment
+                    inf_data['net_sentiment_str'] = f"+{net_sentiment}" if net_sentiment > 0 else f"{net_sentiment}"
+
+                    # Descriptions based on real data
+                    if inf_data.get('llm_summary') and len(inf_data['llm_summary']) > 30:
+                        inf_data['sentiment_summary'] = inf_data['llm_summary']
+                    else:
+                        brand_name = campaign.brand.name if campaign.brand else "the brand"
+                        inf_data['sentiment_summary'] = (
+                            f"Audience analysis for {inf.display_name} indicates an active community with {pos_pct}% positive sentiment. "
+                            f"Public reception is favorable, with audiences actively engaging with their content and personality. "
+                            f"Net sentiment score of {inf_data['net_sentiment_str']} demonstrates brand alignment potential for {brand_name}."
+                        )
+
+                    inf_data['pos_description'] = f"Praise and positive audience reception for {inf.display_name}'s content; high emotional engagement amplifying organic reach."
+                    inf_data['neu_description'] = "Observational comments, questions, and general banter without explicit positive or negative polarity."
+                    inf_data['neg_description'] = "Critical remarks, complaints, or friction points recorded across tracked posts."
+                    inf_data['net_sentiment_description'] = f"Calculated as (Positive% - Negative%). Net score of {inf_data['net_sentiment_str']} based on {total} real indexed comments."
+
+                    # Top positive comments (REAL ONLY)
+                    inf_data['positive_comments'] = [{"author": c.author_handle or "user", "text": c.text} for c in pos_comments_qs[:5]]
+
+                    # Top negative comments (REAL ONLY)
+                    inf_data['negative_comments'] = [{"author": c.author_handle or "user", "text": c.text} for c in neg_comments_qs[:5]]
+
+                    if pos_pct >= 60:
+                        inf_data['sentiment_indicator'] = 'positive'
+                        inf_data['sentiment_symbol'] = '🟢'
+                        inf_data['sentiment_color'] = '#10B981'
+                    elif neg_pct >= 30:
+                        inf_data['sentiment_indicator'] = 'negative'
+                        inf_data['sentiment_symbol'] = '🔴'
+                        inf_data['sentiment_color'] = '#EF4444'
+                    else:
+                        inf_data['sentiment_indicator'] = 'neutral'
+                        inf_data['sentiment_symbol'] = '🟠'
+                        inf_data['sentiment_color'] = '#F59E0B'
+                else:
+                    # When scraping is ongoing / no comments yet
+                    inf_data['pos_pct'] = 0
+                    inf_data['neu_pct'] = 0
+                    inf_data['neg_pct'] = 0
+                    inf_data['net_sentiment'] = 0.0
+                    inf_data['net_sentiment_str'] = "—"
+                    inf_data['sentiment_summary'] = f"Comment scraping and audience sentiment classification are currently in progress for {inf.display_name}. Quantitative engagement metrics are computed above."
+                    inf_data['pos_description'] = "No comments for now (scraping ongoing or no public comments found)."
+                    inf_data['neu_description'] = "No comments for now (scraping ongoing or no public comments found)."
+                    inf_data['neg_description'] = "No comments for now (scraping ongoing or no public comments found)."
+                    inf_data['net_sentiment_description'] = "Sentiment calculation pending — awaiting audience comment ingestion."
+                    inf_data['positive_comments'] = []
+                    inf_data['negative_comments'] = []
+                    inf_data['sentiment_indicator'] = 'pending'
+                    inf_data['sentiment_symbol'] = '⚪'
+                    inf_data['sentiment_color'] = '#94A3B8'
+            except Exception as e:
+                logger.error(f"Error preparing influencer {inf_data} for proposal: {e}")
+                inf_data['sentiment_indicator'] = 'pending'
+                inf_data['sentiment_symbol'] = '⚪'
+                inf_data['sentiment_color'] = '#94A3B8'
         
         # Generate Charts
         charts = {}
@@ -535,48 +795,46 @@ class PDFReportGenerator:
                 })
             charts['creator_ranking'] = ChartGenerator.generate_creator_comparison_chart(creators_data)
             
-            # 3. Sentiment Donut Chart (based on organic benchmark sentiment)
+            # 3. Sentiment Donut Chart (only if real comments exist)
             pos = neu = neg = 0
             for ci in campaign.campaign_influencers.all():
-                benchmarks = ci.influencer.organic_benchmarks.all()
-                pos += sum(b.sentiment_positive for b in benchmarks)
-                neu += sum(b.sentiment_neutral for b in benchmarks)
-                neg += sum(b.sentiment_negative for b in benchmarks)
+                inf = ci.influencer
+                pos += OrganicComment.objects.filter(organic_post__influencer=inf, sentiment='POS').count()
+                neu += OrganicComment.objects.filter(organic_post__influencer=inf, sentiment='NEU').count()
+                neg += OrganicComment.objects.filter(organic_post__influencer=inf, sentiment='NEG').count()
             
-            # Fallback values if no benchmarks exist
-            if pos == 0 and neu == 0 and neg == 0:
-                pos, neu, neg = 65, 25, 10
-                
-            charts['sentiment_donut'] = ChartGenerator.generate_sentiment_donut_chart(pos, neu, neg)
+            if (pos + neu + neg) > 0:
+                charts['sentiment_donut'] = ChartGenerator.generate_sentiment_donut_chart(pos, neu, neg)
+            else:
+                charts['sentiment_donut'] = None
 
-            # 4. Creator Sentiment Bars Chart (stacked bar chart showing positive/neutral/negative sentiment ratios)
+            # 4. Creator Sentiment Bars Chart (only for creators with real comments)
             creators_sentiment_data = []
             for ci in campaign.campaign_influencers.all():
                 inf = ci.influencer
-                benchmarks = inf.organic_benchmarks.all()
-                inf_pos = sum(b.sentiment_positive for b in benchmarks)
-                inf_neu = sum(b.sentiment_neutral for b in benchmarks)
-                inf_neg = sum(b.sentiment_negative for b in benchmarks)
+                inf_pos = OrganicComment.objects.filter(organic_post__influencer=inf, sentiment='POS').count()
+                inf_neu = OrganicComment.objects.filter(organic_post__influencer=inf, sentiment='NEU').count()
+                inf_neg = OrganicComment.objects.filter(organic_post__influencer=inf, sentiment='NEG').count()
                 total_inf = inf_pos + inf_neu + inf_neg
                 if total_inf > 0:
                     pos_pct = (inf_pos / total_inf) * 100
                     neu_pct = (inf_neu / total_inf) * 100
                     neg_pct = (inf_neg / total_inf) * 100
-                else:
-                    pos_pct, neu_pct, neg_pct = 65.0, 25.0, 10.0 # Default fallback
-                creators_sentiment_data.append({
-                    'name': inf.display_name,
-                    'positive': pos_pct,
-                    'neutral': neu_pct,
-                    'negative': neg_pct
-                })
-            charts['sentiment_bars'] = ChartGenerator.generate_sentiment_ratio_bars_chart(creators_sentiment_data)
+                    creators_sentiment_data.append({
+                        'name': inf.display_name,
+                        'positive': pos_pct,
+                        'neutral': neu_pct,
+                        'negative': neg_pct
+                    })
+            if creators_sentiment_data:
+                charts['sentiment_bars'] = ChartGenerator.generate_sentiment_ratio_bars_chart(creators_sentiment_data)
+            else:
+                charts['sentiment_bars'] = None
             
         except Exception as e:
             logger.error(f"Proposal chart generation failed: {str(e)}")
             
         payload['charts'] = charts
-        
         html_content = render_to_string('reports/proposal_report.html', payload)
 
         reports_dir = os.path.join(settings.MEDIA_ROOT, 'reports')
@@ -746,6 +1004,9 @@ class PDFReportGenerator:
                 'diff_pct': inf['benchmark']['diff_pct'],
             } for inf in influencers_data if inf['benchmark']['organic_avg_eng'] > 0]
             charts['benchmark_comparison'] = ChartGenerator.generate_benchmark_comparison_chart(benchmark_data)
+            
+            # Native vs Campaign comparison chart
+            charts['native_vs_campaign'] = ChartGenerator.generate_native_vs_campaign_chart(influencers_data)
             
         except Exception as e:
             logger.error(f"Chart generation failed: {str(e)}")

@@ -34,7 +34,7 @@ class ApifyClient:
         try:
             # Trigger run
             url = f"{self.base_url}/acts/{actor_id_clean}/runs"
-            response = requests.post(url, json=input_data, headers=self._headers())
+            response = requests.post(url, json=input_data, headers=self._headers(), timeout=30)
             response.raise_for_status()
             run_data = response.json().get('data', {})
             run_id = run_data.get('id')
@@ -44,7 +44,7 @@ class ApifyClient:
             start_time = time.time()
             while time.time() - start_time < timeout_secs:
                 status_url = f"{self.base_url}/acts/{actor_id_clean}/runs/{run_id}"
-                status_resp = requests.get(status_url, headers=self._headers())
+                status_resp = requests.get(status_url, headers=self._headers(), timeout=30)
                 status_resp.raise_for_status()
                 status = status_resp.json().get('data', {}).get('status')
                 
@@ -59,7 +59,7 @@ class ApifyClient:
 
             # Get dataset items
             dataset_url = f"{self.base_url}/datasets/{dataset_id}/items"
-            items_resp = requests.get(dataset_url, headers=self._headers())
+            items_resp = requests.get(dataset_url, headers=self._headers(), timeout=30)
             items_resp.raise_for_status()
 
             return items_resp.json()

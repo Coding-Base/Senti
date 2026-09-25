@@ -74,14 +74,14 @@ def fetch_tracked_post_metrics_task(tracked_post_id):
     try:
         if platform == 'IG':
             results = apify.run_actor_and_get_dataset(
-                "apify/instagram-post-scraper",
+                "apify/instagram-scraper",
                 {"directUrls": [post.post_url]}
             )
             if results:
                 data = results[0]
                 post.likes = data.get('likesCount', 0)
                 post.comments_count = data.get('commentsCount', 0)
-                post.views = data.get('videoViewCount', 0) or 0
+                post.views = data.get('videoViewCount', 0) or data.get('videoPlayCount', 0) or 0
                 post.raw_api_response = data
                 
                 pub_date_str = data.get('timestamp') or data.get('datetime')
@@ -157,7 +157,13 @@ def fetch_tracked_post_metrics_task(tracked_post_id):
     except Exception as e:
         err_msg = str(e)
         logger.error(f"Error fetching post metrics for {post.post_url}: {err_msg}")
-        post.last_fetch_error = err_msg
+        try:
+            from apps.admin_panel.utils.diagnostics import format_error_summary
+            provider = 'SOCIALDATA' if platform == 'X' else 'APIFY'
+            formatted_err = format_error_summary(err_msg, provider=provider, entity_type='POST')
+        except Exception:
+            formatted_err = err_msg
+        post.last_fetch_error = formatted_err
         post.consecutive_fetch_failures += 1
         if post.consecutive_fetch_failures >= 5:
             post.status = TrackedPost.Statuses.ERROR

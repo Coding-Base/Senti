@@ -329,37 +329,41 @@ class ChartGenerator:
         engagements = [c['engagement'] for c in sorted_creators]
         centi_scores = [c.get('centi_score', 0) for c in sorted_creators]
         
-        # Color bars by centi score tiers
-        bar_colors = []
-        for score in centi_scores:
-            if score >= 80:
-                bar_colors.append(COLORS['primary'])
-            elif score >= 60:
-                bar_colors.append(COLORS['primary_light'])
-            elif score >= 40:
-                bar_colors.append(COLORS['neutral'])
-            else:
-                bar_colors.append(COLORS['negative'])
-        
         y_pos = range(len(names))
-        bars = ax.barh(y_pos, engagements, color=bar_colors, height=0.55, 
-                       edgecolor='white', linewidth=0.5)
+        
+        # Add alternating row backgrounds
+        for i in y_pos:
+            if i % 2 == 0:
+                ax.axhspan(i - 0.5, i + 0.5, color=COLORS.get('bg_light', '#f8fafc'), zorder=0, alpha=0.6)
+                
+        # Use brand accent color for all bars
+        bar_color = COLORS.get('accent', '#7c3aed')
+        
+        bars = ax.barh(y_pos, engagements, color=bar_color, height=0.45, 
+                       edgecolor='white', linewidth=0, zorder=3)
         
         ax.set_yticks(y_pos)
-        ax.set_yticklabels(names, fontweight='medium', color=COLORS['text_dark'])
+        ax.set_yticklabels(names, fontweight='medium', color=COLORS['text_dark'], fontsize=10)
         ax.invert_yaxis()
-        ax.set_xlabel('Total Engagement', color=COLORS['text_mid'])
+        
+        # Remove all borders for cleaner look
+        for spine in ax.spines.values():
+            spine.set_visible(False)
+            
+        ax.set_xlabel('Total Engagement', color=COLORS['text_mid'], fontsize=10)
         ax.set_title('Creator Performance Ranking', fontweight='bold',
-                      color=COLORS['text_dark'], pad=12)
-        ax.spines['top'].set_visible(False)
-        ax.spines['right'].set_visible(False)
+                      color=COLORS['text_dark'], pad=15, fontsize=14)
+        
+        # Remove x ticks or style them
+        ax.tick_params(axis='both', which='both', length=0)
         
         # Value labels + centi score badges
         max_eng = max(engagements) if engagements else 1
+        ax.set_xlim(0, max_eng * 1.35)
         for bar, val, score in zip(bars, engagements, centi_scores):
             label_text = f'{val:,}  (Centi: {score}/100)'
             ax.text(bar.get_width() + max_eng * 0.02, bar.get_y() + bar.get_height() / 2,
-                    label_text, va='center', fontsize=8.5, color=COLORS['text_mid'])
+                    label_text, va='center', fontsize=9, color=COLORS['text_mid'], fontweight='medium')
         
         plt.tight_layout()
         b64 = _fig_to_base64(fig)
@@ -453,8 +457,15 @@ class ChartGenerator:
         total_fee = sum(fees)
         
         # Generate color palette
-        cmap = plt.cm.get_cmap('Set3', len(data))
-        colors = [cmap(i) for i in range(len(data))]
+        try:
+            import matplotlib
+            if hasattr(matplotlib, 'colormaps'):
+                cmap = matplotlib.colormaps.get_cmap('Set3')
+            else:
+                cmap = plt.get_cmap('Set3')
+        except Exception:
+            cmap = plt.get_cmap('tab10')
+        colors = [cmap(i % 10) for i in range(len(data))]
         
         labels = [f"{n}\n${f:,.0f} ({f/total_fee*100:.1f}%)" for n, f in zip(names, fees)]
         
@@ -524,50 +535,62 @@ class ChartGenerator:
         return b64
 
     @classmethod
-    def generate_sentiment_ratio_bars_chart(cls, creators_sentiment_data):
+    def generate_native_vs_campaign_chart(cls, influencers_data):
         """
-        Generate a stacked horizontal bar chart showing positive, neutral, negative sentiment ratio per creator.
+        Creates a grouped bar chart comparing each creator's native (organic) post averages vs their campaign post metrics.
         """
         plt = _setup_matplotlib()
+        import numpy as np
         
-        if not creators_sentiment_data:
-            return cls._generate_empty_chart(plt, "No sentiment ratio data available")
+        if not influencers_data:
+            return cls._generate_empty_chart(plt, "No native vs campaign data available")
             
-        fig, ax = plt.subplots(figsize=(9, max(3.3, len(creators_sentiment_data) * 0.65)))
+        data = influencers_data[:8]
+        
+        fig, ax = plt.subplots(figsize=(10, 4.5))
         fig.set_facecolor('white')
         
-        names = [c['name'] for c in creators_sentiment_data]
-        positives = [c.get('positive', 0) for c in creators_sentiment_data]
-        neutrals = [c.get('neutral', 0) for c in creators_sentiment_data]
-        negatives = [c.get('negative', 0) for c in creators_sentiment_data]
+        names = [d.get('name', 'Unknown') for d in data]
+        campaign = []
+        organic = []
+        diffs = []
         
-        y_pos = range(len(names))
+        for d in data:
+            if 'benchmark' in d and isinstance(d['benchmark'], dict):
+                bm = d['benchmark']
+                organic.append(bm.get('organic_avg_eng', 0))
+                campaign.append(bm.get('sponsored_avg_eng', 0))
+                diffs.append(bm.get('diff_pct', 0))
+            else:
+                organic.append(d.get('benchmark.organic_avg_eng', 0))
+                campaign.append(d.get('benchmark.sponsored_avg_eng', 0))
+                diffs.append(d.get('benchmark.diff_pct', 0))
+            
+        x = np.arange(len(names))
+        width = 0.35
         
-        # Plot stacked bars
-        bars_pos = ax.barh(y_pos, positives, label='Positive', color=COLORS['positive'], height=0.55)
-        bars_neu = ax.barh(y_pos, neutrals, left=positives, label='Neutral', color=COLORS['neutral'], height=0.55)
-        left_neg = [p + n for p, n in zip(positives, neutrals)]
-        bars_neg = ax.barh(y_pos, negatives, left=left_neg, label='Negative', color=COLORS['negative'], height=0.55)
-        
-        ax.set_yticks(y_pos)
-        ax.set_yticklabels(names, fontweight='medium', color=COLORS['text_dark'])
-        ax.invert_yaxis()
-        ax.set_xlabel('Sentiment Percentage (%)', color=COLORS['text_mid'])
-        ax.set_xlim(0, 100)
-        ax.set_title('Creator Audience Sentiment Ratio', fontweight='bold', color=COLORS['text_dark'], pad=12)
-        ax.legend(loc='lower center', bbox_to_anchor=(0.5, -0.25), ncol=3, framealpha=0.9, edgecolor=COLORS['border'])
+        # emerald (#10b981) for campaign, slate (#94a3b8) for organic
+        bars_organic = ax.bar(x - width / 2, organic, width, label='Organic Baseline',
+                              color='#94a3b8', edgecolor='white', linewidth=1)
+        bars_campaign = ax.bar(x + width / 2, campaign, width, label='Campaign Content',
+                               color='#10b981', edgecolor='white', linewidth=1)
+                               
+        ax.set_xticks(x)
+        ax.set_xticklabels(names, rotation=30, ha='right')
+        ax.set_ylabel('Avg Engagement', color=COLORS['text_mid'])
+        ax.set_title('Native vs Campaign Content Performance', fontweight='bold',
+                      color=COLORS['text_dark'], pad=12)
+        ax.legend(framealpha=0.9, edgecolor=COLORS['border'])
         ax.spines['top'].set_visible(False)
         ax.spines['right'].set_visible(False)
         
-        # Add labels in the middle of bars
-        for i, (pos, neu, neg) in enumerate(zip(positives, neutrals, negatives)):
-            if pos > 8:
-                ax.text(pos / 2, i, f'{int(pos)}%', va='center', ha='center', color='white', fontsize=8, fontweight='bold')
-            if neu > 8:
-                ax.text(pos + neu / 2, i, f'{int(neu)}%', va='center', ha='center', color='white', fontsize=8, fontweight='bold')
-            if neg > 8:
-                ax.text(pos + neu + neg / 2, i, f'{int(neg)}%', va='center', ha='center', color='white', fontsize=8, fontweight='bold')
-                 
+        for i, diff in enumerate(diffs):
+            color = COLORS['positive'] if diff >= 0 else COLORS['negative']
+            sign = '+' if diff > 0 else ''
+            y_pos = max(campaign[i], organic[i])
+            ax.text(i, y_pos * 1.05, f'{sign}{diff}%', ha='center', fontsize=8,
+                    fontweight='bold', color=color)
+                    
         plt.tight_layout()
         b64 = _fig_to_base64(fig)
         plt.close(fig)

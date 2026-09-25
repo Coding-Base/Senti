@@ -8,7 +8,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent
 # Initialize environment variables
 env = environ.Env(
     DEBUG=(bool, False),
-    SECRET_KEY=(str, 'django-insecure-sentimentri-mvp-secret-key-2026'),
+    SECRET_KEY=(str),
     ALLOWED_HOSTS=(list, ['localhost', '127.0.0.1']),
     DATABASE_URL=(str, 'postgres://sentimentri:sentimentri_pass@db:5432/sentimentri_db'),
     REDIS_URL=(str, 'redis://redis:6379/0'),
@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     'apps.sentiment.apps.SentimentConfig',
     'apps.scoring.apps.ScoringConfig',
     'apps.reports.apps.ReportsConfig',
+    'apps.admin_panel.apps.AdminPanelConfig',
 ]
 
 MIDDLEWARE = [
@@ -142,7 +143,16 @@ REST_FRAMEWORK = {
 }
 
 # CORS settings
-CORS_ALLOW_ALL_ORIGINS = True  # For MVP, customize for production
+CORS_ALLOW_ALL_ORIGINS = False
+CORS_ALLOWED_ORIGINS = env.list('CORS_ALLOWED_ORIGINS', default=[
+    'http://localhost:3000',
+    'http://127.0.0.1:3000',
+])
+CORS_ALLOW_CREDENTIALS = True
+CSRF_TRUSTED_ORIGINS = env.list('CSRF_TRUSTED_ORIGINS', default=[
+    'http://localhost:3000',
+    'http://127.0.0.1:3000',
+])
 
 # JWT Configuration
 from datetime import timedelta
@@ -168,7 +178,11 @@ CELERY_TIMEZONE = TIME_ZONE
 APIFY_API_TOKEN = env('APIFY_API_TOKEN')
 SOCIALDATA_API_KEY = env('SOCIALDATA_API_KEY')
 DEEP_SEEK_SECRET = env('DEEP_SEEK_SECRET', default='')
-DEEP_SEEK_SECRET = env('DEEP_SEEK_SECRET', default='')
 
 # Budget Caps
 DAILY_CREDIT_BUDGET_CAP = env('DAILY_CREDIT_BUDGET_CAP')
+
+# Role-Specific Admin Registration Keys
+SUPER_ADMIN_ACCESS_KEY = env('SUPER_ADMIN_ACCESS_KEY', default='')
+DEVELOPER_ACCESS_KEY = env('DEVELOPER_ACCESS_KEY', default='')
+SUPPORT_ACCESS_KEY = env('SUPPORT_ACCESS_KEY', default='')

@@ -71,7 +71,28 @@ class InfluencerViewSet(viewsets.ModelViewSet):
             raise Http404("No custom avatar set")
         
         import requests
-        from django.http import HttpResponse, HttpResponseRedirect
+        import urllib.parse
+        import socket
+        import ipaddress
+        from django.http import HttpResponse, HttpResponseRedirect, HttpResponseForbidden
+        
+        parsed = urllib.parse.urlparse(influencer.avatar_url)
+        hostname = parsed.hostname
+        if not hostname:
+            return HttpResponseForbidden("Invalid URL")
+        
+        allowed_domains = ['cdninstagram.com', 'fbcdn.net', 'twimg.com', 'tiktokcdn.com', 'pbs.twimg.com', 'instagram.com']
+        if not any(hostname == domain or hostname.endswith('.' + domain) for domain in allowed_domains):
+            return HttpResponseForbidden("Domain not in allowlist")
+
+        try:
+            ip = socket.gethostbyname(hostname)
+            ip_obj = ipaddress.ip_address(ip)
+            if ip_obj.is_private or ip_obj.is_loopback or str(ip_obj).startswith('169.254.'):
+                return HttpResponseForbidden("Blocked private IP")
+        except socket.error:
+            return HttpResponseForbidden("DNS resolution failed")
+
         try:
             # Bypass referrer blocks by sending a generic desktop User-Agent
             headers = {

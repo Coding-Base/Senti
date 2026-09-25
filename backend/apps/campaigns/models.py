@@ -177,7 +177,11 @@ class TrackedPost(models.Model):
 
     class Meta:
         indexes = [
-            models.Index(fields=['status'], name='idx_trackedpost_status_mon', condition=models.Q(status='MONITORING'))
+            models.Index(fields=['status'], name='idx_trackedpost_status_mon', condition=models.Q(status='MONITORING')),
+            models.Index(fields=['status']),
+            models.Index(fields=['polling_tier']),
+            models.Index(fields=['campaign_inf', 'status']),
+            models.Index(fields=['next_poll_at']),
         ]
 
     def __str__(self):

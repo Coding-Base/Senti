@@ -1,5 +1,6 @@
 import logging
 from celery import shared_task
+from django.utils import timezone
 from apps.influencers.models import Influencer
 from apps.scoring.services.calculator import CentiScoreCalculator
 from apps.scoring.services.fake_follower import FakeFollowerDetector
@@ -19,7 +20,6 @@ def calculate_centi_score_task(influencer_id):
     score = CentiScoreCalculator.calculate_centi_score(influencer_id)
     
     # Update fetch success timestamp after scoring completes
-    from django.utils import timezone
     Influencer.objects.filter(id=influencer_id).update(
         last_successful_fetch_at=timezone.now(),
         consecutive_fetch_failures=0,
@@ -31,8 +31,8 @@ def calculate_centi_score_task(influencer_id):
 @shared_task(queue='scheduled')
 def recalculate_all_centi_scores_daily():
     """Daily job to refresh Centi Scores and historical logging across the system."""
-    influencers = Influencer.objects.all()
-    logger.info(f"Daily scoring job triggered. Recalculating {influencers.count()} creator scores.")
-    for inf in influencers:
+    count = Influencer.objects.count()
+    logger.info(f"Daily scoring job triggered. Recalculating {count} creator scores.")
+    for inf in Influencer.objects.all().iterator(chunk_size=100):
         calculate_centi_score_task.delay(inf.id)
-    return influencers.count()
+    return count

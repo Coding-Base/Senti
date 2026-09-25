@@ -13,9 +13,11 @@ import { Button } from '@/components/ui/Button';
 import { useAuthStore } from '@/stores/authStore';
 import { api, BASE_URL } from '@/lib/api';
 import { Campaign, GeneratedReport } from '@/lib/types';
+import { useToastStore } from '@/stores/toastStore';
 
 export default function ReportsPage() {
   const { activeWorkspace, token } = useAuthStore();
+  const { addToast } = useToastStore();
   
   const [reports, setReports] = useState<GeneratedReport[]>([]);
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
@@ -70,24 +72,25 @@ export default function ReportsPage() {
               clearInterval(pollInterval);
               setCompilingCampaignId(null);
               window.open(`${BASE_URL}/reports/${res.id}/download/?token=${token || ''}`, '_blank');
+              addToast('PDF compilation succeeded! Downloading report...', 'success');
               await loadData();
             } else if (statusRes.status === 'FAILED' || attempts >= maxAttempts) {
               clearInterval(pollInterval);
               setCompilingCampaignId(null);
-              alert('PDF generation failed. Fallen back to HTML format report.');
+              addToast('PDF generation failed. Fallen back to HTML format report.', 'info');
               await loadData();
             }
           } catch (e) {
             clearInterval(pollInterval);
             setCompilingCampaignId(null);
-            alert('Failed checking report compile status.');
+            addToast('Failed checking report compile status.', 'error');
           }
         }, 1000);
       }
     } catch (err) {
       console.error('Failed to compile PDF report:', err);
       setCompilingCampaignId(null);
-      alert('PDF generation failed. Fallback HTML backup remains available in server logs.');
+      addToast('PDF generation failed. Fallback HTML backup remains available in server logs.', 'error');
     }
   };
 

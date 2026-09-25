@@ -4,6 +4,7 @@ from rest_framework_simplejwt.views import (
     TokenObtainPairView,
     TokenRefreshView,
 )
+from apps.integrations import webhooks
 
 api_patterns = [
     # Auth
@@ -16,6 +17,9 @@ api_patterns = [
     path('sentiment/', include('apps.sentiment.urls')),
     path('scoring/', include('apps.scoring.urls')),
     path('reports/', include('apps.reports.urls')),
+    path('admin/', include('apps.admin_panel.urls')),
+    # Autonomous Worker Microservice Webhook
+    path('webhooks/worker-callback/', webhooks.worker_callback_view, name='worker_callback'),
 ]
 
 urlpatterns = [

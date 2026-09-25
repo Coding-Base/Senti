@@ -63,13 +63,24 @@ def analyze_post_comments_task(tracked_post_id):
     emotion_classifier = EmotionClassifier()
     quality_classifier = CommentQualityClassifier()
 
+    # Batch LLM sentiment analysis if enabled on workspace
+    workspace = post.campaign_inf.campaign.workspace if post.campaign_inf and post.campaign_inf.campaign else None
+    from apps.sentiment.services.llm_service import LLMService
+    llm_classifications = {}
+    if workspace and workspace.use_llm_sentiment_analysis:
+        comments_payload = [{'id': idx, 'text': c.get('text') or c.get('full_text') or ''} for idx, c in enumerate(raw_comments)]
+        llm_classifications = LLMService.classify_comments_batch(comments_payload, workspace=workspace, brand_name=brand_name)
+
     pos_count = 0
     neu_count = 0
     neg_count = 0
     brand_pos_count = 0
     brand_neg_count = 0
 
-    for comment_data in raw_comments:
+    existing_ids = set(Comment.objects.filter(tracked_post=post).values_list('platform_comment_id', flat=True))
+    new_comments = []
+
+    for idx, comment_data in enumerate(raw_comments):
         # Normalize fields across platforms
         comment_id = comment_data.get('id') or comment_data.get('id_str')
         author = comment_data.get('ownerUsername') or comment_data.get('author', {}).get('uniqueId') or comment_data.get('user', {}).get('screen_name') or 'anonymous'
@@ -92,9 +103,15 @@ def analyze_post_comments_task(tracked_post_id):
                 except (ValueError, TypeError):
                     created_date = timezone.now()
 
-        # Run NLP Pipelines
-        sentiment, _ = analyzer.analyze_comment(text)
-        emotion = emotion_classifier.classify_emotion(text)
+        # Run NLP Pipelines: LLM if available, otherwise high-precision Lexicon + Pidgin
+        llm_item = llm_classifications.get(idx)
+        if llm_item:
+            sentiment = llm_item['sentiment']
+            emotion = llm_item['emotion']
+        else:
+            sentiment, _ = analyzer.analyze_comment(text)
+            emotion = emotion_classifier.classify_emotion(text)
+
         brand_mentioned, brand_sent = brand_extractor.extract_brand_sentiment(text, brand_name)
         is_substantive = quality_classifier.is_substantive(text)
         is_pod = quality_classifier.is_pod_signature(text, author)
@@ -114,30 +131,34 @@ def analyze_post_comments_task(tracked_post_id):
                 brand_neg_count += 1
 
         # Save Comment
-        Comment.objects.update_or_create(
-            tracked_post=post,
-            platform_comment_id=comment_id,
-            defaults={
-                'author_handle': author,
-                'text': text,
-                'sentiment': sentiment,
-                'emotion_category': emotion,
-                'brand_mentioned': brand_mentioned,
-                'brand_sentiment': brand_sent,
-                'is_substantive': is_substantive,
-                'is_pod_flagged': is_pod,
-                'processed_at': timezone.now(),
-                'created_at': created_date
-            }
-        )
+        if comment_id and comment_id not in existing_ids:
+            new_comments.append(Comment(
+                tracked_post=post,
+                platform_comment_id=comment_id,
+                author_handle=author,
+                text=text,
+                sentiment=sentiment,
+                emotion_category=emotion,
+                brand_mentioned=brand_mentioned,
+                brand_sentiment=brand_sent,
+                is_substantive=is_substantive,
+                is_pod_flagged=is_pod,
+                processed_at=timezone.now(),
+                created_at=created_date
+            ))
+            existing_ids.add(comment_id)
+            
+    if new_comments:
+        Comment.objects.bulk_create(new_comments, ignore_conflicts=True)
 
     # 3. Update tracked post counts
-    post.sentiment_positive = pos_count
-    post.sentiment_neutral = neu_count
-    post.sentiment_negative = neg_count
-    post.brand_sentiment_pos = brand_pos_count
-    post.brand_sentiment_neg = brand_neg_count
-    post.save()
+    TrackedPost.objects.filter(pk=post.pk).update(
+        sentiment_positive=pos_count,
+        sentiment_neutral=neu_count,
+        sentiment_negative=neg_count,
+        brand_sentiment_pos=brand_pos_count,
+        brand_sentiment_neg=brand_neg_count
+    )
 
     logger.info(f"Analyzed {len(raw_comments)} comments for post {post.id}. POS: {pos_count}, NEG: {neg_count}")
 
@@ -179,7 +200,7 @@ def analyze_organic_post_comments_task(organic_post_id):
     try:
         if platform == 'IG':
             results = apify.run_actor_and_get_dataset(
-                "apify/instagram-post-scraper",
+                "apify/instagram-scraper",
                 {"directUrls": [post.post_url]}
             )
             if results:
@@ -200,7 +221,7 @@ def analyze_organic_post_comments_task(organic_post_id):
         pass
 
     if not raw_comments:
-        generate_fallback_organic_comments(post)
+        logger.info(f"No organic comments fetched for benchmark post {post.id} (and mock fallback is disabled).")
         return True
         
     # Limit to max 50 comments per post
@@ -212,7 +233,14 @@ def analyze_organic_post_comments_task(organic_post_id):
     emotion_classifier = EmotionClassifier()
     quality_classifier = CommentQualityClassifier()
 
-    for comment_data in raw_comments:
+    workspace = influencer.workspace if influencer else None
+    from apps.sentiment.services.llm_service import LLMService
+    llm_classifications = {}
+    if workspace and workspace.use_llm_sentiment_analysis:
+        comments_payload = [{'id': idx, 'text': c.get('text') or c.get('full_text') or ''} for idx, c in enumerate(raw_comments)]
+        llm_classifications = LLMService.classify_comments_batch(comments_payload, workspace=workspace)
+
+    for idx, comment_data in enumerate(raw_comments):
         comment_id = comment_data.get('id') or comment_data.get('id_str')
         author = comment_data.get('ownerUsername') or comment_data.get('author', {}).get('uniqueId') or comment_data.get('user', {}).get('screen_name') or 'anonymous'
         text = comment_data.get('text') or comment_data.get('full_text') or ''
@@ -233,9 +261,15 @@ def analyze_organic_post_comments_task(organic_post_id):
                 except (ValueError, TypeError):
                     created_date = timezone.now()
 
-        # Run NLP Pipelines
-        sentiment, _ = analyzer.analyze_comment(text)
-        emotion = emotion_classifier.classify_emotion(text)
+        # Run NLP Pipelines: LLM if available, otherwise high-precision Lexicon + Pidgin
+        llm_item = llm_classifications.get(idx)
+        if llm_item:
+            sentiment = llm_item['sentiment']
+            emotion = llm_item['emotion']
+        else:
+            sentiment, _ = analyzer.analyze_comment(text)
+            emotion = emotion_classifier.classify_emotion(text)
+
         is_substantive = quality_classifier.is_substantive(text)
         is_pod = quality_classifier.is_pod_signature(text, author)
 
@@ -259,147 +293,5 @@ def analyze_organic_post_comments_task(organic_post_id):
     return True
 
 
-def generate_fallback_organic_comments(post):
-    """
-    Generates realistic fallback comments when the live API fetch is disabled,
-    fails, or returns no results.
-    """
-    import random
-    import datetime
-    from django.utils import timezone
-    from apps.sentiment.models import OrganicComment
-    
-    influencer = post.influencer
-    niche = (influencer.niche or '').lower()
-    name_lower = influencer.display_name.lower()
-    
-    # Classify category
-    is_gospel = any(k in niche or k in name_lower for k in ['gospel', 'christian', 'worship', 'church', 'pastor', 'minister'])
-    is_comedy = any(k in niche or k in name_lower for k in ['comedy', 'comedian', 'funny', 'humor', 'skit', 'joke'])
-    is_music = any(k in niche or k in name_lower for k in ['music', 'artist', 'singer', 'song', 'afrobeats'])
-    
-    # Default positive and negative pools
-    pos_comments = [
-        "So authentic, love this!",
-        "Always delivering the best content.",
-        "This is amazing, keep it up!",
-        "Highly relatable and beautifully made.",
-        "A true inspiration to many of us.",
-        "This is why you are my favorite creator!"
-    ]
-    neg_comments = [
-        "Hope this isn't just another sponsored post.",
-        "Expected something a bit different this time.",
-        "The delivery feels a bit forced here.",
-        "Not your best content, to be honest.",
-        "A bit repetitive."
-    ]
-    
-    if is_gospel:
-        pos_comments = [
-            "This is such a blessing! God bless you minister! 🙌😭",
-            "This song has been on repeat all morning, so powerful.",
-            "Amen! What a beautiful sound of worship.",
-            "This is pure heaven, the presence of God is here.",
-            "Such a timely message, thank you for being a vessel.",
-            "Powerful ministration! More grace to you.",
-            "Touched my soul deeply. Praise God!"
-        ]
-        neg_comments = [
-            "The audio mixing feels a bit off in this video.",
-            "I prefer the live version over this studio track.",
-            "Why is the video so short? Needed more ministration.",
-            "Feels a bit overproduced compared to your earlier worship songs.",
-            "This collaboration didn't hit the mark for me."
-        ]
-    elif is_comedy:
-        pos_comments = [
-            "This is too funny, my ribs! 😂😂😂",
-            "You never fail to make me laugh, pure talent!",
-            "I have watched this video 5 times already and still laughing.",
-            "The expression on your face at the end was priceless! 💀",
-            "Best comedian/skit maker in the game right now.",
-            "This is pure comedy gold, hands down!",
-            "The editing is top notch, matching the humor perfectly."
-        ]
-        neg_comments = [
-            "The joke felt a bit dry at the end.",
-            "Not your funniest skit, but it's okay.",
-            "The storyline was a bit confusing this time.",
-            "This style is getting a bit repetitive, try new characters.",
-            "A bit too long for a social media skit."
-        ]
-    elif is_music:
-        pos_comments = [
-            "This track is an absolute banger! 🔥🎧",
-            "The flow and the beat are just out of this world.",
-            "Can't stop listening to this, song of the year!",
-            "So much style and vibe in this video.",
-            "A masterpiece! You are a musical genius.",
-            "The lyrics are so deep and beautiful.",
-            "Love the visual aesthetic of this content."
-        ]
-        neg_comments = [
-            "This song feels a bit mid compared to your last hit.",
-            "The vocal tuning is a bit too obvious here.",
-            "Expected a more energetic delivery from you.",
-            "The beat was good but the lyrics were lacking.",
-            "Why was this collaboration so hyped? It's average."
-        ]
-
-    # Let's generate 4-6 positive comments and 2-3 negative comments
-    num_pos = random.randint(4, 6)
-    num_neg = random.randint(2, 3)
-    
-    selected_pos = random.sample(pos_comments, min(num_pos, len(pos_comments)))
-    selected_neg = random.sample(neg_comments, min(num_neg, len(neg_comments)))
-    
-    handles = [
-        "audience_user", "fan_page_1", "music_lover", "nigerian_vibes", "gospel_mind",
-        "comedy_central_ng", "joyful_heart", "worship_leader", "trend_watcher", "daily_user"
-    ]
-    
-    comments_to_create = []
-    random.shuffle(handles)
-    
-    idx = 0
-    for text in selected_pos:
-        author = handles[idx % len(handles)] + str(random.randint(10, 99))
-        comments_to_create.append({
-            'platform_comment_id': f"mock_pos_{post.id}_{idx}",
-            'author_handle': author,
-            'text': text,
-            'sentiment': 'POS',
-            'emotion_category': random.choice(['HAPPY', 'EXCITED', 'INSPIRED', 'CURIOUS']),
-            'created_at': timezone.now() - datetime.timedelta(hours=random.randint(1, 48))
-        })
-        idx += 1
-
-    for text in selected_neg:
-        author = handles[idx % len(handles)] + str(random.randint(10, 99))
-        comments_to_create.append({
-            'platform_comment_id': f"mock_neg_{post.id}_{idx}",
-            'author_handle': author,
-            'text': text,
-            'sentiment': 'NEG',
-            'emotion_category': random.choice(['DISAPPOINTED', 'ANGRY', 'CURIOUS']),
-            'created_at': timezone.now() - datetime.timedelta(hours=random.randint(1, 48))
-        })
-        idx += 1
-        
-    for c_data in comments_to_create:
-        OrganicComment.objects.get_or_create(
-            organic_post=post,
-            platform_comment_id=c_data['platform_comment_id'],
-            defaults={
-                'author_handle': c_data['author_handle'],
-                'text': c_data['text'],
-                'sentiment': c_data['sentiment'],
-                'emotion_category': c_data['emotion_category'],
-                'is_substantive': True,
-                'is_pod_flagged': False,
-                'created_at': c_data['created_at']
-            }
-        )
 
 

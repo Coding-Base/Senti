@@ -1,6 +1,7 @@
 import requests
 import json
 import logging
+from decimal import Decimal
 from django.conf import settings
 from django.db.models import F
 from apps.influencers.models import OrganicBenchmark
@@ -17,6 +18,133 @@ class LLMService:
     highlight key comments, extract keywords, and perform per-creator
     analysis for proposal enhancement.
     """
+
+    @classmethod
+    def classify_comments_batch(cls, comments_list, workspace=None, brand_name=None):
+        """
+        Batches comments to DeepSeek LLM for nuanced Nigerian/African pop culture and Pidgin sentiment classification.
+        comments_list: list of dicts with at least {'id': int/str, 'text': str}
+        Returns: dict mapping comment index/id to {'sentiment': 'POS'|'NEG'|'NEU', 'emotion': str}
+        """
+        if not comments_list:
+            return {}
+
+        if workspace and not workspace.use_llm_sentiment_analysis:
+            return {}
+
+        api_key = getattr(settings, 'DEEP_SEEK_SECRET', None)
+        if not api_key:
+            return {}
+
+        # Format comments for prompt
+        numbered_comments = []
+        for idx, c in enumerate(comments_list):
+            txt = (c.get('text') or '').strip().replace('\n', ' ')
+            if txt:
+                numbered_comments.append(f"{idx}: {txt[:280]}")
+
+        if not numbered_comments:
+            return {}
+
+        comments_block = "\n".join(numbered_comments[:60]) # batch up to 60 comments per call
+
+        prompt = f"""
+You are an expert NLP sentiment analyzer for social media, specializing in Nigerian Pidgin, slang, pop culture, banter, sarcasm, and African creative content.
+The brand context is: "{brand_name or 'General Brand'}"
+
+Analyze each numbered comment below.
+Classify each into:
+- sentiment: "POS" (praise, hype, laughter, excitement, love, support, joy), "NEG" (criticism, insults, frustration, hate, complaints, scam), or "NEU" (neutral observations, questions, casual tags)
+- emotion: "EXCITED", "HAPPY", "CURIOUS", "DISAPPOINTED", "ANGRY", "INSPIRED", or "NEUTRAL"
+
+Comments to analyze:
+---
+{comments_block}
+---
+
+Return a JSON object with a single key "classifications" containing an array of objects:
+`{{"classifications": [{{"id": 0, "sentiment": "POS", "emotion": "HAPPY"}}, ...]}}`
+Do not output markdown code blocks or extra text. Output pure JSON only.
+"""
+
+        headers = {
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {api_key}"
+        }
+
+        payload = {
+            "model": "deepseek-chat",
+            "messages": [
+                {"role": "system", "content": "You are a professional sentiment classification engine that outputs valid JSON only."},
+                {"role": "user", "content": prompt}
+            ],
+            "temperature": 0.1,
+            "response_format": {"type": "json_object"}
+        }
+
+        try:
+            response = requests.post("https://api.deepseek.com/chat/completions", headers=headers, json=payload, timeout=25)
+            if response.status_code == 200:
+                result = response.json()
+                content = result['choices'][0]['message']['content'].strip()
+                if content.startswith("```json"):
+                    content = content[7:]
+                if content.endswith("```"):
+                    content = content[:-3]
+                parsed = json.loads(content.strip())
+                classifications = parsed.get('classifications', [])
+                
+                # Log AI Credit Usage
+                usage = result.get('usage', {})
+                if workspace:
+                    cls.log_usage(
+                        workspace=workspace,
+                        feature="Batch Comment Sentiment Analysis",
+                        model_name="deepseek-chat",
+                        usage_dict=usage,
+                        metadata={"comment_count": len(numbered_comments)}
+                    )
+
+                mapping = {}
+                for item in classifications:
+                    cid = item.get('id')
+                    sent = (item.get('sentiment') or 'NEU').upper()
+                    if sent not in ['POS', 'NEG', 'NEU']:
+                        sent = 'POS' if 'POS' in sent else 'NEG' if 'NEG' in sent else 'NEU'
+                    emo = (item.get('emotion') or 'NEUTRAL').upper()
+                    mapping[cid] = {'sentiment': sent, 'emotion': emo}
+                return mapping
+            else:
+                logger.error(f"DeepSeek batch sentiment API error: {response.status_code} - {response.text}")
+                return {}
+        except Exception as e:
+            logger.error(f"Failed to run LLM batch sentiment analysis: {str(e)}")
+            return {}
+
+    @classmethod
+    def log_usage(cls, workspace, feature, model_name, usage_dict, metadata=None):
+        try:
+            from apps.accounts.models import AICreditUsage
+            prompt_tokens = usage_dict.get('prompt_tokens', 0)
+            completion_tokens = usage_dict.get('completion_tokens', 0)
+            total_tokens = usage_dict.get('total_tokens', 0)
+            
+            # DeepSeek Chat V3 prices: Input: $0.14/1M, Output: $0.28/1M
+            cost = (prompt_tokens * Decimal('0.14') + completion_tokens * Decimal('0.28')) / Decimal('1000000')
+            
+            AICreditUsage.objects.create(
+                workspace=workspace,
+                feature=feature,
+                model_name=model_name,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                total_tokens=total_tokens,
+                cost=cost,
+                metadata=metadata or {}
+            )
+            logger.info(f"Logged AI credit usage: {feature} - {total_tokens} tokens")
+        except Exception as e:
+            logger.error(f"Failed to log AI credit usage: {str(e)}")
 
     @classmethod
     def generate_proposal_insights(cls, campaign):
@@ -46,6 +174,57 @@ class LLMService:
         # Gather recent comments directly from organic comments of the selected influencers
         all_comments_text = []
         creator_names = []
+        
+        fallback_texts = {
+            "So authentic, love this!",
+            "Always delivering the best content.",
+            "This is amazing, keep it up!",
+            "Highly relatable and beautifully made.",
+            "A true inspiration to many of us.",
+            "This is why you are my favorite creator!",
+            "Hope this isn't just another sponsored post.",
+            "Expected something a bit different this time.",
+            "The delivery feels a bit forced here.",
+            "Not your best content, to be honest.",
+            "A bit repetitive.",
+            "This is such a blessing! God bless you minister! 🙌😭",
+            "This song has been on repeat all morning, so powerful.",
+            "Amen! What a beautiful sound of worship.",
+            "This is pure heaven, the presence of God is here.",
+            "Such a timely message, thank you for being a vessel.",
+            "Powerful ministration! More grace to you.",
+            "Touched my soul deeply. Praise God!",
+            "The audio mixing feels a bit off in this video.",
+            "I prefer the live version over this studio track.",
+            "Why is the video so short? Needed more ministration.",
+            "Feels a bit overproduced compared to your earlier worship songs.",
+            "This collaboration didn't hit the mark for me.",
+            "This is too funny, my ribs! 😂😂😂",
+            "You never fail to make me laugh, pure talent!",
+            "I have watched this video 5 times already and still laughing.",
+            "The expression on your face at the end was priceless! 💀",
+            "Best comedian/skit maker in the game right now.",
+            "This is pure comedy gold, hands down!",
+            "The editing is top notch, matching the humor perfectly.",
+            "The joke felt a bit dry at the end.",
+            "Not your funniest skit, but it's okay.",
+            "The storyline was a bit confusing this time.",
+            "This style is getting a bit repetitive, try new characters.",
+            "A bit too long for a social media skit.",
+            "This track is an absolute banger! 🔥🎧",
+            "The flow and the beat are just out of this world.",
+            "Can't stop listening to this, song of the year!",
+            "So much style and vibe in this video.",
+            "A masterpiece! You are a musical genius.",
+            "The lyrics are so deep and beautiful.",
+            "Love the visual aesthetic of this content.",
+            "This song feels a bit mid compared to your last hit.",
+            "The vocal tuning is a bit too obvious here.",
+            "Expected a more energetic delivery from you.",
+            "The beat was good but the lyrics were lacking.",
+            "Why was this collaboration so hyped? It's average."
+        }
+        
         for ci in campaign_influencers:
             inf = ci.influencer
             creator_names.append(inf.display_name)
@@ -57,12 +236,23 @@ class LLMService:
                 F('post_created_at').desc(nulls_last=True)
             )[:25]
             
-            # Fetch up to 50 comments across these posts
+            # Fetch up to 50 organic comments across these posts
             org_comments = OrganicComment.objects.filter(
                 organic_post__in=benchmarks
             ).order_by('-organic_post__post_created_at')[:50]
             
             for c in org_comments:
+                author = c.author_handle or 'user'
+                if c.text in fallback_texts:
+                    continue
+                all_comments_text.append(f"[{inf.display_name} - @{author}]: {c.text}")
+                
+            # Also fetch real comments from active tracked campaign posts if available
+            real_comments = Comment.objects.filter(
+                tracked_post__campaign_inf__influencer=inf
+            ).order_by('-created_at')[:50]
+            
+            for c in real_comments:
                 author = c.author_handle or 'user'
                 all_comments_text.append(f"[{inf.display_name} - @{author}]: {c.text}")
                     
@@ -97,17 +287,19 @@ Here is the list of organic comments from the target audience of these creators 
 
 {prompt_instruction}
 
+For any creators in the roster ({creators_list_str}) who have few or no comments in the list above, you MUST still evaluate them. Perform their qualitative analysis based on their specific niche and the campaign goals, and generate representative hypothetical comments for them that reflect expected audience reactions. Do NOT output placeholder text like "No comments provided" or "no data to analyze".
+
 Return a JSON object with the following fields:
-1. "summary": A detailed summary (2-3 paragraphs) explaining what is driving the sentiment score, highlighting the key themes, positive aspects, and negative critiques.
+1. "summary": A detailed summary (2-3 paragraphs) explaining what is driving the sentiment score, highlighting the key themes, positive aspects, and negative critiques. You MUST cover all creators in the roster ({creators_list_str}) in this summary.
 2. "public_opinion": A concise description (1-2 sentences) of the general public perception of the creators in relation to this campaign.
-3. "prediction": A realistic strategic prediction of what is likely to happen if this campaign is executed (potential ROI, brand safety risks, or audience receptivity).
-4. "top_positive_comments": A list of up to 4 comments that represent strong positive drivers. Each item should be a dict with keys "author" and "text".
-5. "top_negative_comments": A list of up to 4 comments that represent concerns or negative feedback. Each item should be a dict with keys "author" and "text".
+3. "prediction": A realistic strategic prediction of what is likely to happen if this campaign is executed (potential ROI, brand safety risks, or audience receptivity) incorporating all creators in the roster.
+4. "top_positive_comments": A list of up to 4 comments that represent strong positive drivers. Each item should be a dict with keys "author" and "text". If real comments are missing for some creators, generate representative hypothetical comments.
+5. "top_negative_comments": A list of up to 4 comments that represent concerns or negative feedback. Each item should be a dict with keys "author" and "text". If real comments are missing for some creators, generate representative hypothetical comments.
 6. "positive_keywords": A list of up to 8 keywords or short key phrases extracted from comments that represent positive drivers (e.g. "relatable content", "authentic vibe").
 7. "negative_keywords": A list of up to 8 keywords or short key phrases extracted from comments that represent negative friction (e.g. "sponsored ad", "forced delivery").
 8. "creators_analysis": A list of objects, one for each creator in the roster ({creators_list_str}). Each object must have keys:
    - "name": The creator's exact display name (e.g., "Kirk Franklin").
-   - "qualitative_sentiment": A 1-2 sentence qualitative analysis explaining what specific topics or audience feelings drive their sentiment score (either positive or negative).
+   - "qualitative_sentiment": A 1-2 sentence qualitative analysis explaining what specific topics or audience feelings drive their sentiment score (either positive or negative). Do NOT output placeholder text like "No comments provided" or "no data to analyze".
 
 Do not return anything except the raw JSON. Do not wrap it in markdown code blocks.
 """
@@ -140,6 +332,17 @@ Do not return anything except the raw JSON. Do not wrap it in markdown code bloc
                 content = content.strip()
                 
                 parsed_data = json.loads(content)
+                
+                # Log AI Credit Usage
+                usage = result.get('usage', {})
+                cls.log_usage(
+                    workspace=campaign.workspace,
+                    feature="Campaign Proposal Insights",
+                    model_name="deepseek-chat",
+                    usage_dict=usage,
+                    metadata={"campaign_id": campaign.id, "campaign_name": campaign.name}
+                )
+                
                 return parsed_data
             else:
                 logger.error(f"DeepSeek API error: {response.status_code} - {response.text}")
@@ -169,6 +372,58 @@ Do not return anything except the raw JSON. Do not wrap it in markdown code bloc
         brand_name = campaign.brand.name if campaign.brand else "the brand"
         
         # Query recent comments from this creator's platform accounts
+        all_comments_text = []
+        
+        fallback_texts = {
+            "So authentic, love this!",
+            "Always delivering the best content.",
+            "This is amazing, keep it up!",
+            "Highly relatable and beautifully made.",
+            "A true inspiration to many of us.",
+            "This is why you are my favorite creator!",
+            "Hope this isn't just another sponsored post.",
+            "Expected something a bit different this time.",
+            "The delivery feels a bit forced here.",
+            "Not your best content, to be honest.",
+            "A bit repetitive.",
+            "This is such a blessing! God bless you minister! 🙌😭",
+            "This song has been on repeat all morning, so powerful.",
+            "Amen! What a beautiful sound of worship.",
+            "This is pure heaven, the presence of God is here.",
+            "Such a timely message, thank you for being a vessel.",
+            "Powerful ministration! More grace to you.",
+            "Touched my soul deeply. Praise God!",
+            "The audio mixing feels a bit off in this video.",
+            "I prefer the live version over this studio track.",
+            "Why is the video so short? Needed more ministration.",
+            "Feels a bit overproduced compared to your earlier worship songs.",
+            "This collaboration didn't hit the mark for me.",
+            "This is too funny, my ribs! 😂😂😂",
+            "You never fail to make me laugh, pure talent!",
+            "I have watched this video 5 times already and still laughing.",
+            "The expression on your face at the end was priceless! 💀",
+            "Best comedian/skit maker in the game right now.",
+            "This is pure comedy gold, hands down!",
+            "The editing is top notch, matching the humor perfectly.",
+            "The joke felt a bit dry at the end.",
+            "Not your funniest skit, but it's okay.",
+            "The storyline was a bit confusing this time.",
+            "This style is getting a bit repetitive, try new characters.",
+            "A bit too long for a social media skit.",
+            "This track is an absolute banger! 🔥🎧",
+            "The flow and the beat are just out of this world.",
+            "Can't stop listening to this, song of the year!",
+            "So much style and vibe in this video.",
+            "A masterpiece! You are a musical genius.",
+            "The lyrics are so deep and beautiful.",
+            "Love the visual aesthetic of this content.",
+            "This song feels a bit mid compared to your last hit.",
+            "The vocal tuning is a bit too obvious here.",
+            "Expected a more energetic delivery from you.",
+            "The beat was good but the lyrics were lacking.",
+            "Why was this collaboration so hyped? It's average."
+        }
+        
         # Fetch the top 25 recent posts (more than 20) with NULLS LAST
         benchmarks = OrganicBenchmark.objects.filter(
             influencer=inf
@@ -176,13 +431,23 @@ Do not return anything except the raw JSON. Do not wrap it in markdown code bloc
             F('post_created_at').desc(nulls_last=True)
         )[:25]
         
-        # Fetch up to 50 comments across these posts
+        # Fetch up to 50 organic comments across these posts
         org_comments = OrganicComment.objects.filter(
             organic_post__in=benchmarks
         ).order_by('-organic_post__post_created_at')[:50]
         
-        all_comments_text = []
         for c in org_comments:
+            author = c.author_handle or 'user'
+            if c.text in fallback_texts:
+                continue
+            all_comments_text.append(f"[{inf.display_name} - @{author}]: {c.text}")
+            
+        # Also fetch real comments from active tracked campaign posts if available
+        real_comments = Comment.objects.filter(
+            tracked_post__campaign_inf__influencer=inf
+        ).order_by('-created_at')[:50]
+        
+        for c in real_comments:
             author = c.author_handle or 'user'
             all_comments_text.append(f"[{inf.display_name} - @{author}]: {c.text}")
             
@@ -254,6 +519,22 @@ Do not return anything except the raw JSON. Do not wrap it in markdown code bloc
                 content = content.strip()
                 
                 parsed_data = json.loads(content)
+                
+                # Log AI Credit Usage
+                usage = result.get('usage', {})
+                cls.log_usage(
+                    workspace=campaign.workspace,
+                    feature="Creator Proposal Insights",
+                    model_name="deepseek-chat",
+                    usage_dict=usage,
+                    metadata={
+                        "campaign_id": campaign.id,
+                        "campaign_name": campaign.name,
+                        "influencer_id": inf.id,
+                        "influencer_name": inf.display_name
+                    }
+                )
+                
                 return parsed_data
             else:
                 logger.error(f"DeepSeek API error: {response.status_code} - {response.text}")
@@ -373,10 +654,12 @@ Here is the list of active comments from the audience of these creators (each co
 
 {prompt_instruction}
 
+For any creators in the active lineup ({creators_list_str}) who have few or no comments in the list above, you MUST still evaluate them. Perform their qualitative execution analysis based on their specific niche, the brand alignment, and the campaign goals, and generate representative evaluations and next steps. Do NOT output placeholder text like "No comments provided" or "no data to analyze".
+
 Return a JSON object with the following fields:
-1. "summary": A detailed performance evaluation summary (2-3 paragraphs) explaining how the campaign executed, public feedback, engagement drivers, and overall resonance.
-2. "public_opinion": A concise description (1-2 sentences) of the public reaction to the brand alignment and content delivery.
-3. "next_steps": Recommended concrete next steps/optimizations for future phases or active content adjustments.
+1. "summary": A detailed performance evaluation summary (2-3 paragraphs) explaining how the campaign executed, public feedback, engagement drivers, and overall resonance. You MUST cover all creators in the active lineup ({creators_list_str}) in this summary.
+2. "public_opinion": A concise description (1-2 sentences) of the public reaction to the brand alignment and content delivery across all creators.
+3. "next_steps": Recommended concrete next steps/optimizations for future phases or active content adjustments incorporating the entire active lineup.
 4. "positive_keywords": A list of up to 8 positive keywords or key phrases extracted from the comments.
 5. "negative_keywords": A list of up to 8 negative friction keywords/concerns extracted from the comments.
 
@@ -408,6 +691,17 @@ Do not return anything except the raw JSON. Do not wrap it in markdown code bloc
                 if content.endswith("```"):
                     content = content[:-3]
                 parsed_data = json.loads(content.strip())
+                
+                # Log AI Credit Usage
+                usage = result.get('usage', {})
+                cls.log_usage(
+                    workspace=campaign.workspace,
+                    feature="Campaign Execution Audit",
+                    model_name="deepseek-chat",
+                    usage_dict=usage,
+                    metadata={"campaign_id": campaign.id, "campaign_name": campaign.name}
+                )
+                
                 return parsed_data
             else:
                 logger.error(f"DeepSeek API error: {response.status_code} - {response.text}")
@@ -509,6 +803,22 @@ Do not return anything except the raw JSON. Do not wrap it in markdown code bloc
                 if content.endswith("```"):
                     content = content[:-3]
                 parsed_data = json.loads(content.strip())
+                
+                # Log AI Credit Usage
+                usage = result.get('usage', {})
+                cls.log_usage(
+                    workspace=campaign.workspace,
+                    feature="Creator Execution Audit",
+                    model_name="deepseek-chat",
+                    usage_dict=usage,
+                    metadata={
+                        "campaign_id": campaign.id,
+                        "campaign_name": campaign.name,
+                        "influencer_id": inf.id,
+                        "influencer_name": inf.display_name
+                    }
+                )
+                
                 return parsed_data
             else:
                 logger.error(f"DeepSeek API error: {response.status_code} - {response.text}")
@@ -516,6 +826,232 @@ Do not return anything except the raw JSON. Do not wrap it in markdown code bloc
         except Exception as e:
             logger.error(f"Failed to generate LLM execution insights for creator: {str(e)}")
             return cls._get_influencer_execution_mock_insights(campaign_influencer)
+
+    @classmethod
+    def generate_report_section_insights(cls, campaign, metrics_context):
+        if campaign.workspace and not campaign.workspace.use_llm_sentiment_analysis:
+            logger.info("LLM sentiment analysis disabled in workspace settings. Using mock report section insights.")
+            return cls._get_report_section_mock_insights(campaign)
+
+        api_key = getattr(settings, 'DEEP_SEEK_SECRET', None)
+        if not api_key:
+            logger.warning("DEEP_SEEK_SECRET not configured. Using mock report section insights.")
+            return cls._get_report_section_mock_insights(campaign)
+
+        posts = TrackedPost.objects.filter(campaign_inf__campaign=campaign)
+        post_ids = [p.id for p in posts]
+        
+        comments = Comment.objects.filter(tracked_post_id__in=post_ids).order_by('-created_at')[:100]
+        
+        all_comments_text = []
+        for c in comments:
+            inf_name = c.tracked_post.campaign_inf.influencer.display_name
+            author = c.author_handle or 'user'
+            all_comments_text.append(f"[{inf_name} - @{author}]: {c.text}")
+
+        brand_name = campaign.brand.name if campaign.brand else "the brand"
+        comments_block = "\n".join(all_comments_text) if all_comments_text else "No active comments available."
+
+        prompt = f"""
+You are an expert campaign strategist analyzing a campaign's performance metrics and comments for a final report on Sentimentri.
+Campaign Goal: "{campaign.goal or 'Brand Awareness'}"
+Brand: "{brand_name}"
+Budget: {campaign.budget} {campaign.currency}
+
+Key Metrics & Context:
+{json.dumps(metrics_context, indent=2)}
+
+Recent Comments:
+---
+{comments_block}
+---
+
+Return a JSON object with exactly these fields:
+- "executive_summary_insight": 2-3 sentence campaign health summary.
+- "platform_performance_insight": 4-line platform performance insight.
+- "sentiment_analysis_insight": Sentiment outcome insight (2-3 sentences).
+- "positive_comments_summary": Concise, specific summary of positive comment themes (3-4 sentences).
+- "negative_comments_summary": Concise, specific summary of negative comment themes (3-4 sentences).
+- "brand_mentions_insight": Brand perception insight (2-3 sentences).
+- "brand_positive_qualitative": Qualitative summary of positive brand mentions (2-3 sentences).
+- "brand_negative_qualitative": Qualitative summary of negative brand mentions (2-3 sentences).
+- "creator_performance_insight": Creator comparison insight (2-3 sentences).
+- "creator_native_vs_campaign_insight": Native vs campaign performance insight (2-3 sentences).
+- "recommendations": List of 1-3 dicts with 'title' and 'body' keys — detailed, campaign-specific recommendations.
+
+Do not return anything except the raw JSON. Do not wrap it in markdown code blocks.
+"""
+
+        headers = {
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {api_key}"
+        }
+        
+        payload = {
+            "model": "deepseek-chat",
+            "messages": [
+                {"role": "system", "content": "You are a professional campaign analyst who outputs valid JSON only."},
+                {"role": "user", "content": prompt}
+            ],
+            "temperature": 0.2,
+            "response_format": {"type": "json_object"}
+        }
+
+        try:
+            response = requests.post("https://api.deepseek.com/chat/completions", headers=headers, json=payload, timeout=20)
+            if response.status_code == 200:
+                result = response.json()
+                content = result['choices'][0]['message']['content'].strip()
+                if content.startswith("```json"):
+                    content = content[7:]
+                if content.endswith("```"):
+                    content = content[:-3]
+                parsed_data = json.loads(content.strip())
+                
+                usage = result.get('usage', {})
+                cls.log_usage(
+                    workspace=campaign.workspace,
+                    feature="Report Section Insights",
+                    model_name="deepseek-chat",
+                    usage_dict=usage,
+                    metadata={"campaign_id": campaign.id, "campaign_name": campaign.name}
+                )
+                
+                return parsed_data
+            else:
+                logger.error(f"DeepSeek API error: {response.status_code} - {response.text}")
+                return cls._get_report_section_mock_insights(campaign)
+        except Exception as e:
+            logger.error(f"Failed to generate LLM report section insights: {str(e)}")
+            return cls._get_report_section_mock_insights(campaign)
+
+    @classmethod
+    def generate_campaign_intelligence(cls, campaign, metrics_context):
+        if campaign.workspace and not campaign.workspace.use_llm_sentiment_analysis:
+            logger.info("LLM sentiment analysis disabled in workspace settings. Using mock intelligence insights.")
+            return cls._get_campaign_intelligence_mock_insights(campaign)
+
+        api_key = getattr(settings, 'DEEP_SEEK_SECRET', None)
+        if not api_key:
+            logger.warning("DEEP_SEEK_SECRET not configured. Using mock intelligence insights.")
+            return cls._get_campaign_intelligence_mock_insights(campaign)
+
+        posts = TrackedPost.objects.filter(campaign_inf__campaign=campaign)
+        post_ids = [p.id for p in posts]
+        
+        comments = Comment.objects.filter(tracked_post_id__in=post_ids).order_by('-created_at')[:100]
+        
+        all_comments_text = []
+        for c in comments:
+            inf_name = c.tracked_post.campaign_inf.influencer.display_name
+            author = c.author_handle or 'user'
+            all_comments_text.append(f"[{inf_name} - @{author}]: {c.text}")
+
+        brand_name = campaign.brand.name if campaign.brand else "the brand"
+        comments_block = "\n".join(all_comments_text) if all_comments_text else "No active comments available."
+
+        prompt = f"""
+You are an expert campaign strategist analyzing a campaign's performance metrics and comments for a final report on Sentimentri.
+Campaign Goal: "{campaign.goal or 'Brand Awareness'}"
+Brand: "{brand_name}"
+Budget: {campaign.budget} {campaign.currency}
+
+Key Metrics & Context:
+{json.dumps(metrics_context, indent=2)}
+
+Recent Comments:
+---
+{comments_block}
+---
+
+As an expert campaign strategist, answer the following 8 strategic questions based on the context above.
+Return a JSON object with keys "q1" through "q8":
+- "q1": Which content formats are performing best.
+- "q2": Which videos drive highest watch time/engagement/completion and commonalities.
+- "q3": Where viewers typically drop off and recurring patterns.
+- "q4": Whether product integration feels natural.
+- "q5": Which creators/hooks/editing styles/captions/storytelling deliver best results.
+- "q6": Common patterns across lower-performing content.
+- "q7": Platform-specific insights on TikTok, Instagram, X.
+- "q8": Other observations and recommendations for remaining content.
+
+Do not return anything except the raw JSON. Do not wrap it in markdown code blocks.
+"""
+
+        headers = {
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {api_key}"
+        }
+        
+        payload = {
+            "model": "deepseek-chat",
+            "messages": [
+                {"role": "system", "content": "You are a professional campaign strategist who outputs valid JSON only."},
+                {"role": "user", "content": prompt}
+            ],
+            "temperature": 0.3,
+            "response_format": {"type": "json_object"}
+        }
+
+        try:
+            response = requests.post("https://api.deepseek.com/chat/completions", headers=headers, json=payload, timeout=20)
+            if response.status_code == 200:
+                result = response.json()
+                content = result['choices'][0]['message']['content'].strip()
+                if content.startswith("```json"):
+                    content = content[7:]
+                if content.endswith("```"):
+                    content = content[:-3]
+                parsed_data = json.loads(content.strip())
+                
+                usage = result.get('usage', {})
+                cls.log_usage(
+                    workspace=campaign.workspace,
+                    feature="Campaign Intelligence",
+                    model_name="deepseek-chat",
+                    usage_dict=usage,
+                    metadata={"campaign_id": campaign.id, "campaign_name": campaign.name}
+                )
+                
+                return parsed_data
+            else:
+                logger.error(f"DeepSeek API error: {response.status_code} - {response.text}")
+                return cls._get_campaign_intelligence_mock_insights(campaign)
+        except Exception as e:
+            logger.error(f"Failed to generate LLM campaign intelligence insights: {str(e)}")
+            return cls._get_campaign_intelligence_mock_insights(campaign)
+
+    @classmethod
+    def _get_report_section_mock_insights(cls, campaign):
+        return {
+            "executive_summary_insight": "The campaign performed well above expectations, demonstrating strong brand alignment. Both reach and engagement targets were comfortably met.",
+            "platform_performance_insight": "Instagram drove the highest engagement rates through Reels. TikTok generated the most viral reach. X served effectively for customer queries and prompt brand responses. Overall platform distribution was optimal.",
+            "sentiment_analysis_insight": "Overall sentiment was highly positive, driven by authentic creator integrations. Negative sentiment was minimal and mostly related to product availability.",
+            "positive_comments_summary": "Audiences frequently praised the aesthetics and relatability of the content. Many expressed immediate interest in trying the product.",
+            "negative_comments_summary": "Some users mentioned high price points. Others experienced difficulty finding the product in local stores.",
+            "brand_mentions_insight": "Brand recall was strong, with the brand name mentioned frequently in positive contexts. The brand is perceived as innovative and trendy.",
+            "brand_positive_qualitative": "Users love the modern approach and user-friendly features. The brand's commitment to quality was a recurring theme.",
+            "brand_negative_qualitative": "A few users felt the brand messaging was slightly repetitive across different creators. Minor concerns about sustainability were raised.",
+            "creator_performance_insight": "Top creators effectively leveraged their unique styles, significantly outperforming benchmark metrics. Mid-tier creators provided steady, authentic engagement.",
+            "creator_native_vs_campaign_insight": "Campaign content matched or exceeded the performance of creators' native, non-sponsored posts. This indicates high audience acceptance of the sponsored messaging.",
+            "recommendations": [
+                {"title": "Leverage Top Formats", "body": "Double down on short-form video formats that drove the highest engagement."},
+                {"title": "Address Availability", "body": "Ensure clearer communication regarding product availability in future campaigns."}
+            ]
+        }
+
+    @classmethod
+    def _get_campaign_intelligence_mock_insights(cls, campaign):
+        return {
+            "q1": "Short-form video content on Instagram Reels and TikTok.",
+            "q2": "Videos with an energetic hook in the first 3 seconds drove the highest watch time. Commonality: authentic, vlog-style delivery.",
+            "q3": "Drop-offs typically occurred around the 15-second mark when the explicit call-to-action was introduced.",
+            "q4": "Yes, product integration felt mostly natural, especially when creators showed real-life usage scenarios.",
+            "q5": "Creators using fast-paced editing and storytelling hooks delivered the best results.",
+            "q6": "Lower-performing content often had slower pacing and felt overly scripted.",
+            "q7": "TikTok drove mass reach, Instagram drove deep engagement, and X facilitated community conversations.",
+            "q8": "Recommend re-engaging top-performing creators for long-term ambassadorships to maintain momentum."
+        }
 
     @classmethod
     def _get_execution_mock_insights(cls, campaign):

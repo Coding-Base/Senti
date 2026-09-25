@@ -11,7 +11,10 @@ RUN npm install --legacy-peer-deps
 # Copy source code
 COPY . .
 
+ENV NODE_ENV=production
+RUN npm run build
+
 EXPOSE 3000
 
-# Dev mode — no production build step needed during development
-CMD ["npm", "run", "dev"]
+# Production mode
+CMD ["npm", "run", "start"]

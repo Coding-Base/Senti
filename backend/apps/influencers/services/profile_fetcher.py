@@ -180,7 +180,14 @@ class ProfileFetcher:
                 views = post.get('videoViewCount') or post.get('view_count') or post.get('views') or 0
                 if views == 0 and (likes + comments) > 0:
                     views = int((likes + comments) * 5)
-                post_url = post.get('url') or post.get('post_url') or post.get('link') or ''
+                post_url = (
+                    post.get('url') or 
+                    post.get('post_url') or 
+                    post.get('link') or 
+                    (f"https://www.instagram.com/p/{post.get('shortCode')}/" if post.get('shortCode') else '') or
+                    (f"https://www.instagram.com/p/{post.get('id')}/" if post.get('id') else '') or
+                    (f"https://www.instagram.com/{(influencer.ig_handle or '').lstrip('@').strip()}/" if influencer.ig_handle else '')
+                )
                 OrganicBenchmark.objects.create(
                     influencer=influencer,
                     platform='IG',
@@ -313,10 +320,20 @@ class ProfileFetcher:
                 comments = post.get('commentCount', 0)
                 shares = post.get('shareCount', 0)
                 saves = post.get('collectCount') or post.get('saveCount') or 0
+                # Robust TikTok post URL resolution
+                post_url = (
+                    post.get('webVideoUrl') or
+                    post.get('url') or
+                    post.get('videoUrl') or
+                    post.get('post_url') or
+                    post.get('shareUrl') or
+                    (f"https://www.tiktok.com/@{(influencer.tiktok_handle or '').lstrip('@').strip()}/video/{post.get('id')}" if post.get('id') else '') or
+                    (f"https://www.tiktok.com/@{(influencer.tiktok_handle or '').lstrip('@').strip()}" if influencer.tiktok_handle else '')
+                )
                 OrganicBenchmark.objects.create(
                     influencer=influencer,
                     platform='TT',
-                    post_url=post.get('url', ''),
+                    post_url=post_url,
                     views=post.get('playCount', 0),
                     likes=likes,
                     comments_count=comments,
