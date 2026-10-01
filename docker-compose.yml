@@ -6,6 +6,8 @@ x-common-env: &common-env
   SECRET_KEY: ${SECRET_KEY:-django-insecure-sentimentri-mvp-secret-key-2026}
   APIFY_API_TOKEN: ${APIFY_API_TOKEN}
   SOCIALDATA_API_KEY: ${SOCIALDATA_API_KEY}
+  SOCIAL_VAULT_API_KEY: ${SOCIAL_VAULT_API_KEY}
+  FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
   DAILY_CREDIT_BUDGET_CAP: ${DAILY_CREDIT_BUDGET_CAP:-50.00}
   DEEP_SEEK_SECRET: ${DEEP_SEEK_SECRET}
   WORKER_SERVICE_URL: http://worker_api:8001/api/v1
@@ -74,7 +76,6 @@ services:
     image: sentimentri-backend:latest
     container_name: sentimentri_backend
     restart: always
-    command: gunicorn sentimentri.wsgi:application --bind 0.0.0.0:8000 --workers 4 --timeout 120
     volumes:
       - ./backend:/app
     ports:

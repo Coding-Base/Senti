@@ -11,8 +11,8 @@ class IsWorkspaceAdmin(permissions.BasePermission):
         if not request.user or not request.user.is_authenticated:
             return False
 
-        # 2. Superusers, staff, or system ADMIN users have full write access
-        if request.user.is_superuser or request.user.is_staff or getattr(request.user, 'role', None) == 'ADMIN':
+        # 2. Superusers, staff, platform admins, or system ADMIN users have full write access
+        if request.user.is_superuser or request.user.is_staff or getattr(request.user, 'role', None) == 'ADMIN' or getattr(request.user, 'is_platform_admin', False):
             return True
 
         # 3. Allow all safe HTTP methods (GET, HEAD, OPTIONS)
@@ -91,4 +91,43 @@ class IsWorkspaceAdmin(permissions.BasePermission):
         ).first()
 
         return membership is not None and membership.role in [WorkspaceMembership.Roles.ADMIN, 'ADMIN']
+
+
+class IsWorkspaceOwner(permissions.BasePermission):
+    """
+    Allows access only to the explicit owner of the workspace.
+    Used for destructive operations like deleting the workspace or managing admin roles.
+    """
+    def has_permission(self, request, view):
+        if not request.user or not request.user.is_authenticated:
+            return False
+
+        if request.user.is_superuser or request.user.is_staff or getattr(request.user, 'is_platform_admin', False):
+            return True
+
+        workspace_id = (
+            view.kwargs.get('workspace_pk') or
+            view.kwargs.get('workspace_id') or
+            view.kwargs.get('pk') or
+            request.data.get('workspace_id') or
+            request.query_params.get('workspace_id')
+        )
+        if not workspace_id:
+            return True
+
+        from apps.accounts.models import Workspace
+        ws = Workspace.objects.filter(id=workspace_id).first()
+        return ws is not None and ws.owner == request.user
+
+    def has_object_permission(self, request, view, obj):
+        if not request.user or not request.user.is_authenticated:
+            return False
+
+        if request.user.is_superuser or request.user.is_staff or getattr(request.user, 'is_platform_admin', False):
+            return True
+
+        workspace = obj if obj.__class__.__name__ == 'Workspace' else getattr(obj, 'workspace', None)
+        if not workspace:
+            return False
+        return workspace.owner == request.user
 

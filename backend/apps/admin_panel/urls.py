@@ -3,11 +3,13 @@ from rest_framework.routers import DefaultRouter
 
 from apps.admin_panel.views import (
     AdminRegisterView,
+    AdminAcceptInviteView,
     AdminLoginView,
     AdminMeView,
     AdminDashboardOverviewView,
     AdminNotificationView,
     AdminUserViewSet,
+    AdminInvitationViewSet,
     AdminWorkspaceViewSet,
     AdminCampaignViewSet,
     AdminInfluencerViewSet,
@@ -24,10 +26,13 @@ from apps.admin_panel.views import (
     AuditLogsView,
     ApiSpendView,
     TestApiKeysView,
+    CampaignPipelineCostsOverviewView,
+    CampaignPipelineCostDetailView,
 )
 
 router = DefaultRouter()
 router.register('users', AdminUserViewSet, basename='admin-users')
+router.register('invitations', AdminInvitationViewSet, basename='admin-invitations')
 router.register('workspaces', AdminWorkspaceViewSet, basename='admin-workspaces')
 router.register('campaigns', AdminCampaignViewSet, basename='admin-campaigns')
 router.register('influencers', AdminInfluencerViewSet, basename='admin-influencers')
@@ -35,8 +40,9 @@ router.register('reports', AdminReportViewSet, basename='admin-reports')
 router.register('configs', SystemConfigViewSet, basename='admin-configs')
 
 urlpatterns = [
-    # Auth
+    # Auth & Invitations
     path('auth/register/', AdminRegisterView.as_view(), name='admin-register'),
+    path('auth/accept-invite/', AdminAcceptInviteView.as_view(), name='admin-accept-invite'),
     path('auth/login/', AdminLoginView.as_view(), name='admin-login'),
     path('auth/me/', AdminMeView.as_view(), name='admin-me'),
 
@@ -54,6 +60,10 @@ urlpatterns = [
     path('system/db-stats/', DatabaseStatsView.as_view(), name='admin-db-stats'),
     path('system/api-spend/', ApiSpendView.as_view(), name='admin-api-spend'),
     path('system/test-keys/', TestApiKeysView.as_view(), name='admin-test-keys'),
+
+    # Campaign Pipeline Lifecycle Accounting
+    path('campaigns/pipeline-costs/', CampaignPipelineCostsOverviewView.as_view(), name='admin-campaigns-pipeline-costs'),
+    path('campaigns/<int:pk>/pipeline-costs/', CampaignPipelineCostDetailView.as_view(), name='admin-campaign-pipeline-cost-detail'),
 
     # Configurations & Audit
     path('system/environment/', EnvironmentConfigView.as_view(), name='admin-environment'),

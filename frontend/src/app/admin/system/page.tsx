@@ -267,7 +267,7 @@ export default function AdminSystemHealthPage() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           {[
-            { name: 'fetch', desc: 'Apify & SocialData API ingest', speed: 'Fast I/O' },
+            { name: 'fetch', desc: 'SociaVault Unified Social Ingest', speed: 'Fast I/O' },
             { name: 'sentiment', desc: 'NLP, VADER & Pidgin Lexicon', speed: 'CPU Bound' },
             { name: 'scoring', desc: '4-Component Senti Score & Authenticity', speed: 'CPU Bound' },
             { name: 'reports', desc: 'WeasyPrint PDF rendering & Charts', speed: 'Heavy RAM' },

@@ -221,55 +221,55 @@ export default function InfluencerDetail() {
     const metrics = influencer.platform_metrics || [];
 
     if (influencer.ig_handle) {
-      const pm = metrics.find((m) => m.platform === "IG");
+      const pm = metrics.find((m) => m.platform === "IG" || m.platform === "INSTAGRAM");
       list.push({
         platform: "IG",
         name: "Instagram",
         handle: influencer.ig_handle,
         followers: pm ? formatNumber(pm.followers) : "Pending",
-        eng: pm ? `${pm.engagement_rate.toFixed(1)}%` : "Pending",
-        aar: pm?.aar ? `${pm.aar.toFixed(1)}%` : "N/A",
-        cr: pm?.cr ? `${pm.cr.toFixed(2)}%` : "N/A",
+        eng: pm ? `${(pm.engagement_rate || 0).toFixed(1)}%` : "Pending",
+        aar: pm?.aar !== undefined && pm?.aar !== null ? `${pm.aar.toFixed(1)}%` : "N/A",
+        cr: pm?.cr !== undefined && pm?.cr !== null ? `${pm.cr.toFixed(2)}%` : "N/A",
         re: pm?.resonance_efficiency !== undefined && pm?.resonance_efficiency !== null ? `${pm.resonance_efficiency.toFixed(1)}` : "N/A",
-        views: pm ? formatNumber(pm.avg_views || Math.round(pm.followers * 0.2)) : "0",
-        likes: pm ? formatNumber(pm.avg_likes) : "0",
-        comments: pm ? formatNumber(pm.avg_comments) : "0",
+        views: pm ? formatNumber(pm.avg_views || Math.round((pm.followers || 0) * 0.2)) : "0",
+        likes: pm ? formatNumber(pm.avg_likes || 0) : "0",
+        comments: pm ? formatNumber(pm.avg_comments || 0) : "0",
         color: "pink",
       });
     }
 
     if (influencer.tiktok_handle) {
-      const pm = metrics.find((m) => m.platform === "TT");
+      const pm = metrics.find((m) => m.platform === "TT" || m.platform === "TIKTOK");
       list.push({
         platform: "TT",
         name: "TikTok",
         handle: influencer.tiktok_handle,
         followers: pm ? formatNumber(pm.followers) : "Pending",
-        eng: pm ? `${pm.engagement_rate.toFixed(1)}%` : "Pending",
-        aar: pm?.aar ? `${pm.aar.toFixed(1)}%` : "N/A",
-        cr: pm?.cr ? `${pm.cr.toFixed(2)}%` : "N/A",
+        eng: pm ? `${(pm.engagement_rate || 0).toFixed(1)}%` : "Pending",
+        aar: pm?.aar !== undefined && pm?.aar !== null ? `${pm.aar.toFixed(1)}%` : "N/A",
+        cr: pm?.cr !== undefined && pm?.cr !== null ? `${pm.cr.toFixed(2)}%` : "N/A",
         re: pm?.resonance_efficiency !== undefined && pm?.resonance_efficiency !== null ? `${pm.resonance_efficiency.toFixed(1)}` : "N/A",
-        views: pm ? formatNumber(pm.avg_views || Math.round(pm.followers * 0.45)) : "0",
-        likes: pm ? formatNumber(pm.avg_likes) : "0",
-        comments: pm ? formatNumber(pm.avg_comments) : "0",
+        views: pm ? formatNumber(pm.avg_views || Math.round((pm.followers || 0) * 0.45)) : "0",
+        likes: pm ? formatNumber(pm.avg_likes || 0) : "0",
+        comments: pm ? formatNumber(pm.avg_comments || 0) : "0",
         color: "cyan",
       });
     }
 
     if (influencer.x_handle) {
-      const pm = metrics.find((m) => m.platform === "X");
+      const pm = metrics.find((m) => m.platform === "X" || m.platform === "TWITTER");
       list.push({
         platform: "X",
         name: "X (Twitter)",
         handle: influencer.x_handle,
         followers: pm ? formatNumber(pm.followers) : "Pending",
-        eng: pm ? `${pm.engagement_rate.toFixed(1)}%` : "Pending",
-        aar: pm?.aar ? `${pm.aar.toFixed(1)}%` : "N/A",
-        cr: pm?.cr ? `${pm.cr.toFixed(2)}%` : "N/A",
+        eng: pm ? `${(pm.engagement_rate || 0).toFixed(1)}%` : "Pending",
+        aar: pm?.aar !== undefined && pm?.aar !== null ? `${pm.aar.toFixed(1)}%` : "N/A",
+        cr: pm?.cr !== undefined && pm?.cr !== null ? `${pm.cr.toFixed(2)}%` : "N/A",
         re: pm?.resonance_efficiency !== undefined && pm?.resonance_efficiency !== null ? `${pm.resonance_efficiency.toFixed(1)}` : "N/A",
-        views: pm ? formatNumber(pm.avg_views || Math.round(pm.followers * 0.18)) : "0",
-        likes: pm ? formatNumber(pm.avg_likes) : "0",
-        comments: pm ? formatNumber(pm.avg_comments) : "0",
+        views: pm ? formatNumber(pm.avg_views || Math.round((pm.followers || 0) * 0.18)) : "0",
+        likes: pm ? formatNumber(pm.avg_likes || 0) : "0",
+        comments: pm ? formatNumber(pm.avg_comments || 0) : "0",
         color: "blue",
       });
     }

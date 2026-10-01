@@ -31,7 +31,7 @@ export default function LoginPage() {
       });
       // The rememberMe flag can be used to set token expiration logic in the store if needed
       await loginStore.login(res.access);
-      router.push('/');
+      router.push('/dashboard');
     } catch (err: any) {
       setErrorMsg(err.message || 'Invalid credentials. Please try again.');
     } finally {
@@ -40,25 +40,25 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-screen bg-[#07070F] relative overflow-hidden font-sans">
+    <div className="flex flex-col items-center justify-center min-h-screen bg-[var(--bg)] text-[var(--text)] relative overflow-hidden font-body">
       
       {/* Background ambient glow */}
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] bg-brand-primary/20 rounded-full blur-[120px] -z-10 pointer-events-none" />
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[700px] bg-[var(--accent)]/10 rounded-full blur-[140px] -z-10 pointer-events-none" />
 
       {/* Main Card */}
-      <div className="w-full max-w-[400px] bg-[#110E1B]/80 backdrop-blur-xl border border-white/5 rounded-2xl p-8 shadow-2xl relative z-10">
+      <div className="w-full max-w-[420px] card bg-[var(--surface)] border border-[var(--line)] rounded-2xl p-8 shadow-xl relative z-10">
         
         {/* Header */}
         <div className="flex flex-col items-center mb-8">
-          <div className="w-12 h-12 rounded-full bg-brand-primary/10 flex items-center justify-center mb-4">
-            <Flame className="text-brand-primary fill-brand-primary/20" size={24} />
+          <div className="w-12 h-12 rounded-xl bg-[var(--accent)]/10 flex items-center justify-center mb-4 border border-[var(--accent)]/20">
+            <Flame className="text-[var(--accent)] fill-[var(--accent)]/20" size={24} />
           </div>
-          <h1 className="text-2xl font-bold text-white mb-2">Welcome back</h1>
-          <p className="text-brand-muted text-sm">Sign in to your workspace</p>
+          <h1 className="text-2xl font-bold text-[var(--text)] font-heading mb-1.5">Welcome back</h1>
+          <p className="text-[var(--muted)] text-sm font-body">Sign in to your Sentimentri workspace</p>
         </div>
 
         {errorMsg && (
-          <div className="bg-red-500/10 border border-red-500/20 text-red-400 text-xs font-medium px-4 py-3 rounded-lg mb-6">
+          <div className="bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-medium px-4 py-3 rounded-lg mb-6">
             {errorMsg}
           </div>
         )}
@@ -67,7 +67,7 @@ export default function LoginPage() {
         <form onSubmit={handleSubmit} className="space-y-5">
           {/* Email */}
           <div>
-            <label className="text-sm font-medium text-[#E2E8F0] block mb-2">
+            <label className="text-sm font-medium text-[var(--text)] block mb-2">
               Email address
             </label>
             <input
@@ -75,14 +75,14 @@ export default function LoginPage() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full bg-[#1A1625] border border-white/10 text-white text-sm rounded-lg px-4 py-3 focus:outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary transition-all placeholder-brand-muted/50"
+              className="w-full bg-[var(--bg)] border border-[var(--line)] text-[var(--text)] text-sm rounded-lg px-4 py-3 focus:outline-none focus:border-[var(--accent)] focus:ring-1 focus:ring-[var(--accent)] transition-all placeholder-[var(--muted)]"
               placeholder="admin@sentimentri.com"
             />
           </div>
 
           {/* Password */}
           <div>
-            <label className="text-sm font-medium text-[#E2E8F0] block mb-2">
+            <label className="text-sm font-medium text-[var(--text)] block mb-2">
               Password
             </label>
             <div className="relative">
@@ -91,13 +91,13 @@ export default function LoginPage() {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full bg-[#1A1625] border border-white/10 text-white text-sm rounded-lg px-4 py-3 pr-10 focus:outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary transition-all placeholder-brand-muted/50"
+                className="w-full bg-[var(--bg)] border border-[var(--line)] text-[var(--text)] text-sm rounded-lg px-4 py-3 pr-10 focus:outline-none focus:border-[var(--accent)] focus:ring-1 focus:ring-[var(--accent)] transition-all placeholder-[var(--muted)]"
                 placeholder="••••••••"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-brand-muted hover:text-white transition-colors"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--muted)] hover:text-[var(--text)] transition-colors"
               >
                 {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
               </button>
@@ -111,11 +111,11 @@ export default function LoginPage() {
                 type="checkbox"
                 checked={rememberMe}
                 onChange={(e) => setRememberMe(e.target.checked)}
-                className="w-4 h-4 rounded border-white/20 bg-[#1A1625] text-brand-primary focus:ring-brand-primary focus:ring-offset-0 cursor-pointer accent-brand-primary"
+                className="w-4 h-4 rounded border-[var(--line)] bg-[var(--bg)] text-[var(--accent)] focus:ring-[var(--accent)] cursor-pointer accent-[var(--accent)]"
               />
-              <span className="text-sm text-brand-muted group-hover:text-[#E2E8F0] transition-colors">Remember me</span>
+              <span className="text-sm text-[var(--muted)] group-hover:text-[var(--text)] transition-colors">Remember me</span>
             </label>
-            <Link href="#" className="text-sm text-brand-muted hover:text-white transition-colors">
+            <Link href="#" className="text-sm text-[var(--muted)] hover:text-[var(--text)] transition-colors">
               Forgot password?
             </Link>
           </div>
@@ -124,7 +124,7 @@ export default function LoginPage() {
           <Button
             type="submit"
             isLoading={isLoading}
-            className="w-full py-3.5 mt-2 text-sm font-semibold rounded-lg bg-brand-primary hover:bg-[#7c3aed] text-white transition-colors border-0"
+            className="w-full py-3.5 mt-2 text-sm font-semibold rounded-lg btn"
           >
             Sign in
           </Button>
@@ -132,23 +132,23 @@ export default function LoginPage() {
 
         {/* Divider */}
         <div className="flex items-center gap-4 my-6">
-          <div className="h-[1px] flex-1 bg-white/5" />
-          <span className="text-xs text-brand-muted">or</span>
-          <div className="h-[1px] flex-1 bg-white/5" />
+          <div className="h-[1px] flex-1 bg-[var(--line)]" />
+          <span className="text-xs text-[var(--muted)]">or</span>
+          <div className="h-[1px] flex-1 bg-[var(--line)]" />
         </div>
 
         {/* Footer Link */}
-        <div className="text-center text-sm text-brand-muted">
+        <div className="text-center text-sm text-[var(--muted)]">
           Don't have an account?{' '}
-          <Link href="/register" className="text-brand-primary hover:text-white transition-colors">
-            Create one
+          <Link href="/register" className="text-[var(--accent)] hover:underline font-semibold transition-colors">
+            Create agency workspace
           </Link>
         </div>
       </div>
 
       {/* Copyright */}
-      <div className="absolute bottom-8 text-sm text-brand-muted/60">
-        © 2024 Sentimentri
+      <div className="mt-8 text-xs text-[var(--muted)]">
+        © {new Date().getFullYear()} Sentimentri Inc.
       </div>
     </div>
   );

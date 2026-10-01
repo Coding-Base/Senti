@@ -2,6 +2,7 @@ import logging
 
 from typing import List, Dict, Any
 from decimal import Decimal
+from django.db.models import Q
 from apps.influencers.models import Influencer, PlatformMetrics
 from apps.scoring.services.metrics_engine import MetricsEngine
 
@@ -81,7 +82,12 @@ class ProposalEngine:
             except Influencer.DoesNotExist:
                 continue
 
-            metrics = PlatformMetrics.objects.filter(influencer=inf)
+            if inf.global_influencer:
+                metrics = PlatformMetrics.objects.filter(
+                    Q(influencer=inf) | Q(global_influencer=inf.global_influencer)
+                )
+            else:
+                metrics = PlatformMetrics.objects.filter(influencer=inf)
             inf_followers = sum(m.followers for m in metrics)
             inf_views = sum(m.avg_views for m in metrics)
             inf_eng = sum(

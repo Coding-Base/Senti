@@ -149,3 +149,70 @@ class AdminNotification(models.Model):
 
     def __str__(self):
         return f"[{self.severity}] {self.title} ({self.category})"
+
+
+import secrets
+from datetime import timedelta
+from django.utils import timezone
+
+
+def _admin_invitation_expiry():
+    return timezone.now() + timedelta(hours=72)
+
+
+class AdminInvitation(models.Model):
+    """
+    Tracks pending platform administrator invitations.
+    Invites are sent by the Super Admin with a specific admin role (SUPER_ADMIN, DEVELOPER, SUPPORT).
+    Invitee receives an email with a secure token to set their password and activate their admin account.
+    """
+    class Statuses(models.TextChoices):
+        PENDING = 'PENDING', 'Pending'
+        ACCEPTED = 'ACCEPTED', 'Accepted'
+        EXPIRED = 'EXPIRED', 'Expired'
+        REVOKED = 'REVOKED', 'Revoked'
+
+    class AdminRoles(models.TextChoices):
+        SUPER_ADMIN = 'SUPER_ADMIN', 'Super Admin'
+        DEVELOPER = 'DEVELOPER', 'Developer'
+        SUPPORT = 'SUPPORT', 'Support'
+
+    invited_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='sent_admin_invitations'
+    )
+    email = models.EmailField()
+    admin_role = models.CharField(
+        max_length=20,
+        choices=AdminRoles.choices,
+        default=AdminRoles.SUPPORT
+    )
+    token = models.CharField(max_length=64, unique=True, editable=False)
+    status = models.CharField(
+        max_length=10,
+        choices=Statuses.choices,
+        default=Statuses.PENDING
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField(default=_admin_invitation_expiry)
+    accepted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def save(self, *args, **kwargs):
+        if not self.token:
+            self.token = secrets.token_urlsafe(48)
+        super().save(*args, **kwargs)
+
+    @property
+    def is_expired(self):
+        return timezone.now() > self.expires_at
+
+    @property
+    def is_valid(self):
+        return self.status == self.Statuses.PENDING and not self.is_expired
+
+    def __str__(self):
+        return f"Admin Invite for {self.email} [{self.admin_role}] - {self.status}"

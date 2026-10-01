@@ -25,9 +25,13 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # Copy project code (this layer busts cache on every code change, but deps are already installed)
 COPY . /app/
 
+# Make entrypoint executable (runs migrations before starting the app)
+RUN chmod +x /app/entrypoint.sh
+
 RUN adduser --disabled-password --gecos '' appuser && chown -R appuser /app
 USER appuser
 
 EXPOSE 8000
 
+ENTRYPOINT ["/app/entrypoint.sh"]
 CMD ["gunicorn", "sentimentri.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "4", "--threads", "2", "--timeout", "120"]

@@ -118,30 +118,34 @@ class GeneratedReportViewSet(viewsets.ModelViewSet):
             return Response({'error': 'Campaign not found'}, status=status.HTTP_404_NOT_FOUND)
 
         if request.method == 'GET':
-            from apps.reports.services.pdf_generator import PDFReportGenerator
-            context = PDFReportGenerator.generate_campaign_report_context(campaign)
-            
-            # Serialize model instances
-            context['campaign'] = {
-                'id': campaign.id,
-                'name': campaign.name,
-                'goal': campaign.goal,
-                'budget': float(campaign.budget or 0.0),
-                'currency': campaign.currency,
-                'start_date': campaign.start_date.strftime('%Y-%m-%d') if campaign.start_date else None,
-                'end_date': campaign.end_date.strftime('%Y-%m-%d') if campaign.end_date else None,
-                'brand': {
-                    'id': campaign.brand.id if campaign.brand else None,
-                    'name': campaign.brand.name if campaign.brand else None
+            try:
+                from apps.reports.services.pdf_generator import PDFReportGenerator
+                context = PDFReportGenerator.generate_campaign_report_context(campaign, include_charts=False)
+                
+                # Serialize model instances
+                context['campaign'] = {
+                    'id': campaign.id,
+                    'name': campaign.name,
+                    'goal': campaign.goal,
+                    'budget': float(campaign.budget or 0.0),
+                    'currency': campaign.currency,
+                    'start_date': campaign.start_date.strftime('%Y-%m-%d') if campaign.start_date else None,
+                    'end_date': campaign.end_date.strftime('%Y-%m-%d') if campaign.end_date else None,
+                    'brand': {
+                        'id': campaign.brand.id if campaign.brand else None,
+                        'name': campaign.brand.name if campaign.brand else None
+                    }
                 }
-            }
-            
-            from apps.reports.models import ReportDraft
-            from apps.reports.serializers import ReportDraftSerializer
-            draft = ReportDraft.objects.filter(campaign=campaign).first()
-            context['draft'] = ReportDraftSerializer(draft).data if draft else None
-            
-            return Response(context)
+                
+                from apps.reports.models import ReportDraft
+                from apps.reports.serializers import ReportDraftSerializer
+                draft = ReportDraft.objects.filter(campaign=campaign).first()
+                context['draft'] = ReportDraftSerializer(draft).data if draft else None
+                
+                return Response(context)
+            except Exception as e:
+                logger.error(f"Error generating campaign report preview: {str(e)}", exc_info=True)
+                return Response({'error': f"Failed to generate report preview: {str(e)}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
         elif request.method == 'PATCH':
             from apps.reports.models import ReportDraft

@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Shield, Sparkles, Activity, Check, Sliders, Coins, Info, Save, Moon, Sun } from 'lucide-react';
+import Link from 'next/link';
+import { Shield, Sparkles, Activity, Check, Sliders, Coins, Info, Save, Moon, Sun, Users } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { useAuthStore } from '@/stores/authStore';
@@ -25,7 +26,7 @@ export default function SettingsPage() {
   const [isSaving, setIsSaving] = useState(false);
 
   // Tab 1: General Settings State
-  const [useLlm, setUseLlm] = useState(false);
+  const [useLlm, setUseLlm] = useState(true);
 
   // Tab 2: Campaign Tracking State
   const [t1Max, setT1Max] = useState(24);
@@ -53,7 +54,7 @@ export default function SettingsPage() {
   // Load configuration from active workspace
   useEffect(() => {
     if (activeWorkspace) {
-      setUseLlm(!!activeWorkspace.use_llm_sentiment_analysis);
+      setUseLlm(activeWorkspace.use_llm_sentiment_analysis !== false);
       
       setT1Max(activeWorkspace.t1_max_age_hours ?? 24);
       setT1Int(activeWorkspace.t1_interval_hours ?? 2);
@@ -202,6 +203,14 @@ export default function SettingsPage() {
             <Coins size={18} />
             <span>AI Credit Usage</span>
           </button>
+
+          <Link
+            href="/settings/members"
+            className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-semibold transition-all duration-150 text-left cursor-pointer text-brand-muted hover:text-brand-text hover:bg-brand-card/50"
+          >
+            <Users size={18} />
+            <span>Team & Members</span>
+          </Link>
         </div>
 
         {/* Content Pane */}

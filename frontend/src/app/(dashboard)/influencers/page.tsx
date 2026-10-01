@@ -37,6 +37,12 @@ export default function InfluencersRoster() {
   
   // Add modal state
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [modalMode, setModalMode] = useState<'search' | 'manual'>('search');
+  const [dbSearchQuery, setDbSearchQuery] = useState('');
+  const [dbSearchResults, setDbSearchResults] = useState<any[]>([]);
+  const [isSearchingDb, setIsSearchingDb] = useState(false);
+  const [addingCatalogId, setAddingCatalogId] = useState<number | null>(null);
+
   const [igUrl, setIgUrl] = useState('');
   const [tiktokUrl, setTiktokUrl] = useState('');
   const [xUrl, setXUrl] = useState('');
@@ -44,6 +50,7 @@ export default function InfluencersRoster() {
   const [niche, setNiche] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [noticeMsg, setNoticeMsg] = useState('');
 
   // Audience Authenticity toggle
   const [showAuthScores, setShowAuthScores] = useState(false);
@@ -99,7 +106,56 @@ export default function InfluencersRoster() {
     }
   };
 
-  // Form submit handler
+  // Live search in global catalog
+  const handleDbSearch = async (query: string) => {
+    setDbSearchQuery(query);
+    setErrorMsg('');
+    if (!query.trim() || query.trim().length < 2) {
+      setDbSearchResults([]);
+      return;
+    }
+    if (!activeWorkspace) return;
+    try {
+      setIsSearchingDb(true);
+      const results = await api.get<any[]>('/influencers/search/', {
+        params: { q: query.trim(), workspace_id: activeWorkspace.id }
+      });
+      setDbSearchResults(results || []);
+    } catch (err: any) {
+      console.warn('Catalog search error:', err);
+    } finally {
+      setIsSearchingDb(false);
+    }
+  };
+
+  // 1-Click Add from Catalog
+  const handleAddFromCatalog = async (creator: any) => {
+    if (!activeWorkspace) return;
+    try {
+      setAddingCatalogId(creator.id);
+      setErrorMsg('');
+      setNoticeMsg('');
+      const resp = await api.post<any>('/influencers/add-from-catalog/', {
+        global_influencer_id: creator.id,
+        workspace_id: activeWorkspace.id,
+      });
+
+      if (resp.data_freshness === 'stale') {
+        setNoticeMsg(`Added ${creator.display_name}! Cached data loaded instantly; fresh 24h metrics updating in background.`);
+      }
+
+      setIsModalOpen(false);
+      setDbSearchQuery('');
+      setDbSearchResults([]);
+      await loadInfluencers();
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to add creator from database.');
+    } finally {
+      setAddingCatalogId(null);
+    }
+  };
+
+  // Form submit handler for new creators
   const handleAddInfluencer = async (e: React.FormEvent) => {
     e.preventDefault();
     
@@ -137,9 +193,10 @@ export default function InfluencersRoster() {
 
     setIsSubmitting(true);
     setErrorMsg('');
+    setNoticeMsg('');
 
     try {
-      await api.post('/influencers/', {
+      const resp = await api.post<any>('/influencers/', {
         workspace_id: activeWorkspace.id,
         display_name: displayName,
         niche: niche,
@@ -147,6 +204,10 @@ export default function InfluencersRoster() {
         tiktok_url: tiktokUrl.trim(),
         x_url: xUrl.trim()
       });
+
+      if (resp.status === 'processing') {
+        setNoticeMsg("Creator profiling queued in background! Data will appear shortly.");
+      }
 
       setIgUrl('');
       setTiktokUrl('');
@@ -494,111 +555,271 @@ export default function InfluencersRoster() {
         </div>
       )}
 
+      {/* Feedback Banner */}
+      {noticeMsg && (
+        <div className="p-4 bg-brand-primary/10 border border-brand-primary/30 rounded-2xl flex items-center justify-between text-xs text-brand-primary font-semibold">
+          <span>{noticeMsg}</span>
+          <button onClick={() => setNoticeMsg('')} className="text-xxs uppercase hover:underline">
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {/* Add Influencer Modal */}
       <Modal
         isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        title="Add Creator to Roster"
+        onClose={() => {
+          setIsModalOpen(false);
+          setDbSearchQuery('');
+          setDbSearchResults([]);
+          setErrorMsg('');
+        }}
+        title="Add Creator to Workspace"
       >
+        {/* Mode Switcher Tabs */}
+        <div className="flex border-b border-brand-border mb-4">
+          <button
+            type="button"
+            onClick={() => setModalMode('search')}
+            className={`flex-1 py-2.5 text-xs font-bold border-b-2 transition ${
+              modalMode === 'search'
+                ? 'border-brand-primary text-brand-primary'
+                : 'border-transparent text-brand-muted hover:text-brand-text'
+            }`}
+          >
+            Search Database (Instant)
+          </button>
+          <button
+            type="button"
+            onClick={() => setModalMode('manual')}
+            className={`flex-1 py-2.5 text-xs font-bold border-b-2 transition ${
+              modalMode === 'manual'
+                ? 'border-brand-primary text-brand-primary'
+                : 'border-transparent text-brand-muted hover:text-brand-text'
+            }`}
+          >
+            Onboard New Handles
+          </button>
+        </div>
+
         {errorMsg && (
           <div className="bg-sentiment-neg/10 border border-sentiment-neg/30 text-sentiment-neg text-xs font-semibold px-4 py-3 rounded-xl mb-4">
             {errorMsg}
           </div>
         )}
 
-        <form onSubmit={handleAddInfluencer} className="space-y-4">
-          <div>
-            <label className="text-xs font-extrabold text-brand-muted uppercase block mb-1">
-              Creator Display Name *
-            </label>
-            <input
-              type="text"
-              required
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              placeholder="e.g. Nike Official"
-              className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-xl px-4 py-2.5 focus:outline-none focus:border-brand-primary"
-            />
-          </div>
-
-          <div>
-            <label className="text-xs font-extrabold text-brand-muted uppercase block mb-1">
-              Primary Content Niche
-            </label>
-            <input
-              type="text"
-              value={niche}
-              onChange={(e) => setNiche(e.target.value)}
-              placeholder="e.g. Tech, Lifestyle, Fashion, Gaming"
-              className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-xl px-4 py-2.5 focus:outline-none focus:border-brand-primary"
-            />
-          </div>
-
-          <div className="pt-3 border-t border-brand-border/40">
-            <p className="text-xs text-brand-muted mb-3 leading-relaxed font-medium">
-              Provide at least one profile URL. Sentimentri AI will ingest recent posts to compute the 4-component Senti Score.
-            </p>
-
-            <div className="space-y-3">
-              <div>
-                <label className="text-xs font-bold text-brand-muted uppercase mb-1 flex items-center gap-1.5">
-                  <span className="text-pink-500">◉</span> Instagram Profile URL
-                </label>
+        {/* Tab 1: Database Search */}
+        {modalMode === 'search' ? (
+          <div className="space-y-4">
+            <div>
+              <label className="text-xs font-bold text-brand-muted uppercase block mb-1.5">
+                Search Platform Influencer Catalog
+              </label>
+              <div className="relative">
                 <input
                   type="text"
-                  value={igUrl}
-                  onChange={(e) => setIgUrl(e.target.value)}
-                  placeholder="e.g. https://instagram.com/handle or @handle"
-                  className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-xl px-4 py-2 focus:outline-none focus:border-pink-500/60"
+                  value={dbSearchQuery}
+                  onChange={(e) => handleDbSearch(e.target.value)}
+                  placeholder="Search by name or @handle..."
+                  className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-xl pl-10 pr-4 py-2.5 focus:outline-none focus:border-brand-primary"
+                  autoFocus
                 />
+                <Search size={16} className="absolute left-3.5 top-3 text-brand-muted" />
+                {isSearchingDb && (
+                  <RefreshCw size={14} className="absolute right-3.5 top-3.5 text-brand-primary animate-spin" />
+                )}
               </div>
+              <p className="text-xxs text-brand-muted mt-1.5">
+                If the creator already exists in our database, they will be added instantly with full metrics and DeepSeek analysis.
+              </p>
+            </div>
 
-              <div>
-                <label className="text-xs font-bold text-brand-muted uppercase mb-1 flex items-center gap-1.5">
-                  <span className="text-cyan-400">◉</span> TikTok Profile URL
-                </label>
-                <input
-                  type="text"
-                  value={tiktokUrl}
-                  onChange={(e) => setTiktokUrl(e.target.value)}
-                  placeholder="e.g. https://tiktok.com/@handle or @handle"
-                  className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-xl px-4 py-2 focus:outline-none focus:border-cyan-400/60"
-                />
-              </div>
+            {/* Results List */}
+            <div className="max-h-72 overflow-y-auto divide-y divide-brand-border/60 border border-brand-border rounded-xl">
+              {dbSearchResults.map((creator) => (
+                <div
+                  key={creator.id}
+                  className="p-3 flex items-center justify-between gap-3 hover:bg-brand-bg/40 transition"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <img
+                      src={creator.avatar_url || 'https://abs.twimg.com/sticky/default_profile_images/default_profile_normal.png'}
+                      alt={creator.display_name}
+                      className="w-9 h-9 rounded-full object-cover border border-brand-border shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-xs text-white truncate">
+                          {creator.display_name}
+                        </span>
+                        <span className="text-[10px] bg-brand-bg border border-brand-border px-1.5 py-0.5 rounded text-brand-muted font-bold">
+                          {creator.senti_score} Senti
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-brand-muted truncate flex items-center gap-2">
+                        {creator.ig_handle && <span>IG: @{creator.ig_handle}</span>}
+                        {creator.tiktok_handle && <span>TT: @{creator.tiktok_handle}</span>}
+                        {creator.x_handle && <span>X: @{creator.x_handle}</span>}
+                      </div>
+                    </div>
+                  </div>
 
-              <div>
-                <label className="text-xs font-bold text-brand-muted uppercase mb-1 flex items-center gap-1.5">
-                  <span className="text-white">◉</span> X (Twitter) Profile URL
-                </label>
-                <input
-                  type="text"
-                  value={xUrl}
-                  onChange={(e) => setXUrl(e.target.value)}
-                  placeholder="e.g. https://x.com/handle or @handle"
-                  className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-xl px-4 py-2 focus:outline-none focus:border-white/60"
-                />
-              </div>
+                  <div className="shrink-0">
+                    {creator.is_in_workspace ? (
+                      <span className="text-xxs font-bold text-brand-muted bg-brand-bg px-2.5 py-1 rounded-lg border border-brand-border">
+                        Already Added
+                      </span>
+                    ) : (
+                      <Button
+                        disabled={addingCatalogId === creator.id}
+                        onClick={() => handleAddFromCatalog(creator)}
+                        className="text-xs bg-brand-primary hover:bg-brand-primary/90 text-white font-bold px-3 py-1.5 rounded-lg"
+                      >
+                        {addingCatalogId === creator.id ? 'Adding...' : 'Add to Workspace'}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              ))}
+
+              {dbSearchQuery.length >= 2 && dbSearchResults.length === 0 && !isSearchingDb && (
+                <div className="p-6 text-center text-xs text-brand-muted space-y-2">
+                  <p>No creator found in database matching "{dbSearchQuery}".</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDisplayName(dbSearchQuery);
+                      setModalMode('manual');
+                    }}
+                    className="text-brand-primary hover:underline font-semibold"
+                  >
+                    Onboard new creator handles now →
+                  </button>
+                </div>
+              )}
+
+              {dbSearchQuery.length < 2 && (
+                <div className="p-6 text-center text-xs text-brand-muted">
+                  Type at least 2 characters to search the global database.
+                </div>
+              )}
+            </div>
+
+            <div className="text-center pt-2">
+              <button
+                type="button"
+                onClick={() => setModalMode('manual')}
+                className="text-xs text-brand-muted hover:text-brand-primary transition"
+              >
+                Can't find the influencer? <span className="font-semibold underline">Add by social handles</span>
+              </button>
             </div>
           </div>
+        ) : (
+          /* Tab 2: Manual Handle Input */
+          <form onSubmit={handleAddInfluencer} className="space-y-4">
+            <div>
+              <label className="text-xs font-extrabold text-brand-muted uppercase block mb-1">
+                Creator Display Name *
+              </label>
+              <input
+                type="text"
+                required
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                placeholder="e.g. Creator Name"
+                className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-xl px-4 py-2.5 focus:outline-none focus:border-brand-primary"
+              />
+            </div>
 
-          <div className="pt-4 border-t border-brand-border flex justify-end gap-3">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setIsModalOpen(false)}
-              className="py-2.5 px-5 text-xs font-bold"
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              isLoading={isSubmitting}
-              className="py-2.5 px-6 text-xs font-extrabold bg-brand-primary hover:bg-brand-primary/90 text-white shadow-md"
-            >
-              Add & Calculate Senti Score
-            </Button>
-          </div>
-        </form>
+            <div>
+              <label className="text-xs font-extrabold text-brand-muted uppercase block mb-1">
+                Primary Content Niche
+              </label>
+              <input
+                type="text"
+                value={niche}
+                onChange={(e) => setNiche(e.target.value)}
+                placeholder="e.g. Tech, Lifestyle, Fashion, Gaming"
+                className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-xl px-4 py-2.5 focus:outline-none focus:border-brand-primary"
+              />
+            </div>
+
+            <div className="pt-3 border-t border-brand-border/40">
+              <p className="text-xs text-brand-muted mb-3 leading-relaxed font-medium">
+                Provide at least one handle or URL. The profile will be scraped via SociaVault and saved to the database for future instant reuse.
+              </p>
+
+              <div className="space-y-3">
+                <div>
+                  <label className="text-xs font-bold text-brand-muted uppercase mb-1 flex items-center gap-1.5">
+                    <span className="text-pink-500">◉</span> Instagram Profile URL or Handle
+                  </label>
+                  <input
+                    type="text"
+                    value={igUrl}
+                    onChange={(e) => setIgUrl(e.target.value)}
+                    placeholder="e.g. @handle or https://instagram.com/handle"
+                    className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-xl px-4 py-2 focus:outline-none focus:border-pink-500/60"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-brand-muted uppercase mb-1 flex items-center gap-1.5">
+                    <span className="text-cyan-400">◉</span> TikTok Profile URL or Handle
+                  </label>
+                  <input
+                    type="text"
+                    value={tiktokUrl}
+                    onChange={(e) => setTiktokUrl(e.target.value)}
+                    placeholder="e.g. @handle or https://tiktok.com/@handle"
+                    className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-xl px-4 py-2 focus:outline-none focus:border-cyan-400/60"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-brand-muted uppercase mb-1 flex items-center gap-1.5">
+                    <span className="text-white">◉</span> X (Twitter) Profile URL or Handle
+                  </label>
+                  <input
+                    type="text"
+                    value={xUrl}
+                    onChange={(e) => setXUrl(e.target.value)}
+                    placeholder="e.g. @handle or https://x.com/handle"
+                    className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-xl px-4 py-2 focus:outline-none focus:border-white/60"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-4 border-t border-brand-border flex justify-between items-center">
+              <button
+                type="button"
+                onClick={() => setModalMode('search')}
+                className="text-xs text-brand-muted hover:text-brand-primary"
+              >
+                ← Back to database search
+              </button>
+              <div className="flex gap-3">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setIsModalOpen(false)}
+                  className="py-2.5 px-4 text-xs font-bold"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  isLoading={isSubmitting}
+                  className="py-2.5 px-5 text-xs font-extrabold bg-brand-primary hover:bg-brand-primary/90 text-white shadow-md"
+                >
+                  Save & Scrape Profile
+                </Button>
+              </div>
+            </div>
+          </form>
+        )}
       </Modal>
     </div>
   );

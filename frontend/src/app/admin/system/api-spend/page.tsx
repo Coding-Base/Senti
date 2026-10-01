@@ -17,6 +17,8 @@ import {
   BarChart3,
   Flame,
   ArrowUpRight,
+  Brain,
+  Globe,
 } from 'lucide-react';
 import { adminApi } from '@/lib/adminApi';
 import { useAdminThemeStore } from '@/stores/adminThemeStore';
@@ -24,12 +26,16 @@ import { DataTable, Column } from '@/components/admin/DataTable';
 
 interface SpendSummary {
   lifetime_total_usd: number;
-  lifetime_apify_usd: number;
-  lifetime_socialdata_usd: number;
+  lifetime_sociavault_usd?: number;
+  lifetime_deepseek_usd?: number;
+  lifetime_apify_usd?: number;
+  lifetime_socialdata_usd?: number;
   lifetime_jobs_count: number;
   spend_24h: number;
-  apify_spend_24h: number;
-  socialdata_spend_24h: number;
+  sociavault_spend_24h?: number;
+  deepseek_spend_24h?: number;
+  apify_spend_24h?: number;
+  socialdata_spend_24h?: number;
   jobs_count_24h: number;
   daily_budget_cap: number;
   budget_utilization_pct: number;
@@ -39,8 +45,10 @@ interface SpendSummary {
 interface TimeseriesPoint {
   date: string;
   label: string;
-  apify: number;
-  socialdata: number;
+  sociavault?: number;
+  deepseek?: number;
+  apify?: number;
+  socialdata?: number;
   total: number;
   jobs: number;
 }
@@ -141,25 +149,31 @@ export default function ApiSpendPage() {
     {
       key: 'provider',
       header: 'Provider',
-      render: (j) => (
-        <span
-          className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider border ${
-            j.provider === 'APIFY'
-              ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-              : 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20'
-          }`}
-        >
-          {j.provider}
-        </span>
-      ),
+      render: (j) => {
+        let badgeColor = 'bg-slate-500/10 text-slate-400 border-slate-500/20';
+        if (j.provider === 'SOCIAVAULT') badgeColor = 'bg-rose-500/15 text-rose-400 border-rose-500/30';
+        else if (j.provider === 'DEEPSEEK') badgeColor = 'bg-blue-500/15 text-blue-400 border-blue-500/30';
+        else if (j.provider === 'APIFY') badgeColor = 'bg-amber-500/15 text-amber-400 border-amber-500/30';
+        else if (j.provider === 'SOCIALDATA') badgeColor = 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30';
+
+        return (
+          <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider border font-mono ${badgeColor}`}>
+            {j.provider}
+          </span>
+        );
+      },
     },
     {
       key: 'entity_type',
-      header: 'Target Entity',
+      header: 'Target / Endpoint',
       render: (j) => (
-        <div className="flex items-center gap-1.5 text-xs font-medium">
-          <span className="text-slate-400 font-sans">{j.entity_type}</span>
-          <span className="font-mono text-[11px] text-slate-500">#{j.entity_id}</span>
+        <div className="flex flex-col gap-0.5 text-xs">
+          <span className="font-bold text-white truncate max-w-[200px]">
+            {j.target_name || j.entity_type}
+          </span>
+          <span className="font-mono text-[10px] text-slate-500 truncate max-w-[200px]">
+            {j.endpoint || j.entity_type} {j.entity_id ? `(#${j.entity_id})` : ''}
+          </span>
         </div>
       ),
     },
@@ -174,12 +188,12 @@ export default function ApiSpendPage() {
       ),
     },
     {
-      key: 'duration_seconds',
-      header: 'Duration',
+      key: 'latency',
+      header: 'Latency',
       align: 'right',
       render: (j) => (
         <span className="font-mono text-xs text-slate-400">
-          {j.duration_seconds ? `${parseFloat(j.duration_seconds).toFixed(1)}s` : '—'}
+          {j.response_time_ms ? `${j.response_time_ms}ms` : j.duration_seconds ? `${parseFloat(j.duration_seconds).toFixed(1)}s` : '—'}
         </span>
       ),
     },
@@ -203,9 +217,9 @@ export default function ApiSpendPage() {
               {isSuccess ? <CheckCircle2 size={10} /> : isFail ? <XCircle size={10} /> : <Clock size={10} />}
               {j.status}
             </span>
-            {j.diagnostic && isFail && (
-              <span className="text-[10px] text-rose-400/90 font-medium max-w-xs truncate" title={j.diagnostic.summary}>
-                [{j.diagnostic.badge}] {j.diagnostic.summary}
+            {j.error_message && isFail && (
+              <span className="text-[10px] text-rose-400 font-mono truncate max-w-xs" title={j.error_message}>
+                {j.error_message}
               </span>
             )}
           </div>
@@ -221,9 +235,9 @@ export default function ApiSpendPage() {
         <div>
           <div className="flex items-center gap-2 mb-1">
             <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-widest bg-rose-500/15 text-rose-400 border border-rose-500/30">
-              SCRAPER TELEMETRY
+              TELEMETRY & USAGE
             </span>
-            <span className="text-xs text-slate-500 font-mono">Apify & SocialData</span>
+            <span className="text-xs text-slate-500 font-mono">SociaVault Unified & DeepSeek AI</span>
           </div>
           <h1 className="text-2xl font-black tracking-tight text-white flex items-center gap-2.5">
             <DollarSign className="text-emerald-400" size={26} />
@@ -262,7 +276,7 @@ export default function ApiSpendPage() {
 
       {/* Live Provider Health & Expiration Check Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* Apify Status Card */}
+        {/* SociaVault Status Card */}
         <div
           className={`p-5 rounded-2xl border transition-all ${
             isDark ? 'bg-[#0D0F16] border-white/[0.08]' : 'bg-white border-slate-200'
@@ -270,96 +284,30 @@ export default function ApiSpendPage() {
         >
           <div className="flex items-start justify-between">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 font-black text-sm">
-                A
+              <div className="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-400 font-black text-sm">
+                <Globe size={20} />
               </div>
               <div>
                 <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                  Apify Scraper Engine
-                  <span className="text-[10px] text-slate-500 font-mono">Instagram & TikTok</span>
+                  SociaVault Unified Engine
+                  <span className="text-[10px] text-slate-500 font-mono">IG, TikTok, X</span>
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Account:{' '}
-                  <span className="font-mono text-slate-300">
-                    {keyResults?.apify?.username || 'driven_zillion_xah'}
-                  </span>{' '}
-                  • Plan:{' '}
-                  <span className="font-mono text-amber-400 font-bold">
-                    {keyResults?.apify?.plan || 'FREE'}
-                  </span>
+                  Target: <span className="font-mono text-slate-300">api.sociavault.com/v1/scrape</span>
                 </p>
               </div>
             </div>
 
-            {keyResults?.apify && (
+            {keyResults?.sociavault && (
               <span
                 className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border flex items-center gap-1.5 ${
-                  keyResults.apify.severity === 'success'
-                    ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                    : 'bg-rose-500/15 text-rose-400 border-rose-500/30'
-                }`}
-              >
-                {keyResults.apify.severity === 'success' ? <CheckCircle2 size={11} /> : <XCircle size={11} />}
-                {keyResults.apify.badge}
-              </span>
-            )}
-          </div>
-
-          <div className="mt-4 pt-3 border-t border-white/[0.06] flex items-center justify-between text-xs">
-            <span className="text-slate-400">
-              Response Latency:{' '}
-              <span className="font-mono text-slate-300">
-                {keyResults?.apify?.latency_ms ? `${keyResults.apify.latency_ms} ms` : '—'}
-              </span>
-            </span>
-            <a
-              href="https://console.apify.com/billing"
-              target="_blank"
-              rel="noreferrer"
-              className="text-[11px] font-bold text-amber-400 hover:text-amber-300 flex items-center gap-1"
-            >
-              Console Billing <ExternalLink size={11} />
-            </a>
-          </div>
-          {keyResults?.apify?.message && (
-            <p className="text-[11px] text-slate-400 mt-2 bg-white/[0.02] p-2.5 rounded-lg border border-white/[0.04]">
-              {keyResults.apify.message}
-            </p>
-          )}
-        </div>
-
-        {/* SocialData Status Card */}
-        <div
-          className={`p-5 rounded-2xl border transition-all ${
-            isDark ? 'bg-[#0D0F16] border-white/[0.08]' : 'bg-white border-slate-200'
-          }`}
-        >
-          <div className="flex items-start justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-400 font-black text-sm">
-                X
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                  SocialData Tools
-                  <span className="text-[10px] text-slate-500 font-mono">Twitter/X API</span>
-                </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Target: <span className="font-mono text-slate-300">api.socialdata.tools</span>
-                </p>
-              </div>
-            </div>
-
-            {keyResults?.socialdata && (
-              <span
-                className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border flex items-center gap-1.5 ${
-                  keyResults.socialdata.severity === 'success'
+                  keyResults.sociavault.severity === 'success'
                     ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
                     : 'bg-rose-500/15 text-rose-400 border-rose-500/30 animate-pulse'
                 }`}
               >
-                {keyResults.socialdata.severity === 'success' ? <CheckCircle2 size={11} /> : <AlertTriangle size={11} />}
-                {keyResults.socialdata.badge}
+                {keyResults.sociavault.severity === 'success' ? <CheckCircle2 size={11} /> : <XCircle size={11} />}
+                {keyResults.sociavault.badge}
               </span>
             )}
           </div>
@@ -368,21 +316,80 @@ export default function ApiSpendPage() {
             <span className="text-slate-400">
               Response Latency:{' '}
               <span className="font-mono text-slate-300">
-                {keyResults?.socialdata?.latency_ms ? `${keyResults.socialdata.latency_ms} ms` : '—'}
+                {keyResults?.sociavault?.latency_ms ? `${keyResults.sociavault.latency_ms} ms` : '—'}
               </span>
             </span>
             <a
-              href="https://socialdata.tools"
+              href="https://sociavault.com"
               target="_blank"
               rel="noreferrer"
-              className="text-[11px] font-bold text-cyan-400 hover:text-cyan-300 flex items-center gap-1"
+              className="text-[11px] font-bold text-rose-400 hover:text-rose-300 flex items-center gap-1"
             >
-              Top Up Balance <ArrowUpRight size={11} />
+              SociaVault Dashboard <ExternalLink size={11} />
             </a>
           </div>
-          {keyResults?.socialdata?.message && (
+          {keyResults?.sociavault?.message && (
             <p className="text-[11px] text-slate-400 mt-2 bg-white/[0.02] p-2.5 rounded-lg border border-white/[0.04]">
-              {keyResults.socialdata.message}
+              {keyResults.sociavault.message}
+            </p>
+          )}
+        </div>
+
+        {/* DeepSeek AI Status Card */}
+        <div
+          className={`p-5 rounded-2xl border transition-all ${
+            isDark ? 'bg-[#0D0F16] border-white/[0.08]' : 'bg-white border-slate-200'
+          }`}
+        >
+          <div className="flex items-start justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 font-black text-sm">
+                <Brain size={20} />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                  DeepSeek AI Engine
+                  <span className="text-[10px] text-slate-500 font-mono">Creator Intel & Sentiment</span>
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Target: <span className="font-mono text-slate-300">api.deepseek.com</span>
+                </p>
+              </div>
+            </div>
+
+            {keyResults?.deepseek && (
+              <span
+                className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border flex items-center gap-1.5 ${
+                  keyResults.deepseek.severity === 'success'
+                    ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                    : 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                }`}
+              >
+                {keyResults.deepseek.severity === 'success' ? <CheckCircle2 size={11} /> : <AlertTriangle size={11} />}
+                {keyResults.deepseek.badge}
+              </span>
+            )}
+          </div>
+
+          <div className="mt-4 pt-3 border-t border-white/[0.06] flex items-center justify-between text-xs">
+            <span className="text-slate-400">
+              Response Latency:{' '}
+              <span className="font-mono text-slate-300">
+                {keyResults?.deepseek?.latency_ms ? `${keyResults.deepseek.latency_ms} ms` : '—'}
+              </span>
+            </span>
+            <a
+              href="https://platform.deepseek.com"
+              target="_blank"
+              rel="noreferrer"
+              className="text-[11px] font-bold text-blue-400 hover:text-blue-300 flex items-center gap-1"
+            >
+              DeepSeek Platform <ArrowUpRight size={11} />
+            </a>
+          </div>
+          {keyResults?.deepseek?.message && (
+            <p className="text-[11px] text-slate-400 mt-2 bg-white/[0.02] p-2.5 rounded-lg border border-white/[0.04]">
+              {keyResults.deepseek.message}
             </p>
           )}
         </div>
@@ -397,7 +404,7 @@ export default function ApiSpendPage() {
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Lifetime Scraper Spend</span>
+            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Lifetime API Spend</span>
             <div className="w-8 h-8 rounded-lg bg-emerald-500/10 flex items-center justify-center text-emerald-400">
               <DollarSign size={16} />
             </div>
@@ -409,53 +416,53 @@ export default function ApiSpendPage() {
             <span className="text-xs text-slate-500 font-mono">USD</span>
           </div>
           <p className="text-[11px] text-slate-400 mt-1">
-            Across <span className="font-mono text-slate-300">{summary?.lifetime_jobs_count || 0}</span> scrape runs (Avg ${((summary?.avg_cost_per_job || 0)).toFixed(4)}/run)
+            Across <span className="font-mono text-slate-300">{summary?.lifetime_jobs_count || 0}</span> calls (Avg ${((summary?.avg_cost_per_job || 0)).toFixed(4)}/call)
           </p>
         </div>
 
-        {/* Apify Spend */}
+        {/* SociaVault Spend */}
         <div
           className={`p-5 rounded-2xl border transition-all ${
             isDark ? 'bg-[#0D0F16] border-white/[0.08]' : 'bg-white border-slate-200'
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Apify Consumption</span>
-            <div className="w-8 h-8 rounded-lg bg-amber-500/10 flex items-center justify-center text-amber-400">
-              <Cpu size={16} />
+            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">SociaVault Unified</span>
+            <div className="w-8 h-8 rounded-lg bg-rose-500/10 flex items-center justify-center text-rose-400">
+              <Globe size={16} />
             </div>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl font-black text-amber-400 font-mono">
-              ${(summary?.lifetime_apify_usd || 0).toFixed(2)}
+            <span className="text-2xl font-black text-rose-400 font-mono">
+              ${(summary?.lifetime_sociavault_usd || 0).toFixed(2)}
             </span>
             <span className="text-xs text-slate-500 font-mono">USD</span>
           </div>
           <p className="text-[11px] text-slate-400 mt-1">
-            24h Spend: <span className="font-mono text-slate-300">${(summary?.apify_spend_24h || 0).toFixed(2)}</span>
+            24h Spend: <span className="font-mono text-slate-300">${(summary?.sociavault_spend_24h || 0).toFixed(2)}</span>
           </p>
         </div>
 
-        {/* SocialData Spend */}
+        {/* DeepSeek AI Spend */}
         <div
           className={`p-5 rounded-2xl border transition-all ${
             isDark ? 'bg-[#0D0F16] border-white/[0.08]' : 'bg-white border-slate-200'
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">SocialData Spend</span>
-            <div className="w-8 h-8 rounded-lg bg-cyan-500/10 flex items-center justify-center text-cyan-400">
-              <Flame size={16} />
+            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">DeepSeek AI Engine</span>
+            <div className="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center text-blue-400">
+              <Brain size={16} />
             </div>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl font-black text-cyan-400 font-mono">
-              ${(summary?.lifetime_socialdata_usd || 0).toFixed(2)}
+            <span className="text-2xl font-black text-blue-400 font-mono">
+              ${(summary?.lifetime_deepseek_usd || 0).toFixed(2)}
             </span>
             <span className="text-xs text-slate-500 font-mono">USD</span>
           </div>
           <p className="text-[11px] text-slate-400 mt-1">
-            24h Spend: <span className="font-mono text-slate-300">${(summary?.socialdata_spend_24h || 0).toFixed(2)}</span>
+            24h Spend: <span className="font-mono text-slate-300">${(summary?.deepseek_spend_24h || 0).toFixed(2)}</span>
           </p>
         </div>
 
@@ -487,7 +494,7 @@ export default function ApiSpendPage() {
             />
           </div>
           <p className="text-[11px] text-slate-400 mt-1.5 flex items-center justify-between">
-            <span>{summary?.jobs_count_24h || 0} jobs in last 24h</span>
+            <span>{summary?.jobs_count_24h || 0} calls in last 24h</span>
             <span className="text-emerald-400 font-medium">Safe Margin</span>
           </p>
         </div>
@@ -506,17 +513,17 @@ export default function ApiSpendPage() {
               <div>
                 <h3 className="text-sm font-bold text-white flex items-center gap-2">
                   <BarChart3 size={16} className="text-rose-400" />
-                  30-Day Daily Scraper Spend ($ USD)
+                  30-Day Daily API Spend ($ USD)
                 </h3>
-                <p className="text-xs text-slate-400">Daily cost breakdown between Apify and SocialData</p>
+                <p className="text-xs text-slate-400">Daily cost breakdown across providers</p>
               </div>
 
               <div className="flex items-center gap-3 text-xs">
-                <span className="flex items-center gap-1.5 text-amber-400 font-medium">
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-500" /> Apify
+                <span className="flex items-center gap-1.5 text-rose-400 font-medium">
+                  <span className="w-2.5 h-2.5 rounded-full bg-rose-500" /> SociaVault
                 </span>
-                <span className="flex items-center gap-1.5 text-cyan-400 font-medium">
-                  <span className="w-2.5 h-2.5 rounded-full bg-cyan-500" /> SocialData
+                <span className="flex items-center gap-1.5 text-blue-400 font-medium">
+                  <span className="w-2.5 h-2.5 rounded-full bg-blue-500" /> DeepSeek
                 </span>
               </div>
             </div>
@@ -525,8 +532,10 @@ export default function ApiSpendPage() {
             <div className="h-44 flex items-end gap-1.5 pt-6 pb-2 border-b border-white/[0.06]">
               {timeseries.map((pt, idx) => {
                 const totalPct = Math.min((pt.total / maxDailySpend) * 100, 100);
-                const apifyRatio = pt.total > 0 ? (pt.apify / pt.total) * 100 : 0;
-                const socialRatio = pt.total > 0 ? (pt.socialdata / pt.total) * 100 : 0;
+                const svVal = pt.sociavault || 0;
+                const dsVal = pt.deepseek || 0;
+                const svRatio = pt.total > 0 ? (svVal / pt.total) * 100 : 0;
+                const dsRatio = pt.total > 0 ? (dsVal / pt.total) * 100 : 0;
 
                 return (
                   <div
@@ -537,9 +546,9 @@ export default function ApiSpendPage() {
                     <div className="absolute bottom-full mb-2 hidden group-hover:flex flex-col items-center z-20 pointer-events-none">
                       <div className="bg-slate-900 border border-white/20 p-2 rounded-lg shadow-xl text-[10px] text-white whitespace-nowrap">
                         <div className="font-bold">{pt.label}</div>
-                        <div className="text-amber-400">Apify: ${pt.apify.toFixed(4)}</div>
-                        <div className="text-cyan-400">SocialData: ${pt.socialdata.toFixed(4)}</div>
-                        <div className="text-slate-400 font-mono mt-0.5">{pt.jobs} jobs</div>
+                        <div className="text-rose-400">SociaVault: ${svVal.toFixed(4)}</div>
+                        <div className="text-blue-400">DeepSeek: ${dsVal.toFixed(4)}</div>
+                        <div className="text-slate-400 font-mono mt-0.5">{pt.jobs} calls</div>
                       </div>
                     </div>
 
@@ -547,8 +556,8 @@ export default function ApiSpendPage() {
                       className="w-full rounded-t-sm flex flex-col overflow-hidden transition-all duration-300 group-hover:opacity-80"
                       style={{ height: `${Math.max(totalPct, 4)}%` }}
                     >
-                      <div className="w-full bg-cyan-500" style={{ height: `${socialRatio}%` }} />
-                      <div className="w-full bg-amber-500 flex-1" />
+                      <div className="w-full bg-blue-500" style={{ height: `${dsRatio}%` }} />
+                      <div className="w-full bg-rose-500 flex-1" />
                     </div>
                   </div>
                 );
@@ -572,17 +581,17 @@ export default function ApiSpendPage() {
           <div>
             <h3 className="text-sm font-bold text-white flex items-center gap-2 mb-1">
               <Layers size={16} className="text-rose-400" />
-              Spend by Target Entity
+              Spend by Category
             </h3>
-            <p className="text-xs text-slate-400 mb-6">Distribution between Creator Onboarding vs Post Metrics</p>
+            <p className="text-xs text-slate-400 mb-6">Distribution across Creator Profiling, Post Polling, and AI Intelligence</p>
 
             <div className="space-y-4">
-              {/* Influencer Benchmarking */}
+              {/* Creator Profiling */}
               <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.06]">
                 <div className="flex items-center justify-between text-xs font-bold text-slate-300">
                   <span className="flex items-center gap-2">
-                    <Sparkles size={14} className="text-purple-400" />
-                    Influencer Onboarding
+                    <Sparkles size={14} className="text-rose-400" />
+                    Creator Profiling
                   </span>
                   <span className="font-mono text-emerald-400">
                     ${(byEntity['INFLUENCER']?.cost || 0).toFixed(2)}
@@ -590,7 +599,7 @@ export default function ApiSpendPage() {
                 </div>
                 <div className="w-full h-1.5 rounded-full bg-white/[0.05] mt-2 overflow-hidden">
                   <div
-                    className="h-full bg-purple-500 rounded-full"
+                    className="h-full bg-rose-500 rounded-full"
                     style={{
                       width: `${
                         summary?.lifetime_total_usd
@@ -601,7 +610,7 @@ export default function ApiSpendPage() {
                   />
                 </div>
                 <div className="flex justify-between text-[11px] text-slate-500 mt-1 font-mono">
-                  <span>{byEntity['INFLUENCER']?.count || 0} benchmark jobs</span>
+                  <span>{byEntity['INFLUENCER']?.count || 0} profile calls</span>
                   <span>
                     {summary?.lifetime_total_usd
                       ? (((byEntity['INFLUENCER']?.cost || 0) / summary.lifetime_total_usd) * 100).toFixed(1)
@@ -615,7 +624,7 @@ export default function ApiSpendPage() {
               <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.06]">
                 <div className="flex items-center justify-between text-xs font-bold text-slate-300">
                   <span className="flex items-center gap-2">
-                    <Clock size={14} className="text-blue-400" />
+                    <Clock size={14} className="text-amber-400" />
                     Tracked Post Polling
                   </span>
                   <span className="font-mono text-emerald-400">
@@ -624,7 +633,7 @@ export default function ApiSpendPage() {
                 </div>
                 <div className="w-full h-1.5 rounded-full bg-white/[0.05] mt-2 overflow-hidden">
                   <div
-                    className="h-full bg-blue-500 rounded-full"
+                    className="h-full bg-amber-500 rounded-full"
                     style={{
                       width: `${
                         summary?.lifetime_total_usd
@@ -635,10 +644,44 @@ export default function ApiSpendPage() {
                   />
                 </div>
                 <div className="flex justify-between text-[11px] text-slate-500 mt-1 font-mono">
-                  <span>{byEntity['POST']?.count || 0} post scrape runs</span>
+                  <span>{byEntity['POST']?.count || 0} post scrape calls</span>
                   <span>
                     {summary?.lifetime_total_usd
                       ? (((byEntity['POST']?.cost || 0) / summary.lifetime_total_usd) * 100).toFixed(1)
+                      : 0}
+                    %
+                  </span>
+                </div>
+              </div>
+
+              {/* AI Creator Intelligence */}
+              <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.06]">
+                <div className="flex items-center justify-between text-xs font-bold text-slate-300">
+                  <span className="flex items-center gap-2">
+                    <Brain size={14} className="text-blue-400" />
+                    DeepSeek Intelligence & Sentiment
+                  </span>
+                  <span className="font-mono text-emerald-400">
+                    ${(byEntity['AI_AUDIT']?.cost || 0).toFixed(2)}
+                  </span>
+                </div>
+                <div className="w-full h-1.5 rounded-full bg-white/[0.05] mt-2 overflow-hidden">
+                  <div
+                    className="h-full bg-blue-500 rounded-full"
+                    style={{
+                      width: `${
+                        summary?.lifetime_total_usd
+                          ? ((byEntity['AI_AUDIT']?.cost || 0) / summary.lifetime_total_usd) * 100
+                          : 0
+                      }%`,
+                    }}
+                  />
+                </div>
+                <div className="flex justify-between text-[11px] text-slate-500 mt-1 font-mono">
+                  <span>{byEntity['AI_AUDIT']?.count || 0} LLM calls</span>
+                  <span>
+                    {summary?.lifetime_total_usd
+                      ? (((byEntity['AI_AUDIT']?.cost || 0) / summary.lifetime_total_usd) * 100).toFixed(1)
                       : 0}
                     %
                   </span>
@@ -649,7 +692,7 @@ export default function ApiSpendPage() {
 
           <div className="mt-6 pt-4 border-t border-white/[0.06] text-[11px] text-slate-400 flex items-center gap-2">
             <ShieldCheck size={14} className="text-emerald-400 shrink-0" />
-            <span>Budget cap enforced hourly by PollingScheduler safeguard.</span>
+            <span>Budget cap enforced hourly by background worker safeguards.</span>
           </div>
         </div>
       </div>
@@ -667,7 +710,7 @@ export default function ApiSpendPage() {
                 <Sparkles size={16} className="text-amber-400" />
                 Top 5 Cost Driver Creators
               </h3>
-              <p className="text-xs text-slate-400">Influencer profiles with the highest cumulative scraper spend</p>
+              <p className="text-xs text-slate-400">Influencer profiles with the highest cumulative API spend</p>
             </div>
           </div>
 
@@ -683,7 +726,7 @@ export default function ApiSpendPage() {
                 </div>
                 <div className="mt-3 flex items-baseline justify-between">
                   <span className="font-mono text-xs font-bold text-emerald-400">${inf.spend.toFixed(2)}</span>
-                  <span className="text-[10px] text-slate-500 font-mono">{inf.fetch_count} runs</span>
+                  <span className="text-[10px] text-slate-500 font-mono">{inf.fetch_count} calls</span>
                 </div>
               </div>
             ))}
@@ -691,15 +734,15 @@ export default function ApiSpendPage() {
         </div>
       )}
 
-      {/* Scraper Spend Ledger */}
+      {/* API Spend Ledger */}
       <div className="space-y-4">
         <div className="flex items-center justify-between">
           <div>
             <h3 className="text-sm font-bold text-white flex items-center gap-2">
               <DollarSign size={16} className="text-emerald-400" />
-              Scraper Spend Ledger
+              API Spend & Call Ledger
             </h3>
-            <p className="text-xs text-slate-400">Server-side paginated transaction log of all executed scraper jobs</p>
+            <p className="text-xs text-slate-400">Server-side paginated transaction log of all executed API requests</p>
           </div>
 
           <div className="flex items-center gap-2">
@@ -707,11 +750,13 @@ export default function ApiSpendPage() {
             <select
               value={providerFilter}
               onChange={(e) => setProviderFilter(e.target.value)}
-              className="text-xs rounded-xl px-3 py-1.5 bg-white/[0.04] border border-white/[0.08] text-white focus:outline-none focus:border-rose-500"
+              className="text-xs rounded-xl px-3 py-1.5 bg-white/[0.04] border border-white/[0.08] text-white focus:outline-none focus:border-rose-500 font-bold"
             >
               <option value="ALL">All Providers</option>
-              <option value="APIFY">Apify</option>
-              <option value="SOCIALDATA">SocialData</option>
+              <option value="SOCIAVAULT">SociaVault</option>
+              <option value="DEEPSEEK">DeepSeek</option>
+              <option value="APIFY">Apify (Legacy)</option>
+              <option value="SOCIALDATA">SocialData (Legacy)</option>
             </select>
           </div>
         </div>
@@ -727,7 +772,7 @@ export default function ApiSpendPage() {
             setLedgerPage(p);
             loadSpendData(p);
           }}
-          emptyMessage="No scraper transactions recorded yet."
+          emptyMessage="No API transactions recorded yet."
         />
       </div>
     </div>

@@ -2,6 +2,9 @@ export interface User {
   id: number;
   username: string;
   email: string;
+  first_name?: string;
+  last_name?: string;
+  avatar_url?: string;
   role: 'ADMIN' | 'VIEWER';
   created_at: string;
 }
@@ -12,6 +15,9 @@ export interface Workspace {
   type: 'AGENCY' | 'BRAND';
   owner: number;
   created_at: string;
+  is_owner?: boolean;
+  user_role?: 'OWNER' | 'ADMIN' | 'VIEWER';
+  members_count?: number;
   use_llm_sentiment_analysis?: boolean;
   t1_max_age_hours?: number;
   t1_interval_hours?: number;
@@ -29,6 +35,56 @@ export interface Workspace {
   report_show_watermark?: boolean;
 }
 
+export interface WorkspaceMember {
+  id: number;
+  user_id: number;
+  email: string;
+  username: string;
+  role: 'ADMIN' | 'VIEWER';
+  is_owner: boolean;
+  joined_at: string;
+}
+
+export interface WorkspaceInvitation {
+  id: number;
+  workspace: number;
+  workspace_name: string;
+  email: string;
+  role: 'ADMIN' | 'VIEWER';
+  status: 'PENDING' | 'ACCEPTED' | 'EXPIRED' | 'REVOKED';
+  invited_by_email: string;
+  created_at: string;
+  expires_at: string;
+  accepted_at?: string;
+}
+
+export interface AdminInvitation {
+  id: number;
+  email: string;
+  admin_role: 'SUPER_ADMIN' | 'DEVELOPER' | 'SUPPORT';
+  status: 'PENDING' | 'ACCEPTED' | 'EXPIRED' | 'REVOKED';
+  invited_by_email: string;
+  created_at: string;
+  expires_at: string;
+  accepted_at?: string;
+}
+
+export interface GlobalInfluencerSearchResult {
+  id: number;
+  display_name: string;
+  niche?: string;
+  avatar_url?: string;
+  ig_handle?: string;
+  tiktok_handle?: string;
+  x_handle?: string;
+  senti_score: number;
+  senti_label: string;
+  total_followers: number;
+  data_freshness: 'fresh' | 'stale' | 'never_scraped';
+  is_in_workspace: boolean;
+}
+
+
 export interface Brand {
   id: number;
   workspace: number;
@@ -39,7 +95,7 @@ export interface Brand {
 
 export interface PlatformMetrics {
   id: number;
-  platform: 'IG' | 'TT' | 'X';
+  platform: 'IG' | 'TT' | 'X' | 'INSTAGRAM' | 'TIKTOK' | 'TWITTER' | string;
   platform_display: string;
   followers: number;
   engagement_rate: number;

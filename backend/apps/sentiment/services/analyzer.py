@@ -1,7 +1,10 @@
+import os
 import logging
 import re
 import nltk
 from django.conf import settings
+
+logger = logging.getLogger(__name__)
 
 try:
     import emoji
@@ -9,18 +12,24 @@ try:
 except ImportError:
     emoji_available = False
 
-# Preemptively download vader lexicon
+# Register local bundled nltk_data if present
+local_nltk_dir = os.path.join(settings.BASE_DIR, 'nltk_data')
+if os.path.exists(local_nltk_dir) and local_nltk_dir not in nltk.data.path:
+    nltk.data.path.insert(0, local_nltk_dir)
+
+vader_available = False
+vader_error = None
 try:
-    nltk.download('vader_lexicon', quiet=True)
     from nltk.sentiment.vader import SentimentIntensityAnalyzer
+    _test_sia = SentimentIntensityAnalyzer()
     vader_available = True
+    logger.info("VADER Lexicon loaded successfully from local data.")
 except Exception as e:
     vader_available = False
     vader_error = str(e)
+    logger.warning(f"VADER Lexicon unavailable ({vader_error}). Sentiment analysis running in Pidgin + rule-based mode.")
 
-logger = logging.getLogger(__name__)
 from apps.sentiment.services.pidgin_lexicon import PidginSentimentAnalyzer
-
 
 
 class SocialSentimentClassifier:
@@ -37,6 +46,12 @@ class SocialSentimentClassifier:
         if self.load_attempted:
             return
         self.load_attempted = True
+        
+        # Guard: Do not attempt Hugging Face download in standard web/worker threads unless explicitly enabled
+        if not getattr(settings, 'ENABLE_ROBERTA_SENTIMENT', False):
+            self.initialized = False
+            return
+
         try:
             from transformers import pipeline
             self.pipeline = pipeline(

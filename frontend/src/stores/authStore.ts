@@ -12,11 +12,16 @@ interface AuthState {
   
   setToken: (token: string | null) => void;
   setUser: (user: User | null) => void;
+  setUserAvatar: (avatarUrl: string) => void;
+  updateUserProfile: (data: Partial<User>) => Promise<User>;
   setActiveWorkspace: (workspace: Workspace | null) => void;
+  switchWorkspace: (workspaceId: number) => void;
+  createWorkspace: (name: string, type: 'BRAND' | 'AGENCY') => Promise<Workspace>;
   fetchUserAndWorkspaces: () => Promise<void>;
   login: (token: string) => Promise<void>;
   logout: () => void;
 }
+
 
 export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
@@ -37,6 +42,26 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   setUser: (user) => set({ user }),
 
+  setUserAvatar: (avatarUrl: string) => {
+    const currentUser = get().user;
+    if (currentUser) {
+      localStorage.setItem(`sentimentri_avatar_${currentUser.id}`, avatarUrl);
+      set({ user: { ...currentUser, avatar_url: avatarUrl } });
+    }
+  },
+
+  updateUserProfile: async (data: Partial<User>) => {
+    const updated = await api.patch<User>('/auth/me/', data);
+    const currentUser = get().user;
+    const avatar = currentUser?.id ? localStorage.getItem(`sentimentri_avatar_${currentUser.id}`) : null;
+    const mergedUser = {
+      ...updated,
+      avatar_url: avatar || updated.avatar_url || currentUser?.avatar_url
+    };
+    set({ user: mergedUser });
+    return mergedUser;
+  },
+
   setActiveWorkspace: (workspace) => {
     if (workspace) {
       localStorage.setItem('active_workspace_id', String(workspace.id));
@@ -44,6 +69,20 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       localStorage.removeItem('active_workspace_id');
     }
     set({ activeWorkspace: workspace });
+  },
+
+  switchWorkspace: (workspaceId: number) => {
+    const ws = get().workspaces.find((w) => w.id === workspaceId);
+    if (ws) {
+      get().setActiveWorkspace(ws);
+    }
+  },
+
+  createWorkspace: async (name: string, type: 'BRAND' | 'AGENCY') => {
+    const newWs = await api.post<Workspace>('/auth/workspaces/', { name, type });
+    await get().fetchUserAndWorkspaces();
+    get().setActiveWorkspace(newWs);
+    return newWs;
   },
 
   fetchUserAndWorkspaces: async () => {
@@ -76,6 +115,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (!active && workspaces.length > 0) {
         active = workspaces[0];
         localStorage.setItem('active_workspace_id', String(active.id));
+      }
+
+      const savedAvatar = user?.id ? localStorage.getItem(`sentimentri_avatar_${user.id}`) : null;
+      if (savedAvatar && user) {
+        user.avatar_url = savedAvatar;
       }
 
       set({

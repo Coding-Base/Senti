@@ -22,15 +22,22 @@ export const ThemeToggle: React.FC = () => {
     const root = window.document.documentElement;
     if (t === 'light') {
       root.classList.add('light');
+      root.classList.remove('dark');
+      root.setAttribute('data-mode', 'light');
     } else if (t === 'dark') {
+      root.classList.add('dark');
       root.classList.remove('light');
+      root.setAttribute('data-mode', 'dark');
     } else {
       // System mode
+      root.removeAttribute('data-mode');
       const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
       if (isDark) {
+        root.classList.add('dark');
         root.classList.remove('light');
       } else {
         root.classList.add('light');
+        root.classList.remove('dark');
       }
     }
   };
@@ -58,7 +65,7 @@ export const ThemeToggle: React.FC = () => {
         onClick={() => handleSelect('light')}
         className={`p-1.5 rounded-full transition-all ${
           theme === 'light' 
-            ? 'bg-brand-primary text-brand-bg shadow-md scale-105' 
+            ? 'bg-brand-primary text-[var(--on-primary)] shadow-sm scale-105' 
             : 'text-brand-muted hover:text-brand-text'
         }`}
         title="Light Mode"
@@ -70,7 +77,7 @@ export const ThemeToggle: React.FC = () => {
         onClick={() => handleSelect('dark')}
         className={`p-1.5 rounded-full transition-all ${
           theme === 'dark' 
-            ? 'bg-brand-primary text-brand-bg shadow-md scale-105' 
+            ? 'bg-brand-primary text-[var(--on-primary)] shadow-sm scale-105' 
             : 'text-brand-muted hover:text-brand-text'
         }`}
         title="Dark Mode"
@@ -82,7 +89,7 @@ export const ThemeToggle: React.FC = () => {
         onClick={() => handleSelect('system')}
         className={`p-1.5 rounded-full transition-all ${
           theme === 'system' 
-            ? 'bg-brand-primary text-brand-bg shadow-md scale-105' 
+            ? 'bg-brand-primary text-[var(--on-primary)] shadow-sm scale-105' 
             : 'text-brand-muted hover:text-brand-text'
         }`}
         title="System Default"

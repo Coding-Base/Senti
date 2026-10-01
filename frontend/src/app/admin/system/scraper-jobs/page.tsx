@@ -18,7 +18,7 @@ interface FetchJobItem {
   id: number;
   entity_type: string;
   entity_id: number;
-  provider: 'APIFY' | 'SOCIALDATA';
+  provider: 'SOCIAVAULT' | 'APIFY' | 'SOCIALDATA';
   status: 'PENDING' | 'RUNNING' | 'DONE' | 'FAIL';
   cost_credits: string | number;
   error_message?: string;
@@ -103,7 +103,9 @@ export default function AdminScraperJobsPage() {
       render: (j) => (
         <span
           className={`text-[9px] font-black uppercase px-2 py-0.5 rounded border font-mono ${
-            j.provider === 'APIFY'
+            j.provider === 'SOCIAVAULT'
+              ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+              : j.provider === 'APIFY'
               ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
               : 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30'
           }`}
@@ -247,8 +249,9 @@ export default function AdminScraperJobsPage() {
               }`}
             >
               <option value="ALL">All Providers</option>
-              <option value="APIFY">Apify</option>
-              <option value="SOCIALDATA">SocialData</option>
+              <option value="SOCIAVAULT">SociaVault</option>
+              <option value="APIFY">Apify (Legacy)</option>
+              <option value="SOCIALDATA">SocialData (Legacy)</option>
             </select>
 
             <select

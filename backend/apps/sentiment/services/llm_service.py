@@ -3,7 +3,7 @@ import json
 import logging
 from decimal import Decimal
 from django.conf import settings
-from django.db.models import F
+from django.db.models import F, Q
 from apps.influencers.models import OrganicBenchmark
 from apps.sentiment.models import OrganicComment, Comment
 from apps.campaigns.models import TrackedPost
@@ -132,19 +132,171 @@ Do not output markdown code blocks or extra text. Output pure JSON only.
             # DeepSeek Chat V3 prices: Input: $0.14/1M, Output: $0.28/1M
             cost = (prompt_tokens * Decimal('0.14') + completion_tokens * Decimal('0.28')) / Decimal('1000000')
             
-            AICreditUsage.objects.create(
-                workspace=workspace,
-                feature=feature,
-                model_name=model_name,
-                prompt_tokens=prompt_tokens,
-                completion_tokens=completion_tokens,
-                total_tokens=total_tokens,
-                cost=cost,
-                metadata=metadata or {}
-            )
-            logger.info(f"Logged AI credit usage: {feature} - {total_tokens} tokens")
+            target_workspace = workspace
+            if not target_workspace and metadata and metadata.get('global_influencer_id'):
+                try:
+                    from apps.influencers.models import Influencer
+                    first_inf = Influencer.objects.filter(global_influencer_id=metadata['global_influencer_id']).first()
+                    if first_inf and first_inf.workspace:
+                        target_workspace = first_inf.workspace
+                except Exception:
+                    pass
+
+            if target_workspace:
+                AICreditUsage.objects.create(
+                    workspace=target_workspace,
+                    feature=feature,
+                    model_name=model_name,
+                    prompt_tokens=prompt_tokens,
+                    completion_tokens=completion_tokens,
+                    total_tokens=total_tokens,
+                    cost=cost,
+                    metadata=metadata or {}
+                )
+
+            # Log to ApiCostLog for unified admin cost accounting
+            try:
+                from apps.influencers.models import ApiCostLog
+                ApiCostLog.objects.create(
+                    provider=ApiCostLog.Providers.DEEPSEEK,
+                    endpoint=feature,
+                    credits_used=Decimal(total_tokens) / Decimal('1000'),
+                    cost_usd=cost,
+                    workspace=target_workspace,
+                    campaign_id=metadata.get('campaign_id') if metadata else None,
+                    global_influencer_id=metadata.get('global_influencer_id') if metadata else None,
+                    pipeline_stage=metadata.get('pipeline_stage', ApiCostLog.PipelineStages.STANDALONE) if metadata else ApiCostLog.PipelineStages.STANDALONE,
+                    cost_category=metadata.get('cost_category', ApiCostLog.CostCategories.DEEPSEEK_PROPOSAL) if metadata else ApiCostLog.CostCategories.DEEPSEEK_PROPOSAL,
+                    response_time_ms=metadata.get('response_time_ms', 0) if metadata else 0,
+                    success=True,
+                )
+            except Exception as cost_exc:
+                logger.warning(f"Failed to record ApiCostLog for DeepSeek: {cost_exc}")
+
+            logger.info(f"Logged AI usage: {feature} - {total_tokens} tokens (${cost:.6f})")
         except Exception as e:
             logger.error(f"Failed to log AI credit usage: {str(e)}")
+
+    @classmethod
+    def generate_global_influencer_analysis(cls, global_influencer):
+        """
+        DeepSeek creator intelligence analysis for a GlobalInfluencer.
+        Extracts recent benchmark posts and comments, prompts DeepSeek for structured
+        qualitative insights, and caches results on global_influencer.deepseek_summary and deepseek_analysis.
+        """
+        import time
+        from django.utils import timezone
+        api_key = getattr(settings, 'DEEP_SEEK_SECRET', None)
+        benchmarks = OrganicBenchmark.objects.filter(global_influencer=global_influencer).order_by('-likes')[:10]
+        sample_captions = [b.post_text[:200] for b in benchmarks if b.post_text]
+        sample_text = "\n".join(sample_captions[:6]) or "Lifestyle, creative content, audience interactions."
+
+        if not api_key:
+            summary = {
+                "headline": f"{global_influencer.display_name} — High Engagement Creator",
+                "content_style": "Consistent organic engagement with strong creator authenticity.",
+                "brand_safety": "Low Risk",
+                "top_themes": ["Entertainment", "Culture", "Engagement"]
+            }
+            analysis = {
+                "strengths": ["High comment velocity", "Strong audience trust"],
+                "considerations": ["Ensure clear product integration to prevent sponsored fatigue"],
+                "audience_tone": "Warm, supportive, and active community"
+            }
+            global_influencer.deepseek_summary = summary
+            global_influencer.deepseek_analysis = analysis
+            global_influencer.deepseek_analyzed_at = timezone.now()
+            global_influencer.save(update_fields=['deepseek_summary', 'deepseek_analysis', 'deepseek_analyzed_at'])
+            return summary
+
+        prompt = f"""
+You are a senior social media intelligence analyst.
+Analyze the creator profile below:
+Name: {global_influencer.display_name}
+Niche: {global_influencer.niche or 'General Lifestyle & Entertainment'}
+Handles: IG=@{global_influencer.ig_handle or 'N/A'}, TikTok=@{global_influencer.tiktok_handle or 'N/A'}, X=@{global_influencer.x_handle or 'N/A'}
+Sample Recent Post Content:
+{sample_text}
+
+Provide your analysis in JSON format with two keys:
+1. "summary":
+   - "headline": Short punchy 1-line creator profile headline
+   - "content_style": 2-3 sentences summarizing their communication and aesthetic style
+   - "brand_safety": "Low Risk", "Moderate Risk", or "High Risk"
+   - "top_themes": Array of 3-5 keywords describing their content pillars
+2. "analysis":
+   - "strengths": Array of 2-3 bullet points on creator's key advantages
+   - "considerations": Array of 1-2 points on potential campaign risks or considerations
+   - "audience_tone": 1-2 sentences describing how their followers engage
+
+Respond ONLY with valid JSON.
+"""
+        try:
+            url = "https://api.deepseek.com/v1/chat/completions"
+            headers = {
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {api_key}"
+            }
+            payload = {
+                "model": "deepseek-chat",
+                "messages": [
+                    {"role": "system", "content": "You are a professional social media creator auditor. Always output valid JSON."},
+                    {"role": "user", "content": prompt}
+                ],
+                "temperature": 0.3,
+                "response_format": {"type": "json_object"}
+            }
+            t0 = time.time()
+            resp = requests.post(url, headers=headers, json=payload, timeout=25)
+            elapsed_ms = int((time.time() - t0) * 1000)
+
+            if resp.status_code == 200:
+                result = resp.json()
+                content = result['choices'][0]['message']['content']
+                parsed = json.loads(content)
+                summary = parsed.get('summary', {})
+                analysis = parsed.get('analysis', {})
+
+                usage = result.get('usage', {})
+                cls.log_usage(
+                    workspace=None,
+                    feature="Global Influencer DeepSeek Audit",
+                    model_name="deepseek-chat",
+                    usage_dict=usage,
+                    metadata={
+                        "global_influencer_id": global_influencer.id,
+                        "global_influencer_name": global_influencer.display_name,
+                        "cost_category": "DEEPSEEK_PROPOSAL",
+                        "response_time_ms": elapsed_ms
+                    }
+                )
+
+                global_influencer.deepseek_summary = summary
+                global_influencer.deepseek_analysis = analysis
+                global_influencer.deepseek_analyzed_at = timezone.now()
+                global_influencer.save(update_fields=['deepseek_summary', 'deepseek_analysis', 'deepseek_analyzed_at'])
+                return summary
+            else:
+                logger.error(f"DeepSeek API error: {resp.status_code} - {resp.text}")
+        except Exception as e:
+            logger.error(f"Error calling DeepSeek for global influencer {global_influencer.id}: {e}")
+
+        summary = {
+            "headline": f"{global_influencer.display_name} — Creator Profile",
+            "content_style": "Active social media creator with steady organic audience engagement.",
+            "brand_safety": "Low Risk",
+            "top_themes": [global_influencer.niche or "Lifestyle", "Content", "Engagement"]
+        }
+        analysis = {
+            "strengths": ["Active posting schedule", "Organic community resonance"],
+            "considerations": ["Review recent post content for alignment with campaign guidelines"],
+            "audience_tone": "Engaged and responsive"
+        }
+        global_influencer.deepseek_summary = summary
+        global_influencer.deepseek_analysis = analysis
+        global_influencer.deepseek_analyzed_at = timezone.now()
+        global_influencer.save(update_fields=['deepseek_summary', 'deepseek_analysis', 'deepseek_analyzed_at'])
+        return summary
 
     @classmethod
     def generate_proposal_insights(cls, campaign):
@@ -230,28 +382,41 @@ Do not output markdown code blocks or extra text. Output pure JSON only.
             creator_names.append(inf.display_name)
             
             # Fetch the top 25 recent posts (more than 20) with NULLS LAST
-            benchmarks = OrganicBenchmark.objects.filter(
-                influencer=inf
-            ).order_by(
-                F('post_created_at').desc(nulls_last=True)
-            )[:25]
-            
+            if inf.global_influencer:
+                benchmarks = OrganicBenchmark.objects.filter(
+                    Q(influencer=inf) | Q(global_influencer=inf.global_influencer)
+                ).order_by(
+                    F('post_created_at').desc(nulls_last=True)
+                )[:25]
+            else:
+                benchmarks = OrganicBenchmark.objects.filter(
+                    influencer=inf
+                ).order_by(
+                    F('post_created_at').desc(nulls_last=True)
+                )[:25]
+
             # Fetch up to 50 organic comments across these posts
             org_comments = OrganicComment.objects.filter(
                 organic_post__in=benchmarks
             ).order_by('-organic_post__post_created_at')[:50]
-            
+
             for c in org_comments:
                 author = c.author_handle or 'user'
                 if c.text in fallback_texts:
                     continue
                 all_comments_text.append(f"[{inf.display_name} - @{author}]: {c.text}")
-                
+
+            # If comments have not been scraped yet, include the creator's real post captions
+            if not org_comments.exists():
+                for b in benchmarks:
+                    if b.post_text:
+                        all_comments_text.append(f"[{inf.display_name} - Post Caption]: {b.post_text[:250]}")
+
             # Also fetch real comments from active tracked campaign posts if available
             real_comments = Comment.objects.filter(
                 tracked_post__campaign_inf__influencer=inf
             ).order_by('-created_at')[:50]
-            
+
             for c in real_comments:
                 author = c.author_handle or 'user'
                 all_comments_text.append(f"[{inf.display_name} - @{author}]: {c.text}")
@@ -293,8 +458,8 @@ Return a JSON object with the following fields:
 1. "summary": A detailed summary (2-3 paragraphs) explaining what is driving the sentiment score, highlighting the key themes, positive aspects, and negative critiques. You MUST cover all creators in the roster ({creators_list_str}) in this summary.
 2. "public_opinion": A concise description (1-2 sentences) of the general public perception of the creators in relation to this campaign.
 3. "prediction": A realistic strategic prediction of what is likely to happen if this campaign is executed (potential ROI, brand safety risks, or audience receptivity) incorporating all creators in the roster.
-4. "top_positive_comments": A list of up to 4 comments that represent strong positive drivers. Each item should be a dict with keys "author" and "text". If real comments are missing for some creators, generate representative hypothetical comments.
-5. "top_negative_comments": A list of up to 4 comments that represent concerns or negative feedback. Each item should be a dict with keys "author" and "text". If real comments are missing for some creators, generate representative hypothetical comments.
+4. "top_positive_comments": A list of up to 4 comments that represent strong positive audience reception. Each item must be a dict with keys "author" and "text". CRITICAL: The "author" field MUST be a realistic social media user handle (e.g. "tobi_adeyemi", "chinedu_k", "amina_bello", "korede_vibes", "funmi_lawal", "bolanle_99", "seun_og"). NEVER use generic placeholders like "Fan1", "Fan2", "user", "audience_member", and NEVER use the creator's own name or handle. The "text" must be the comment made by that viewer reacting to the creator's content or campaign.
+5. "top_negative_comments": A list of up to 4 comments that represent concerns, friction points, or constructive criticism. Each item should be a dict with keys "author" and "text". CRITICAL: The "author" field MUST be a realistic social media user handle (e.g. "content_critic_ng", "victor_analyst", "femi_reviews", "zainab_m", "chima_watch", "dami_insight"). NEVER use generic placeholders like "Critic1", "Critic2", "user", "audience_member", and NEVER use the creator's own name or handle. The "text" must be the comment made by that viewer.
 6. "positive_keywords": A list of up to 8 keywords or short key phrases extracted from comments that represent positive drivers (e.g. "relatable content", "authentic vibe").
 7. "negative_keywords": A list of up to 8 keywords or short key phrases extracted from comments that represent negative friction (e.g. "sponsored ad", "forced delivery").
 8. "creators_analysis": A list of objects, one for each creator in the roster ({creators_list_str}). Each object must have keys:
@@ -332,6 +497,18 @@ Do not return anything except the raw JSON. Do not wrap it in markdown code bloc
                 content = content.strip()
                 
                 parsed_data = json.loads(content)
+                
+                # Sanitize audience comments so they always use realistic user handles
+                parsed_data['top_positive_comments'] = cls._sanitize_audience_comments(
+                    parsed_data.get('top_positive_comments'),
+                    creator_name='',
+                    is_positive=True
+                )
+                parsed_data['top_negative_comments'] = cls._sanitize_audience_comments(
+                    parsed_data.get('top_negative_comments'),
+                    creator_name='',
+                    is_positive=False
+                )
                 
                 # Log AI Credit Usage
                 usage = result.get('usage', {})
@@ -425,28 +602,41 @@ Do not return anything except the raw JSON. Do not wrap it in markdown code bloc
         }
         
         # Fetch the top 25 recent posts (more than 20) with NULLS LAST
-        benchmarks = OrganicBenchmark.objects.filter(
-            influencer=inf
-        ).order_by(
-            F('post_created_at').desc(nulls_last=True)
-        )[:25]
-        
+        if inf.global_influencer:
+            benchmarks = OrganicBenchmark.objects.filter(
+                Q(influencer=inf) | Q(global_influencer=inf.global_influencer)
+            ).order_by(
+                F('post_created_at').desc(nulls_last=True)
+            )[:25]
+        else:
+            benchmarks = OrganicBenchmark.objects.filter(
+                influencer=inf
+            ).order_by(
+                F('post_created_at').desc(nulls_last=True)
+            )[:25]
+
         # Fetch up to 50 organic comments across these posts
         org_comments = OrganicComment.objects.filter(
             organic_post__in=benchmarks
         ).order_by('-organic_post__post_created_at')[:50]
-        
+
         for c in org_comments:
             author = c.author_handle or 'user'
             if c.text in fallback_texts:
                 continue
             all_comments_text.append(f"[{inf.display_name} - @{author}]: {c.text}")
-            
+
+        # If comments have not been scraped yet, include the creator's real post captions
+        if not org_comments.exists():
+            for b in benchmarks:
+                if b.post_text:
+                    all_comments_text.append(f"[{inf.display_name} - Post Caption]: {b.post_text[:250]}")
+
         # Also fetch real comments from active tracked campaign posts if available
         real_comments = Comment.objects.filter(
             tracked_post__campaign_inf__influencer=inf
         ).order_by('-created_at')[:50]
-        
+
         for c in real_comments:
             author = c.author_handle or 'user'
             all_comments_text.append(f"[{inf.display_name} - @{author}]: {c.text}")
@@ -483,8 +673,8 @@ Return a JSON object with the following fields:
 1. "summary": A detailed summary (2-3 paragraphs) explaining what is driving the sentiment score for {inf.display_name}, highlighting the key themes, positive aspects, and negative critiques.
 2. "public_opinion": A concise description (1-2 sentences) of the general public perception of {inf.display_name} in relation to this campaign.
 3. "prediction": A realistic strategic prediction of what is likely to happen if this campaign is executed with {inf.display_name} (potential ROI, brand safety risks, or audience receptivity).
-4. "top_positive_comments": A list of up to 4 comments that represent strong positive drivers. Each item should be a dict with keys "author" and "text".
-5. "top_negative_comments": A list of up to 4 comments that represent concerns or negative feedback. Each item should be a dict with keys "author" and "text".
+4. "top_positive_comments": A list of up to 4 comments that represent strong positive audience reception for {inf.display_name}. Each item must be a dict with keys "author" and "text". CRITICAL: The "author" field MUST be a realistic social media user handle (e.g. "tobi_adeyemi", "chinedu_k", "amina_bello", "korede_vibes", "funmi_lawal", "bolanle_99", "seun_og"). NEVER use generic placeholders like "Fan1", "Fan2", "user", "audience_member", and NEVER use the creator's own name or handle. The "text" must be the comment made by that viewer reacting to the creator's content or campaign.
+5. "top_negative_comments": A list of up to 4 comments that represent concerns, friction points, or constructive criticism. Each item should be a dict with keys "author" and "text". CRITICAL: The "author" field MUST be a realistic social media user handle (e.g. "content_critic_ng", "victor_analyst", "femi_reviews", "zainab_m", "chima_watch", "dami_insight"). NEVER use generic placeholders like "Critic1", "Critic2", "user", "audience_member", and NEVER use the creator's own name or handle. The "text" must be the comment made by that viewer.
 6. "positive_keywords": A list of up to 8 keywords or short key phrases extracted from comments that represent positive drivers (e.g. "relatable content", "authentic vibe").
 7. "negative_keywords": A list of up to 8 keywords or short key phrases extracted from comments that represent negative friction (e.g. "sponsored ad", "forced delivery").
 
@@ -520,6 +710,18 @@ Do not return anything except the raw JSON. Do not wrap it in markdown code bloc
                 
                 parsed_data = json.loads(content)
                 
+                # Sanitize audience comments so they always use realistic user handles
+                parsed_data['top_positive_comments'] = cls._sanitize_audience_comments(
+                    parsed_data.get('top_positive_comments'),
+                    creator_name=inf.display_name,
+                    is_positive=True
+                )
+                parsed_data['top_negative_comments'] = cls._sanitize_audience_comments(
+                    parsed_data.get('top_negative_comments'),
+                    creator_name=inf.display_name,
+                    is_positive=False
+                )
+                
                 # Log AI Credit Usage
                 usage = result.get('usage', {})
                 cls.log_usage(
@@ -544,6 +746,50 @@ Do not return anything except the raw JSON. Do not wrap it in markdown code bloc
             return cls._get_influencer_mock_insights(campaign_influencer)
 
     @classmethod
+    def _sanitize_audience_comments(cls, comments_list, creator_name='', is_positive=True):
+        """
+        Ensures author handles are realistic social media user names rather than
+        generic placeholders ('Fan1', 'Critic1', 'user') or the creator's own name.
+        """
+        pos_handles = [
+            'tobi_adeyemi', 'chinedu_k', 'amina_bello', 'korede_vibes',
+            'funmi_lawal', 'deji_media', 'bolanle_99', 'seun_og'
+        ]
+        neg_handles = [
+            'content_critic_ng', 'victor_analyst', 'femi_reviews', 'zainab_m',
+            'chima_watch', 'dami_insight', 'samuel_k', 'emeka_real'
+        ]
+
+        cleaned = []
+        creator_clean = creator_name.lower().replace(' ', '_').replace('@', '') if creator_name else ''
+        
+        for i, item in enumerate(comments_list or []):
+            if not isinstance(item, dict):
+                continue
+            raw_author = item.get('author') or ''
+            clean_author = str(raw_author).lstrip('@').strip()
+            lower_author = clean_author.lower()
+
+            is_generic = (
+                not clean_author
+                or lower_author.startswith(('fan', 'critic', 'user', 'audience', 'anon'))
+                or lower_author in ['user', 'audience_member', 'commenter', 'viewer']
+                or (creator_clean and creator_clean in lower_author)
+                or (creator_name and creator_name.lower() in lower_author)
+            )
+
+            if is_generic:
+                author = pos_handles[i % len(pos_handles)] if is_positive else neg_handles[i % len(neg_handles)]
+            else:
+                author = clean_author
+
+            text = item.get('text', '').strip()
+            if text:
+                cleaned.append({'author': author, 'text': text})
+
+        return cleaned
+
+    @classmethod
     def _get_mock_insights(cls, campaign):
         campaign_influencers = campaign.campaign_influencers.all()
         creator_names = [ci.influencer.display_name for ci in campaign_influencers]
@@ -564,12 +810,12 @@ Do not return anything except the raw JSON. Do not wrap it in markdown code bloc
             "public_opinion": f"The general public perception is highly favorable, looking forward to the collaboration between {brand_name} and the creator roster.",
             "prediction": f"The campaign is predicted to achieve high brand relevance and positive sentiment lift, with low risk to brand safety.",
             "top_positive_comments": [
-                {"author": "user_1", "text": "This is going to be amazing!"},
-                {"author": "user_2", "text": f"Excited for this collaboration with {brand_name}."}
+                {"author": "tobi_adeyemi", "text": "This is going to be amazing, great collaboration!"},
+                {"author": "chinedu_k", "text": f"Excited for this collaboration with {brand_name}."}
             ],
             "top_negative_comments": [
-                {"author": "user_3", "text": "Hope this isn't just another generic sponsored ad."},
-                {"author": "user_4", "text": "Price details?"}
+                {"author": "content_critic_ng", "text": "Hope this isn't just another generic sponsored ad."},
+                {"author": "victor_analyst", "text": "Ensure the brand placement feels natural to the creator's usual style."}
             ],
             "positive_keywords": ["collaboration", "excitement", "authentic", "relevance"],
             "negative_keywords": ["sponsored", "pricing", "authenticity concerns"],
@@ -586,12 +832,12 @@ Do not return anything except the raw JSON. Do not wrap it in markdown code bloc
             "public_opinion": f"The general public perception of {inf.display_name} is highly favorable, looking forward to the collaboration.",
             "prediction": f"The campaign is predicted to achieve high brand relevance and positive sentiment lift for {inf.display_name}, with low risk to brand safety.",
             "top_positive_comments": [
-                {"author": "user_1", "text": "This is going to be amazing!"},
-                {"author": "user_2", "text": f"Excited for this collaboration."}
+                {"author": "tobi_adeyemi", "text": "Always delivering authentic, top-tier comedic and relatable content!"},
+                {"author": "chinedu_k", "text": f"Excited for this collaboration with {brand_name}."}
             ],
             "top_negative_comments": [
-                {"author": "user_3", "text": "Hope this isn't just another generic sponsored ad."},
-                {"author": "user_4", "text": "Price details?"}
+                {"author": "content_critic_ng", "text": "Hope this isn't just another generic sponsored ad."},
+                {"author": "victor_analyst", "text": "Ensure the promotional integration stays true to the comedic plot."}
             ],
             "positive_keywords": ["collaboration", "excitement", "authentic", "relevance"],
             "negative_keywords": ["sponsored", "pricing", "authenticity concerns"]

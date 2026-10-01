@@ -14,7 +14,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const { theme, initTheme } = useAdminThemeStore();
   const [mounted, setMounted] = useState(false);
 
-  const isAuthRoute = pathname === '/admin/login' || pathname === '/admin/register';
+  const isAuthRoute =
+    pathname === '/admin/login' ||
+    pathname === '/admin/register' ||
+    pathname?.startsWith('/admin/invite');
 
   useEffect(() => {
     initTheme();

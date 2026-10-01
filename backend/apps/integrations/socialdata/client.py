@@ -25,28 +25,44 @@ class SocialDataClient:
         if not self.is_configured():
             raise ValueError("SocialData API key is not configured or invalid.")
 
+        clean_user = username.lstrip('@').strip()
         try:
-            url = f"{self.base_url}/user/{username}"
-            response = requests.get(url, headers=self._headers())
+            url = f"{self.base_url}/user/{clean_user}"
+            response = requests.get(url, headers=self._headers(), timeout=15)
             response.raise_for_status()
             return response.json()
         except Exception as e:
-            logger.error(f"SocialData profile fetch failed for {username}: {str(e)}")
+            logger.error(f"SocialData profile fetch failed for {clean_user}: {str(e)}")
             raise e
+
+    def get_user_tweets(self, user_id, limit=10):
+        """Fetches recent tweets using user ID timeline endpoint."""
+        if not self.is_configured():
+            raise ValueError("SocialData API key is not configured or invalid.")
+
+        try:
+            url = f"{self.base_url}/user/{user_id}/tweets"
+            response = requests.get(url, headers=self._headers(), timeout=15)
+            response.raise_for_status()
+            return response.json().get('tweets', [])[:limit]
+        except Exception as e:
+            logger.warning(f"SocialData user timeline fetch failed for user_id {user_id}: {str(e)}")
+            return []
 
     def get_tweets_by_username(self, username, limit=10):
         """Fetches recent tweets for a user to calculate baseline benchmarks."""
         if not self.is_configured():
             raise ValueError("SocialData API key is not configured or invalid.")
 
+        clean_user = username.lstrip('@').strip()
         try:
-            url = f"{self.base_url}/search?query=from:{username}"
-            response = requests.get(url, headers=self._headers())
+            url = f"{self.base_url}/search"
+            response = requests.get(url, params={'query': f'from:{clean_user}'}, headers=self._headers(), timeout=15)
             response.raise_for_status()
             return response.json().get('tweets', [])[:limit]
         except Exception as e:
-            logger.error(f"SocialData tweets fetch failed for {username}: {str(e)}")
-            raise e
+            logger.error(f"SocialData tweets fetch failed for {clean_user}: {str(e)}")
+            return []
 
     def get_tweet(self, tweet_id):
         """Fetches details for a specific tweet by its ID."""

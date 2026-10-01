@@ -395,54 +395,63 @@ class CampaignViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['get'])
     def influencer_sentiment_comments(self, request, pk=None):
         """Returns top 20 comments per platform (IG, X, TT) for a specific influencer/sentiment in this campaign."""
-        campaign = self.get_object()
-        influencer_id = request.query_params.get('influencer_id')
-        sentiment_param = request.query_params.get('sentiment', 'POS').upper()
-        
-        # map sentiment input
-        sentiment = 'POS' if 'POS' in sentiment_param or sentiment_param == 'POSITIVE' else 'NEG'
-        
-        from apps.sentiment.models import Comment
-        
-        qs = Comment.objects.filter(
-            tracked_post__campaign_inf__campaign=campaign,
-            sentiment=sentiment
-        )
-        
-        if influencer_id and influencer_id != 'all' and influencer_id != '':
-            try:
-                qs = qs.filter(tracked_post__campaign_inf__influencer_id=int(influencer_id))
-            except ValueError:
-                pass
+        try:
+            campaign = self.get_object()
+            influencer_id = request.query_params.get('influencer_id')
+            sentiment_param = request.query_params.get('sentiment', 'POS').upper()
             
-        qs = qs.select_related('tracked_post__campaign_inf__influencer').order_by('-created_at')
-        
-        # We need to group by platform and limit to 20 for each platform
-        # Platforms: IG, TT, X
-        platforms = ['IG', 'TT', 'X']
-        result = {p: [] for p in platforms}
-        
-        for p in platforms:
-            p_comments = qs.filter(tracked_post__platform=p)[:20]
-            for c in p_comments:
-                inf = c.tracked_post.campaign_inf.influencer
-                result[p].append({
-                    'id': c.id,
-                    'author_handle': c.author_handle or 'Anonymous',
-                    'text': c.text,
-                    'sentiment': c.sentiment,
-                    'emotion_category': c.emotion_category,
-                    'brand_mentioned': c.brand_mentioned,
-                    'brand_sentiment': c.brand_sentiment,
-                    'created_at': c.created_at.isoformat() if c.created_at else None,
-                    'post_id': c.tracked_post.id,
-                    'post_url': c.tracked_post.post_url,
-                    'platform': c.tracked_post.platform,
-                    'influencer_name': inf.display_name,
-                    'influencer_id': inf.id,
-                })
+            # map sentiment input
+            sentiment = 'POS' if 'POS' in sentiment_param or sentiment_param == 'POSITIVE' else 'NEG'
+            
+            from apps.sentiment.models import Comment
+            
+            qs = Comment.objects.filter(
+                tracked_post__campaign_inf__campaign=campaign,
+                sentiment=sentiment
+            )
+            
+            if influencer_id and influencer_id != 'all' and influencer_id != '':
+                try:
+                    qs = qs.filter(tracked_post__campaign_inf__influencer_id=int(influencer_id))
+                except ValueError:
+                    pass
                 
-        return Response(result, status=status.HTTP_200_OK)
+            qs = qs.select_related('tracked_post__campaign_inf__influencer').order_by('-created_at')
+            
+            # Group by platform with robust alias support (IG, TT, X)
+            platform_map = {
+                'IG': ['IG', 'INSTAGRAM', 'Instagram'],
+                'TT': ['TT', 'TIKTOK', 'TikTok'],
+                'X': ['X', 'TWITTER', 'Twitter']
+            }
+            result = {'IG': [], 'TT': [], 'X': []}
+            
+            for p, aliases in platform_map.items():
+                p_comments = qs.filter(tracked_post__platform__in=aliases)[:20]
+                for c in p_comments:
+                    post = getattr(c, 'tracked_post', None)
+                    camp_inf = getattr(post, 'campaign_inf', None) if post else None
+                    inf = getattr(camp_inf, 'influencer', None) if camp_inf else None
+                    result[p].append({
+                        'id': c.id,
+                        'author_handle': c.author_handle or 'Anonymous',
+                        'text': c.text,
+                        'sentiment': c.sentiment,
+                        'emotion_category': c.emotion_category,
+                        'brand_mentioned': c.brand_mentioned,
+                        'brand_sentiment': c.brand_sentiment,
+                        'created_at': c.created_at.isoformat() if c.created_at else None,
+                        'post_id': getattr(post, 'id', None),
+                        'post_url': getattr(post, 'post_url', ''),
+                        'platform': getattr(post, 'platform', p),
+                        'influencer_name': getattr(inf, 'display_name', 'Creator') if inf else 'Creator',
+                        'influencer_id': getattr(inf, 'id', None) if inf else None,
+                    })
+                    
+            return Response(result, status=status.HTTP_200_OK)
+        except Exception as e:
+            logger.error(f"Error in influencer_sentiment_comments: {str(e)}", exc_info=True)
+            return Response({'IG': [], 'TT': [], 'X': [], 'error': str(e)}, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['get'])
     def analytics(self, request, pk=None):

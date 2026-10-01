@@ -65,6 +65,25 @@ class AdminRegisterSerializer(serializers.Serializer):
             admin_role=admin_role,
             is_staff=True
         )
+
+        default_ws = Workspace.objects.first()
+        if default_ws:
+            WorkspaceMembership.objects.get_or_create(
+                workspace=default_ws,
+                user=user,
+                defaults={'role': WorkspaceMembership.Roles.ADMIN}
+            )
+        else:
+            ws = Workspace.objects.create(
+                name="Primary Operations Workspace",
+                type=Workspace.Types.BRAND,
+                owner=user
+            )
+            WorkspaceMembership.objects.create(
+                workspace=ws,
+                user=user,
+                role=WorkspaceMembership.Roles.ADMIN
+            )
         return user
 
 
@@ -115,6 +134,45 @@ class AdminUserSerializer(serializers.ModelSerializer):
 
     def get_memberships_count(self, obj):
         return obj.workspace_memberships.count()
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ADMIN INVITATION SERIALIZERS
+# ─────────────────────────────────────────────────────────────────────────────
+
+from apps.admin_panel.models import AdminInvitation
+
+
+class AdminInvitationSerializer(serializers.ModelSerializer):
+    invited_by_email = serializers.EmailField(source='invited_by.email', read_only=True)
+
+    class Meta:
+        model = AdminInvitation
+        fields = (
+            'id', 'email', 'admin_role', 'status',
+            'invited_by_email', 'created_at', 'expires_at', 'accepted_at'
+        )
+        read_only_fields = ('id', 'status', 'created_at', 'expires_at', 'accepted_at')
+
+
+class SendAdminInvitationSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    admin_role = serializers.ChoiceField(
+        choices=AdminInvitation.AdminRoles.choices,
+        default=AdminInvitation.AdminRoles.SUPPORT
+    )
+
+    def validate_email(self, value):
+        user = User.objects.filter(email__iexact=value).first()
+        if user and user.is_platform_admin:
+            raise serializers.ValidationError("This user is already an active platform administrator.")
+        return value
+
+
+class AcceptAdminInvitationSerializer(serializers.Serializer):
+    token = serializers.CharField(max_length=64)
+    password = serializers.CharField(min_length=8, write_only=True)
+    full_name = serializers.CharField(required=False, allow_blank=True)
 
 
 class AdminUserUpdateSerializer(serializers.ModelSerializer):

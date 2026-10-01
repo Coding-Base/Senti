@@ -9,7 +9,8 @@ import {
 } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { api } from '@/lib/api';
+import { ReportProgressModal } from '@/components/reports/ReportProgressModal';
+import { api, BASE_URL } from '@/lib/api';
 import { useToastStore } from '@/stores/toastStore';
 import { useAuthStore } from '@/stores/authStore';
 
@@ -18,6 +19,17 @@ interface Recommendation {
   body: string;
   icon?: string;
 }
+
+const SECTIONS_LIST = [
+  { id: 'summary', name: '01. Executive Summary' },
+  { id: 'platforms', name: '02. Platform Stats' },
+  { id: 'sentiment', name: '03. Sentiment Themes' },
+  { id: 'brand', name: '04. Brand Mentions' },
+  { id: 'creators', name: '05. Creator Matrix' },
+  { id: 'benchmarks', name: '06. Native comparison' },
+  { id: 'intelligence', name: '07. Campaign Intelligence' },
+  { id: 'recs', name: '08. Recommendations' }
+];
 
 export default function ReportPreviewPage() {
   const { id } = useParams();
@@ -29,6 +41,14 @@ export default function ReportPreviewPage() {
   const [isCompiling, setIsCompiling] = useState(false);
   const [data, setData] = useState<any>(null);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+
+  // Report Download Progress Modal State
+  const [downloadModalOpen, setDownloadModalOpen] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState(0);
+  const [downloadStage, setDownloadStage] = useState('Initializing compilation...');
+  const [downloadElapsed, setDownloadElapsed] = useState(0);
+  const [downloadStatus, setDownloadStatus] = useState<'compiling' | 'ready' | 'failed'>('compiling');
+  const [downloadErrorMessage, setDownloadErrorMessage] = useState<string | undefined>(undefined);
 
   // Editable Draft States
   const [executiveSummaryInsight, setExecutiveSummaryInsight] = useState('');
@@ -67,7 +87,6 @@ export default function ReportPreviewPage() {
   useEffect(() => {
     if (isLoading) return;
 
-    const sectionIds = ['summary', 'platforms', 'sentiment', 'brand', 'creators', 'benchmarks', 'intelligence', 'recs'];
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
@@ -79,8 +98,8 @@ export default function ReportPreviewPage() {
       { rootMargin: '-10% 0px -65% 0px', threshold: 0 }
     );
 
-    sectionIds.forEach((sId) => {
-      const el = document.getElementById(sId);
+    SECTIONS_LIST.forEach((s) => {
+      const el = document.getElementById(s.id);
       if (el) observer.observe(el);
     });
 
@@ -201,7 +220,33 @@ export default function ReportPreviewPage() {
     }
 
     setIsCompiling(true);
-    addToast('Starting report compilation...', 'info');
+    setDownloadProgress(8);
+    setDownloadStage('Initiating PDF report compilation on server...');
+    setDownloadElapsed(0);
+    setDownloadStatus('compiling');
+    setDownloadErrorMessage(undefined);
+    setDownloadModalOpen(true);
+
+    let seconds = 0;
+    const timerInterval = setInterval(() => {
+      seconds++;
+      setDownloadElapsed(seconds);
+      if (seconds === 2) {
+        setDownloadProgress(28);
+        setDownloadStage('Aggregating campaign metrics & audience benchmarks...');
+      } else if (seconds === 4) {
+        setDownloadProgress(52);
+        setDownloadStage('Generating high-resolution dark-mode analytics charts...');
+      } else if (seconds === 7) {
+        setDownloadProgress(74);
+        setDownloadStage('Synthesizing executive intelligence & qualitative insights...');
+      } else if (seconds === 10) {
+        setDownloadProgress(88);
+        setDownloadStage('Rendering print-ready PDF layout via WeasyPrint...');
+      } else if (seconds > 10 && seconds < 25) {
+        setDownloadProgress((prev) => Math.min(95, prev + 1));
+      }
+    }, 1000);
 
     try {
       // Trigger new compilation
@@ -215,32 +260,45 @@ export default function ReportPreviewPage() {
       // Poll until completed
       const checkStatus = async (): Promise<string> => {
         return new Promise((resolve, reject) => {
+          let attempts = 0;
+          const maxAttempts = 90;
           const interval = setInterval(async () => {
+            attempts++;
             try {
               const statusData = await api.get<any>(`/reports/${reportId}/status/`);
               if (statusData.status === 'COMPLETED' || statusData.status === 'READY') {
                 clearInterval(interval);
                 resolve(statusData.file_path || '');
-              } else if (statusData.status === 'FAILED') {
+              } else if (statusData.status === 'FAILED' || attempts >= maxAttempts) {
                 clearInterval(interval);
-                reject(new Error('Compilation failed.'));
+                reject(new Error('Compilation failed or timed out.'));
               }
             } catch (err) {
               clearInterval(interval);
               reject(err);
             }
-          }, 1500);
+          }, 1200);
         });
       };
 
       await checkStatus();
+      clearInterval(timerInterval);
+      setDownloadProgress(100);
+      setDownloadStage('PDF compiled successfully! Opening download...');
+      setDownloadStatus('ready');
       
       // Trigger download
       const token = useAuthStore.getState().token;
-      window.open(`http://localhost:8000/api/v1/reports/${reportId}/download/?token=${token}`, '_blank');
+      window.open(`${BASE_URL}/reports/${reportId}/download/?token=${token || ''}`, '_blank');
       addToast('Campaign report compiled and downloaded successfully.', 'success');
+      setTimeout(() => {
+        setDownloadModalOpen(false);
+      }, 2200);
     } catch (err: any) {
       console.error(err);
+      clearInterval(timerInterval);
+      setDownloadStatus('failed');
+      setDownloadErrorMessage(err.message || 'Report compilation failed.');
       addToast(err.message || 'Report compilation failed.', 'error');
     } finally {
       setIsCompiling(false);
@@ -280,53 +338,6 @@ export default function ReportPreviewPage() {
       </div>
     );
   }
-
-  const sectionsList = [
-    { id: 'summary', name: '01. Executive Summary' },
-    { id: 'platforms', name: '02. Platform Stats' },
-    { id: 'sentiment', name: '03. Sentiment Themes' },
-    { id: 'brand', name: '04. Brand Mentions' },
-    { id: 'creators', name: '05. Creator Matrix' },
-    { id: 'benchmarks', name: '06. Native comparison' },
-    { id: 'intelligence', name: '07. Campaign Intelligence' },
-    { id: 'recs', name: '08. Recommendations' }
-  ];
-
-  // ScrollSpy to keep active section highlighted as user scrolls
-  useEffect(() => {
-    if (isLoading) return;
-
-    const handleScrollSpy = () => {
-      const sectionElements = sectionsList.map(s => document.getElementById(s.id));
-      const mainElement = document.querySelector('main');
-      const scrollTop = (mainElement ? mainElement.scrollTop : 0) || window.scrollY;
-      const scrollPosition = scrollTop + 220;
-
-      for (let i = sectionElements.length - 1; i >= 0; i--) {
-        const el = sectionElements[i];
-        if (el) {
-          const top = el.offsetTop;
-          if (scrollPosition >= top) {
-            setActiveSection(sectionsList[i].id);
-            break;
-          }
-        }
-      }
-    };
-
-    const mainElement = document.querySelector('main');
-    window.addEventListener('scroll', handleScrollSpy, { passive: true });
-    if (mainElement) {
-      mainElement.addEventListener('scroll', handleScrollSpy, { passive: true });
-    }
-
-    return () => {
-      window.removeEventListener('scroll', handleScrollSpy);
-      if (mainElement) {
-        mainElement.removeEventListener('scroll', handleScrollSpy);
-      }
-    };
-  }, [isLoading]);
 
   return (
     <div className="pb-24">
@@ -395,7 +406,7 @@ export default function ReportPreviewPage() {
             </span>
           </div>
           <div className="flex flex-row lg:flex-col overflow-x-auto lg:overflow-x-visible pb-2 lg:pb-0 gap-1.5 scrollbar-none max-h-[calc(100vh-12rem)] overflow-y-auto">
-            {sectionsList.map((s) => (
+            {SECTIONS_LIST.map((s) => (
               <button
                 key={s.id}
                 onClick={() => {
@@ -861,6 +872,18 @@ export default function ReportPreviewPage() {
           </Button>
         </div>
       </div>
+
+      {/* Interactive Report Download Progress Modal */}
+      <ReportProgressModal
+        isOpen={downloadModalOpen}
+        onClose={() => setDownloadModalOpen(false)}
+        reportType="CAMPAIGN_PERFORMANCE"
+        progress={downloadProgress}
+        stage={downloadStage}
+        elapsedSeconds={downloadElapsed}
+        status={downloadStatus}
+        errorMessage={downloadErrorMessage}
+      />
     </div>
   );
 }

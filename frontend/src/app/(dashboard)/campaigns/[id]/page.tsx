@@ -29,7 +29,9 @@ import {
   Zap,
   Eye,
   Heart,
-  Share2
+  Share2,
+  MoreHorizontal,
+  Copy
 } from 'lucide-react';
 import {
   PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid,
@@ -39,6 +41,7 @@ import { Card } from '@/components/ui/Card';
 import { ChartWrapper } from '@/components/charts/ChartWrapper';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
+import { ReportProgressModal } from '@/components/reports/ReportProgressModal';
 import { SentimentGauge } from '@/components/sentiment/SentimentGauge';
 import { api, BASE_URL } from '@/lib/api';
 import { useToastStore } from '@/stores/toastStore';
@@ -121,6 +124,7 @@ export default function CampaignDetail() {
   // Link capture modal state
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isStopConfirmOpen, setIsStopConfirmOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [campaignInfId, setCampaignInfId] = useState('');
   const [postUrl, setPostUrl] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -153,6 +157,15 @@ export default function CampaignDetail() {
   const [selectedExecLlmInfluencerId, setSelectedExecLlmInfluencerId] = useState<number | null>(null);
   const [isGeneratingExecInsights, setIsGeneratingExecInsights] = useState(false);
   const [isSavingExecInsights, setIsSavingExecInsights] = useState(false);
+
+  // Report Download Progress Modal State
+  const [downloadModalOpen, setDownloadModalOpen] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState(0);
+  const [downloadStage, setDownloadStage] = useState('Initializing compilation...');
+  const [downloadElapsed, setDownloadElapsed] = useState(0);
+  const [downloadStatus, setDownloadStatus] = useState<'compiling' | 'ready' | 'failed'>('compiling');
+  const [downloadReportType, setDownloadReportType] = useState('CAMPAIGN_PERFORMANCE');
+  const [downloadErrorMessage, setDownloadErrorMessage] = useState<string | undefined>(undefined);
 
   const currencySymbol = {
     'NGN': '₦',
@@ -555,10 +568,39 @@ export default function CampaignDetail() {
     }
   };
 
-  // Trigger PDF Report Download
+  // Trigger PDF Report Download with dynamic progress modal
   const handleDownloadPDF = async (reportType: string = 'CAMPAIGN_PERFORMANCE') => {
+    setDownloadReportType(reportType);
+    setDownloadProgress(8);
+    setDownloadStage('Initiating PDF report compilation on server...');
+    setDownloadElapsed(0);
+    setDownloadStatus('compiling');
+    setDownloadErrorMessage(undefined);
+    setDownloadModalOpen(true);
+    setIsCompilingReport(true);
+
+    let seconds = 0;
+    const timerInterval = setInterval(() => {
+      seconds++;
+      setDownloadElapsed(seconds);
+      if (seconds === 2) {
+        setDownloadProgress(28);
+        setDownloadStage('Aggregating campaign metrics & audience benchmarks...');
+      } else if (seconds === 4) {
+        setDownloadProgress(52);
+        setDownloadStage('Generating high-resolution dark-mode analytics charts...');
+      } else if (seconds === 7) {
+        setDownloadProgress(74);
+        setDownloadStage('Synthesizing executive intelligence & qualitative insights...');
+      } else if (seconds === 10) {
+        setDownloadProgress(88);
+        setDownloadStage('Rendering print-ready PDF layout via WeasyPrint...');
+      } else if (seconds > 10 && seconds < 25) {
+        setDownloadProgress((prev) => Math.min(95, prev + 1));
+      }
+    }, 1000);
+
     try {
-      setIsCompilingReport(true);
       const report = await api.post<{id: number}>('/reports/', {
         campaign_id: Number(id),
         report_type: reportType
@@ -573,24 +615,40 @@ export default function CampaignDetail() {
             const statusRes = await api.get<{status: string}>(`/reports/${report.id}/status/`);
             if (statusRes.status === 'READY' || statusRes.status === 'COMPLETED') {
               clearInterval(pollInterval);
+              clearInterval(timerInterval);
               setIsCompilingReport(false);
+              setDownloadProgress(100);
+              setDownloadStage('PDF compiled successfully! Opening download...');
+              setDownloadStatus('ready');
               window.open(`${BASE_URL}/reports/${report.id}/download/?token=${token || ''}`, '_blank');
               addToast('PDF report compiled successfully! Opening download...', 'success');
+              setTimeout(() => {
+                setDownloadModalOpen(false);
+              }, 2200);
             } else if (statusRes.status === 'FAILED' || attempts >= maxAttempts) {
               clearInterval(pollInterval);
+              clearInterval(timerInterval);
               setIsCompilingReport(false);
-              addToast('PDF compilation completed with fallback. Check Reports folder in backend.', 'info');
+              setDownloadStatus('failed');
+              setDownloadErrorMessage('Report compilation encountered an issue. Fallback HTML backup remains available in server logs.');
+              addToast('PDF compilation failed or timed out.', 'error');
             }
-          } catch (e) {
+          } catch (e: any) {
             clearInterval(pollInterval);
+            clearInterval(timerInterval);
             setIsCompilingReport(false);
+            setDownloadStatus('failed');
+            setDownloadErrorMessage(e.message || 'Network error while checking compilation status.');
           }
         }, 1200);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to compile PDF report:', err);
+      clearInterval(timerInterval);
       setIsCompilingReport(false);
-      addToast('PDF compilation failed. Report HTML backup remains available in server logs.', 'error');
+      setDownloadStatus('failed');
+      setDownloadErrorMessage(err.message || 'Failed to submit report compilation request.');
+      addToast('PDF compilation failed.', 'error');
     }
   };
 
@@ -750,113 +808,160 @@ export default function CampaignDetail() {
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-5 text-xs text-brand-muted font-semibold">
-            <span className="flex items-center gap-1.5"><Calendar size={14} className="text-brand-primary" /> {campaign.start_date && campaign.end_date ? `${campaign.start_date} → ${campaign.end_date}` : 'Flexible Timeline'}</span>
-            <span className="flex items-center gap-1.5"><DollarSign size={14} className="text-emerald-400" /> Budget: <strong className="text-brand-text">{currencySymbol}{Number(campaign.budget).toLocaleString()}</strong></span>
-            <span className="flex items-center gap-1.5"><Users size={14} className="text-blue-400" /> Brand: <strong className="text-brand-text">{campaign.brand_name || 'Internal'}</strong></span>
+            <span className="flex items-center gap-1.5">
+              <Calendar size={14} className="text-brand-primary" /> 
+              {campaign.start_date && campaign.end_date ? `${campaign.start_date} → ${campaign.end_date}` : 'Timeline: Active Rolling Execution'}
+            </span>
+            <span className="flex items-center gap-1.5"><DollarSign size={14} className="text-emerald-500" /> Budget: <strong className="text-brand-text">{currencySymbol}{Number(campaign.budget).toLocaleString()}</strong></span>
+            <span className="flex items-center gap-1.5"><Users size={14} className="text-amber-500" /> Brand: <strong className="text-brand-text">{campaign.brand_name || 'Internal'}</strong></span>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          {/* Action based on Stage */}
-          {campaign.status === 'PROPOSAL' && (
-            <Button
-              onClick={handleApproveProposal}
-              isLoading={isApproving}
-              className="bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-500/90 hover:to-teal-600/90 text-white font-black text-xs py-2.5 px-5 shadow-lg inline-flex items-center gap-2 border-0"
-            >
-              <CheckCircle2 size={16} /> Approve Proposal & Launch Execution
-            </Button>
-          )}
-
+        {/* Clean Header Actions Hierarchy: 1 Primary, 1 Secondary, Distinct Status Toggle, and Overflow Menu */}
+        <div className="flex flex-wrap items-center gap-3 relative">
+          
+          {/* Distinct Status Action (visually separated from creative/report workflows) */}
           {campaign.status === 'ACTIVE' ? (
-            <Button
-              variant="secondary"
+            <button
               onClick={handleToggleCampaignStatus}
-              isLoading={isTogglingStatus}
-              className="bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border-rose-500/30 font-extrabold text-xs py-2.5 px-4 inline-flex items-center gap-2"
+              disabled={isTogglingStatus}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-rose-500 hover:bg-rose-500/10 border border-rose-500/30 transition-all cursor-pointer"
+              title="Pause automatic scraper monitoring for this campaign"
             >
-              <Square size={14} className="fill-current" /> Pause Execution
-            </Button>
+              <Square size={13} className="fill-current" />
+              <span>{isTogglingStatus ? 'Pausing...' : 'Pause Execution'}</span>
+            </button>
           ) : campaign.status !== 'PROPOSAL' ? (
-            <Button
-              variant="secondary"
+            <button
               onClick={handleToggleCampaignStatus}
-              isLoading={isTogglingStatus}
-              className="bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border-emerald-500/30 font-extrabold text-xs py-2.5 px-4 inline-flex items-center gap-2"
+              disabled={isTogglingStatus}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-emerald-500 hover:bg-emerald-500/10 border border-emerald-500/30 transition-all cursor-pointer"
+              title="Resume automatic deliverable polling"
             >
-              <Play size={14} className="fill-current" /> Resume Live Monitoring
-            </Button>
+              <Play size={13} className="fill-current" />
+              <span>{isTogglingStatus ? 'Resuming...' : 'Resume Monitoring'}</span>
+            </button>
           ) : null}
 
-          {campaign.status !== 'PROPOSAL' && (
-            <Button
-              variant="secondary"
-              onClick={() => router.push(`/campaigns/${campaign.id}/report-preview`)}
-              className="bg-brand-primary/10 hover:bg-brand-primary/20 text-brand-primary border-brand-primary/30 font-extrabold text-xs py-2.5 px-4 inline-flex items-center gap-2"
-            >
-              <Eye size={14} /> Preview Campaign Report
-            </Button>
-          )}
-
+          {/* Secondary Action: Download PDF Report */}
           <Button 
             variant="secondary"
             onClick={() => handleDownloadPDF(campaign.status === 'PROPOSAL' ? 'CAMPAIGN_PROPOSAL' : 'CAMPAIGN_PERFORMANCE')}
             isLoading={isCompilingReport}
             disabled={isCompilingReport}
-            className="bg-brand-bg hover:bg-brand-card text-brand-text border-brand-border font-extrabold text-xs py-2.5 px-4 inline-flex items-center gap-2 shadow-sm"
-            title="Compile WeasyPrint PDF report for client presentation"
+            className="bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[var(--text)] border border-[var(--line)] font-bold text-xs py-2 px-3.5 inline-flex items-center gap-2 shadow-sm rounded-xl cursor-pointer"
+            title="Download PDF report for client presentation"
           >
-            <Download size={14} /> {isCompilingReport ? 'Compiling PDF...' : 'Download PDF Report'}
+            <Download size={14} /> 
+            <span>{isCompilingReport ? 'Compiling PDF...' : 'Download PDF'}</span>
           </Button>
 
+          {/* Primary Action: Capture Deliverable Link */}
           <Button 
             onClick={() => setIsModalOpen(true)}
-            className="inline-flex items-center gap-2 font-extrabold text-xs bg-brand-primary hover:bg-brand-primary/90 text-white py-2.5 px-4 shadow-md"
+            className="inline-flex items-center gap-2 font-extrabold text-xs bg-amber-500 hover:bg-amber-400 text-[#070B12] py-2 px-4 shadow-md shadow-amber-500/20 rounded-xl cursor-pointer"
           >
-            <PlusCircle size={15} /> Capture Deliverable Link
+            <PlusCircle size={15} />
+            <span>Capture Deliverable Link</span>
           </Button>
+
+          {/* Overflow Menu ("⋯") */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setMoreMenuOpen(!moreMenuOpen)}
+              className="p-2 rounded-xl bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[var(--muted)] hover:text-[var(--text)] border border-[var(--line)] transition-colors cursor-pointer"
+              title="More actions"
+            >
+              <MoreHorizontal size={16} />
+            </button>
+
+            {moreMenuOpen && (
+              <div className="absolute right-0 mt-2 w-56 bg-[var(--surface)] border border-[var(--line)] rounded-2xl shadow-2xl py-2 z-50 text-xs space-y-1">
+                {campaign.status !== 'PROPOSAL' && (
+                  <button
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      router.push(`/campaigns/${campaign.id}/report-preview`);
+                    }}
+                    className="w-full text-left px-4 py-2 hover:bg-[var(--bg)] text-[var(--text)] font-semibold flex items-center gap-2 cursor-pointer"
+                  >
+                    <Eye size={14} className="text-amber-500" />
+                    <span>Preview Campaign Report</span>
+                  </button>
+                )}
+
+                {campaign.status === 'PROPOSAL' && (
+                  <button
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      handleApproveProposal();
+                    }}
+                    disabled={isApproving}
+                    className="w-full text-left px-4 py-2 hover:bg-[var(--bg)] text-emerald-500 font-semibold flex items-center gap-2 cursor-pointer"
+                  >
+                    <CheckCircle2 size={14} />
+                    <span>Approve & Launch Execution</span>
+                  </button>
+                )}
+
+                <button
+                  onClick={() => {
+                    navigator.clipboard.writeText(window.location.href);
+                    addToast('Campaign URL copied to clipboard!', 'success');
+                    setMoreMenuOpen(false);
+                  }}
+                  className="w-full text-left px-4 py-2 hover:bg-[var(--bg)] text-[var(--muted)] hover:text-[var(--text)] font-medium flex items-center gap-2 cursor-pointer"
+                >
+                  <Copy size={14} />
+                  <span>Copy Campaign Link</span>
+                </button>
+              </div>
+            )}
+          </div>
+
         </div>
       </div>
 
-      {/* Dual Stage Road Map & Analytics Tabs */}
+      {/* Dual Stage Road Map & Analytics Tabs (Consistent Brand Orange) */}
       <div className="border-b border-brand-border flex gap-8 text-sm font-extrabold">
         <button
           onClick={() => setActiveTab('proposal')}
-          className={`pb-3 border-b-2 transition-all relative flex items-center gap-2 ${
+          className={`pb-3 border-b-2 transition-all relative flex items-center gap-2 cursor-pointer ${
             activeTab === 'proposal'
-            ? 'border-purple-500 text-brand-text font-black'
+            ? 'border-amber-500 text-brand-text font-black'
             : 'border-transparent text-brand-muted hover:text-brand-text'
           }`}
         >
-          <FileText size={16} className={activeTab === 'proposal' ? 'text-purple-400' : ''} />
+          <FileText size={16} className={activeTab === 'proposal' ? 'text-amber-500' : ''} />
           Stage 1: Proposal View
-          {activeTab === 'proposal' && <div className="absolute -bottom-[2px] left-0 right-0 h-[2px] bg-purple-500 shadow-[0_0_10px_rgba(168,85,247,0.5)]" />}
+          {activeTab === 'proposal' && <div className="absolute -bottom-[2px] left-0 right-0 h-[2px] bg-amber-500 shadow-[0_0_10px_rgba(245,158,11,0.5)]" />}
         </button>
 
         <button
           onClick={() => setActiveTab('execution')}
-          className={`pb-3 border-b-2 transition-all relative flex items-center gap-2 ${
+          className={`pb-3 border-b-2 transition-all relative flex items-center gap-2 cursor-pointer ${
             activeTab === 'execution'
-            ? 'border-emerald-400 text-brand-text font-black'
+            ? 'border-amber-500 text-brand-text font-black'
             : 'border-transparent text-brand-muted hover:text-brand-text'
           }`}
         >
-          <Activity size={16} className={activeTab === 'execution' ? 'text-emerald-400' : ''} />
+          <Activity size={16} className={activeTab === 'execution' ? 'text-amber-500' : ''} />
           Stage 2: Live Execution & ROI
-          {activeTab === 'execution' && <div className="absolute -bottom-[2px] left-0 right-0 h-[2px] bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.5)]" />}
+          {activeTab === 'execution' && <div className="absolute -bottom-[2px] left-0 right-0 h-[2px] bg-amber-500 shadow-[0_0_10px_rgba(245,158,11,0.5)]" />}
         </button>
 
         <button
           onClick={() => setActiveTab('analytics')}
-          className={`pb-3 border-b-2 transition-all relative flex items-center gap-2 ${
+          className={`pb-3 border-b-2 transition-all relative flex items-center gap-2 cursor-pointer ${
             activeTab === 'analytics'
-            ? 'border-brand-primary text-brand-text font-black'
+            ? 'border-amber-500 text-brand-text font-black'
             : 'border-transparent text-brand-muted hover:text-brand-text'
           }`}
         >
-          <BarChart3 size={16} className={activeTab === 'analytics' ? 'text-brand-primary' : ''} />
+          <BarChart3 size={16} className={activeTab === 'analytics' ? 'text-amber-500' : ''} />
           Scraper & System Analytics
-          {activeTab === 'analytics' && <div className="absolute -bottom-[2px] left-0 right-0 h-[2px] bg-brand-primary" />}
+          {activeTab === 'analytics' && <div className="absolute -bottom-[2px] left-0 right-0 h-[2px] bg-amber-500 shadow-[0_0_10px_rgba(245,158,11,0.5)]" />}
         </button>
       </div>
 
@@ -1261,59 +1366,144 @@ export default function CampaignDetail() {
       {/* TAB 2: STAGE 2 LIVE EXECUTION & ROI */}
       {activeTab === 'execution' && (
         <div className="space-y-8">
-          {/* Executive Summary stats grid */}
-          <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-5">
-            {/* Signed Net Sentiment Gauge Component */}
+          {/* Executive Summary stats grid: Unified typography, balanced heights, and high-contrast status pills */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 items-stretch">
+            {/* CARD 1: Lexicon Net Sentiment */}
             <Card className="p-5 bg-brand-card border border-brand-border rounded-2xl shadow-sm flex flex-col justify-between items-center text-center">
-              <span className="text-xxs font-black text-brand-muted uppercase tracking-wider mb-1">Lexicon Net Sentiment</span>
+              <span className="text-xs font-bold text-[var(--muted)] uppercase tracking-wider mb-1">
+                Lexicon Net Sentiment
+              </span>
               <SentimentGauge positive={totalPos} neutral={totalNeu} negative={totalNeg} />
-              <span className="text-[11px] text-brand-muted font-semibold mt-1">English & Pidgin Lexicon Analysis</span>
+              <span className="text-xs text-[var(--muted)] font-medium mt-2 pt-2 border-t border-[var(--line)] w-full">
+                English & Pidgin Lexicon Analysis
+              </span>
             </Card>
 
-            {/* Campaign CR vs Benchmark CR */}
-            <Card className="p-5 bg-brand-card border border-brand-border rounded-2xl shadow-sm flex flex-col justify-between space-y-3">
+            {/* CARD 2: Campaign CR vs Benchmark CR (Clear data signal & mini comparison track) */}
+            <Card className="p-5 bg-brand-card border border-brand-border rounded-2xl shadow-sm flex flex-col justify-between">
               <div>
-                <span className="text-xxs font-black text-brand-muted uppercase tracking-wider block mb-1">Campaign CR vs Benchmark</span>
-                <div className="flex items-baseline gap-2.5 my-1">
-                  <span className="text-3xl font-black text-brand-text font-mono">{actualCR.toFixed(2)}%</span>
-                  <span className={`text-xs font-black font-mono px-2 py-0.5 rounded-md ${crDiff >= 0 ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'}`}>
-                    {crDiff >= 0 ? `+${crDiff.toFixed(2)}%` : `${crDiff.toFixed(2)}%`}
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-xs font-bold text-[var(--muted)] uppercase tracking-wider">
+                    Campaign CR vs Target
+                  </span>
+                  <span className={`pill ${crDiff >= 0 ? 'pill-positive' : 'pill-negative'}`}>
+                    {crDiff >= 0 ? `+${crDiff.toFixed(2)}%` : `${crDiff.toFixed(2)}%`} vs benchmark
                   </span>
                 </div>
+
+                <div className="flex items-baseline gap-2 my-2">
+                  <span className="type-metric">{actualCR.toFixed(2)}%</span>
+                  <span className="text-xs text-[var(--muted)] font-semibold">Actual CR</span>
+                </div>
+
+                {/* Explicit Signal: Below or Above Benchmark state */}
+                <div className={`text-xs font-semibold px-2.5 py-1.5 rounded-lg border my-2 flex items-center gap-1.5 ${
+                  crDiff >= 0 
+                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-400' 
+                    : 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-400'
+                }`}>
+                  <span>{crDiff >= 0 ? '✓ Exceeding Category Benchmark' : '⚠️ Below 10.77% Benchmark'}</span>
+                </div>
               </div>
-              <div className="space-y-1 pt-2 border-t border-brand-border/60">
-                <div className="flex justify-between text-xxs font-bold text-brand-muted">
-                  <span>Expected Benchmark:</span>
-                  <strong className="text-purple-400 font-mono">{benchmarkCR.toFixed(2)}% CR</strong>
+
+              {/* Mini Benchmark Comparison Visual eliminating the dead zone */}
+              <div className="space-y-2 pt-3 border-t border-[var(--line)] mt-auto">
+                <div className="space-y-1">
+                  <div className="flex justify-between text-xs font-medium text-[var(--muted)]">
+                    <span>Performance vs Benchmark</span>
+                    <strong className="text-amber-500 font-mono font-bold">{benchmarkCR.toFixed(2)}% Target</strong>
+                  </div>
+                  <div className="w-full h-2 bg-[var(--bg)] rounded-full overflow-hidden border border-[var(--line)]">
+                    <div 
+                      className={`h-full rounded-full transition-all duration-500 ${
+                        crDiff >= 0 ? 'bg-emerald-500' : 'bg-rose-500'
+                      }`} 
+                      style={{ width: `${Math.min(100, Math.max(8, (actualCR / (benchmarkCR || 1)) * 100))}%` }} 
+                    />
+                  </div>
                 </div>
-                <div className="w-full h-1.5 bg-brand-bg rounded-full overflow-hidden border border-brand-border">
-                  <div className="h-full bg-gradient-to-r from-brand-primary to-emerald-400 rounded-full" style={{ width: `${Math.min(100, (actualCR / (benchmarkCR * 1.5)) * 100)}%` }} />
-                </div>
+                <span className="text-[11px] text-[var(--muted)] block leading-tight">
+                  Measured across tracked social link interactions
+                </span>
               </div>
             </Card>
 
-            <Card className="p-5 bg-brand-card border border-brand-border rounded-2xl shadow-sm space-y-3 flex flex-col justify-between">
+            {/* CARD 3: Audited Live Deliverables (Platform channel split eliminating dead zone) */}
+            <Card className="p-5 bg-brand-card border border-brand-border rounded-2xl shadow-sm flex flex-col justify-between">
               <div>
-                <span className="text-xxs font-black text-brand-muted uppercase tracking-wider block mb-1">Audited Live Deliverables</span>
-                <span className="text-4xl font-black text-brand-text font-mono block my-1">
-                  {allPosts.length}
-                </span>
-                <span className="text-xxs text-emerald-400 font-extrabold flex items-center gap-1 mt-1">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping inline-block" /> Active Scraper Monitored
-                </span>
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-xs font-bold text-[var(--muted)] uppercase tracking-wider">
+                    Audited Deliverables
+                  </span>
+                  <span className="pill pill-positive">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping inline-block" />
+                    Live Monitored
+                  </span>
+                </div>
+
+                <div className="flex items-baseline gap-2 my-2">
+                  <span className="type-metric">{allPosts.length}</span>
+                  <span className="text-xs text-[var(--muted)] font-semibold">Active Posts</span>
+                </div>
+
+                {/* Platform channels split */}
+                <div className="grid grid-cols-3 gap-1.5 my-2">
+                  <div className="bg-[var(--bg)] border border-[var(--line)] rounded-lg p-2 text-center">
+                    <span className="text-[10px] text-[var(--muted)] block font-bold">Instagram</span>
+                    <span className="text-xs font-bold text-[var(--text)] font-mono">
+                      {allPosts.filter(p => p.platform === 'IG' || p.post_url?.includes('instagram')).length}
+                    </span>
+                  </div>
+                  <div className="bg-[var(--bg)] border border-[var(--line)] rounded-lg p-2 text-center">
+                    <span className="text-[10px] text-[var(--muted)] block font-bold">TikTok</span>
+                    <span className="text-xs font-bold text-[var(--text)] font-mono">
+                      {allPosts.filter(p => p.platform === 'TT' || p.post_url?.includes('tiktok')).length}
+                    </span>
+                  </div>
+                  <div className="bg-[var(--bg)] border border-[var(--line)] rounded-lg p-2 text-center">
+                    <span className="text-[10px] text-[var(--muted)] block font-bold">X / Other</span>
+                    <span className="text-xs font-bold text-[var(--text)] font-mono">
+                      {allPosts.filter(p => p.platform === 'X' || p.post_url?.includes('twitter') || p.post_url?.includes('x.com')).length}
+                    </span>
+                  </div>
+                </div>
               </div>
-              <span className="text-[11px] text-brand-muted font-bold pt-2 border-t border-brand-border/60">Auditing likes, comments & shares</span>
+
+              <div className="text-xs text-[var(--muted)] font-medium pt-3 border-t border-[var(--line)] mt-auto flex items-center justify-between">
+                <span>Auditing comments & reach</span>
+                <span className="text-emerald-500 font-bold">NLP Active</span>
+              </div>
             </Card>
 
-            <Card className="p-5 bg-brand-card border border-brand-border rounded-2xl shadow-sm space-y-3 flex flex-col justify-between">
+            {/* CARD 4: Verified Total Views (Unified Numeric Typography, No Blue decoration) */}
+            <Card className="p-5 bg-brand-card border border-brand-border rounded-2xl shadow-sm flex flex-col justify-between">
               <div>
-                <span className="text-xxs font-black text-brand-muted uppercase tracking-wider block mb-1">Verified Total Views</span>
-                <span className="text-4xl font-black text-blue-400 font-mono block my-1">
-                  {totalViews.toLocaleString()}
-                </span>
-                <span className="text-xxs text-brand-muted font-extrabold block">Cross-platform impression volume</span>
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-xs font-bold text-[var(--muted)] uppercase tracking-wider">
+                    Verified Total Views
+                  </span>
+                  <span className="pill pill-neutral">
+                    Impressions
+                  </span>
+                </div>
+
+                <div className="flex items-baseline gap-2 my-2">
+                  <span className="type-metric">{totalViews.toLocaleString()}</span>
+                </div>
+
+                {/* Mini Impressions Sparkline Wave eliminating dead zone */}
+                <div className="h-10 w-full relative my-1 overflow-hidden">
+                  <svg viewBox="0 0 200 40" preserveAspectRatio="none" className="w-full h-full opacity-80">
+                    <path d="M0,35 Q40,25 80,28 T140,15 L200,8 L200,40 L0,40 Z" fill="rgba(249,115,22,0.12)" />
+                    <path d="M0,35 Q40,25 80,28 T140,15 L200,8" fill="none" stroke="#F97316" strokeWidth="2" strokeLinecap="round" />
+                  </svg>
+                </div>
               </div>
-              <span className="text-[11px] text-brand-muted font-bold pt-2 border-t border-brand-border/60">Updated automatically via scrapers</span>
+
+              <div className="text-xs text-[var(--muted)] font-medium pt-3 border-t border-[var(--line)] mt-auto flex items-center justify-between">
+                <span>Cross-platform impressions</span>
+                <span className="font-semibold text-[var(--text)]">Auto-synced</span>
+              </div>
             </Card>
           </div>
 
@@ -2232,6 +2422,18 @@ export default function CampaignDetail() {
           </div>
         </div>
       </Modal>
+
+      {/* Interactive Report Download Progress Modal */}
+      <ReportProgressModal
+        isOpen={downloadModalOpen}
+        onClose={() => setDownloadModalOpen(false)}
+        reportType={downloadReportType}
+        progress={downloadProgress}
+        stage={downloadStage}
+        elapsedSeconds={downloadElapsed}
+        status={downloadStatus}
+        errorMessage={downloadErrorMessage}
+      />
     </div>
   );
 }

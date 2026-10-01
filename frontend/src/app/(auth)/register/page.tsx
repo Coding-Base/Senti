@@ -11,9 +11,11 @@ export default function RegisterPage() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<'ADMIN' | 'VIEWER'>('ADMIN');
   const [workspaceName, setWorkspaceName] = useState('');
-  const [workspaceType, setWorkspaceType] = useState<'AGENCY' | 'BRAND'>('BRAND');
+  
+  // All workspaces automatically default to AGENCY, and the registering user is workspace ADMIN
+  const role = 'ADMIN';
+  const workspaceType = 'AGENCY';
   
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -67,7 +69,7 @@ export default function RegisterPage() {
             Create Administrator Account
           </h2>
           <p className="text-xxs text-brand-muted text-center font-medium">
-            Deploy your workspace and register initial users
+            Deploy your agency workspace and register your admin account
           </p>
         </div>
 
@@ -112,38 +114,9 @@ export default function RegisterPage() {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="text-xxs font-bold text-brand-muted uppercase block mb-1.5 tracking-wider">
-                Workspace Type
-              </label>
-              <select
-                value={workspaceType}
-                onChange={(e) => setWorkspaceType(e.target.value as any)}
-                className="w-full bg-brand-bg/85 border border-brand-border text-brand-text text-xs rounded-xl px-3 py-3 focus:outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary/20 transition-all cursor-pointer font-bold"
-              >
-                <option value="BRAND">Brand</option>
-                <option value="AGENCY">Agency</option>
-              </select>
-            </div>
-            <div>
-              <label className="text-xxs font-bold text-brand-muted uppercase block mb-1.5 tracking-wider">
-                User Role
-              </label>
-              <select
-                value={role}
-                onChange={(e) => setRole(e.target.value as any)}
-                className="w-full bg-brand-bg/85 border border-brand-border text-brand-text text-xs rounded-xl px-3 py-3 focus:outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary/20 transition-all cursor-pointer font-bold"
-              >
-                <option value="ADMIN">Admin</option>
-                <option value="VIEWER">Viewer</option>
-              </select>
-            </div>
-          </div>
-
           <div>
             <label className="text-xxs font-bold text-brand-muted uppercase block mb-1.5 tracking-wider">
-              Workspace Name
+              Agency / Workspace Name
             </label>
             <input
               type="text"
@@ -151,7 +124,7 @@ export default function RegisterPage() {
               value={workspaceName}
               onChange={(e) => setWorkspaceName(e.target.value)}
               className="w-full bg-brand-bg/85 border border-brand-border text-brand-text text-sm rounded-xl px-4 py-3 focus:outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary/20 transition-all placeholder-brand-muted/40 font-medium"
-              placeholder="e.g. Nike Marketing or Gloveries Agency"
+              placeholder="e.g. Gloveries Agency or OGG Solutions"
             />
           </div>
 

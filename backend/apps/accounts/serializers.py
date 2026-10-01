@@ -9,14 +9,20 @@ User = get_user_model()
 class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ('id', 'username', 'email', 'role', 'created_at')
+        fields = ('id', 'username', 'email', 'first_name', 'last_name', 'role', 'created_at')
+        read_only_fields = ('id', 'role', 'created_at')
 
 
 class WorkspaceSerializer(serializers.ModelSerializer):
+    is_owner = serializers.SerializerMethodField()
+    user_role = serializers.SerializerMethodField()
+    members_count = serializers.SerializerMethodField()
+
     class Meta:
         model = Workspace
         fields = (
             'id', 'name', 'type', 'owner', 'created_at', 
+            'is_owner', 'user_role', 'members_count',
             'use_llm_sentiment_analysis',
             't1_max_age_hours', 't1_interval_hours',
             't2_max_age_hours', 't2_interval_hours',
@@ -26,12 +32,29 @@ class WorkspaceSerializer(serializers.ModelSerializer):
         )
         read_only_fields = ('owner',)
 
+    def get_is_owner(self, obj):
+        request = self.context.get('request')
+        if not request or not request.user.is_authenticated:
+            return False
+        return obj.owner_id == request.user.id
+
+    def get_user_role(self, obj):
+        request = self.context.get('request')
+        if not request or not request.user.is_authenticated:
+            return None
+        if obj.owner_id == request.user.id:
+            return 'OWNER'
+        membership = obj.memberships.filter(user=request.user).first()
+        return membership.role if membership else None
+
+    def get_members_count(self, obj):
+        return obj.memberships.count()
+
 
 class AICreditUsageSerializer(serializers.ModelSerializer):
     class Meta:
         model = AICreditUsage
         fields = ('id', 'feature', 'model_name', 'prompt_tokens', 'completion_tokens', 'total_tokens', 'cost', 'metadata', 'used_at')
-
 
 
 class BrandSerializer(serializers.ModelSerializer):
@@ -46,7 +69,7 @@ class RegisterSerializer(serializers.ModelSerializer):
     workspace_type = serializers.ChoiceField(
         choices=Workspace.Types.choices,
         write_only=True,
-        default=Workspace.Types.BRAND
+        default=Workspace.Types.AGENCY
     )
 
     class Meta:
@@ -92,4 +115,68 @@ class RegisterSerializer(serializers.ModelSerializer):
         )
 
         return user
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# WORKSPACE INVITATION & MEMBERSHIP SERIALIZERS
+# ─────────────────────────────────────────────────────────────────────────────
+
+from apps.accounts.models import WorkspaceInvitation
+
+
+class WorkspaceMemberSerializer(serializers.ModelSerializer):
+    user_id = serializers.IntegerField(source='user.id', read_only=True)
+    email = serializers.EmailField(source='user.email', read_only=True)
+    username = serializers.CharField(source='user.username', read_only=True)
+    is_owner = serializers.SerializerMethodField()
+
+    class Meta:
+        model = WorkspaceMembership
+        fields = ('id', 'user_id', 'email', 'username', 'role', 'is_owner', 'joined_at')
+        read_only_fields = ('id', 'joined_at')
+
+    def get_is_owner(self, obj):
+        return obj.workspace.owner_id == obj.user_id
+
+
+class WorkspaceInvitationSerializer(serializers.ModelSerializer):
+    invited_by_email = serializers.EmailField(source='invited_by.email', read_only=True)
+    workspace_name = serializers.CharField(source='workspace.name', read_only=True)
+
+    class Meta:
+        model = WorkspaceInvitation
+        fields = (
+            'id', 'workspace', 'workspace_name', 'email', 'role',
+            'status', 'invited_by_email', 'created_at', 'expires_at', 'accepted_at'
+        )
+        read_only_fields = ('id', 'status', 'created_at', 'expires_at', 'accepted_at')
+
+
+class SendWorkspaceInvitationSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    role = serializers.ChoiceField(
+        choices=WorkspaceMembership.Roles.choices,
+        default=WorkspaceMembership.Roles.VIEWER
+    )
+
+    def validate_email(self, value):
+        workspace = self.context.get('workspace')
+        if not workspace:
+            return value
+
+        # Owner cannot be invited to their own workspace
+        if workspace.owner.email.lower() == value.lower():
+            raise serializers.ValidationError("This user is already the owner of this workspace.")
+
+        # Check if user is already an active member
+        if WorkspaceMembership.objects.filter(workspace=workspace, user__email__iexact=value).exists():
+            raise serializers.ValidationError("This user is already a member of this workspace.")
+
+        return value
+
+
+class AcceptWorkspaceInvitationSerializer(serializers.Serializer):
+    token = serializers.CharField(max_length=64)
+    password = serializers.CharField(required=False, allow_blank=True, write_only=True)
+    full_name = serializers.CharField(required=False, allow_blank=True)
 

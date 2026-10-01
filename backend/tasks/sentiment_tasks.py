@@ -14,6 +14,48 @@ from apps.integrations.router import IntegrationRouter
 logger = logging.getLogger(__name__)
 
 
+def extract_comment_author_and_text(comment_data, default_id=None):
+    """
+    Extracts author username and comment text across Instagram, TikTok, and Twitter/X
+    from diverse API response payload schemas (SociaVault, Apify, SocialData).
+    """
+    comment_id = comment_data.get('id') or comment_data.get('id_str') or comment_data.get('cid') or default_id
+    
+    author = None
+    # 1. Instagram & general nested user dicts
+    if isinstance(comment_data.get('user'), dict):
+        u = comment_data['user']
+        author = u.get('username') or u.get('screen_name') or u.get('unique_id') or u.get('uniqueId') or u.get('nickname')
+    elif isinstance(comment_data.get('owner'), dict):
+        o = comment_data['owner']
+        author = o.get('username') or o.get('screen_name')
+    elif isinstance(comment_data.get('author'), dict):
+        a = comment_data['author']
+        author = a.get('uniqueId') or a.get('unique_id') or a.get('username') or a.get('nickname') or a.get('screen_name')
+
+    # 2. Direct top-level fields
+    if not author:
+        author = (comment_data.get('ownerUsername') or 
+                  comment_data.get('author_handle') or 
+                  comment_data.get('username') or 
+                  comment_data.get('screen_name') or 
+                  comment_data.get('user_name'))
+
+    if author:
+        author = str(author).lstrip('@').strip()
+    if not author or author.lower() in ['anonymous', 'unknown', 'none', '', 'null']:
+        suffix = str(comment_id)[-4:] if comment_id else 'user'
+        author = f"user_{suffix}"
+
+    text = (comment_data.get('text') or 
+            comment_data.get('full_text') or 
+            comment_data.get('comment_text') or 
+            comment_data.get('content') or 
+            '')
+
+    return str(comment_id) if comment_id else None, author, text
+
+
 @shared_task(queue='sentiment')
 def analyze_post_comments_task(tracked_post_id):
     """
@@ -37,16 +79,40 @@ def analyze_post_comments_task(tracked_post_id):
     platform = parsed['platform']
     raw_comments = []
 
-    apify = ApifyClient()
-    socialdata = SocialDataClient()
+    try:
+        from apps.integrations.sociavault.client import sociavault_client
+        from apps.influencers.models import ApiCostLog
 
-    if platform == 'IG' and post.raw_api_response:
-        raw_comments = post.raw_api_response.get('latestComments', [])
-    elif platform == 'TT' and post.raw_api_response:
-        raw_comments = post.raw_api_response.get('latestComments', [])
-    elif platform == 'X':
-        tweet_id = parsed['id']
-        raw_comments = socialdata.get_tweet_comments(tweet_id)
+        if platform == 'IG':
+            resp = sociavault_client.get_instagram_comments(
+                post.post_url,
+                cost_category=ApiCostLog.CostCategories.SOCIAVAULT_COMMENTS
+            )
+            if resp:
+                d = resp.get('data') if isinstance(resp, dict) else resp
+                raw = (d.get('comments') or d.get('edge_media_to_comment') or d) if isinstance(d, dict) else d
+                raw_comments = [c for c in (raw if isinstance(raw, list) else (list(raw.values()) if isinstance(raw, dict) else [])) if isinstance(c, dict)]
+        elif platform == 'TT':
+            resp = sociavault_client.get_tiktok_comments(
+                post.post_url,
+                cost_category=ApiCostLog.CostCategories.SOCIAVAULT_COMMENTS
+            )
+            if resp:
+                d = resp.get('data') if isinstance(resp, dict) else resp
+                raw = (d.get('comments') or d.get('itemList') or d) if isinstance(d, dict) else d
+                raw_comments = [c for c in (raw if isinstance(raw, list) else (list(raw.values()) if isinstance(raw, dict) else [])) if isinstance(c, dict)]
+        elif platform == 'X':
+            resp = sociavault_client.get_twitter_comments(
+                post.post_url,
+                cost_category=ApiCostLog.CostCategories.SOCIAVAULT_COMMENTS
+            )
+            if resp:
+                d = resp.get('data') if isinstance(resp, dict) else resp
+                raw = (d.get('comments') or d.get('replies') or d.get('items') or d) if isinstance(d, dict) else d
+                raw_comments = [c for c in (raw if isinstance(raw, list) else (list(raw.values()) if isinstance(raw, dict) else [])) if isinstance(c, dict)]
+    except Exception as e:
+        logger.error(f"Error fetching tracked comments via SociaVault for {post.post_url}: {e}")
+        raw_comments = []
 
     # If no comments returned, do not generate mock fallback data
     if not raw_comments:
@@ -82,9 +148,7 @@ def analyze_post_comments_task(tracked_post_id):
 
     for idx, comment_data in enumerate(raw_comments):
         # Normalize fields across platforms
-        comment_id = comment_data.get('id') or comment_data.get('id_str')
-        author = comment_data.get('ownerUsername') or comment_data.get('author', {}).get('uniqueId') or comment_data.get('user', {}).get('screen_name') or 'anonymous'
-        text = comment_data.get('text') or comment_data.get('full_text') or ''
+        comment_id, author, text = extract_comment_author_and_text(comment_data, default_id=f"c_{post.id}_{idx}")
         
         # Parse timestamp
         timestamp_str = comment_data.get('timestamp') or comment_data.get('created_at')
@@ -194,34 +258,43 @@ def analyze_organic_post_comments_task(organic_post_id):
     platform = parsed['platform']
     raw_comments = []
 
-    apify = ApifyClient()
-    socialdata = SocialDataClient()
-
     try:
+        from apps.integrations.sociavault.client import sociavault_client
+        from apps.influencers.models import ApiCostLog
+
         if platform == 'IG':
-            results = apify.run_actor_and_get_dataset(
-                "apify/instagram-scraper",
-                {"directUrls": [post.post_url]}
+            resp = sociavault_client.get_instagram_comments(
+                post.post_url,
+                cost_category=ApiCostLog.CostCategories.SOCIAVAULT_COMMENTS
             )
-            if results:
-                raw_comments = results[0].get('latestComments', [])
+            if resp:
+                d = resp.get('data') if isinstance(resp, dict) else resp
+                raw = (d.get('comments') or d.get('edge_media_to_comment') or d) if isinstance(d, dict) else d
+                raw_comments = [c for c in (raw if isinstance(raw, list) else (list(raw.values()) if isinstance(raw, dict) else [])) if isinstance(c, dict)]
         elif platform == 'TT':
-            results = apify.run_actor_and_get_dataset(
-                "apify/tiktok-url-scraper",
-                {"postURLs": [post.post_url]}
+            resp = sociavault_client.get_tiktok_comments(
+                post.post_url,
+                cost_category=ApiCostLog.CostCategories.SOCIAVAULT_COMMENTS
             )
-            if results:
-                raw_comments = results[0].get('latestComments', [])
+            if resp:
+                d = resp.get('data') if isinstance(resp, dict) else resp
+                raw = (d.get('comments') or d.get('itemList') or d) if isinstance(d, dict) else d
+                raw_comments = [c for c in (raw if isinstance(raw, list) else (list(raw.values()) if isinstance(raw, dict) else [])) if isinstance(c, dict)]
         elif platform == 'X':
-            tweet_id = parsed['id']
-            raw_comments = socialdata.get_tweet_comments(tweet_id)
+            resp = sociavault_client.get_twitter_comments(
+                post.post_url,
+                cost_category=ApiCostLog.CostCategories.SOCIAVAULT_COMMENTS
+            )
+            if resp:
+                d = resp.get('data') if isinstance(resp, dict) else resp
+                raw = (d.get('comments') or d.get('replies') or d.get('items') or d) if isinstance(d, dict) else d
+                raw_comments = [c for c in (raw if isinstance(raw, list) else (list(raw.values()) if isinstance(raw, dict) else [])) if isinstance(c, dict)]
     except Exception as e:
-        logger.error(f"Error fetching organic comments for {post.post_url}: {str(e)}")
-        # Gracefully swallow API errors/rate-limits/credits caps
-        pass
+        logger.error(f"Error fetching organic comments via SociaVault for {post.post_url}: {str(e)}")
+        raw_comments = []
 
     if not raw_comments:
-        logger.info(f"No organic comments fetched for benchmark post {post.id} (and mock fallback is disabled).")
+        logger.info(f"No organic comments fetched for benchmark post {post.id}.")
         return True
         
     # Limit to max 50 comments per post
@@ -240,10 +313,12 @@ def analyze_organic_post_comments_task(organic_post_id):
         comments_payload = [{'id': idx, 'text': c.get('text') or c.get('full_text') or ''} for idx, c in enumerate(raw_comments)]
         llm_classifications = LLMService.classify_comments_batch(comments_payload, workspace=workspace)
 
+    pos_count = 0
+    neu_count = 0
+    neg_count = 0
+
     for idx, comment_data in enumerate(raw_comments):
-        comment_id = comment_data.get('id') or comment_data.get('id_str')
-        author = comment_data.get('ownerUsername') or comment_data.get('author', {}).get('uniqueId') or comment_data.get('user', {}).get('screen_name') or 'anonymous'
-        text = comment_data.get('text') or comment_data.get('full_text') or ''
+        comment_id, author, text = extract_comment_author_and_text(comment_data, default_id=f"org_{post.id}_{idx}")
         
         # Parse timestamp
         timestamp_str = comment_data.get('timestamp') or comment_data.get('created_at')
@@ -270,6 +345,13 @@ def analyze_organic_post_comments_task(organic_post_id):
             sentiment, _ = analyzer.analyze_comment(text)
             emotion = emotion_classifier.classify_emotion(text)
 
+        if sentiment == 'POS':
+            pos_count += 1
+        elif sentiment == 'NEG':
+            neg_count += 1
+        else:
+            neu_count += 1
+
         is_substantive = quality_classifier.is_substantive(text)
         is_pod = quality_classifier.is_pod_signature(text, author)
 
@@ -289,7 +371,20 @@ def analyze_organic_post_comments_task(organic_post_id):
             }
         )
 
-    logger.info(f"Analyzed {len(raw_comments)} organic comments for benchmark post {post.id}")
+    post.sentiment_positive = pos_count
+    post.sentiment_neutral = neu_count
+    post.sentiment_negative = neg_count
+    post.save(update_fields=['sentiment_positive', 'sentiment_neutral', 'sentiment_negative'])
+
+    # Recalculate Senti Score
+    if post.global_influencer_id:
+        from apps.scoring.services.calculator import SentiScoreCalculator
+        SentiScoreCalculator.calculate_global_influencer_senti_score(post.global_influencer_id)
+    elif post.influencer_id:
+        from tasks.scoring_tasks import calculate_centi_score_task
+        calculate_centi_score_task.delay(post.influencer_id)
+
+    logger.info(f"Analyzed {len(raw_comments)} organic comments for benchmark post {post.id}. POS: {pos_count}, NEG: {neg_count}")
     return True
 
 

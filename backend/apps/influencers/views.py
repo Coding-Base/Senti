@@ -40,14 +40,113 @@ class InfluencerViewSet(viewsets.ModelViewSet):
         serializer.is_valid(raise_exception=True)
         influencer = serializer.save()
         
-        # Return fully serialized influencer
-        response_serializer = InfluencerSerializer(influencer)
-        return Response(response_serializer.data, status=status.HTTP_201_CREATED)
+        response_serializer = InfluencerSerializer(influencer, context={'request': request})
+        # Check if scraping is in progress
+        is_pending = influencer.global_influencer and influencer.global_influencer.scrape_in_progress
+        status_code = status.HTTP_202_ACCEPTED if is_pending else status.HTTP_201_CREATED
+        message = (
+            "Creator profiling queued. Polling data from social platforms..."
+            if is_pending
+            else "Influencer profile successfully created."
+        )
+        return Response({
+            "message": message,
+            "influencer": response_serializer.data,
+            "status": "processing" if is_pending else "completed"
+        }, status=status_code)
+
+    @action(detail=False, methods=['get'], url_path='search')
+    def search(self, request):
+        """
+        Search the Global Influencer catalog by handle or display name.
+        Allows instant reuse of existing scraped influencers across workspaces.
+        """
+        from django.db.models import Q
+        from apps.influencers.models import GlobalInfluencer
+        from apps.influencers.serializers import GlobalInfluencerSearchResultSerializer
+
+        q = request.query_params.get('q', '').strip()
+        workspace_id = request.query_params.get('workspace_id')
+
+        if not q or len(q) < 2:
+            return Response([])
+
+        clean_handle = q.lstrip('@').lower()
+
+        qs = GlobalInfluencer.objects.filter(
+            Q(display_name__icontains=q) |
+            Q(ig_handle__icontains=clean_handle) |
+            Q(tiktok_handle__icontains=clean_handle) |
+            Q(x_handle__icontains=clean_handle)
+        ).prefetch_related('platform_metrics')[:20]
+
+        serializer = GlobalInfluencerSearchResultSerializer(
+            qs, many=True, context={'workspace_id': workspace_id}
+        )
+        return Response(serializer.data)
+
+    @action(detail=False, methods=['post'], url_path='add-from-catalog')
+    def add_from_catalog(self, request):
+        """
+        Add an existing influencer from the Global Catalog to the user's workspace.
+        Enforces 24-hour freshness logic:
+        - Serves cached data immediately so user never waits.
+        - If data > 24 hours old, dispatches background refresh task.
+        """
+        from apps.influencers.models import GlobalInfluencer, WorkspaceInfluencer
+        from apps.influencers.serializers import AddFromCatalogSerializer
+
+        serializer = AddFromCatalogSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        global_id = serializer.validated_data['global_influencer_id']
+        workspace_id = serializer.validated_data['workspace_id']
+
+        global_inf = GlobalInfluencer.objects.filter(id=global_id).first()
+        if not global_inf:
+            return Response({"error": "Influencer not found in global catalog."}, status=status.HTTP_404_NOT_FOUND)
+
+        # Link to workspace
+        WorkspaceInfluencer.objects.get_or_create(
+            workspace_id=workspace_id,
+            global_influencer=global_inf
+        )
+
+        influencer, _ = Influencer.objects.get_or_create(
+            workspace_id=workspace_id,
+            global_influencer=global_inf,
+            defaults={
+                'display_name': global_inf.display_name,
+                'niche': global_inf.niche,
+                'ig_handle': global_inf.ig_handle,
+                'tiktok_handle': global_inf.tiktok_handle,
+                'x_handle': global_inf.x_handle,
+                'avatar_url': global_inf.avatar_url,
+                'senti_score': global_inf.senti_score,
+                'senti_label': global_inf.senti_label,
+            }
+        )
+
+        # 24h freshness logic:
+        if global_inf.is_data_stale:
+            from tasks.influencer_tasks import refresh_global_influencer_task
+            refresh_global_influencer_task.delay(global_inf.id)
+
+        resp_serializer = InfluencerSerializer(influencer, context={'request': request})
+        return Response({
+            "message": "Influencer successfully added from database.",
+            "data_freshness": global_inf.data_freshness,
+            "influencer": resp_serializer.data,
+        }, status=status.HTTP_200_OK)
 
     def perform_update(self, serializer):
         instance = serializer.save()
-        from tasks.fetch_tasks import fetch_influencer_profile_task
-        fetch_influencer_profile_task(instance.id)
+        if instance.global_influencer_id:
+            from tasks.influencer_tasks import refresh_global_influencer_task
+            refresh_global_influencer_task.delay(instance.global_influencer_id)
+        else:
+            from tasks.fetch_tasks import fetch_influencer_profile_task
+            fetch_influencer_profile_task.delay(instance.id)
 
     @action(detail=True, methods=['post'])
     def refresh(self, request, pk=None):
@@ -58,8 +157,12 @@ class InfluencerViewSet(viewsets.ModelViewSet):
         influencer.consecutive_fetch_failures = 0
         influencer.save(update_fields=['last_fetch_attempt_at', 'consecutive_fetch_failures'])
 
-        from tasks.fetch_tasks import fetch_influencer_profile_task
-        fetch_influencer_profile_task.delay(influencer.id)
+        if influencer.global_influencer_id:
+            from tasks.influencer_tasks import refresh_global_influencer_task
+            refresh_global_influencer_task.delay(influencer.global_influencer_id)
+        else:
+            from tasks.fetch_tasks import fetch_influencer_profile_task
+            fetch_influencer_profile_task.delay(influencer.id)
         
         return Response({'status': 'refresh_started'})
 
@@ -114,14 +217,22 @@ class InfluencerViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['get'])
     def benchmarks(self, request, pk=None):
         influencer = self.get_object()
-        benchmarks = OrganicBenchmark.objects.filter(influencer=influencer)
+        from django.db.models import Q
+        benchmarks = OrganicBenchmark.objects.filter(
+            Q(influencer=influencer) |
+            (Q(global_influencer=influencer.global_influencer) if influencer.global_influencer else Q())
+        ).order_by('-engagement_total', '-likes', '-views')
         serializer = OrganicBenchmarkSerializer(benchmarks, many=True)
         return Response(serializer.data)
 
     @action(detail=True, methods=['get'])
     def centi_history(self, request, pk=None):
         influencer = self.get_object()
-        history = CentiScoreHistory.objects.filter(influencer=influencer).order_by('calculated_at')
+        from django.db.models import Q
+        history = CentiScoreHistory.objects.filter(
+            Q(influencer=influencer) |
+            (Q(influencer__global_influencer=influencer.global_influencer) if influencer.global_influencer else Q())
+        ).order_by('calculated_at')
         
         data = [
             {
