@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { useAdminAuthStore } from '@/stores/adminAuthStore';
 import { useAdminThemeStore } from '@/stores/adminThemeStore';
+import { SentiMark } from '@/components/brand/SentiLogo';
 
 interface NavLinkItem {
   name: string;
@@ -111,13 +112,11 @@ export const AdminSidebar: React.FC = () => {
         isDark ? 'border-white/[0.08]' : 'border-slate-200'
       }`}>
         <Link href="/admin" className="flex items-center gap-3 group">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-rose-600 to-amber-500 flex items-center justify-center shadow-md shadow-rose-600/25 group-hover:scale-105 transition-transform">
-            <Flame className="text-white fill-white/20" size={18} />
-          </div>
+          <SentiMark size={32} className="group-hover:scale-105 transition-transform" />
           <div>
             <div className="flex items-center gap-1.5">
-              <span className="text-sm font-black tracking-tight font-sans">Sentimentri</span>
-              <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-500 border border-rose-500/30">
+              <span className="text-sm font-black tracking-tight font-sans">Senti</span>
+              <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-500 border border-amber-500/30">
                 OPS
               </span>
             </div>
@@ -175,8 +174,8 @@ export const AdminSidebar: React.FC = () => {
                       className={`flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold transition-all duration-150 ${
                         isActive
                           ? isDark
-                            ? 'bg-rose-500/15 text-rose-400 border border-rose-500/30 shadow-sm shadow-rose-500/10'
-                            : 'bg-rose-50 text-rose-600 border border-rose-200 shadow-sm'
+                            ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30 shadow-sm shadow-amber-500/10'
+                            : 'bg-amber-50 text-amber-700 border border-amber-200 shadow-sm'
                           : isDark
                           ? 'text-slate-400 hover:text-white hover:bg-white/[0.04]'
                           : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
@@ -184,7 +183,7 @@ export const AdminSidebar: React.FC = () => {
                     >
                       <Icon
                         size={15}
-                        className={isActive ? (isDark ? 'text-rose-400' : 'text-rose-600') : 'text-slate-400'}
+                        className={isActive ? (isDark ? 'text-amber-400' : 'text-amber-700') : 'text-slate-400'}
                       />
                       <span>{link.name}</span>
                     </Link>

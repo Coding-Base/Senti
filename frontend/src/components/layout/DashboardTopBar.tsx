@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { ThemeToggle } from '@/components/layout/ThemeToggle';
+import { SentiLogo } from '@/components/brand/SentiLogo';
 
 interface DashboardTopBarProps {
   onSearch?: (term: string) => void;
@@ -25,29 +26,7 @@ export const DashboardTopBar: React.FC<DashboardTopBarProps> = ({ onSearch }) =>
     <header className="h-16 w-full bg-[var(--surface)]/95 border-b border-[var(--line)] px-6 flex items-center justify-between sticky top-0 z-50 backdrop-blur-md transition-colors">
       {/* Left: Brand Identity */}
       <div className="flex items-center gap-3 min-w-[240px]">
-        <Link href="/dashboard" className="flex items-center gap-2.5 group">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-500/20 via-orange-500/20 to-orange-600/30 border border-orange-500/30 flex items-center justify-center shadow-[0_0_12px_rgba(245,158,11,0.2)]">
-            <svg 
-              viewBox="0 0 24 24" 
-              className="w-5 h-5 text-amber-500 fill-amber-500/30"
-              stroke="currentColor" 
-              strokeWidth="1.8" 
-              strokeLinecap="round" 
-              strokeLinejoin="round"
-            >
-              <rect x="2" y="7" width="10" height="10" rx="2" transform="rotate(45 7 12)" />
-              <rect x="12" y="7" width="10" height="10" rx="2" transform="rotate(45 17 12)" />
-            </svg>
-          </div>
-          <div className="flex flex-col">
-            <span className="text-base font-extrabold text-[var(--text)] tracking-tight leading-none font-heading">
-              Sentimentri
-            </span>
-            <span className="text-[8.5px] uppercase font-bold tracking-[0.16em] text-[var(--muted)] mt-1">
-              INSIGHTS · STRATEGY · GROWTH
-            </span>
-          </div>
-        </Link>
+        <SentiLogo variant="with-subtitle" href="/dashboard" size={32} />
       </div>
 
       {/* Center: Search Bar with ⌘ K */}
@@ -64,7 +43,8 @@ export const DashboardTopBar: React.FC<DashboardTopBarProps> = ({ onSearch }) =>
               onSearch?.(e.target.value);
             }}
             placeholder="Search campaigns, clients, reports..."
-            className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-full pl-10 pr-12 py-2 text-xs font-medium text-[var(--text)] placeholder-[var(--muted)] focus:outline-none focus:border-amber-500/70 focus:ring-1 focus:ring-amber-500/15 transition-all shadow-inner"
+            className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-full text-xs font-medium text-[var(--text)] placeholder-[var(--muted)] focus:outline-none focus:border-amber-500/70 focus:ring-1 focus:ring-amber-500/15 transition-all shadow-inner"
+            style={{ height: '38px', paddingLeft: '38px', paddingRight: '44px' }}
           />
           <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
             <kbd className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--muted)] bg-[var(--surface)] border border-[var(--line)] rounded">

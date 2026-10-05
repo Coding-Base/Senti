@@ -8,6 +8,9 @@ import { useAuthStore } from '@/stores/authStore';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/Button';
 
+import { ThemeToggle } from '@/components/layout/ThemeToggle';
+import { SentiMark } from '@/components/brand/SentiLogo';
+
 export default function LoginPage() {
   const router = useRouter();
   const loginStore = useAuthStore();
@@ -40,21 +43,23 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-screen bg-[var(--bg)] text-[var(--text)] relative overflow-hidden font-body">
-      
+    <div className="flex flex-col items-center justify-center min-h-screen bg-[var(--bg)] text-[var(--text)] relative overflow-hidden font-body px-4">
+      {/* Top right theme toggle */}
+      <div className="absolute top-6 right-6 z-20">
+        <ThemeToggle />
+      </div>
+
       {/* Background ambient glow */}
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[700px] bg-[var(--accent)]/10 rounded-full blur-[140px] -z-10 pointer-events-none" />
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[700px] bg-amber-500/10 rounded-full blur-[140px] -z-10 pointer-events-none" />
 
       {/* Main Card */}
-      <div className="w-full max-w-[420px] card bg-[var(--surface)] border border-[var(--line)] rounded-2xl p-8 shadow-xl relative z-10">
+      <div className="w-full max-w-[420px] bg-[var(--surface)] border border-[var(--line)] rounded-2xl p-8 shadow-2xl relative z-10 transition-colors">
         
         {/* Header */}
         <div className="flex flex-col items-center mb-8">
-          <div className="w-12 h-12 rounded-xl bg-[var(--accent)]/10 flex items-center justify-center mb-4 border border-[var(--accent)]/20">
-            <Flame className="text-[var(--accent)] fill-[var(--accent)]/20" size={24} />
-          </div>
-          <h1 className="text-2xl font-bold text-[var(--text)] font-heading mb-1.5">Welcome back</h1>
-          <p className="text-[var(--muted)] text-sm font-body">Sign in to your Sentimentri workspace</p>
+          <SentiMark size={48} className="mb-4 shadow-lg shadow-amber-500/20" />
+          <h1 className="text-2xl font-bold text-[var(--text)] font-display tracking-tight mb-1.5">Welcome back</h1>
+          <p className="text-[var(--muted)] text-sm font-body">Sign in to your Senti workspace</p>
         </div>
 
         {errorMsg && (
@@ -124,7 +129,7 @@ export default function LoginPage() {
           <Button
             type="submit"
             isLoading={isLoading}
-            className="w-full py-3.5 mt-2 text-sm font-semibold rounded-lg btn"
+            className="w-full py-3.5 mt-2 text-sm font-bold rounded-xl shadow-lg shadow-amber-500/20"
           >
             Sign in
           </Button>
@@ -148,7 +153,7 @@ export default function LoginPage() {
 
       {/* Copyright */}
       <div className="mt-8 text-xs text-[var(--muted)]">
-        © {new Date().getFullYear()} Sentimentri Inc.
+        © {new Date().getFullYear()} Senti Inc.
       </div>
     </div>
   );

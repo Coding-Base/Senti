@@ -16,10 +16,10 @@ export const Button: React.FC<ButtonProps> = ({
   const baseStyle = 'inline-flex items-center justify-center px-4 py-2 text-sm font-medium rounded-lg transition-all duration-150 active:scale-[0.98] focus:outline-none focus:ring-1 focus:ring-brand-primary disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100';
   
   const variants = {
-    primary: 'bg-brand-primary hover:bg-[var(--accent)] text-[var(--on-primary)] hover:text-[#09090B] border border-brand-primary hover:border-[var(--accent)] shadow-sm focus:ring-[var(--accent)] font-semibold',
-    secondary: 'bg-brand-card hover:bg-brand-bg text-brand-text border border-brand-border focus:ring-brand-border font-medium',
-    danger: 'bg-sentiment-neg hover:bg-red-600 text-white shadow-sm focus:ring-sentiment-neg font-medium',
-    ghost: 'bg-transparent hover:bg-brand-card text-brand-text focus:ring-brand-border font-medium',
+    primary: 'bg-amber-500 hover:bg-amber-600 text-[#070b12] border border-amber-500 shadow-md shadow-amber-500/20 focus:ring-amber-500 font-bold cursor-pointer',
+    secondary: 'bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[var(--text)] border border-[var(--line)] focus:ring-[var(--line)] font-medium cursor-pointer',
+    danger: 'bg-rose-600 hover:bg-rose-700 text-white shadow-sm focus:ring-rose-500 font-medium cursor-pointer',
+    ghost: 'bg-transparent hover:bg-[var(--surface)] text-[var(--text)] border border-transparent font-medium cursor-pointer',
   };
 
   return (

@@ -83,7 +83,7 @@ export const AdminHeader: React.FC = () => {
       {/* Left: Breadcrumbs & Global Search */}
       <div className="flex items-center gap-6">
         <div className="flex items-center gap-2 text-xs font-bold text-slate-500">
-          <Link href="/admin" className="hover:text-rose-500 transition-colors">
+          <Link href="/admin" className="hover:text-amber-500 transition-colors">
             Ops Center
           </Link>
           {getBreadcrumbs().map((b, idx) => (
@@ -103,7 +103,7 @@ export const AdminHeader: React.FC = () => {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Global admin lookup... (Ctrl+K)"
-            className={`w-full text-xs rounded-xl pl-8 pr-4 py-2 border transition-all focus:outline-none focus:border-rose-500/60 font-sans ${
+            className={`w-full text-xs rounded-xl pl-8 pr-4 py-2 border transition-all focus:outline-none focus:border-amber-500/60 font-sans ${
               isDark
                 ? 'bg-white/[0.03] border-white/[0.08] text-white placeholder-slate-500'
                 : 'bg-slate-100 border-slate-200 text-slate-900 placeholder-slate-400'

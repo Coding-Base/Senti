@@ -396,38 +396,40 @@ export default function ReportPreviewPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-8 items-start relative">
-        {/* Sticky Sidebar Navigation */}
-        <div className="lg:col-span-1 sticky top-4 self-start z-30 space-y-3 bg-brand-card/95 backdrop-blur-md border border-brand-border/60 p-4 rounded-2xl shadow-md">
-          <div className="flex items-center justify-between px-1 pb-1 border-b border-brand-border/40">
-            <h4 className="text-xxs font-black text-brand-muted uppercase tracking-widest">Report Sections</h4>
-            <span className="text-[10px] font-bold text-brand-primary bg-brand-primary/10 px-1.5 py-0.5 rounded">
-              8 Sections
-            </span>
-          </div>
-          <div className="flex flex-row lg:flex-col overflow-x-auto lg:overflow-x-visible pb-2 lg:pb-0 gap-1.5 scrollbar-none max-h-[calc(100vh-12rem)] overflow-y-auto">
-            {SECTIONS_LIST.map((s) => (
-              <button
-                key={s.id}
-                onClick={() => {
-                  setActiveSection(s.id);
-                  const el = document.getElementById(s.id);
-                  if (el) {
-                    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                  }
-                }}
-                className={`py-2.5 px-3.5 text-xs font-bold text-left rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-between ${
-                  activeSection === s.id
-                    ? 'bg-brand-primary text-white shadow-md shadow-brand-primary/20 scale-[1.02]'
-                    : 'border border-brand-border/40 hover:bg-brand-bg text-brand-muted hover:text-brand-text'
-                }`}
-              >
-                <span>{s.name}</span>
-                {activeSection === s.id && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
-                )}
-              </button>
-            ))}
+      <div className="grid grid-cols-1 lg:grid-cols-4 gap-8 relative">
+        {/* Sticky Sidebar Navigation Column */}
+        <div className="lg:col-span-1 h-full">
+          <div className="sticky top-20 z-20 space-y-3 bg-brand-card/95 backdrop-blur-md border border-brand-border/60 p-4 rounded-2xl shadow-md max-h-[calc(100vh-6.5rem)] flex flex-col">
+            <div className="flex items-center justify-between px-1 pb-1 border-b border-brand-border/40 shrink-0">
+              <h4 className="text-xxs font-black text-brand-muted uppercase tracking-widest">Report Sections</h4>
+              <span className="text-[10px] font-bold text-brand-primary bg-brand-primary/10 px-1.5 py-0.5 rounded">
+                8 Sections
+              </span>
+            </div>
+            <div className="flex flex-row lg:flex-col overflow-x-auto lg:overflow-x-visible pb-2 lg:pb-0 gap-1.5 scrollbar-none flex-1 overflow-y-auto pr-0.5">
+              {SECTIONS_LIST.map((s) => (
+                <button
+                  key={s.id}
+                  onClick={() => {
+                    setActiveSection(s.id);
+                    const el = document.getElementById(s.id);
+                    if (el) {
+                      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }
+                  }}
+                  className={`py-2.5 px-3.5 text-xs font-bold text-left rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-between ${
+                    activeSection === s.id
+                      ? 'bg-brand-primary text-white shadow-md shadow-brand-primary/20 scale-[1.02]'
+                      : 'border border-brand-border/40 hover:bg-brand-bg text-brand-muted hover:text-brand-text'
+                  }`}
+                >
+                  <span>{s.name}</span>
+                  {activeSection === s.id && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
+                  )}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 

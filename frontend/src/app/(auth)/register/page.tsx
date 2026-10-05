@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/Button';
+import { SentiMark } from '@/components/brand/SentiLogo';
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -55,12 +56,13 @@ export default function RegisterPage() {
 
       <div className="w-full max-w-md bg-brand-card/90 border border-brand-border/80 backdrop-blur-md rounded-2xl p-8 shadow-2xl space-y-6">
         {/* Title */}
-        <div className="text-center">
-          <h1 className="text-3xl font-black tracking-wider text-brand-primary font-display">
-            SENTIMENTRI
+        <div className="flex flex-col items-center text-center">
+          <SentiMark size={48} className="mb-3 shadow-lg shadow-amber-500/20" />
+          <h1 className="text-2xl font-black tracking-tight text-white font-display">
+            Senti
           </h1>
-          <p className="text-xxs text-brand-muted mt-1.5 uppercase tracking-widest font-bold">
-            Measure what truly matters
+          <p className="text-xs text-brand-muted mt-1 uppercase tracking-widest font-bold">
+            Influencer Intelligence
           </p>
         </div>
 

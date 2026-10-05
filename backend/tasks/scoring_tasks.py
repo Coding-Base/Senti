@@ -28,7 +28,7 @@ def calculate_centi_score_task(influencer_id):
     return score
 
 
-@shared_task(queue='scheduled')
+@shared_task(queue='scoring')
 def recalculate_all_centi_scores_daily():
     """Daily job to refresh Centi Scores and historical logging across the system."""
     count = Influencer.objects.count()

@@ -127,10 +127,9 @@ class InfluencerViewSet(viewsets.ModelViewSet):
             }
         )
 
-        # 24h freshness logic:
-        if global_inf.is_data_stale:
-            from tasks.influencer_tasks import refresh_global_influencer_task
-            refresh_global_influencer_task.delay(global_inf.id)
+        # Freshness note: To conserve API credits, adding from catalog serves the existing
+        # benchmarked profile without auto-refreshing. Freshness sync is triggered
+        # strictly when the user clicks 'Recalculate Senti Score'.
 
         resp_serializer = InfluencerSerializer(influencer, context={'request': request})
         return Response({
@@ -140,13 +139,19 @@ class InfluencerViewSet(viewsets.ModelViewSet):
         }, status=status.HTTP_200_OK)
 
     def perform_update(self, serializer):
+        # Only re-fetch if social handles were actually modified
+        old_instance = self.get_object()
+        old_handles = (old_instance.ig_handle, old_instance.tiktok_handle, old_instance.x_handle)
         instance = serializer.save()
-        if instance.global_influencer_id:
-            from tasks.influencer_tasks import refresh_global_influencer_task
-            refresh_global_influencer_task.delay(instance.global_influencer_id)
-        else:
-            from tasks.fetch_tasks import fetch_influencer_profile_task
-            fetch_influencer_profile_task.delay(instance.id)
+        new_handles = (instance.ig_handle, instance.tiktok_handle, instance.x_handle)
+
+        if old_handles != new_handles:
+            if instance.global_influencer_id:
+                from tasks.influencer_tasks import refresh_global_influencer_task
+                refresh_global_influencer_task.delay(instance.global_influencer_id)
+            else:
+                from tasks.fetch_tasks import fetch_influencer_profile_task
+                fetch_influencer_profile_task.delay(instance.id)
 
     @action(detail=True, methods=['post'])
     def refresh(self, request, pk=None):

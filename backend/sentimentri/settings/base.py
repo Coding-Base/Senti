@@ -167,6 +167,8 @@ SIMPLE_JWT = {
 }
 
 # Celery Configuration
+from celery.schedules import crontab
+
 CELERY_BROKER_URL = env('REDIS_URL')
 CELERY_RESULT_BACKEND = env('REDIS_URL')
 CELERY_ACCEPT_CONTENT = ['json']
@@ -180,6 +182,17 @@ CELERY_IMPORTS = (
     'tasks.report_tasks',
     'tasks.influencer_tasks',
 )
+
+CELERY_BEAT_SCHEDULE = {
+    # Post monitoring: Hourly check that ONLY polls posts whose user-configured interval
+    # (set in Workspace Settings: T1, T2, T3 interval hours) has elapsed (next_poll_at <= now).
+    'poll-active-posts-by-user-schedule': {
+        'task': 'tasks.fetch_tasks.poll_active_posts_scheduled',
+        'schedule': timedelta(hours=1),
+    },
+    # Note: Influencer freshness checks and Centi score recalculations are strictly
+    # manual to conserve API credits, triggered ONLY when the user clicks 'Recalculate'.
+}
 
 # Third Party API Integration Keys
 APIFY_API_TOKEN = env('APIFY_API_TOKEN', default='')

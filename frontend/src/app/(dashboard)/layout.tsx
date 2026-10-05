@@ -63,8 +63,11 @@ export default function DashboardLayout({
         <Sidebar />
 
         {/* Main Content Area */}
-        <div className="flex-1 ml-72 flex flex-col bg-[var(--bg)] min-h-[calc(100vh-4rem)]">
-          <main className="flex-1 p-6 lg:p-8 overflow-y-auto max-w-[1600px] w-full mx-auto">
+        <div 
+          className="flex-1 flex flex-col bg-[var(--bg)] min-h-[calc(100vh-4rem)]" 
+          style={{ marginLeft: '18rem', width: 'calc(100% - 18rem)' }}
+        >
+          <main className="flex-1 p-6 lg:p-8 max-w-[1600px] w-full mx-auto">
             {children}
           </main>
         </div>

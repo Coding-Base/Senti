@@ -124,7 +124,7 @@ services:
     image: sentimentri-backend:latest
     container_name: sentimentri_celery_worker
     restart: always
-    command: celery -A sentimentri worker --loglevel=info --concurrency=4 -Q fetch,sentiment,scoring,reports
+    command: celery -A sentimentri worker --loglevel=info --concurrency=4 -Q fetch,sentiment,scoring,reports,scheduled
     volumes:
       - ./backend:/app
     environment:

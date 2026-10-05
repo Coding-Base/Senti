@@ -45,6 +45,7 @@ export const ThemeToggle: React.FC = () => {
   const handleSelect = (t: 'light' | 'dark' | 'system') => {
     setTheme(t);
     localStorage.setItem('theme', t);
+    localStorage.setItem('senti-theme', t);
     applyTheme(t);
   };
 
@@ -60,13 +61,13 @@ export const ThemeToggle: React.FC = () => {
   }, [theme]);
 
   return (
-    <div className="flex items-center bg-brand-bg border border-brand-border rounded-full p-0.5 shadow-sm">
+    <div className="flex items-center bg-[var(--bg)] border border-[var(--line)] rounded-full p-0.5 shadow-sm">
       <button
         onClick={() => handleSelect('light')}
-        className={`p-1.5 rounded-full transition-all ${
+        className={`p-1.5 rounded-full transition-all cursor-pointer ${
           theme === 'light' 
-            ? 'bg-brand-primary text-[var(--on-primary)] shadow-sm scale-105' 
-            : 'text-brand-muted hover:text-brand-text'
+            ? 'bg-amber-500 text-[#070b12] shadow-sm scale-105 font-bold' 
+            : 'text-[var(--muted)] hover:text-[var(--text)]'
         }`}
         title="Light Mode"
         type="button"
@@ -75,10 +76,10 @@ export const ThemeToggle: React.FC = () => {
       </button>
       <button
         onClick={() => handleSelect('dark')}
-        className={`p-1.5 rounded-full transition-all ${
+        className={`p-1.5 rounded-full transition-all cursor-pointer ${
           theme === 'dark' 
-            ? 'bg-brand-primary text-[var(--on-primary)] shadow-sm scale-105' 
-            : 'text-brand-muted hover:text-brand-text'
+            ? 'bg-amber-500 text-[#070b12] shadow-sm scale-105 font-bold' 
+            : 'text-[var(--muted)] hover:text-[var(--text)]'
         }`}
         title="Dark Mode"
         type="button"
@@ -87,10 +88,10 @@ export const ThemeToggle: React.FC = () => {
       </button>
       <button
         onClick={() => handleSelect('system')}
-        className={`p-1.5 rounded-full transition-all ${
+        className={`p-1.5 rounded-full transition-all cursor-pointer ${
           theme === 'system' 
-            ? 'bg-brand-primary text-[var(--on-primary)] shadow-sm scale-105' 
-            : 'text-brand-muted hover:text-brand-text'
+            ? 'bg-amber-500 text-[#070b12] shadow-sm scale-105 font-bold' 
+            : 'text-[var(--muted)] hover:text-[var(--text)]'
         }`}
         title="System Default"
         type="button"

@@ -268,7 +268,7 @@ def fetch_tracked_post_metrics_task(tracked_post_id):
         return False
 
 
-@shared_task(queue='scheduled')
+@shared_task(queue='fetch')
 def poll_active_posts_scheduled():
     """
     Scheduled cron task (runs every 1-2 hours via Celery Beat).

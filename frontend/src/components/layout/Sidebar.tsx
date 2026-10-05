@@ -70,7 +70,10 @@ export const Sidebar: React.FC = () => {
 
   return (
     <>
-      <aside className="w-72 bg-[var(--surface)] border-r border-[var(--line)] flex flex-col h-[calc(100vh-4rem)] fixed left-0 top-16 text-[var(--text)] z-40 select-none transition-colors">
+      <aside 
+        className="w-72 bg-[var(--surface)] border-r border-[var(--line)] flex flex-col h-[calc(100vh-4rem)] fixed left-0 top-16 text-[var(--text)] z-40 select-none transition-colors"
+        style={{ width: '18rem' }}
+      >
         {/* Workspace & Client Selectors */}
         <div className="p-3.5 space-y-2.5 border-b border-[var(--line)]/70">
           {/* Active Workspace Selector Card */}
