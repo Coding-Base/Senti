@@ -69,11 +69,26 @@ class GlobalInfluencer(models.Model):
         return self.display_name
 
     @property
+    def age_hours(self):
+        """Hours elapsed since last scraped, or None if never scraped."""
+        if not self.last_scraped_at:
+            return None
+        return round((timezone.now() - self.last_scraped_at).total_seconds() / 3600.0, 1)
+
+    @property
+    def age_display(self):
+        """Human-readable age string, e.g. '3 hours old', '2 days old'."""
+        from apps.influencers.utils import format_age_display
+        return format_age_display(self.last_scraped_at)
+
+    @property
     def is_data_stale(self):
-        """True if data is older than 24 hours and should be refreshed in background."""
-        if not self.data_expires_at:
+        """True if data is older than the configured staleness threshold in hours."""
+        if not self.last_scraped_at:
             return True
-        return timezone.now() > self.data_expires_at
+        from apps.influencers.utils import get_influencer_staleness_hours
+        threshold_hours = get_influencer_staleness_hours()
+        return timezone.now() > (self.last_scraped_at + timedelta(hours=threshold_hours))
 
     @property
     def data_freshness(self):
@@ -85,10 +100,12 @@ class GlobalInfluencer(models.Model):
         return 'fresh'
 
     def mark_scraped(self):
-        """Call after a successful SociaVault fetch to reset freshness window."""
+        """Call after a successful SociaVault fetch to reset freshness window using configured threshold."""
+        from apps.influencers.utils import get_influencer_staleness_hours
+        threshold_hours = get_influencer_staleness_hours()
         now = timezone.now()
         self.last_scraped_at = now
-        self.data_expires_at = now + timedelta(hours=24)
+        self.data_expires_at = now + timedelta(hours=threshold_hours)
         self.last_successful_fetch_at = now
         self.scrape_in_progress = False
         self.consecutive_fetch_failures = 0
@@ -96,6 +113,20 @@ class GlobalInfluencer(models.Model):
             'last_scraped_at', 'data_expires_at', 'last_successful_fetch_at',
             'scrape_in_progress', 'consecutive_fetch_failures',
         ])
+
+    def clean_handles(self):
+        """Sanitizes all social handles by stripping full URLs, query params, @, and invalid symbols."""
+        from apps.influencers.utils import sanitize_social_handle
+        if self.ig_handle:
+            self.ig_handle = sanitize_social_handle(self.ig_handle) or None
+        if self.tiktok_handle:
+            self.tiktok_handle = sanitize_social_handle(self.tiktok_handle) or None
+        if self.x_handle:
+            self.x_handle = sanitize_social_handle(self.x_handle) or None
+
+    def save(self, *args, **kwargs):
+        self.clean_handles()
+        super().save(*args, **kwargs)
 
 
 class WorkspaceInfluencer(models.Model):
@@ -179,6 +210,36 @@ class Influencer(models.Model):
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    def clean_handles(self):
+        """Sanitizes all social handles by stripping full URLs, query params, @, and invalid symbols."""
+        from apps.influencers.utils import sanitize_social_handle
+        if self.ig_handle:
+            self.ig_handle = sanitize_social_handle(self.ig_handle) or None
+        if self.tiktok_handle:
+            self.tiktok_handle = sanitize_social_handle(self.tiktok_handle) or None
+        if self.x_handle:
+            self.x_handle = sanitize_social_handle(self.x_handle) or None
+
+    def save(self, *args, **kwargs):
+        self.clean_handles()
+        super().save(*args, **kwargs)
+        # If linked to a GlobalInfluencer, synchronize the sanitized handles to the GlobalInfluencer as well
+        if self.global_influencer_id:
+            gi = self.global_influencer
+            updated_fields = []
+            if self.ig_handle and gi.ig_handle != self.ig_handle:
+                gi.ig_handle = self.ig_handle
+                updated_fields.append('ig_handle')
+            if self.tiktok_handle and gi.tiktok_handle != self.tiktok_handle:
+                gi.tiktok_handle = self.tiktok_handle
+                updated_fields.append('tiktok_handle')
+            if self.x_handle and gi.x_handle != self.x_handle:
+                gi.x_handle = self.x_handle
+                updated_fields.append('x_handle')
+            if updated_fields:
+                gi.clean_handles()
+                gi.save(update_fields=updated_fields)
 
     def __str__(self):
         return self.display_name

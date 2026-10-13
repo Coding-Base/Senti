@@ -133,7 +133,7 @@ export default function AdminErrorQueuePage() {
             href={p.post_url}
             target="_blank"
             rel="noreferrer"
-            className="text-[11px] text-rose-400 hover:underline flex items-center gap-1 truncate max-w-sm"
+            className="text-[11px] text-amber-400 hover:underline flex items-center gap-1 truncate max-w-sm"
           >
             {p.post_url} <ExternalLink size={10} className="shrink-0" />
           </a>
@@ -148,7 +148,7 @@ export default function AdminErrorQueuePage() {
         <span
           className={`font-mono text-xs font-black px-2 py-0.5 rounded ${
             p.consecutive_fetch_failures >= 5
-              ? 'bg-rose-500/25 text-rose-400 border border-rose-500/40 animate-pulse'
+              ? 'bg-amber-500/25 text-amber-400 border border-amber-500/40 animate-pulse'
               : 'bg-amber-500/15 text-amber-400'
           }`}
         >
@@ -168,8 +168,8 @@ export default function AdminErrorQueuePage() {
                 <span
                   className={`inline-block px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider mb-1 border ${
                     diag.severity === 'critical'
-                      ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
-                      : 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                      ? 'bg-amber-500/20 text-amber-400 border-amber-500/30'
+                      : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
                   }`}
                 >
                   {diag.badge}
@@ -184,7 +184,7 @@ export default function AdminErrorQueuePage() {
                 )}
               </div>
             ) : (
-              <span className="text-[10px] font-mono text-rose-400 block truncate">
+              <span className="text-[10px] font-mono text-amber-400 block truncate">
                 {p.last_fetch_error || 'Timeout or empty API response payload'}
               </span>
             )}
@@ -205,7 +205,7 @@ export default function AdminErrorQueuePage() {
       render: (p) => (
         <button
           onClick={() => handleRetryPost(p)}
-          className="px-2.5 py-1 rounded-lg border border-rose-500/30 text-rose-400 hover:bg-rose-500/20 text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
+          className="px-2.5 py-1 rounded-lg border border-amber-500/30 text-amber-400 hover:bg-amber-500/20 text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
           title="Reset failure counter and dispatch immediate poll"
         >
           <RotateCcw size={11} /> Reset & Poll Now
@@ -219,7 +219,7 @@ export default function AdminErrorQueuePage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-5 border-white/[0.08]">
         <div>
           <h1 className="text-2xl font-black tracking-tight flex items-center gap-2.5 text-white">
-            <AlertTriangle className="text-rose-500" size={24} /> Post Fetch Failure Queue
+            <AlertTriangle className="text-amber-500" size={24} /> Post Fetch Failure Queue
           </h1>
           <p className="text-xs text-slate-400 font-medium mt-1">
             Posts with repetitive scraping failures or in ERROR status. Each entry includes automated diagnostic classification and remedial guidance.
@@ -234,13 +234,13 @@ export default function AdminErrorQueuePage() {
               : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
           }`}
         >
-          <RefreshCw size={13} className={isLoading ? 'animate-spin text-rose-500' : ''} />
+          <RefreshCw size={13} className={isLoading ? 'animate-spin text-amber-500' : ''} />
           <span>Refresh Queue</span>
         </button>
       </div>
 
       {errorMsg && (
-        <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs font-semibold">
+        <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold">
           {errorMsg}
         </div>
       )}

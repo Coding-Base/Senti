@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { CheckCircle, XCircle, Info, Loader2, X } from 'lucide-react';
+import { CheckCircle, XCircle, Info, Loader2, AlertTriangle, X } from 'lucide-react';
 import { useToastStore, Toast as ToastType } from '@/stores/toastStore';
 
 const iconMap = {
@@ -9,6 +9,7 @@ const iconMap = {
   error: <XCircle size={18} className="text-red-400 shrink-0" />,
   info: <Info size={18} className="text-blue-400 shrink-0" />,
   loading: <Loader2 size={18} className="text-brand-primary shrink-0 animate-spin" />,
+  warning: <AlertTriangle size={18} className="text-amber-400 shrink-0" />,
 };
 
 const borderMap = {
@@ -16,6 +17,7 @@ const borderMap = {
   error: 'border-l-red-400',
   info: 'border-l-blue-400',
   loading: 'border-l-brand-primary',
+  warning: 'border-l-amber-400',
 };
 
 function ToastItem({ toast }: { toast: ToastType }) {

@@ -155,7 +155,7 @@ export const AdminHeader: React.FC = () => {
           >
             <Bell size={16} />
             {unreadCount > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center animate-pulse">
+              <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-amber-500 text-slate-900 text-[9px] font-black flex items-center justify-center animate-pulse">
                 {unreadCount > 9 ? '9+' : unreadCount}
               </span>
             )}
@@ -173,14 +173,14 @@ export const AdminHeader: React.FC = () => {
               <div className="flex items-center justify-between pb-3 border-b border-white/[0.06] mb-3">
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-black uppercase tracking-wider">Alert Center</span>
-                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-400">
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400">
                     {unreadCount} unread
                   </span>
                 </div>
                 {unreadCount > 0 && (
                   <button
                     onClick={handleMarkAllRead}
-                    className="text-[10px] font-bold text-rose-500 hover:underline cursor-pointer"
+                    className="text-[10px] font-bold text-amber-500 hover:underline cursor-pointer"
                   >
                     Mark all read
                   </button>
@@ -204,17 +204,17 @@ export const AdminHeader: React.FC = () => {
                             : 'bg-slate-50 border-slate-100 opacity-70'
                           : isDark
                           ? 'bg-white/[0.04] border-white/[0.1]'
-                          : 'bg-rose-50/50 border-rose-100'
+                          : 'bg-amber-50/50 border-amber-100'
                       }`}
                     >
                       <div className="flex items-center justify-between">
                         <span
                           className={`text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded ${
                             n.severity === 'CRITICAL'
-                              ? 'bg-rose-500/20 text-rose-400'
+                              ? 'bg-amber-600/20 text-amber-400 border border-amber-500/30'
                               : n.severity === 'WARNING'
                               ? 'bg-amber-500/20 text-amber-400'
-                              : 'bg-blue-500/20 text-blue-400'
+                              : 'bg-indigo-500/20 text-indigo-400'
                           }`}
                         >
                           {n.category.replace('_', ' ')}

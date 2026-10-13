@@ -148,7 +148,7 @@ export default function AdminWorkspacesPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-5 border-white/[0.08]">
         <div>
           <h1 className="text-2xl font-black tracking-tight flex items-center gap-2.5">
-            <Building className="text-rose-500" size={24} /> Client Workspaces & Organizations
+            <Building className="text-amber-500" size={24} /> Client Workspaces & Organizations
           </h1>
           <p className="text-xs text-slate-500 font-medium mt-1">
             Global directory of agencies, enterprise brand clients, and tenant configurations.
@@ -163,13 +163,13 @@ export default function AdminWorkspacesPage() {
               : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
           }`}
         >
-          <RefreshCw size={13} className={isLoading ? 'animate-spin text-rose-500' : ''} />
+          <RefreshCw size={13} className={isLoading ? 'animate-spin text-amber-500' : ''} />
           <span>Refresh List</span>
         </button>
       </div>
 
       {errorMsg && (
-        <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs font-semibold">
+        <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold">
           {errorMsg}
         </div>
       )}

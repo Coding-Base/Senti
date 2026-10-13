@@ -94,7 +94,7 @@ export default function AdminConfigPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-5 border-white/[0.08]">
         <div>
           <h1 className="text-2xl font-black tracking-tight flex items-center gap-2.5">
-            <Sliders className="text-rose-500" size={24} /> Runtime System Configurations
+            <Sliders className="text-amber-400" size={24} /> Runtime System Configurations
           </h1>
           <p className="text-xs text-slate-500 font-medium mt-1">
             Dynamic runtime threshold overrides, scraping budget policies, and API provider secret indicators.
@@ -105,7 +105,7 @@ export default function AdminConfigPage() {
           {isSuperAdmin && (
             <button
               onClick={() => setIsAdding(!isAdding)}
-              className="py-2.5 px-4 rounded-xl bg-gradient-to-r from-rose-600 to-amber-600 hover:from-rose-500 hover:to-amber-500 text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shadow-md shadow-rose-600/20"
+              className="py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shadow-md shadow-amber-500/20"
             >
               <Plus size={14} /> Add System Variable
             </button>
@@ -119,14 +119,14 @@ export default function AdminConfigPage() {
                 : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
             }`}
           >
-            <RefreshCw size={13} className={isLoading ? 'animate-spin text-rose-500' : ''} />
+            <RefreshCw size={13} className={isLoading ? 'animate-spin text-amber-500' : ''} />
             <span>Refresh</span>
           </button>
         </div>
       </div>
 
       {errorMsg && (
-        <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs font-semibold">
+        <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold">
           {errorMsg}
         </div>
       )}
@@ -142,7 +142,7 @@ export default function AdminConfigPage() {
         <form
           onSubmit={handleCreateConfig}
           className={`p-5 rounded-2xl border space-y-4 ${
-            isDark ? 'bg-[#0E1017] border-rose-500/30' : 'bg-rose-50/50 border-rose-200'
+            isDark ? 'bg-[#0E1017] border-amber-500/30' : 'bg-amber-50/50 border-amber-200'
           }`}
         >
           <span className="text-xs font-black uppercase tracking-wider block">Add Runtime Variable</span>
@@ -209,7 +209,7 @@ export default function AdminConfigPage() {
             </button>
             <button
               type="submit"
-              className="px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold"
+              className="px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-900 text-xs font-black"
             >
               Save Variable
             </button>
@@ -249,7 +249,7 @@ export default function AdminConfigPage() {
                 className={`inline-flex items-center gap-1 text-[10px] font-black uppercase px-2 py-0.5 rounded border ${
                   item.set
                     ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                    : 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                    : 'bg-amber-500/15 text-amber-400 border-amber-500/30'
                 }`}
               >
                 {item.set ? <CheckCircle size={11} /> : <XCircle size={11} />}
@@ -280,7 +280,7 @@ export default function AdminConfigPage() {
               <div key={c.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs font-black text-rose-400">{c.key}</span>
+                    <span className="font-mono text-xs font-black text-amber-400">{c.key}</span>
                     <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 uppercase">
                       {c.value_type}
                     </span>
@@ -298,7 +298,7 @@ export default function AdminConfigPage() {
                       }
                     }}
                     disabled={!isSuperAdmin}
-                    className="text-xs font-mono font-bold px-3 py-1.5 rounded-lg border bg-black/20 border-white/[0.08] focus:border-rose-500"
+                    className="text-xs font-mono font-bold px-3 py-1.5 rounded-lg border bg-black/20 border-white/[0.08] focus:border-amber-500"
                   />
                 </div>
               </div>

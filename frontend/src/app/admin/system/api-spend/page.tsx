@@ -151,7 +151,7 @@ export default function ApiSpendPage() {
       header: 'Provider',
       render: (j) => {
         let badgeColor = 'bg-slate-500/10 text-slate-400 border-slate-500/20';
-        if (j.provider === 'SOCIAVAULT') badgeColor = 'bg-rose-500/15 text-rose-400 border-rose-500/30';
+        if (j.provider === 'SOCIAVAULT') badgeColor = 'bg-amber-500/15 text-amber-400 border-amber-500/30';
         else if (j.provider === 'DEEPSEEK') badgeColor = 'bg-blue-500/15 text-blue-400 border-blue-500/30';
         else if (j.provider === 'APIFY') badgeColor = 'bg-amber-500/15 text-amber-400 border-amber-500/30';
         else if (j.provider === 'SOCIALDATA') badgeColor = 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30';
@@ -210,7 +210,7 @@ export default function ApiSpendPage() {
                 isSuccess
                   ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
                   : isFail
-                  ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                  ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
                   : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
               }`}
             >
@@ -218,7 +218,7 @@ export default function ApiSpendPage() {
               {j.status}
             </span>
             {j.error_message && isFail && (
-              <span className="text-[10px] text-rose-400 font-mono truncate max-w-xs" title={j.error_message}>
+              <span className="text-[10px] text-amber-400 font-mono truncate max-w-xs" title={j.error_message}>
                 {j.error_message}
               </span>
             )}
@@ -234,7 +234,7 @@ export default function ApiSpendPage() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-widest bg-rose-500/15 text-rose-400 border border-rose-500/30">
+            <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-widest bg-amber-500/15 text-amber-400 border border-amber-500/30">
               TELEMETRY & USAGE
             </span>
             <span className="text-xs text-slate-500 font-mono">SociaVault Unified & DeepSeek AI</span>
@@ -254,12 +254,12 @@ export default function ApiSpendPage() {
             disabled={isProbing}
             className="flex items-center gap-2 px-3.5 py-2 text-xs font-bold rounded-xl border border-white/10 hover:bg-white/5 text-slate-200 transition-all cursor-pointer disabled:opacity-50"
           >
-            <RefreshCw size={13} className={isProbing ? 'animate-spin text-rose-500' : ''} />
+            <RefreshCw size={13} className={isProbing ? 'animate-spin text-amber-500' : ''} />
             {isProbing ? 'Probing Credentials...' : 'Probe Live API Keys'}
           </button>
           <button
             onClick={() => loadSpendData(ledgerPage)}
-            className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl bg-rose-600 hover:bg-rose-500 text-white shadow-sm transition-all cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black shadow-sm transition-all cursor-pointer"
           >
             <RefreshCw size={13} />
             Refresh
@@ -268,7 +268,7 @@ export default function ApiSpendPage() {
       </div>
 
       {errorMessage && (
-        <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs flex items-center gap-2.5">
+        <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-300 text-xs flex items-center gap-2.5">
           <AlertTriangle size={16} className="shrink-0" />
           <span>{errorMessage}</span>
         </div>
@@ -284,7 +284,7 @@ export default function ApiSpendPage() {
         >
           <div className="flex items-start justify-between">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-400 font-black text-sm">
+              <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 font-black text-sm">
                 <Globe size={20} />
               </div>
               <div>
@@ -303,7 +303,7 @@ export default function ApiSpendPage() {
                 className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border flex items-center gap-1.5 ${
                   keyResults.sociavault.severity === 'success'
                     ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                    : 'bg-rose-500/15 text-rose-400 border-rose-500/30 animate-pulse'
+                    : 'bg-amber-500/15 text-amber-400 border-amber-500/30 animate-pulse'
                 }`}
               >
                 {keyResults.sociavault.severity === 'success' ? <CheckCircle2 size={11} /> : <XCircle size={11} />}
@@ -323,7 +323,7 @@ export default function ApiSpendPage() {
               href="https://sociavault.com"
               target="_blank"
               rel="noreferrer"
-              className="text-[11px] font-bold text-rose-400 hover:text-rose-300 flex items-center gap-1"
+              className="text-[11px] font-bold text-amber-400 hover:text-amber-300 flex items-center gap-1"
             >
               SociaVault Dashboard <ExternalLink size={11} />
             </a>
@@ -362,7 +362,7 @@ export default function ApiSpendPage() {
                 className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border flex items-center gap-1.5 ${
                   keyResults.deepseek.severity === 'success'
                     ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                    : 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                    : 'bg-amber-500/15 text-amber-400 border-amber-500/30'
                 }`}
               >
                 {keyResults.deepseek.severity === 'success' ? <CheckCircle2 size={11} /> : <AlertTriangle size={11} />}
@@ -428,12 +428,12 @@ export default function ApiSpendPage() {
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">SociaVault Unified</span>
-            <div className="w-8 h-8 rounded-lg bg-rose-500/10 flex items-center justify-center text-rose-400">
+            <div className="w-8 h-8 rounded-lg bg-amber-500/10 flex items-center justify-center text-amber-400">
               <Globe size={16} />
             </div>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl font-black text-rose-400 font-mono">
+            <span className="text-2xl font-black text-amber-400 font-mono">
               ${(summary?.lifetime_sociavault_usd || 0).toFixed(2)}
             </span>
             <span className="text-xs text-slate-500 font-mono">USD</span>
@@ -489,7 +489,7 @@ export default function ApiSpendPage() {
           {/* Progress bar */}
           <div className="w-full h-2 rounded-full bg-white/[0.05] mt-2 overflow-hidden">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-rose-500 transition-all duration-500"
+              className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-amber-500 transition-all duration-500"
               style={{ width: `${Math.min(summary?.budget_utilization_pct || 0, 100)}%` }}
             />
           </div>
@@ -512,15 +512,15 @@ export default function ApiSpendPage() {
             <div className="flex items-center justify-between mb-4">
               <div>
                 <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                  <BarChart3 size={16} className="text-rose-400" />
+                  <BarChart3 size={16} className="text-amber-400" />
                   30-Day Daily API Spend ($ USD)
                 </h3>
                 <p className="text-xs text-slate-400">Daily cost breakdown across providers</p>
               </div>
 
               <div className="flex items-center gap-3 text-xs">
-                <span className="flex items-center gap-1.5 text-rose-400 font-medium">
-                  <span className="w-2.5 h-2.5 rounded-full bg-rose-500" /> SociaVault
+                <span className="flex items-center gap-1.5 text-amber-400 font-medium">
+                  <span className="w-2.5 h-2.5 rounded-full bg-amber-500" /> SociaVault
                 </span>
                 <span className="flex items-center gap-1.5 text-blue-400 font-medium">
                   <span className="w-2.5 h-2.5 rounded-full bg-blue-500" /> DeepSeek
@@ -546,7 +546,7 @@ export default function ApiSpendPage() {
                     <div className="absolute bottom-full mb-2 hidden group-hover:flex flex-col items-center z-20 pointer-events-none">
                       <div className="bg-slate-900 border border-white/20 p-2 rounded-lg shadow-xl text-[10px] text-white whitespace-nowrap">
                         <div className="font-bold">{pt.label}</div>
-                        <div className="text-rose-400">SociaVault: ${svVal.toFixed(4)}</div>
+                        <div className="text-amber-400">SociaVault: ${svVal.toFixed(4)}</div>
                         <div className="text-blue-400">DeepSeek: ${dsVal.toFixed(4)}</div>
                         <div className="text-slate-400 font-mono mt-0.5">{pt.jobs} calls</div>
                       </div>
@@ -557,7 +557,7 @@ export default function ApiSpendPage() {
                       style={{ height: `${Math.max(totalPct, 4)}%` }}
                     >
                       <div className="w-full bg-blue-500" style={{ height: `${dsRatio}%` }} />
-                      <div className="w-full bg-rose-500 flex-1" />
+                      <div className="w-full bg-amber-500 flex-1" />
                     </div>
                   </div>
                 );
@@ -580,7 +580,7 @@ export default function ApiSpendPage() {
         >
           <div>
             <h3 className="text-sm font-bold text-white flex items-center gap-2 mb-1">
-              <Layers size={16} className="text-rose-400" />
+              <Layers size={16} className="text-amber-400" />
               Spend by Category
             </h3>
             <p className="text-xs text-slate-400 mb-6">Distribution across Creator Profiling, Post Polling, and AI Intelligence</p>
@@ -590,7 +590,7 @@ export default function ApiSpendPage() {
               <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.06]">
                 <div className="flex items-center justify-between text-xs font-bold text-slate-300">
                   <span className="flex items-center gap-2">
-                    <Sparkles size={14} className="text-rose-400" />
+                    <Sparkles size={14} className="text-amber-400" />
                     Creator Profiling
                   </span>
                   <span className="font-mono text-emerald-400">
@@ -599,7 +599,7 @@ export default function ApiSpendPage() {
                 </div>
                 <div className="w-full h-1.5 rounded-full bg-white/[0.05] mt-2 overflow-hidden">
                   <div
-                    className="h-full bg-rose-500 rounded-full"
+                    className="h-full bg-amber-500 rounded-full"
                     style={{
                       width: `${
                         summary?.lifetime_total_usd
@@ -750,7 +750,7 @@ export default function ApiSpendPage() {
             <select
               value={providerFilter}
               onChange={(e) => setProviderFilter(e.target.value)}
-              className="text-xs rounded-xl px-3 py-1.5 bg-white/[0.04] border border-white/[0.08] text-white focus:outline-none focus:border-rose-500 font-bold"
+              className="text-xs rounded-xl px-3 py-1.5 bg-white/[0.04] border border-white/[0.08] text-white focus:outline-none focus:border-amber-500 font-bold"
             >
               <option value="ALL">All Providers</option>
               <option value="SOCIAVAULT">SociaVault</option>

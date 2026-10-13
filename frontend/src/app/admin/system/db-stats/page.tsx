@@ -51,7 +51,7 @@ export default function AdminDatabaseStatsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-5 border-white/[0.08]">
         <div>
           <h1 className="text-2xl font-black tracking-tight flex items-center gap-2.5">
-            <Database className="text-rose-500" size={24} /> Database Entity Statistics
+            <Database className="text-amber-500" size={24} /> Database Entity Statistics
           </h1>
           <p className="text-xs text-slate-500 font-medium mt-1">
             Global table row counts and entity growth metrics across PostgreSQL tables.
@@ -66,13 +66,13 @@ export default function AdminDatabaseStatsPage() {
               : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
           }`}
         >
-          <RefreshCw size={13} className={isLoading ? 'animate-spin text-rose-500' : ''} />
+          <RefreshCw size={13} className={isLoading ? 'animate-spin text-amber-500' : ''} />
           <span>Recalculate Table Rows</span>
         </button>
       </div>
 
       {errorMsg && (
-        <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs font-semibold">
+        <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold">
           {errorMsg}
         </div>
       )}
@@ -96,7 +96,7 @@ export default function AdminDatabaseStatsPage() {
               >
                 <div>
                   <div className="flex items-center gap-2 pb-3 border-b border-white/[0.06] mb-3">
-                    <Icon size={16} className="text-rose-400" />
+                    <Icon size={16} className="text-amber-400" />
                     <span className="text-xs font-black uppercase tracking-wider">{dom.title}</span>
                   </div>
 

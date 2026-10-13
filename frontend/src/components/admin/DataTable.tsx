@@ -84,7 +84,7 @@ export function DataTable<T extends Record<string, any>>({
                   value={searchValue || ''}
                   onChange={(e) => onSearchChange(e.target.value)}
                   placeholder={searchPlaceholder}
-                  className={`w-full text-xs rounded-xl pl-8 pr-3 py-2 border transition-all focus:outline-none focus:border-rose-500 font-sans ${
+                  className={`w-full text-xs rounded-xl pl-8 pr-3 py-2 border transition-all focus:outline-none focus:border-amber-500 font-sans ${
                     isDark
                       ? 'bg-white/[0.03] border-white/[0.08] text-white placeholder-slate-500'
                       : 'bg-white border-slate-200 text-slate-800 placeholder-slate-400'
@@ -119,7 +119,7 @@ export function DataTable<T extends Record<string, any>>({
                     onClick={() => col.sortable && onSort && onSort(col.key)}
                     className={`py-3 px-4 ${
                       col.align === 'right' ? 'text-right' : col.align === 'center' ? 'text-center' : 'text-left'
-                    } ${col.sortable ? 'cursor-pointer select-none hover:text-rose-500 transition-colors' : ''} ${
+                    } ${col.sortable ? 'cursor-pointer select-none hover:text-amber-400 transition-colors' : ''} ${
                       col.className || ''
                     }`}
                   >

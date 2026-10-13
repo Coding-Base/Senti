@@ -136,6 +136,15 @@ class WorkspaceViewSet(viewsets.ModelViewSet):
             defaults={'role': WorkspaceMembership.Roles.ADMIN}
         )
 
+    def perform_update(self, serializer):
+        workspace = serializer.save()
+        try:
+            from apps.campaigns.services.polling_scheduler import recalculate_workspace_polling_schedules
+            recalculate_workspace_polling_schedules(workspace)
+        except Exception as e:
+            logger.warning(f"Failed to recalculate workspace polling schedules: {e}")
+
+
     # ─── Members Sub-Endpoints ───────────────────────────────────────────────
 
     @action(detail=True, methods=['get'], url_path='members')

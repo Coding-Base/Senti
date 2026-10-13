@@ -3,7 +3,7 @@ from django.contrib.auth import get_user_model, authenticate
 from django.conf import settings
 from apps.accounts.models import Workspace, Brand, WorkspaceMembership
 from apps.campaigns.models import Campaign, TrackedPost
-from apps.influencers.models import Influencer, FetchJob, PlatformMetrics
+from apps.influencers.models import Influencer, GlobalInfluencer, FetchJob, PlatformMetrics
 from apps.reports.models import GeneratedReport
 from apps.admin_panel.models import AdminAuditLog, SystemConfig, AdminNotification
 from apps.admin_panel.utils.diagnostics import classify_scraper_error
@@ -235,6 +235,64 @@ class AdminCampaignSerializer(serializers.ModelSerializer):
 
     def get_error_posts_count(self, obj):
         return TrackedPost.objects.filter(campaign_inf__campaign=obj, status=TrackedPost.Statuses.ERROR).count()
+
+
+class AdminGlobalInfluencerSerializer(serializers.ModelSerializer):
+    platforms = serializers.SerializerMethodField()
+    total_followers = serializers.SerializerMethodField()
+    workspaces_count = serializers.SerializerMethodField()
+    data_freshness = serializers.ReadOnlyField()
+    is_data_stale = serializers.ReadOnlyField()
+    age_hours = serializers.ReadOnlyField()
+    age_display = serializers.ReadOnlyField()
+
+    class Meta:
+        model = GlobalInfluencer
+        fields = '__all__'
+
+    def get_platforms(self, obj):
+        res = []
+        if obj.ig_handle: res.append('IG')
+        if obj.tiktok_handle: res.append('TT')
+        if obj.x_handle: res.append('X')
+        return res
+
+    def get_total_followers(self, obj):
+        return sum(m.followers for m in obj.platform_metrics.all())
+
+    def get_workspaces_count(self, obj):
+        return obj.workspace_links.count()
+
+
+class AdminCreateInfluencerSerializer(serializers.Serializer):
+    display_name = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    niche = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    ig_handle = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    tiktok_handle = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    x_handle = serializers.CharField(max_length=255, required=False, allow_blank=True)
+
+    def _extract_handle(self, val):
+        if not val:
+            return None
+        val = val.strip().rstrip('/')
+        if val.startswith('@'):
+            return val[1:]
+        if '/' in val:
+            parts = [p for p in val.split('/') if p]
+            if parts:
+                return parts[-1].lstrip('@')
+        return val
+
+    def validate(self, data):
+        ig = self._extract_handle(data.get('ig_handle'))
+        tt = self._extract_handle(data.get('tiktok_handle'))
+        x = self._extract_handle(data.get('x_handle'))
+        if not ig and not tt and not x:
+            raise serializers.ValidationError("Please provide at least one handle or URL (Instagram, TikTok, or X).")
+        data['ig_handle'] = ig
+        data['tiktok_handle'] = tt
+        data['x_handle'] = x
+        return data
 
 
 class AdminInfluencerSerializer(serializers.ModelSerializer):

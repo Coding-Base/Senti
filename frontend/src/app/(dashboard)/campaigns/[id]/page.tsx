@@ -2077,12 +2077,12 @@ export default function CampaignDetail() {
               {/* Budget & Scraper Stats */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <Card className="p-5 bg-brand-card border border-brand-border rounded-2xl shadow-sm space-y-2">
-                  <span className="text-xxs font-black text-brand-muted uppercase tracking-wider block">Credit & Budget Spend</span>
+                  <span className="text-xxs font-black text-brand-muted uppercase tracking-wider block">API Credits & Cost Used</span>
                   <span className="text-3xl font-black text-brand-text font-mono block">
-                    ${analyticsData.budget_used_24h.toFixed(2)} <span className="text-xs font-bold text-brand-muted">/ ${analyticsData.budget_cap.toFixed(0)}</span>
+                    {analyticsData.budget_used_24h.toFixed(1)} <span className="text-xs font-bold text-brand-muted">credits</span>
                   </span>
                   <div className="w-full h-2 bg-brand-bg rounded-full overflow-hidden border border-brand-border mt-1">
-                    <div className="h-full bg-gradient-to-r from-brand-primary to-emerald-400 rounded-full" style={{ width: `${Math.min(100, analyticsData.budget_pct || 15)}%` }} />
+                    <div className="h-full bg-gradient-to-r from-brand-primary to-emerald-400 rounded-full" style={{ width: `${Math.min(100, Math.max(10, analyticsData.budget_pct || 15))}%` }} />
                   </div>
                 </Card>
 
@@ -2133,7 +2133,7 @@ export default function CampaignDetail() {
                                 {job.status}
                               </span>
                             </td>
-                            <td className="py-3.5 px-4 text-right whitespace-nowrap font-bold text-brand-text">${job.cost_credits.toFixed(3)}</td>
+                            <td className="py-3.5 px-4 text-right whitespace-nowrap font-bold text-brand-text">{job.cost_credits.toFixed(1)} cr</td>
                             <td className="py-3.5 px-6 text-right whitespace-nowrap text-brand-muted text-xxs">{job.created_at ? new Date(job.created_at).toLocaleTimeString() : 'Recent'}</td>
                           </tr>
                         ))}

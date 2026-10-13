@@ -235,8 +235,9 @@ def fetch_tracked_post_metrics_task(tracked_post_id):
         post.save()
 
         fetch_job.status = FetchJob.Statuses.DONE
+        fetch_job.cost_credits = 1.0
         fetch_job.completed_at = success_now
-        fetch_job.save(update_fields=['status', 'completed_at'])
+        fetch_job.save(update_fields=['status', 'cost_credits', 'completed_at'])
 
         # Trigger Sentiment analysis task for this post comments
         from tasks.sentiment_tasks import analyze_post_comments_task

@@ -40,6 +40,8 @@ class GlobalInfluencerSerializer(serializers.ModelSerializer):
     total_followers = serializers.SerializerMethodField()
     data_freshness = serializers.ReadOnlyField()
     is_data_stale = serializers.ReadOnlyField()
+    age_hours = serializers.ReadOnlyField()
+    age_display = serializers.ReadOnlyField()
 
     class Meta:
         model = GlobalInfluencer
@@ -49,7 +51,8 @@ class GlobalInfluencerSerializer(serializers.ModelSerializer):
             'senti_score', 'senti_label', 'fake_follower_score',
             'consistency_score', 'reach_score',
             'deepseek_summary', 'deepseek_analysis', 'deepseek_analyzed_at',
-            'data_freshness', 'is_data_stale', 'last_scraped_at', 'scrape_in_progress',
+            'data_freshness', 'is_data_stale', 'age_hours', 'age_display',
+            'last_scraped_at', 'scrape_in_progress',
             'platform_metrics', 'total_followers', 'created_at', 'updated_at',
         )
 
@@ -61,6 +64,9 @@ class GlobalInfluencerSearchResultSerializer(serializers.ModelSerializer):
     total_followers = serializers.SerializerMethodField()
     is_in_workspace = serializers.SerializerMethodField()
     data_freshness = serializers.ReadOnlyField()
+    is_data_stale = serializers.ReadOnlyField()
+    age_hours = serializers.ReadOnlyField()
+    age_display = serializers.ReadOnlyField()
 
     class Meta:
         model = GlobalInfluencer
@@ -68,7 +74,7 @@ class GlobalInfluencerSearchResultSerializer(serializers.ModelSerializer):
             'id', 'display_name', 'niche', 'avatar_url',
             'ig_handle', 'tiktok_handle', 'x_handle',
             'senti_score', 'senti_label', 'total_followers',
-            'data_freshness', 'is_in_workspace',
+            'data_freshness', 'is_data_stale', 'age_hours', 'age_display', 'is_in_workspace',
         )
 
     def get_total_followers(self, obj):
@@ -105,6 +111,9 @@ class InfluencerSerializer(serializers.ModelSerializer):
     authenticity_breakdown = serializers.SerializerMethodField()
     global_influencer_id = serializers.IntegerField(source='global_influencer.id', read_only=True)
     data_freshness = serializers.SerializerMethodField()
+    is_data_stale = serializers.SerializerMethodField()
+    age_hours = serializers.SerializerMethodField()
+    age_display = serializers.SerializerMethodField()
 
     class Meta:
         model = Influencer
@@ -115,7 +124,7 @@ class InfluencerSerializer(serializers.ModelSerializer):
             'authenticity_confidence', 'authenticity_risk_flags', 'authenticity_breakdown',
             'consistency_score', 'reach_score',
             'senti_score', 'senti_label', 'senti_components',
-            'data_freshness',
+            'data_freshness', 'is_data_stale', 'age_hours', 'age_display',
             'platform_metrics', 'total_followers', 'created_at', 'updated_at',
             'next_poll_at', 'last_fetch_attempt_at', 'last_successful_fetch_at',
             'last_fetch_error', 'consecutive_fetch_failures'
@@ -157,6 +166,21 @@ class InfluencerSerializer(serializers.ModelSerializer):
         if obj.global_influencer:
             return obj.global_influencer.data_freshness
         return 'fresh'
+
+    def get_is_data_stale(self, obj):
+        if obj.global_influencer:
+            return obj.global_influencer.is_data_stale
+        return False
+
+    def get_age_hours(self, obj):
+        if obj.global_influencer:
+            return obj.global_influencer.age_hours
+        return None
+
+    def get_age_display(self, obj):
+        if obj.global_influencer:
+            return obj.global_influencer.age_display
+        return 'Fresh'
 
     def get_senti_score(self, obj):
         if obj.senti_score:

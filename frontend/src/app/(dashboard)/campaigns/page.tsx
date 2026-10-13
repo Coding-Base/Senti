@@ -25,6 +25,7 @@ import { Modal } from '@/components/ui/Modal';
 import { useAuthStore } from '@/stores/authStore';
 import { api } from '@/lib/api';
 import { Campaign, PaginatedResponse } from '@/lib/types';
+import { getCurrencySymbol } from '@/lib/currency';
 
 export default function CampaignsList() {
   const router = useRouter();
@@ -333,7 +334,7 @@ export default function CampaignsList() {
 
                       {/* Budget */}
                       <td className="py-4 px-4 whitespace-nowrap font-mono text-sm font-black text-brand-text">
-                        ${Number(c.budget).toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                        {getCurrencySymbol(c.currency)}{Number(c.budget).toLocaleString(undefined, { maximumFractionDigits: 0 })}
                       </td>
 
                       {/* Creators Count */}

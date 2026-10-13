@@ -138,6 +138,19 @@ export default function InfluencerDetail() {
         try {
           const data = await api.get<Influencer>(`/influencers/${id}/`);
           setInfluencer(data);
+          // Check if scraping finished or encountered an error
+          if (data.consecutive_fetch_failures && data.consecutive_fetch_failures > 0) {
+            const friendlyErr = data.last_fetch_error
+              ? `Profile sync issue: ${data.last_fetch_error}`
+              : "Unable to retrieve social metrics for one or more platforms. Please verify handles.";
+            addToast(friendlyErr, 'warning', 8000);
+          } else if (
+            data.last_successful_fetch_at &&
+            data.last_fetch_attempt_at &&
+            new Date(data.last_successful_fetch_at) >= new Date(data.last_fetch_attempt_at)
+          ) {
+            addToast("Senti Score and social metrics updated successfully!", 'success');
+          }
         } catch (e) {
           // Silent catch for polling
         }
@@ -304,38 +317,39 @@ export default function InfluencerDetail() {
   })();
 
   const handleSaveHandles = async () => {
-    const validateUrl = (url: string, domain: string) => {
-      const lower = url.trim().toLowerCase();
-      if (!lower) return true;
-      if (lower.startsWith("http") || lower.startsWith("www") || lower.includes(".com")) {
-        return lower.includes(domain);
+    const cleanHandleInput = (input: string) => {
+      let val = input.trim();
+      if (!val) return '';
+      // Strip query parameters (?...) and hash fragments (#...)
+      if (val.includes('?')) val = val.split('?')[0];
+      if (val.includes('#')) val = val.split('#')[0];
+      val = val.replace(/\/+$/, '');
+      if (val.includes('/')) {
+        const parts = val.split('/').filter(Boolean);
+        const last = parts[parts.length - 1];
+        if (last && !last.includes('.com')) val = last;
       }
-      return true;
+      val = val.replace(/^@+/, '');
+      return val.trim();
     };
 
-    if (!validateUrl(igHandle, "instagram.com")) {
-      addToast("Instagram profile link must be a valid instagram.com URL.", 'error');
-      return;
-    }
-    if (!validateUrl(tiktokHandle, "tiktok.com")) {
-      addToast("TikTok profile link must be a valid tiktok.com URL.", 'error');
-      return;
-    }
-    if (!validateUrl(xHandle, "x.com") && !validateUrl(xHandle, "twitter.com")) {
-      addToast("X profile link must be a valid x.com or twitter.com URL.", 'error');
-      return;
-    }
+    const cleanedIg = cleanHandleInput(igHandle);
+    const cleanedTt = cleanHandleInput(tiktokHandle);
+    const cleanedX = cleanHandleInput(xHandle);
 
     try {
       setIsSavingHandles(true);
       const updated = await api.patch<Influencer>(`/influencers/${id}/`, {
-        ig_handle: igHandle.trim() || null,
-        tiktok_handle: tiktokHandle.trim() || null,
-        x_handle: xHandle.trim() || null,
+        ig_handle: cleanedIg ? `@${cleanedIg}` : null,
+        tiktok_handle: cleanedTt ? `@${cleanedTt}` : null,
+        x_handle: cleanedX ? `@${cleanedX}` : null,
       });
       setInfluencer(updated);
+      setIgHandle(updated.ig_handle || "");
+      setTiktokHandle(updated.tiktok_handle || "");
+      setXHandle(updated.x_handle || "");
       setIsEditingHandles(false);
-      addToast("Social handles updated successfully!", 'success');
+      addToast("Social handles updated & cleaned! Refreshing influencer data...", 'success');
     } catch (err: any) {
       addToast(err.message || "Failed to update social profiles", 'error');
     } finally {

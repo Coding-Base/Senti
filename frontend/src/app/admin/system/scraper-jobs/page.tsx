@@ -104,7 +104,7 @@ export default function AdminScraperJobsPage() {
         <span
           className={`text-[9px] font-black uppercase px-2 py-0.5 rounded border font-mono ${
             j.provider === 'SOCIAVAULT'
-              ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+              ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
               : j.provider === 'APIFY'
               ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
               : 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30'
@@ -124,7 +124,7 @@ export default function AdminScraperJobsPage() {
               j.status === 'DONE'
                 ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
                 : j.status === 'FAIL'
-                ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
                 : 'bg-amber-500/15 text-amber-400 border-amber-500/30 animate-pulse'
             }`}
           >
@@ -132,7 +132,7 @@ export default function AdminScraperJobsPage() {
           </span>
           {j.diagnostic && j.status === 'FAIL' ? (
             <div className="mt-1">
-              <span className="text-[10px] text-rose-400 font-bold block">
+              <span className="text-[10px] text-amber-400 font-bold block">
                 [{j.diagnostic.badge}] {j.diagnostic.summary}
               </span>
               {j.diagnostic.remediation && (
@@ -142,7 +142,7 @@ export default function AdminScraperJobsPage() {
               )}
             </div>
           ) : j.error_message ? (
-            <p className="text-[10px] text-rose-400 font-mono truncate max-w-xs mt-1" title={j.error_message}>
+            <p className="text-[10px] text-amber-400 font-mono truncate max-w-xs mt-1" title={j.error_message}>
               {j.error_message}
             </p>
           ) : null}
@@ -177,7 +177,7 @@ export default function AdminScraperJobsPage() {
           {j.status === 'FAIL' && (
             <button
               onClick={() => handleRetryJob(j)}
-              className="px-2 py-1 rounded-lg border border-rose-500/30 text-rose-400 hover:bg-rose-500/20 text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors"
+              className="px-2 py-1 rounded-lg border border-amber-500/30 text-amber-400 hover:bg-amber-500/20 text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors"
               title="Re-enqueue Celery scraper task"
             >
               <RotateCcw size={11} /> Retry
@@ -193,7 +193,7 @@ export default function AdminScraperJobsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-5 border-white/[0.08]">
         <div>
           <h1 className="text-2xl font-black tracking-tight flex items-center gap-2.5">
-            <Cpu className="text-rose-500" size={24} /> Scraper Tasks Telemetry & Audit
+            <Cpu className="text-amber-500" size={24} /> Scraper Tasks Telemetry & Audit
           </h1>
           <p className="text-xs text-slate-500 font-medium mt-1">
             Audit log of all Apify and SocialData API scraper executions, credit consumption, and failure diagnostics.
@@ -208,13 +208,13 @@ export default function AdminScraperJobsPage() {
               : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
           }`}
         >
-          <RefreshCw size={13} className={isLoading ? 'animate-spin text-rose-500' : ''} />
+          <RefreshCw size={13} className={isLoading ? 'animate-spin text-amber-500' : ''} />
           <span>Refresh Jobs</span>
         </button>
       </div>
 
       {errorMsg && (
-        <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs font-semibold">
+        <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold">
           {errorMsg}
         </div>
       )}

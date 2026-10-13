@@ -17,6 +17,10 @@ x-common-env: &common-env
   SUPER_ADMIN_ACCESS_KEY: ${SUPER_ADMIN_ACCESS_KEY:-sentimentri-super-admin-key-2026}
   DEVELOPER_ACCESS_KEY: ${DEVELOPER_ACCESS_KEY:-sentimentri-dev-key-2026}
   SUPPORT_ACCESS_KEY: ${SUPPORT_ACCESS_KEY:-sentimentri-support-key-2026}
+  MAILGUN_API_KEY: ${MAILGUN_API_KEY}
+  MAILGUN_DOMAIN: ${MAILGUN_DOMAIN}
+  MAILGUN_BASE_URL: ${MAILGUN_BASE_URL:-https://api.mailgun.net}
+  DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL}
 
 services:
   db:

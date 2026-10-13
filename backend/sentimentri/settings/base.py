@@ -32,6 +32,7 @@ ALLOWED_HOSTS = env('ALLOWED_HOSTS')
 
 # Application definition
 INSTALLED_APPS = [
+    'django_prometheus',
     'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',
@@ -56,6 +57,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    'django_prometheus.middleware.PrometheusBeforeMiddleware',
     'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
@@ -64,6 +66,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'django_prometheus.middleware.PrometheusAfterMiddleware',
 ]
 
 ROOT_URLCONF = 'sentimentri.urls'
@@ -89,8 +92,10 @@ ASGI_APPLICATION = 'sentimentri.asgi.application'
 
 # Database
 # https://docs.djangoproject.com/en/5.0/ref/settings/#databases
+_db_config = env.db('DATABASE_URL')
+_db_config['ENGINE'] = 'django_prometheus.db.backends.postgresql'
 DATABASES = {
-    'default': env.db('DATABASE_URL')
+    'default': _db_config
 }
 
 # Password validation
@@ -169,8 +174,9 @@ SIMPLE_JWT = {
 # Celery Configuration
 from celery.schedules import crontab
 
-CELERY_BROKER_URL = env('REDIS_URL')
-CELERY_RESULT_BACKEND = env('REDIS_URL')
+REDIS_URL = env('REDIS_URL')
+CELERY_BROKER_URL = REDIS_URL
+CELERY_RESULT_BACKEND = REDIS_URL
 CELERY_ACCEPT_CONTENT = ['json']
 CELERY_TASK_SERIALIZER = 'json'
 CELERY_RESULT_SERIALIZER = 'json'
@@ -213,16 +219,9 @@ SUPPORT_ACCESS_KEY = env('SUPPORT_ACCESS_KEY', default='')
 # Frontend URL — used in invitation email links
 FRONTEND_URL = env('FRONTEND_URL', default='http://localhost:3000')
 
-# ─── Email Configuration ───────────────────────────────────────────────────────
-# Development: emails are printed to the console so no SMTP setup is needed.
-# Production: swap EMAIL_BACKEND to 'django.core.mail.backends.smtp.EmailBackend'
-#             and set MAILJET_API_KEY / MAILJET_SECRET_KEY in .env, then wire up
-#             the apps.core.services.email helper to use the Mailjet REST API or
-#             Mailjet's SMTP relay (smtp.mailjet.com:587).
+# ─── Email Configuration (Mailgun) ───────────────────────────────────────────────
 EMAIL_BACKEND = env('EMAIL_BACKEND', default='django.core.mail.backends.console.EmailBackend')
 DEFAULT_FROM_EMAIL = env('DEFAULT_FROM_EMAIL', default='Sentimentri <noreply@sentimentri.com>')
-EMAIL_HOST = env('EMAIL_HOST', default='smtp.mailjet.com')
-EMAIL_PORT = env.int('EMAIL_PORT', default=587)
-EMAIL_USE_TLS = env.bool('EMAIL_USE_TLS', default=True)
-EMAIL_HOST_USER = env('MAILJET_API_KEY', default='')
-EMAIL_HOST_PASSWORD = env('MAILJET_SECRET_KEY', default='')
+MAILGUN_API_KEY = env('MAILGUN_API_KEY', default='')
+MAILGUN_DOMAIN = env('MAILGUN_DOMAIN', default='')
+MAILGUN_BASE_URL = env('MAILGUN_BASE_URL', default='https://api.mailgun.net')

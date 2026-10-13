@@ -42,7 +42,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   if (!mounted || isLoading) {
     return (
       <div className="min-h-screen bg-[#07080C] flex flex-col items-center justify-center text-slate-400 gap-3">
-        <div className="w-9 h-9 rounded-2xl border-2 border-rose-500 border-t-transparent animate-spin" />
+        <div className="w-9 h-9 rounded-2xl border-2 border-amber-500 border-t-transparent animate-spin" />
         <span className="text-xs font-black tracking-widest uppercase text-slate-400">
           Loading Operations Portal...
         </span>

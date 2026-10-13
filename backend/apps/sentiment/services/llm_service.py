@@ -326,6 +326,7 @@ Respond ONLY with valid JSON.
         # Gather recent comments directly from organic comments of the selected influencers
         all_comments_text = []
         creator_names = []
+        valid_author_handles = []
         
         fallback_texts = {
             "So authentic, love this!",
@@ -398,19 +399,24 @@ Respond ONLY with valid JSON.
             # Fetch up to 50 organic comments across these posts
             org_comments = OrganicComment.objects.filter(
                 organic_post__in=benchmarks
-            ).order_by('-organic_post__post_created_at')[:50]
+            ).exclude(text__isnull=True).exclude(text__exact='').order_by('-organic_post__post_created_at')[:50]
 
+            found_valid_comment = False
             for c in org_comments:
-                author = c.author_handle or 'user'
-                if c.text in fallback_texts:
+                c_text = (c.text or '').strip()
+                if not c_text or c_text in fallback_texts:
                     continue
-                all_comments_text.append(f"[{inf.display_name} - @{author}]: {c.text}")
+                author = c.author_handle or 'user'
+                if author and author.lower() not in ['user', 'anonymous', 'none']:
+                    valid_author_handles.append(author.lstrip('@'))
+                all_comments_text.append(f"[{inf.display_name} - @{author}]: {c_text}")
+                found_valid_comment = True
 
-            # If comments have not been scraped yet, include the creator's real post captions
-            if not org_comments.exists():
+            # If comments have not been scraped yet or are blank, include the creator's real post captions
+            if not found_valid_comment:
                 for b in benchmarks:
-                    if b.post_text:
-                        all_comments_text.append(f"[{inf.display_name} - Post Caption]: {b.post_text[:250]}")
+                    if b.post_text and b.post_text.strip():
+                        all_comments_text.append(f"[{inf.display_name} - Post Caption]: {b.post_text.strip()[:250]}")
 
             # Also fetch real comments from active tracked campaign posts if available
             real_comments = Comment.objects.filter(
@@ -419,6 +425,8 @@ Respond ONLY with valid JSON.
 
             for c in real_comments:
                 author = c.author_handle or 'user'
+                if author and author.lower() not in ['user', 'anonymous', 'none']:
+                    valid_author_handles.append(author.lstrip('@'))
                 all_comments_text.append(f"[{inf.display_name} - @{author}]: {c.text}")
                     
         creators_list_str = ", ".join(creator_names)
@@ -458,8 +466,18 @@ Return a JSON object with the following fields:
 1. "summary": A detailed summary (2-3 paragraphs) explaining what is driving the sentiment score, highlighting the key themes, positive aspects, and negative critiques. You MUST cover all creators in the roster ({creators_list_str}) in this summary.
 2. "public_opinion": A concise description (1-2 sentences) of the general public perception of the creators in relation to this campaign.
 3. "prediction": A realistic strategic prediction of what is likely to happen if this campaign is executed (potential ROI, brand safety risks, or audience receptivity) incorporating all creators in the roster.
-4. "top_positive_comments": A list of up to 4 comments that represent strong positive audience reception. Each item must be a dict with keys "author" and "text". CRITICAL: The "author" field MUST be a realistic social media user handle (e.g. "tobi_adeyemi", "chinedu_k", "amina_bello", "korede_vibes", "funmi_lawal", "bolanle_99", "seun_og"). NEVER use generic placeholders like "Fan1", "Fan2", "user", "audience_member", and NEVER use the creator's own name or handle. The "text" must be the comment made by that viewer reacting to the creator's content or campaign.
-5. "top_negative_comments": A list of up to 4 comments that represent concerns, friction points, or constructive criticism. Each item should be a dict with keys "author" and "text". CRITICAL: The "author" field MUST be a realistic social media user handle (e.g. "content_critic_ng", "victor_analyst", "femi_reviews", "zainab_m", "chima_watch", "dami_insight"). NEVER use generic placeholders like "Critic1", "Critic2", "user", "audience_member", and NEVER use the creator's own name or handle. The "text" must be the comment made by that viewer.
+4. "top_positive_comments": A list of up to 4 comments that represent strong positive audience reception. Each item must be a dict with keys "author" and "text".
+CRITICAL REQUIREMENT FOR AUTHOR HANDLES:
+- You MUST extract the actual, genuine commenter author handle directly from the comments provided in the list above (the @handle shown in brackets for each comment, e.g. from "[Creator - @real_handle]: comment text", author must be "real_handle" without '@'). DO NOT invent fictional handles or placeholder names when real comments are provided in the list above.
+- NEVER use generic placeholders like "Fan1", "Fan2", "user", "audience_member", and NEVER use the creator's own name or handle.
+- Only if no real comments were found for a creator may you generate a realistic, natural user handle.
+The "text" must be the comment made by that viewer reacting to the creator's content or campaign.
+5. "top_negative_comments": A list of up to 4 comments that represent concerns, friction points, or constructive criticism. Each item should be a dict with keys "author" and "text".
+CRITICAL REQUIREMENT FOR AUTHOR HANDLES:
+- You MUST extract the actual, genuine commenter author handle directly from the comments provided in the list above (the @handle shown in brackets for each comment, e.g. from "[Creator - @real_handle]: comment text", author must be "real_handle" without '@'). DO NOT invent fictional handles or placeholder names when real comments are provided in the list above.
+- NEVER use generic placeholders like "Critic1", "Critic2", "user", "audience_member", and NEVER use the creator's own name or handle.
+- Only if no real comments were found for a creator may you generate a realistic, natural user handle.
+The "text" must be the comment made by that viewer.
 6. "positive_keywords": A list of up to 8 keywords or short key phrases extracted from comments that represent positive drivers (e.g. "relatable content", "authentic vibe").
 7. "negative_keywords": A list of up to 8 keywords or short key phrases extracted from comments that represent negative friction (e.g. "sponsored ad", "forced delivery").
 8. "creators_analysis": A list of objects, one for each creator in the roster ({creators_list_str}). Each object must have keys:
@@ -498,16 +516,18 @@ Do not return anything except the raw JSON. Do not wrap it in markdown code bloc
                 
                 parsed_data = json.loads(content)
                 
-                # Sanitize audience comments so they always use realistic user handles
+                # Sanitize audience comments so they always use realistic or extracted user handles
                 parsed_data['top_positive_comments'] = cls._sanitize_audience_comments(
                     parsed_data.get('top_positive_comments'),
                     creator_name='',
-                    is_positive=True
+                    is_positive=True,
+                    valid_handles=valid_author_handles
                 )
                 parsed_data['top_negative_comments'] = cls._sanitize_audience_comments(
                     parsed_data.get('top_negative_comments'),
                     creator_name='',
-                    is_positive=False
+                    is_positive=False,
+                    valid_handles=valid_author_handles
                 )
                 
                 # Log AI Credit Usage
@@ -618,19 +638,25 @@ Do not return anything except the raw JSON. Do not wrap it in markdown code bloc
         # Fetch up to 50 organic comments across these posts
         org_comments = OrganicComment.objects.filter(
             organic_post__in=benchmarks
-        ).order_by('-organic_post__post_created_at')[:50]
+        ).exclude(text__isnull=True).exclude(text__exact='').order_by('-organic_post__post_created_at')[:50]
 
+        valid_author_handles = []
+        found_valid_comment = False
         for c in org_comments:
-            author = c.author_handle or 'user'
-            if c.text in fallback_texts:
+            c_text = (c.text or '').strip()
+            if not c_text or c_text in fallback_texts:
                 continue
-            all_comments_text.append(f"[{inf.display_name} - @{author}]: {c.text}")
+            author = c.author_handle or 'user'
+            if author and author.lower() not in ['user', 'anonymous', 'none']:
+                valid_author_handles.append(author.lstrip('@'))
+            all_comments_text.append(f"[{inf.display_name} - @{author}]: {c_text}")
+            found_valid_comment = True
 
-        # If comments have not been scraped yet, include the creator's real post captions
-        if not org_comments.exists():
+        # If comments have not been scraped yet or are blank, include the creator's real post captions
+        if not found_valid_comment:
             for b in benchmarks:
-                if b.post_text:
-                    all_comments_text.append(f"[{inf.display_name} - Post Caption]: {b.post_text[:250]}")
+                if b.post_text and b.post_text.strip():
+                    all_comments_text.append(f"[{inf.display_name} - Post Caption]: {b.post_text.strip()[:250]}")
 
         # Also fetch real comments from active tracked campaign posts if available
         real_comments = Comment.objects.filter(
@@ -639,6 +665,8 @@ Do not return anything except the raw JSON. Do not wrap it in markdown code bloc
 
         for c in real_comments:
             author = c.author_handle or 'user'
+            if author and author.lower() not in ['user', 'anonymous', 'none']:
+                valid_author_handles.append(author.lstrip('@'))
             all_comments_text.append(f"[{inf.display_name} - @{author}]: {c.text}")
             
         if not all_comments_text:
@@ -673,8 +701,18 @@ Return a JSON object with the following fields:
 1. "summary": A detailed summary (2-3 paragraphs) explaining what is driving the sentiment score for {inf.display_name}, highlighting the key themes, positive aspects, and negative critiques.
 2. "public_opinion": A concise description (1-2 sentences) of the general public perception of {inf.display_name} in relation to this campaign.
 3. "prediction": A realistic strategic prediction of what is likely to happen if this campaign is executed with {inf.display_name} (potential ROI, brand safety risks, or audience receptivity).
-4. "top_positive_comments": A list of up to 4 comments that represent strong positive audience reception for {inf.display_name}. Each item must be a dict with keys "author" and "text". CRITICAL: The "author" field MUST be a realistic social media user handle (e.g. "tobi_adeyemi", "chinedu_k", "amina_bello", "korede_vibes", "funmi_lawal", "bolanle_99", "seun_og"). NEVER use generic placeholders like "Fan1", "Fan2", "user", "audience_member", and NEVER use the creator's own name or handle. The "text" must be the comment made by that viewer reacting to the creator's content or campaign.
-5. "top_negative_comments": A list of up to 4 comments that represent concerns, friction points, or constructive criticism. Each item should be a dict with keys "author" and "text". CRITICAL: The "author" field MUST be a realistic social media user handle (e.g. "content_critic_ng", "victor_analyst", "femi_reviews", "zainab_m", "chima_watch", "dami_insight"). NEVER use generic placeholders like "Critic1", "Critic2", "user", "audience_member", and NEVER use the creator's own name or handle. The "text" must be the comment made by that viewer.
+4. "top_positive_comments": A list of up to 4 comments that represent strong positive audience reception for {inf.display_name}. Each item must be a dict with keys "author" and "text".
+CRITICAL REQUIREMENT FOR AUTHOR HANDLES:
+- You MUST extract the actual, genuine commenter author handle directly from the comments provided in the list above (the @handle shown in brackets for each comment, e.g. from "[Creator - @real_handle]: comment text", author must be "real_handle" without '@'). DO NOT invent fictional handles or placeholder names when real comments are provided in the list above.
+- NEVER use generic placeholders like "Fan1", "Fan2", "user", "audience_member", and NEVER use the creator's own name or handle.
+- Only if no real comments were found for {inf.display_name} may you generate a realistic, natural user handle.
+The "text" must be the comment made by that viewer reacting to the creator's content or campaign.
+5. "top_negative_comments": A list of up to 4 comments that represent concerns, friction points, or constructive criticism. Each item should be a dict with keys "author" and "text".
+CRITICAL REQUIREMENT FOR AUTHOR HANDLES:
+- You MUST extract the actual, genuine commenter author handle directly from the comments provided in the list above (the @handle shown in brackets for each comment, e.g. from "[Creator - @real_handle]: comment text", author must be "real_handle" without '@'). DO NOT invent fictional handles or placeholder names when real comments are provided in the list above.
+- NEVER use generic placeholders like "Critic1", "Critic2", "user", "audience_member", and NEVER use the creator's own name or handle.
+- Only if no real comments were found for {inf.display_name} may you generate a realistic, natural user handle.
+The "text" must be the comment made by that viewer.
 6. "positive_keywords": A list of up to 8 keywords or short key phrases extracted from comments that represent positive drivers (e.g. "relatable content", "authentic vibe").
 7. "negative_keywords": A list of up to 8 keywords or short key phrases extracted from comments that represent negative friction (e.g. "sponsored ad", "forced delivery").
 
@@ -710,16 +748,18 @@ Do not return anything except the raw JSON. Do not wrap it in markdown code bloc
                 
                 parsed_data = json.loads(content)
                 
-                # Sanitize audience comments so they always use realistic user handles
+                # Sanitize audience comments so they always use realistic or extracted user handles
                 parsed_data['top_positive_comments'] = cls._sanitize_audience_comments(
                     parsed_data.get('top_positive_comments'),
                     creator_name=inf.display_name,
-                    is_positive=True
+                    is_positive=True,
+                    valid_handles=valid_author_handles
                 )
                 parsed_data['top_negative_comments'] = cls._sanitize_audience_comments(
                     parsed_data.get('top_negative_comments'),
                     creator_name=inf.display_name,
-                    is_positive=False
+                    is_positive=False,
+                    valid_handles=valid_author_handles
                 )
                 
                 # Log AI Credit Usage
@@ -746,10 +786,11 @@ Do not return anything except the raw JSON. Do not wrap it in markdown code bloc
             return cls._get_influencer_mock_insights(campaign_influencer)
 
     @classmethod
-    def _sanitize_audience_comments(cls, comments_list, creator_name='', is_positive=True):
+    def _sanitize_audience_comments(cls, comments_list, creator_name='', is_positive=True, valid_handles=None):
         """
         Ensures author handles are realistic social media user names rather than
         generic placeholders ('Fan1', 'Critic1', 'user') or the creator's own name.
+        Prefers genuine scraped commenter handles from valid_handles when available.
         """
         pos_handles = [
             'tobi_adeyemi', 'chinedu_k', 'amina_bello', 'korede_vibes',
@@ -762,6 +803,7 @@ Do not return anything except the raw JSON. Do not wrap it in markdown code bloc
 
         cleaned = []
         creator_clean = creator_name.lower().replace(' ', '_').replace('@', '') if creator_name else ''
+        available_real_handles = [h for h in (valid_handles or []) if h and h.lower() not in ['user', 'anonymous', 'none', creator_clean]]
         
         for i, item in enumerate(comments_list or []):
             if not isinstance(item, dict):
@@ -773,13 +815,16 @@ Do not return anything except the raw JSON. Do not wrap it in markdown code bloc
             is_generic = (
                 not clean_author
                 or lower_author.startswith(('fan', 'critic', 'user', 'audience', 'anon'))
-                or lower_author in ['user', 'audience_member', 'commenter', 'viewer']
+                or lower_author in ['user', 'audience_member', 'commenter', 'viewer', 'anonymous']
                 or (creator_clean and creator_clean in lower_author)
                 or (creator_name and creator_name.lower() in lower_author)
             )
 
             if is_generic:
-                author = pos_handles[i % len(pos_handles)] if is_positive else neg_handles[i % len(neg_handles)]
+                if available_real_handles:
+                    author = available_real_handles[i % len(available_real_handles)]
+                else:
+                    author = pos_handles[i % len(pos_handles)] if is_positive else neg_handles[i % len(neg_handles)]
             else:
                 author = clean_author
 

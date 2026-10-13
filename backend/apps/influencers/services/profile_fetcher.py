@@ -191,7 +191,12 @@ class ProfileFetcher:
     # ─────────────────────────────────────────────────────────────────────────
 
     def _fetch_instagram(self, global_inf: GlobalInfluencer):
-        handle = global_inf.ig_handle.lstrip('@').strip()
+        from apps.influencers.utils import sanitize_social_handle
+        raw_handle = global_inf.ig_handle or ''
+        handle = sanitize_social_handle(raw_handle)
+        if not handle:
+            logger.warning(f"Skipping Instagram fetch: Invalid or empty handle '{raw_handle}'")
+            return
         try:
             profile_data = None
             try:
@@ -201,7 +206,11 @@ class ProfileFetcher:
                     cost_category=ApiCostLog.CostCategories.SOCIAVAULT_PROFILE
                 )
             except Exception as api_err:
+                err_text = str(api_err)
                 logger.warning(f"SociaVault IG live fetch failed for @{handle}: {api_err}")
+                global_inf.last_fetch_error = f"Instagram (@{handle}): {err_text}"
+                global_inf.save(update_fields=['last_fetch_error'])
+                Influencer.objects.filter(global_influencer=global_inf).update(last_fetch_error=f"Instagram (@{handle}): {err_text}")
                 existing_pm = PlatformMetrics.objects.filter(global_influencer=global_inf, platform='IG').first()
                 if existing_pm and existing_pm.raw_api_response:
                     logger.info(f"Using stored raw_api_response for @{handle} Instagram")
@@ -327,6 +336,7 @@ class ProfileFetcher:
 
             # Store OrganicBenchmark (top 10 posts)
             OrganicBenchmark.objects.filter(global_influencer=global_inf, platform='IG').delete()
+            created_benchmarks = []
             for p in posts[:10]:
                 likes = p.get('edge_media_preview_like', {}).get('count') or p.get('like_count') or p.get('likes') or 0
                 comments = p.get('edge_media_to_comment', {}).get('count') or p.get('comment_count') or p.get('comments') or 0
@@ -366,7 +376,7 @@ class ProfileFetcher:
                 if not caption_text:
                     caption_text = p.get('caption') or p.get('text') or ''
 
-                OrganicBenchmark.objects.create(
+                bench = OrganicBenchmark.objects.create(
                     global_influencer=global_inf,
                     platform='IG',
                     post_url=p_url,
@@ -380,6 +390,12 @@ class ProfileFetcher:
                     post_text=caption_text,
                     post_created_at=p_date
                 )
+                created_benchmarks.append(bench)
+
+            if created_benchmarks:
+                latest_with_comments = next((b for b in created_benchmarks if b.comments_count > 0), created_benchmarks[0])
+                from tasks.sentiment_tasks import analyze_organic_post_comments_task
+                analyze_organic_post_comments_task.delay(latest_with_comments.id)
 
         except Exception as e:
             logger.error(f"SociaVault IG error for @{handle}: {e}")
@@ -389,7 +405,12 @@ class ProfileFetcher:
     # ─────────────────────────────────────────────────────────────────────────
 
     def _fetch_tiktok(self, global_inf: GlobalInfluencer):
-        handle = global_inf.tiktok_handle.lstrip('@').strip()
+        from apps.influencers.utils import sanitize_social_handle
+        raw_handle = global_inf.tiktok_handle or ''
+        handle = sanitize_social_handle(raw_handle)
+        if not handle:
+            logger.warning(f"Skipping TikTok fetch: Invalid or empty handle '{raw_handle}'")
+            return
         try:
             profile_data = None
             try:
@@ -399,7 +420,11 @@ class ProfileFetcher:
                     cost_category=ApiCostLog.CostCategories.SOCIAVAULT_PROFILE
                 )
             except Exception as api_err:
+                err_text = str(api_err)
                 logger.warning(f"SociaVault TikTok live fetch failed for @{handle}: {api_err}")
+                global_inf.last_fetch_error = f"TikTok (@{handle}): {err_text}"
+                global_inf.save(update_fields=['last_fetch_error'])
+                Influencer.objects.filter(global_influencer=global_inf).update(last_fetch_error=f"TikTok (@{handle}): {err_text}")
                 existing_pm = PlatformMetrics.objects.filter(global_influencer=global_inf, platform='TT').first()
                 if existing_pm and existing_pm.raw_api_response:
                     logger.info(f"Using stored raw_api_response for @{handle} TikTok")
@@ -498,6 +523,7 @@ class ProfileFetcher:
             )
 
             OrganicBenchmark.objects.filter(global_influencer=global_inf, platform='TT').delete()
+            created_benchmarks = []
             for v in videos[:10]:
                 st = v.get('statistics') or v.get('stats') or v
                 likes = st.get('digg_count') or st.get('diggCount') or st.get('likes') or 0
@@ -526,7 +552,7 @@ class ProfileFetcher:
                         except Exception:
                             pass
 
-                OrganicBenchmark.objects.create(
+                bench = OrganicBenchmark.objects.create(
                     global_influencer=global_inf,
                     platform='TT',
                     post_url=v_url,
@@ -540,6 +566,12 @@ class ProfileFetcher:
                     post_text=v.get('desc') or v.get('title') or v.get('text') or '',
                     post_created_at=v_date
                 )
+                created_benchmarks.append(bench)
+
+            if created_benchmarks:
+                latest_with_comments = next((b for b in created_benchmarks if b.comments_count > 0), created_benchmarks[0])
+                from tasks.sentiment_tasks import analyze_organic_post_comments_task
+                analyze_organic_post_comments_task.delay(latest_with_comments.id)
 
         except Exception as e:
             logger.error(f"SociaVault TikTok error for @{handle}: {e}")
@@ -549,7 +581,12 @@ class ProfileFetcher:
     # ─────────────────────────────────────────────────────────────────────────
 
     def _fetch_twitter(self, global_inf: GlobalInfluencer):
-        handle = global_inf.x_handle.lstrip('@').strip()
+        from apps.influencers.utils import sanitize_social_handle
+        raw_handle = global_inf.x_handle or ''
+        handle = sanitize_social_handle(raw_handle)
+        if not handle:
+            logger.warning(f"Skipping Twitter fetch: Invalid or empty handle '{raw_handle}'")
+            return
         try:
             profile_data = None
             existing_pm = PlatformMetrics.objects.filter(global_influencer=global_inf, platform='X').first()
@@ -583,7 +620,11 @@ class ProfileFetcher:
                         if (leg.get('id_str') or leg.get('id') or t.get('id_str') or t.get('id') or t.get('rest_id') or leg.get('full_text') or leg.get('text')):
                             tweets.append(t)
             except Exception as t_err:
+                err_text = str(t_err)
                 logger.warning(f"Could not fetch Twitter tweets for @{handle}: {t_err}")
+                global_inf.last_fetch_error = f"Twitter (@{handle}): {err_text}"
+                global_inf.save(update_fields=['last_fetch_error'])
+                Influencer.objects.filter(global_influencer=global_inf).update(last_fetch_error=f"Twitter (@{handle}): {err_text}")
 
             # 2. Extract followers and avatar from tweets or profile endpoint fallback
             followers = 0
@@ -605,7 +646,11 @@ class ProfileFetcher:
                         cost_category=ApiCostLog.CostCategories.SOCIAVAULT_PROFILE
                     )
                 except Exception as api_err:
+                    err_text = str(api_err)
                     logger.warning(f"SociaVault Twitter profile fetch failed for @{handle}: {api_err}")
+                    global_inf.last_fetch_error = f"Twitter Profile (@{handle}): {err_text}"
+                    global_inf.save(update_fields=['last_fetch_error'])
+                    Influencer.objects.filter(global_influencer=global_inf).update(last_fetch_error=f"Twitter Profile (@{handle}): {err_text}")
 
             if profile_data:
                 d = profile_data.get('data') if isinstance(profile_data.get('data'), dict) else profile_data

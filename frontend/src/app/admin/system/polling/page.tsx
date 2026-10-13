@@ -103,7 +103,7 @@ export default function AdminPollingQueuePage() {
             href={p.post_url}
             target="_blank"
             rel="noreferrer"
-            className="text-[11px] text-rose-400 hover:underline inline-flex items-center gap-1 max-w-sm truncate align-middle"
+            className="text-[11px] text-amber-400 hover:underline inline-flex items-center gap-1 max-w-sm truncate align-middle"
           >
             {p.post_url} <ExternalLink size={10} />
           </a>
@@ -150,7 +150,7 @@ export default function AdminPollingQueuePage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-5 border-white/[0.08]">
         <div>
           <h1 className="text-2xl font-black tracking-tight flex items-center gap-2.5 text-white">
-            <Clock className="text-rose-500" size={24} /> Automated Polling Scheduler
+            <Clock className="text-amber-500" size={24} /> Automated Polling Scheduler
           </h1>
           <p className="text-xs text-slate-400 font-medium mt-1">
             Active monitored campaign deliverables and their upcoming decaying polling times (T1: 2h, T2: 6h, T3: 24h).
@@ -165,13 +165,13 @@ export default function AdminPollingQueuePage() {
               : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
           }`}
         >
-          <RefreshCw size={13} className={isLoading ? 'animate-spin text-rose-500' : ''} />
+          <RefreshCw size={13} className={isLoading ? 'animate-spin text-amber-500' : ''} />
           <span>Refresh Schedules</span>
         </button>
       </div>
 
       {errorMsg && (
-        <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs font-semibold">
+        <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold">
           {errorMsg}
         </div>
       )}

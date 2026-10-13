@@ -14,6 +14,100 @@ from apps.integrations.router import IntegrationRouter
 logger = logging.getLogger(__name__)
 
 
+def parse_sociavault_comments(resp_payload, platform=None, original_url=None):
+    """
+    Normalizes SociaVault comments response across Instagram, TikTok, and Twitter/X into
+    a uniform list of comment dicts: [{'id': ..., 'author': ..., 'text': ..., 'created_at': ...}].
+    Handles:
+      - Twitter/X GraphQL instructions (conversationthreads, timeline entries, items)
+      - Instagram dict of comments ('0', '1', ...) and list of comments
+      - TikTok comments lists
+    """
+    if not resp_payload:
+        return []
+    
+    d = resp_payload.get('data') if isinstance(resp_payload, dict) else resp_payload
+    if not d:
+        return []
+
+    # 1. Check for Twitter/X GraphQL timeline structure
+    result = d.get('result') if isinstance(d, dict) else None
+    if isinstance(result, dict) and 'instructions' in result:
+        extracted = []
+        instructions = result.get('instructions', [])
+        # Extract target tweet id from url if possible to avoid duplicating the main tweet
+        target_tweet_id = None
+        if original_url and '/status/' in str(original_url):
+            target_tweet_id = str(original_url).split('/status/')[-1].split('?')[0].strip('/')
+
+        for inst in instructions:
+            entries = inst.get('entries', [])
+            for entry in entries:
+                eid = str(entry.get('entryId', ''))
+                content = entry.get('content', {})
+
+                # If entry contains sub-items (conversationthread with replies)
+                items = content.get('items', [])
+                if items:
+                    for sub in items:
+                        sub_item = sub.get('item', {})
+                        sub_tc = sub_item.get('itemContent', {}).get('tweet_results', {}).get('result', {})
+                        if sub_tc:
+                            leg = sub_tc.get('legacy', {})
+                            core = sub_tc.get('core', {})
+                            user_leg = core.get('user_results', {}).get('result', {}).get('legacy', {})
+                            txt = leg.get('full_text') or leg.get('text') or ''
+                            author = user_leg.get('screen_name') or user_leg.get('name') or ''
+                            c_id = sub_tc.get('rest_id') or leg.get('id_str')
+                            created = leg.get('created_at')
+                            if txt:
+                                extracted.append({
+                                    'id': c_id,
+                                    'author': author,
+                                    'text': txt,
+                                    'timestamp': created,
+                                })
+                else:
+                    # Direct timeline item
+                    item_content = content.get('itemContent', {})
+                    tc = item_content.get('tweet_results', {}).get('result', {})
+                    if tc:
+                        leg = tc.get('legacy', {})
+                        core = tc.get('core', {})
+                        user_leg = core.get('user_results', {}).get('result', {}).get('legacy', {})
+                        c_id = tc.get('rest_id') or leg.get('id_str')
+                        # Skip if this is the root post itself
+                        if target_tweet_id and str(c_id) == str(target_tweet_id):
+                            continue
+                        txt = leg.get('full_text') or leg.get('text') or ''
+                        author = user_leg.get('screen_name') or user_leg.get('name') or ''
+                        created = leg.get('created_at')
+                        if txt:
+                            extracted.append({
+                                'id': c_id,
+                                'author': author,
+                                'text': txt,
+                                'timestamp': created,
+                            })
+        if extracted:
+            return extracted
+
+    # 2. Instagram, TikTok, or flattened list/dict
+    raw = None
+    if isinstance(d, dict):
+        raw = d.get('comments') or d.get('itemList') or d.get('replies') or d.get('items') or d.get('edge_media_to_comment')
+        if raw is None:
+            raw = d
+    else:
+        raw = d
+
+    if isinstance(raw, list):
+        return [c for c in raw if isinstance(c, dict)]
+    elif isinstance(raw, dict):
+        return [c for c in raw.values() if isinstance(c, dict)]
+    return []
+
+
 def extract_comment_author_and_text(comment_data, default_id=None):
     """
     Extracts author username and comment text across Instagram, TikTok, and Twitter/X
@@ -32,6 +126,8 @@ def extract_comment_author_and_text(comment_data, default_id=None):
     elif isinstance(comment_data.get('author'), dict):
         a = comment_data['author']
         author = a.get('uniqueId') or a.get('unique_id') or a.get('username') or a.get('nickname') or a.get('screen_name')
+    elif isinstance(comment_data.get('author'), str):
+        author = comment_data['author']
 
     # 2. Direct top-level fields
     if not author:
@@ -53,7 +149,7 @@ def extract_comment_author_and_text(comment_data, default_id=None):
             comment_data.get('content') or 
             '')
 
-    return str(comment_id) if comment_id else None, author, text
+    return str(comment_id) if comment_id else None, author, str(text).strip()
 
 
 @shared_task(queue='sentiment')
@@ -88,28 +184,19 @@ def analyze_post_comments_task(tracked_post_id):
                 post.post_url,
                 cost_category=ApiCostLog.CostCategories.SOCIAVAULT_COMMENTS
             )
-            if resp:
-                d = resp.get('data') if isinstance(resp, dict) else resp
-                raw = (d.get('comments') or d.get('edge_media_to_comment') or d) if isinstance(d, dict) else d
-                raw_comments = [c for c in (raw if isinstance(raw, list) else (list(raw.values()) if isinstance(raw, dict) else [])) if isinstance(c, dict)]
+            raw_comments = parse_sociavault_comments(resp, platform='IG', original_url=post.post_url)
         elif platform == 'TT':
             resp = sociavault_client.get_tiktok_comments(
                 post.post_url,
                 cost_category=ApiCostLog.CostCategories.SOCIAVAULT_COMMENTS
             )
-            if resp:
-                d = resp.get('data') if isinstance(resp, dict) else resp
-                raw = (d.get('comments') or d.get('itemList') or d) if isinstance(d, dict) else d
-                raw_comments = [c for c in (raw if isinstance(raw, list) else (list(raw.values()) if isinstance(raw, dict) else [])) if isinstance(c, dict)]
+            raw_comments = parse_sociavault_comments(resp, platform='TT', original_url=post.post_url)
         elif platform == 'X':
             resp = sociavault_client.get_twitter_comments(
                 post.post_url,
                 cost_category=ApiCostLog.CostCategories.SOCIAVAULT_COMMENTS
             )
-            if resp:
-                d = resp.get('data') if isinstance(resp, dict) else resp
-                raw = (d.get('comments') or d.get('replies') or d.get('items') or d) if isinstance(d, dict) else d
-                raw_comments = [c for c in (raw if isinstance(raw, list) else (list(raw.values()) if isinstance(raw, dict) else [])) if isinstance(c, dict)]
+            raw_comments = parse_sociavault_comments(resp, platform='X', original_url=post.post_url)
     except Exception as e:
         logger.error(f"Error fetching tracked comments via SociaVault for {post.post_url}: {e}")
         raw_comments = []
@@ -267,28 +354,19 @@ def analyze_organic_post_comments_task(organic_post_id):
                 post.post_url,
                 cost_category=ApiCostLog.CostCategories.SOCIAVAULT_COMMENTS
             )
-            if resp:
-                d = resp.get('data') if isinstance(resp, dict) else resp
-                raw = (d.get('comments') or d.get('edge_media_to_comment') or d) if isinstance(d, dict) else d
-                raw_comments = [c for c in (raw if isinstance(raw, list) else (list(raw.values()) if isinstance(raw, dict) else [])) if isinstance(c, dict)]
+            raw_comments = parse_sociavault_comments(resp, platform='IG', original_url=post.post_url)
         elif platform == 'TT':
             resp = sociavault_client.get_tiktok_comments(
                 post.post_url,
                 cost_category=ApiCostLog.CostCategories.SOCIAVAULT_COMMENTS
             )
-            if resp:
-                d = resp.get('data') if isinstance(resp, dict) else resp
-                raw = (d.get('comments') or d.get('itemList') or d) if isinstance(d, dict) else d
-                raw_comments = [c for c in (raw if isinstance(raw, list) else (list(raw.values()) if isinstance(raw, dict) else [])) if isinstance(c, dict)]
+            raw_comments = parse_sociavault_comments(resp, platform='TT', original_url=post.post_url)
         elif platform == 'X':
             resp = sociavault_client.get_twitter_comments(
                 post.post_url,
                 cost_category=ApiCostLog.CostCategories.SOCIAVAULT_COMMENTS
             )
-            if resp:
-                d = resp.get('data') if isinstance(resp, dict) else resp
-                raw = (d.get('comments') or d.get('replies') or d.get('items') or d) if isinstance(d, dict) else d
-                raw_comments = [c for c in (raw if isinstance(raw, list) else (list(raw.values()) if isinstance(raw, dict) else [])) if isinstance(c, dict)]
+            raw_comments = parse_sociavault_comments(resp, platform='X', original_url=post.post_url)
     except Exception as e:
         logger.error(f"Error fetching organic comments via SociaVault for {post.post_url}: {str(e)}")
         raw_comments = []
@@ -319,6 +397,8 @@ def analyze_organic_post_comments_task(organic_post_id):
 
     for idx, comment_data in enumerate(raw_comments):
         comment_id, author, text = extract_comment_author_and_text(comment_data, default_id=f"org_{post.id}_{idx}")
+        if not text:
+            continue
         
         # Parse timestamp
         timestamp_str = comment_data.get('timestamp') or comment_data.get('created_at')

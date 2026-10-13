@@ -25,4 +25,5 @@ api_patterns = [
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/v1/', include(api_patterns)),
+    path('', include('django_prometheus.urls')),
 ]

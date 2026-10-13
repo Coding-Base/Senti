@@ -72,6 +72,7 @@ export const AdminSidebar: React.FC = () => {
       roles: ['SUPER_ADMIN', 'DEVELOPER'],
       links: [
         { name: 'System Health', path: '/admin/system', icon: Activity, exact: true },
+        { name: 'Celery & Metrics', path: '/admin/system/metrics', icon: Terminal },
         { name: 'API Spend & Usage', path: '/admin/system/api-spend', icon: DollarSign },
         { name: 'Scraper Jobs', path: '/admin/system/scraper-jobs', icon: Cpu },
         { name: 'Error Queue', path: '/admin/system/error-queue', icon: AlertTriangle },
@@ -91,11 +92,11 @@ export const AdminSidebar: React.FC = () => {
   const getRoleBadgeClasses = () => {
     switch (role) {
       case 'SUPER_ADMIN':
-        return 'bg-rose-500/15 text-rose-400 border-rose-500/30';
-      case 'DEVELOPER':
         return 'bg-amber-500/15 text-amber-400 border-amber-500/30';
+      case 'DEVELOPER':
+        return 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30';
       default:
-        return 'bg-blue-500/15 text-blue-400 border-blue-500/30';
+        return 'bg-sky-500/15 text-sky-400 border-sky-500/30';
     }
   };
 
@@ -199,7 +200,7 @@ export const AdminSidebar: React.FC = () => {
       <div className={`p-4 border-t ${isDark ? 'border-white/[0.08] bg-white/[0.01]' : 'border-slate-200 bg-slate-50'}`}>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-rose-500 to-amber-500 flex items-center justify-center font-black text-xs text-white shrink-0 shadow-sm">
+            <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-amber-500 to-amber-600 flex items-center justify-center font-black text-xs text-slate-900 shrink-0 shadow-sm">
               {adminUser?.email?.charAt(0).toUpperCase() || 'A'}
             </div>
             <div className="min-w-0">
@@ -215,8 +216,8 @@ export const AdminSidebar: React.FC = () => {
             onClick={logout}
             className={`p-2 rounded-lg transition-colors cursor-pointer ${
               isDark
-                ? 'hover:bg-rose-500/20 text-slate-400 hover:text-rose-400'
-                : 'hover:bg-rose-100 text-slate-500 hover:text-rose-600'
+                ? 'hover:bg-amber-500/15 text-slate-400 hover:text-amber-400'
+                : 'hover:bg-amber-100 text-slate-500 hover:text-amber-700'
             }`}
             title="Sign out of operations session"
           >

@@ -160,7 +160,7 @@ export default function AdminUsersPage() {
           <div
             className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-black shrink-0 ${
               u.admin_role === 'SUPER_ADMIN'
-                ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
+                ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
                 : u.is_platform_admin
                 ? 'bg-purple-500/20 text-purple-400 border border-purple-500/30'
                 : 'bg-slate-500/20 text-slate-400 border border-slate-500/30'
@@ -191,10 +191,10 @@ export default function AdminUsersPage() {
             <span
               className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded border ${
                 u.admin_role === 'SUPER_ADMIN'
-                  ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
-                  : u.admin_role === 'DEVELOPER'
                   ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
-                  : 'bg-blue-500/15 text-blue-400 border-blue-500/30'
+                  : u.admin_role === 'DEVELOPER'
+                  ? 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30'
+                  : 'bg-sky-500/15 text-sky-400 border-sky-500/30'
               }`}
             >
               {u.admin_role || 'ADMIN'}
@@ -221,10 +221,10 @@ export default function AdminUsersPage() {
       render: (u) => (
         <span
           className={`inline-flex items-center gap-1 text-[10px] font-extrabold uppercase px-2 py-0.5 rounded ${
-            u.is_active ? 'bg-emerald-500/15 text-emerald-400' : 'bg-rose-500/15 text-rose-400'
+            u.is_active ? 'bg-emerald-500/15 text-emerald-400' : 'bg-slate-700/40 text-slate-400'
           }`}
         >
-          <span className={`w-1.5 h-1.5 rounded-full ${u.is_active ? 'bg-emerald-400' : 'bg-rose-400'}`} />
+          <span className={`w-1.5 h-1.5 rounded-full ${u.is_active ? 'bg-emerald-400' : 'bg-slate-500'}`} />
           {u.is_active ? 'Active' : 'Suspended'}
         </span>
       ),
@@ -258,7 +258,7 @@ export default function AdminUsersPage() {
                 onClick={() => handleToggleActive(u)}
                 className={`p-1.5 rounded-lg border text-xs font-bold transition-all cursor-pointer ${
                   u.is_active
-                    ? 'hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 border-white/[0.08]'
+                    ? 'hover:bg-amber-500/20 text-slate-400 hover:text-amber-400 border-white/[0.08]'
                     : 'hover:bg-emerald-500/20 text-slate-400 hover:text-emerald-400 border-white/[0.08]'
                 }`}
                 title={u.is_active ? 'Suspend User Account' : 'Reactivate User Account'}
@@ -280,7 +280,7 @@ export default function AdminUsersPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-5 border-white/[0.08]">
         <div>
           <h1 className="text-2xl font-black tracking-tight flex items-center gap-2.5">
-            <Users className="text-rose-500" size={24} /> User Directory & Access Control
+            <Users className="text-amber-500" size={24} /> User Directory & Access Control
           </h1>
           <p className="text-xs text-slate-500 font-medium mt-1">
             Audit platform users, configure admin tiers, and send one-time administrator invites.
@@ -291,7 +291,7 @@ export default function AdminUsersPage() {
           {isSuperAdmin && (
             <Button
               onClick={() => setIsInviteModalOpen(true)}
-              className="flex items-center gap-2 bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold px-3.5 py-2 rounded-xl"
+              className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-3.5 py-2 rounded-xl"
             >
               <UserPlus size={14} />
               <span>Invite Administrator</span>
@@ -309,14 +309,14 @@ export default function AdminUsersPage() {
                 : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
             }`}
           >
-            <RefreshCw size={13} className={isLoading ? 'animate-spin text-rose-500' : ''} />
+            <RefreshCw size={13} className={isLoading ? 'animate-spin text-amber-500' : ''} />
             <span>Refresh</span>
           </button>
         </div>
       </div>
 
       {errorMsg && (
-        <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs font-semibold">
+        <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold">
           {errorMsg}
         </div>
       )}
@@ -329,9 +329,9 @@ export default function AdminUsersPage() {
 
       {/* Pending Admin Invitations (Super Admin Only) */}
       {isSuperAdmin && invitations.length > 0 && (
-        <div className="bg-slate-900/60 border border-purple-500/20 rounded-2xl p-5 space-y-3">
+        <div className="bg-slate-900/60 border border-indigo-500/20 rounded-2xl p-5 space-y-3">
           <div className="flex items-center gap-2">
-            <Clock size={16} className="text-purple-400" />
+            <Clock size={16} className="text-indigo-400" />
             <h2 className="text-sm font-bold text-white">
               Pending Administrator Invitations ({invitations.length})
             </h2>
@@ -342,7 +342,7 @@ export default function AdminUsersPage() {
                 <div className="flex items-center gap-2">
                   <Mail size={14} className="text-slate-500" />
                   <span className="font-semibold text-white">{inv.email}</span>
-                  <span className="text-[10px] bg-purple-500/10 text-purple-400 border border-purple-500/20 px-2 py-0.5 rounded font-bold">
+                  <span className="text-[10px] bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 px-2 py-0.5 rounded font-bold">
                     {inv.admin_role}
                   </span>
                 </div>
@@ -350,7 +350,7 @@ export default function AdminUsersPage() {
                   <span className="text-[10px] text-slate-500">Sent by {inv.invited_by_email}</span>
                   <button
                     onClick={() => handleRevokeAdminInvite(inv.id)}
-                    className="text-rose-400 hover:underline text-xs"
+                    className="text-amber-400 hover:underline text-xs"
                   >
                     Revoke
                   </button>

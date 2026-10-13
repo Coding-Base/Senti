@@ -95,7 +95,7 @@ export default function AdminReportsPage() {
       case 'COMPLETED':
         return 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30';
       case 'FAILED':
-        return 'bg-rose-500/15 text-rose-400 border-rose-500/30';
+        return 'bg-amber-500/15 text-amber-400 border-amber-500/30';
       case 'PROCESSING':
         return 'bg-amber-500/15 text-amber-400 border-amber-500/30 animate-pulse';
       default:
@@ -166,7 +166,7 @@ export default function AdminReportsPage() {
           {r.status === 'FAILED' && (
             <button
               onClick={() => handleRetry(r)}
-              className="p-1.5 rounded-lg border border-rose-500/30 text-rose-400 hover:bg-rose-500/20 text-xs cursor-pointer"
+              className="p-1.5 rounded-lg border border-amber-500/30 text-amber-400 hover:bg-amber-500/20 text-xs cursor-pointer"
               title="Retry PDF generation task"
             >
               <RotateCcw size={13} />
@@ -174,7 +174,7 @@ export default function AdminReportsPage() {
           )}
           <button
             onClick={() => handleDelete(r)}
-            className="p-1.5 rounded-lg border border-white/[0.08] hover:bg-rose-500/20 text-slate-500 hover:text-rose-400 text-xs cursor-pointer transition-colors"
+            className="p-1.5 rounded-lg border border-white/[0.08] hover:bg-amber-500/20 text-slate-500 hover:text-amber-400 text-xs cursor-pointer transition-colors"
             title="Delete report entry"
           >
             <Trash2 size={13} />
@@ -189,7 +189,7 @@ export default function AdminReportsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-5 border-white/[0.08]">
         <div>
           <h1 className="text-2xl font-black tracking-tight flex items-center gap-2.5">
-            <FileText className="text-rose-500" size={24} /> Generated Reports Archive
+            <FileText className="text-amber-500" size={24} /> Generated Reports Archive
           </h1>
           <p className="text-xs text-slate-500 font-medium mt-1">
             Audit compiled client PDF reports, review compilation failures, and re-trigger PDF generator tasks.
@@ -204,13 +204,13 @@ export default function AdminReportsPage() {
               : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
           }`}
         >
-          <RefreshCw size={13} className={isLoading ? 'animate-spin text-rose-500' : ''} />
+          <RefreshCw size={13} className={isLoading ? 'animate-spin text-amber-500' : ''} />
           <span>Refresh Archive</span>
         </button>
       </div>
 
       {errorMsg && (
-        <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs font-semibold">
+        <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold">
           {errorMsg}
         </div>
       )}

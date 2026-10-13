@@ -41,18 +41,39 @@ class InfluencerViewSet(viewsets.ModelViewSet):
         influencer = serializer.save()
         
         response_serializer = InfluencerSerializer(influencer, context={'request': request})
-        # Check if scraping is in progress
-        is_pending = influencer.global_influencer and influencer.global_influencer.scrape_in_progress
-        status_code = status.HTTP_202_ACCEPTED if is_pending else status.HTTP_201_CREATED
+        global_inf = influencer.global_influencer
+        is_pending = bool(global_inf and global_inf.scrape_in_progress)
+        
+        is_stale = False
+        age_display = ""
+        stale_message = ""
+        refresh_queued = False
+
+        if global_inf:
+            is_stale = global_inf.is_data_stale
+            age_display = global_inf.age_display
+            if is_stale:
+                stale_message = (
+                    f"The current details for {influencer.display_name} are {age_display}. "
+                    f"A background task is running to refresh comments, sentiment, and Senti score. "
+                    f"You can proceed with the current details in the meantime."
+                )
+                refresh_queued = True
+
+        status_code = status.HTTP_202_ACCEPTED if is_pending and not influencer.senti_score else status.HTTP_201_CREATED
         message = (
             "Creator profiling queued. Polling data from social platforms..."
-            if is_pending
+            if (is_pending and not influencer.senti_score)
             else "Influencer profile successfully created."
         )
         return Response({
             "message": message,
             "influencer": response_serializer.data,
-            "status": "processing" if is_pending else "completed"
+            "status": "processing" if (is_pending and not influencer.senti_score) else "completed",
+            "is_stale": is_stale,
+            "age_display": age_display,
+            "stale_message": stale_message,
+            "refresh_queued": refresh_queued,
         }, status=status_code)
 
     @action(detail=False, methods=['get'], url_path='search')
@@ -89,9 +110,10 @@ class InfluencerViewSet(viewsets.ModelViewSet):
     def add_from_catalog(self, request):
         """
         Add an existing influencer from the Global Catalog to the user's workspace.
-        Enforces 24-hour freshness logic:
+        Enforces configured staleness logic:
         - Serves cached data immediately so user never waits.
-        - If data > 24 hours old, dispatches background refresh task.
+        - If data is older than configured threshold, dispatches background refresh task
+          and returns staleness metadata for UI toast notification.
         """
         from apps.influencers.models import GlobalInfluencer, WorkspaceInfluencer
         from apps.influencers.serializers import AddFromCatalogSerializer
@@ -127,26 +149,54 @@ class InfluencerViewSet(viewsets.ModelViewSet):
             }
         )
 
-        # Freshness note: To conserve API credits, adding from catalog serves the existing
-        # benchmarked profile without auto-refreshing. Freshness sync is triggered
-        # strictly when the user clicks 'Recalculate Senti Score'.
+        # Freshness check against dynamic threshold
+        is_stale = global_inf.is_data_stale
+        age_display = global_inf.age_display
+        refresh_queued = False
+        stale_message = ""
+
+        if is_stale:
+            stale_message = (
+                f"The current details for {global_inf.display_name} are {age_display}. "
+                f"A background update has been started to refresh comments, sentiment, and Senti score. "
+                f"You can proceed with the current details in the meantime."
+            )
+            if not global_inf.scrape_in_progress:
+                global_inf.scrape_in_progress = True
+                global_inf.save(update_fields=['scrape_in_progress'])
+                from tasks.influencer_tasks import refresh_global_influencer_task
+                refresh_global_influencer_task.delay(global_inf.id)
+                refresh_queued = True
 
         resp_serializer = InfluencerSerializer(influencer, context={'request': request})
         return Response({
             "message": "Influencer successfully added from database.",
             "data_freshness": global_inf.data_freshness,
+            "is_stale": is_stale,
+            "age_display": age_display,
+            "refresh_queued": refresh_queued,
+            "stale_message": stale_message,
             "influencer": resp_serializer.data,
         }, status=status.HTTP_200_OK)
 
     def perform_update(self, serializer):
-        # Only re-fetch if social handles were actually modified
         old_instance = self.get_object()
         old_handles = (old_instance.ig_handle, old_instance.tiktok_handle, old_instance.x_handle)
         instance = serializer.save()
+        # Ensure clean handles on update
+        instance.clean_handles()
+        instance.last_fetch_error = None
+        instance.consecutive_fetch_failures = 0
+        instance.save(update_fields=['ig_handle', 'tiktok_handle', 'x_handle', 'last_fetch_error', 'consecutive_fetch_failures'])
+
         new_handles = (instance.ig_handle, instance.tiktok_handle, instance.x_handle)
 
         if old_handles != new_handles:
             if instance.global_influencer_id:
+                gi = instance.global_influencer
+                gi.last_fetch_error = None
+                gi.consecutive_fetch_failures = 0
+                gi.save(update_fields=['last_fetch_error', 'consecutive_fetch_failures'])
                 from tasks.influencer_tasks import refresh_global_influencer_task
                 refresh_global_influencer_task.delay(instance.global_influencer_id)
             else:

@@ -98,7 +98,7 @@ function AdminAcceptInviteContent() {
         </div>
 
         {errorMsg && (
-          <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-lg flex items-center gap-2 text-red-400 text-xs">
+          <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-lg flex items-center gap-2 text-amber-300 text-xs">
             <AlertCircle size={16} className="shrink-0" />
             <span>{errorMsg}</span>
           </div>

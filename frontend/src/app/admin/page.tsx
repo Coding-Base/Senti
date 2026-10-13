@@ -68,7 +68,7 @@ export default function AdminDashboardPage() {
         <div>
           <div className="flex items-center gap-3">
             <h1 className="text-2xl font-black tracking-tight">Platform Command Center</h1>
-            <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-rose-500/15 text-rose-400 border border-rose-500/30">
+            <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30">
               {role.replace('_', ' ')} PRIVILEGES
             </span>
           </div>
@@ -87,14 +87,14 @@ export default function AdminDashboardPage() {
                 : 'bg-white border-slate-200 hover:bg-slate-100 text-slate-700'
             }`}
           >
-            <RefreshCw size={14} className={isLoading ? 'animate-spin text-rose-500' : ''} />
+            <RefreshCw size={14} className={isLoading ? 'animate-spin text-amber-500' : ''} />
             <span>Sync Telemetry</span>
           </button>
         </div>
       </div>
 
       {errorMsg && (
-        <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs font-semibold">
+        <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold">
           {errorMsg}
         </div>
       )}
@@ -143,7 +143,7 @@ export default function AdminDashboardPage() {
           value={kpis?.error_posts ?? '0'}
           subtitle="Posts with 5+ failures"
           icon={AlertTriangle}
-          accentColor="rose"
+          accentColor="amber"
         />
       </div>
 
@@ -168,8 +168,8 @@ export default function AdminDashboardPage() {
               <span className="flex items-center gap-1.5 text-amber-400">
                 <span className="w-2.5 h-2.5 rounded-full bg-amber-400" /> Success
               </span>
-              <span className="flex items-center gap-1.5 text-rose-500">
-                <span className="w-2.5 h-2.5 rounded-full bg-rose-500" /> Failed
+              <span className="flex items-center gap-1.5 text-slate-400">
+                <span className="w-2.5 h-2.5 rounded-full bg-slate-500" /> Failed
               </span>
             </div>
           </div>
@@ -183,8 +183,8 @@ export default function AdminDashboardPage() {
                     <stop offset="95%" stopColor="#F59E0B" stopOpacity={0.0} />
                   </linearGradient>
                   <linearGradient id="failGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#E11D48" stopOpacity={0.4} />
-                    <stop offset="95%" stopColor="#E11D48" stopOpacity={0.0} />
+                    <stop offset="5%" stopColor="#64748B" stopOpacity={0.4} />
+                    <stop offset="95%" stopColor="#64748B" stopOpacity={0.0} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke={isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)'} />
@@ -200,7 +200,7 @@ export default function AdminDashboardPage() {
                   }}
                 />
                 <Area type="monotone" dataKey="success" stroke="#F59E0B" strokeWidth={2} fillOpacity={1} fill="url(#successGrad)" name="Successful Jobs" />
-                <Area type="monotone" dataKey="failed" stroke="#E11D48" strokeWidth={2} fillOpacity={1} fill="url(#failGrad)" name="Failed Jobs" />
+                <Area type="monotone" dataKey="failed" stroke="#64748B" strokeWidth={2} fillOpacity={1} fill="url(#failGrad)" name="Failed Jobs" />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -215,7 +215,7 @@ export default function AdminDashboardPage() {
           <div>
             <div className="flex items-center justify-between pb-3 border-b border-white/[0.06]">
               <span className="text-xs font-black uppercase tracking-wider">Queue Health</span>
-              <Link href="/admin/system" className="text-[10px] text-rose-500 font-extrabold hover:underline flex items-center gap-1">
+              <Link href="/admin/system" className="text-[10px] text-amber-400 font-extrabold hover:underline flex items-center gap-1">
                 Deep Health <ExternalLink size={10} />
               </Link>
             </div>
@@ -235,7 +235,7 @@ export default function AdminDashboardPage() {
 
               <div className="flex items-center justify-between text-xs">
                 <span className="text-slate-400 font-medium">Posts in Error Queue</span>
-                <span className={`font-mono font-bold ${kpis?.error_posts ? 'text-rose-400' : 'text-slate-400'}`}>
+                <span className={`font-mono font-bold ${kpis?.error_posts ? 'text-amber-400' : 'text-slate-400'}`}>
                   {kpis?.error_posts ?? 0}
                 </span>
               </div>
@@ -255,7 +255,7 @@ export default function AdminDashboardPage() {
           <div className="pt-4 border-t border-white/[0.06] mt-4">
             <Link
               href="/admin/system/error-queue"
-              className="w-full py-2.5 px-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-400 text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors"
+              className="w-full py-2.5 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-400 text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors"
             >
               <AlertTriangle size={13} />
               Inspect Error Queue ({kpis?.error_posts ?? 0})
@@ -273,7 +273,7 @@ export default function AdminDashboardPage() {
           }`}
         >
           <div className="flex items-center justify-between pb-3 border-b border-white/[0.06] mb-3">
-            <span className="text-xs font-black uppercase tracking-wider text-rose-400 flex items-center gap-1.5">
+            <span className="text-xs font-black uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
               <XCircle size={14} /> Recent Scraper Failures
             </span>
             <Link href="/admin/system/scraper-jobs" className="text-[10px] text-slate-400 hover:text-white font-bold">
@@ -299,7 +299,7 @@ export default function AdminDashboardPage() {
                       </span>
                       <span className="font-bold truncate">{job.entity_type} #{job.entity_id}</span>
                     </div>
-                    <p className="text-[10px] text-rose-400 truncate mt-1" title={job.error_message}>
+                    <p className="text-[10px] text-amber-400 truncate mt-1" title={job.error_message}>
                       {job.error_message || 'Unknown network error'}
                     </p>
                   </div>

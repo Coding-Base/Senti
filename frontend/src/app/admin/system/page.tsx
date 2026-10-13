@@ -61,7 +61,7 @@ export default function AdminSystemHealthPage() {
         };
       default:
         return {
-          classes: 'bg-rose-500/15 text-rose-400 border-rose-500/30',
+          classes: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
           icon: XCircle,
           label: 'Outage / Critical',
         };
@@ -74,7 +74,7 @@ export default function AdminSystemHealthPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-5 border-white/[0.08]">
         <div>
           <h1 className="text-2xl font-black tracking-tight flex items-center gap-2.5">
-            <Activity className="text-rose-500" size={24} /> Infrastructure & Service Telemetry
+            <Activity className="text-amber-500" size={24} /> Infrastructure & Service Telemetry
           </h1>
           <p className="text-xs text-slate-500 font-medium mt-1">
             Real-time heartbeat monitoring for PostgreSQL, Redis caching cluster, and Celery asynchronous queues.
@@ -89,13 +89,13 @@ export default function AdminSystemHealthPage() {
               : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
           }`}
         >
-          <RefreshCw size={13} className={isLoading ? 'animate-spin text-rose-500' : ''} />
+          <RefreshCw size={13} className={isLoading ? 'animate-spin text-amber-500' : ''} />
           <span>Ping Services</span>
         </button>
       </div>
 
       {errorMsg && (
-        <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs font-semibold">
+        <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold">
           {errorMsg}
         </div>
       )}
@@ -139,7 +139,7 @@ export default function AdminSystemHealthPage() {
                 <span className="font-mono text-slate-300">{health?.database?.host || 'sentimentri_db:5432'}</span>
               </div>
               {health?.database?.error && (
-                <div className="p-2 rounded bg-rose-500/10 text-rose-400 text-[10px] font-mono mt-2">
+                <div className="p-2 rounded bg-amber-500/10 text-amber-300 text-[10px] font-mono mt-2">
                   {health.database.error}
                 </div>
               )}
@@ -161,7 +161,7 @@ export default function AdminSystemHealthPage() {
           <div>
             <div className="flex items-center justify-between pb-3 border-b border-white/[0.06] mb-4">
               <div className="flex items-center gap-2">
-                <Zap size={18} className="text-rose-400" />
+                <Zap size={18} className="text-indigo-400" />
                 <span className="text-xs font-black uppercase tracking-wider">Redis Broker</span>
               </div>
               {(() => {
@@ -189,7 +189,7 @@ export default function AdminSystemHealthPage() {
                 <span className="font-mono text-slate-300 truncate max-w-[140px]">{health?.redis?.url || 'redis:6379/0'}</span>
               </div>
               {health?.redis?.error && (
-                <div className="p-2 rounded bg-rose-500/10 text-rose-400 text-[10px] font-mono mt-2">
+                <div className="p-2 rounded bg-amber-500/10 text-amber-300 text-[10px] font-mono mt-2">
                   {health.redis.error}
                 </div>
               )}
@@ -281,7 +281,7 @@ export default function AdminSystemHealthPage() {
             >
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <span className="font-mono text-xs font-black text-rose-400 uppercase">Q: {q.name}</span>
+                  <span className="font-mono text-xs font-black text-amber-400 uppercase">Q: {q.name}</span>
                   <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                 </div>
                 <p className="text-[10px] text-slate-500 leading-tight">{q.desc}</p>

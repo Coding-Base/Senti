@@ -16,7 +16,7 @@ interface StatCardProps {
     total: number;
     label?: string;
   };
-  accentColor?: 'rose' | 'amber' | 'emerald' | 'blue' | 'purple';
+  accentColor?: 'rose' | 'amber' | 'emerald' | 'blue' | 'purple' | 'indigo';
   onClick?: () => void;
 }
 
@@ -28,7 +28,7 @@ export const StatCard: React.FC<StatCardProps> = ({
   trend,
   trendDirection = 'neutral',
   progress,
-  accentColor = 'rose',
+  accentColor = 'amber',
   onClick,
 }) => {
   const { theme } = useAdminThemeStore();
@@ -37,10 +37,11 @@ export const StatCard: React.FC<StatCardProps> = ({
   const getColorClasses = () => {
     switch (accentColor) {
       case 'rose':
+      case 'amber':
         return {
-          iconBg: isDark ? 'bg-rose-500/10 text-rose-400 border-rose-500/25' : 'bg-rose-50 text-rose-600 border-rose-200',
-          hoverBorder: 'hover:border-rose-500/40',
-          progressFill: 'bg-gradient-to-r from-rose-500 to-amber-500',
+          iconBg: isDark ? 'bg-amber-500/10 text-amber-400 border-amber-500/25' : 'bg-amber-50 text-amber-600 border-amber-200',
+          hoverBorder: 'hover:border-amber-500/40',
+          progressFill: 'bg-gradient-to-r from-amber-500 to-amber-600',
         };
       case 'amber':
         return {

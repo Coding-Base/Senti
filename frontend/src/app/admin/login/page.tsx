@@ -40,14 +40,14 @@ export default function AdminLoginPage() {
   return (
     <div className="min-h-screen bg-[#07080C] flex flex-col justify-center items-center p-6 relative overflow-hidden font-sans">
       {/* Ambient background glow */}
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[650px] h-[650px] bg-rose-600/10 rounded-full blur-[140px] pointer-events-none" />
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[650px] h-[650px] bg-amber-500/10 rounded-full blur-[140px] pointer-events-none" />
 
       {/* Main Login Card */}
       <div className="w-full max-w-[420px] bg-[#0E1017]/90 backdrop-blur-2xl border border-white/[0.08] rounded-3xl p-8 shadow-2xl relative z-10 space-y-6">
         {/* Header */}
         <div className="flex flex-col items-center text-center space-y-2">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-rose-600 to-amber-500 flex items-center justify-center shadow-lg shadow-rose-600/30">
-            <Flame className="text-white fill-white/20" size={24} />
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-500 to-amber-600 flex items-center justify-center shadow-lg shadow-amber-500/25">
+            <Flame className="text-slate-900 fill-slate-900/20" size={24} />
           </div>
           <div className="space-y-1 pt-2">
             <h1 className="text-2xl font-black text-white tracking-tight">Admin Operations</h1>
@@ -59,7 +59,7 @@ export default function AdminLoginPage() {
 
         {/* Error notification */}
         {errorMsg && (
-          <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-400 text-xs font-semibold leading-relaxed">
+          <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-300 text-xs font-semibold leading-relaxed">
             {errorMsg}
           </div>
         )}
@@ -76,7 +76,7 @@ export default function AdminLoginPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="admin@sentimentri.com"
-              className="w-full bg-[#141722] border border-white/[0.08] text-white text-xs rounded-xl px-4 py-3 focus:outline-none focus:border-rose-500 transition-colors placeholder-slate-500"
+              className="w-full bg-[#141722] border border-white/[0.08] text-white text-xs rounded-xl px-4 py-3 focus:outline-none focus:border-amber-500 transition-colors placeholder-slate-500"
             />
           </div>
 
@@ -93,7 +93,7 @@ export default function AdminLoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••••••"
-                className="w-full bg-[#141722] border border-white/[0.08] text-white text-xs rounded-xl px-4 py-3 pr-10 focus:outline-none focus:border-rose-500 transition-colors placeholder-slate-500 font-mono"
+                className="w-full bg-[#141722] border border-white/[0.08] text-white text-xs rounded-xl px-4 py-3 pr-10 focus:outline-none focus:border-amber-500 transition-colors placeholder-slate-500 font-mono"
               />
               <button
                 type="button"
@@ -108,7 +108,7 @@ export default function AdminLoginPage() {
           <button
             type="submit"
             disabled={isLoading}
-            className="w-full mt-2 py-3 bg-gradient-to-r from-rose-600 to-amber-600 hover:from-rose-500 hover:to-amber-500 text-white font-extrabold text-xs rounded-xl shadow-lg shadow-rose-600/25 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+            className="w-full mt-2 py-3 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-white font-extrabold text-xs rounded-xl shadow-lg shadow-amber-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
           >
             {isLoading ? (
               <span className="flex items-center gap-2">
@@ -130,7 +130,7 @@ export default function AdminLoginPage() {
           <div>
             <span className="text-xs text-slate-500">
               Have an authorization key?{' '}
-              <Link href="/admin/register" className="text-rose-400 font-bold hover:underline">
+              <Link href="/admin/register" className="text-amber-400 font-bold hover:underline">
                 Register Admin Account
               </Link>
             </span>

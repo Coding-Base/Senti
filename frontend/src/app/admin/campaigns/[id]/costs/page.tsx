@@ -65,7 +65,7 @@ export default function CampaignPipelineCostPage() {
         >
           <ArrowLeft size={14} /> Back to Campaigns
         </Link>
-        <div className="p-4 bg-rose-500/10 border border-rose-500/30 text-rose-400 rounded-xl text-xs font-semibold">
+        <div className="p-4 bg-amber-500/10 border border-amber-500/30 text-amber-300 rounded-xl text-xs font-semibold">
           {errorMsg || 'Campaign financial data unavailable.'}
         </div>
       </div>

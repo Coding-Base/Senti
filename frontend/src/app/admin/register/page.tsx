@@ -60,13 +60,13 @@ export default function AdminRegisterPage() {
   return (
     <div className="min-h-screen bg-[#07080C] flex flex-col justify-center items-center p-6 relative overflow-hidden font-sans">
       {/* Background ambient glow */}
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[700px] bg-rose-600/10 rounded-full blur-[140px] pointer-events-none" />
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[700px] bg-amber-500/10 rounded-full blur-[140px] pointer-events-none" />
 
       {/* Main Container Card */}
       <div className="w-full max-w-[440px] bg-[#0E1017]/90 backdrop-blur-2xl border border-white/[0.08] rounded-3xl p-8 shadow-2xl relative z-10 space-y-6">
         {/* Header */}
         <div className="flex flex-col items-center text-center space-y-2">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-rose-600 to-amber-500 flex items-center justify-center shadow-lg shadow-rose-600/30">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-500 to-amber-600 flex items-center justify-center shadow-lg shadow-amber-500/30">
             <Flame className="text-white fill-white/20" size={24} />
           </div>
           <div className="space-y-1 pt-2">
@@ -79,7 +79,7 @@ export default function AdminRegisterPage() {
 
         {/* Error notification banner */}
         {errorMsg && (
-          <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-400 text-xs font-semibold leading-relaxed">
+          <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-300 text-xs font-semibold leading-relaxed">
             {errorMsg}
           </div>
         )}
@@ -96,7 +96,7 @@ export default function AdminRegisterPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="admin@sentimentri.com"
-              className="w-full bg-[#141722] border border-white/[0.08] text-white text-xs rounded-xl px-4 py-3 focus:outline-none focus:border-rose-500 transition-colors placeholder-slate-500"
+              className="w-full bg-[#141722] border border-white/[0.08] text-white text-xs rounded-xl px-4 py-3 focus:outline-none focus:border-amber-500 transition-colors placeholder-slate-500"
             />
           </div>
 
@@ -111,7 +111,7 @@ export default function AdminRegisterPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="At least 8 characters"
-                className="w-full bg-[#141722] border border-white/[0.08] text-white text-xs rounded-xl px-4 py-3 pr-10 focus:outline-none focus:border-rose-500 transition-colors placeholder-slate-500 font-mono"
+                className="w-full bg-[#141722] border border-white/[0.08] text-white text-xs rounded-xl px-4 py-3 pr-10 focus:outline-none focus:border-amber-500 transition-colors placeholder-slate-500 font-mono"
               />
               <button
                 type="button"
@@ -133,7 +133,7 @@ export default function AdminRegisterPage() {
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder="Re-type password"
-              className="w-full bg-[#141722] border border-white/[0.08] text-white text-xs rounded-xl px-4 py-3 focus:outline-none focus:border-rose-500 transition-colors placeholder-slate-500 font-mono"
+              className="w-full bg-[#141722] border border-white/[0.08] text-white text-xs rounded-xl px-4 py-3 focus:outline-none focus:border-amber-500 transition-colors placeholder-slate-500 font-mono"
             />
           </div>
 
@@ -160,11 +160,11 @@ export default function AdminRegisterPage() {
           <button
             type="submit"
             disabled={isLoading}
-            className="w-full mt-2 py-3 bg-gradient-to-r from-rose-600 to-amber-600 hover:from-rose-500 hover:to-amber-500 text-white font-extrabold text-xs rounded-xl shadow-lg shadow-rose-600/25 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+            className="w-full mt-2 py-3 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black text-xs rounded-xl shadow-lg shadow-amber-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
           >
             {isLoading ? (
               <span className="flex items-center gap-2">
-                <svg className="animate-spin h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">
+                <svg className="animate-spin h-4 w-4 text-slate-950" fill="none" viewBox="0 0 24 24">
                   <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                   <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
                 </svg>
@@ -181,7 +181,7 @@ export default function AdminRegisterPage() {
         <div className="text-center pt-2 border-t border-white/[0.04]">
           <span className="text-xs text-slate-500">
             Already have an administrative account?{' '}
-            <Link href="/admin/login" className="text-rose-400 font-bold hover:underline">
+            <Link href="/admin/login" className="text-amber-400 font-bold hover:underline">
               Sign in
             </Link>
           </span>

@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/Button';
 import { useAuthStore } from '@/stores/authStore';
 import { api, BASE_URL } from '@/lib/api';
 import { Influencer } from '@/lib/types';
+import { useToastStore } from '@/stores/toastStore';
 
 export default function InfluencersRoster() {
   const { activeWorkspace } = useAuthStore();
@@ -140,8 +141,18 @@ export default function InfluencersRoster() {
         workspace_id: activeWorkspace.id,
       });
 
-      if (resp.data_freshness === 'stale') {
-        setNoticeMsg(`Added ${creator.display_name}! Cached data loaded instantly; fresh 24h metrics updating in background.`);
+      if (resp?.is_stale || resp?.data_freshness === 'stale') {
+        const toastMsg =
+          resp.stale_message ||
+          `Current details for ${creator.display_name} are ${resp.age_display || creator.age_display || 'older than threshold'}. A background update is running to refresh comments, sentiment, and Senti score. You can proceed with the current details in the meantime.`;
+        useToastStore.getState().addToast(toastMsg, 'info', 7000);
+        setNoticeMsg(toastMsg);
+      } else {
+        useToastStore.getState().addToast(
+          `Added ${creator.display_name} to your workspace with up-to-date data!`,
+          'success',
+          4000
+        );
       }
 
       setIsModalOpen(false);
@@ -150,6 +161,11 @@ export default function InfluencersRoster() {
       await loadInfluencers();
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to add creator from database.');
+      useToastStore.getState().addToast(
+        err.message || 'Failed to add creator from database.',
+        'error',
+        5000
+      );
     } finally {
       setAddingCatalogId(null);
     }
@@ -205,8 +221,19 @@ export default function InfluencersRoster() {
         x_url: xUrl.trim()
       });
 
-      if (resp.status === 'processing') {
-        setNoticeMsg("Creator profiling queued in background! Data will appear shortly.");
+      if (resp?.is_stale && resp?.stale_message) {
+        useToastStore.getState().addToast(resp.stale_message, 'info', 7000);
+        setNoticeMsg(resp.stale_message);
+      } else if (resp?.status === 'processing') {
+        const procMsg = "Creator profiling queued in background! Data will appear shortly.";
+        useToastStore.getState().addToast(procMsg, 'info', 5000);
+        setNoticeMsg(procMsg);
+      } else {
+        useToastStore.getState().addToast(
+          `Creator ${displayName || 'profile'} successfully onboarded!`,
+          'success',
+          4000
+        );
       }
 
       setIgUrl('');
@@ -655,6 +682,17 @@ export default function InfluencersRoster() {
                         <span className="text-[10px] bg-brand-bg border border-brand-border px-1.5 py-0.5 rounded text-brand-muted font-bold">
                           {creator.senti_score} Senti
                         </span>
+                        {creator.age_display && (
+                          <span
+                            className={`text-[9px] px-1.5 py-0.5 rounded font-mono font-semibold ${
+                              creator.is_data_stale
+                                ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
+                                : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                            }`}
+                          >
+                            {creator.age_display}
+                          </span>
+                        )}
                       </div>
                       <div className="text-[10px] text-brand-muted truncate flex items-center gap-2">
                         {creator.ig_handle && <span>IG: @{creator.ig_handle}</span>}

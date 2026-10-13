@@ -96,7 +96,7 @@ export default function AdminCampaignsPage() {
       case 'APPROVED':
         return 'bg-blue-500/15 text-blue-400 border-blue-500/30';
       case 'STOPPED':
-        return 'bg-rose-500/15 text-rose-400 border-rose-500/30';
+        return 'bg-amber-600/15 text-amber-500 border-amber-600/30';
       case 'COMPLETED':
         return 'bg-slate-500/15 text-slate-300 border-slate-500/30';
       default:
@@ -152,7 +152,7 @@ export default function AdminCampaignsPage() {
           <span>{c.tracked_posts_count}</span>
           {c.error_posts_count > 0 && (
             <span
-              className="text-[10px] px-1 rounded bg-rose-500/20 text-rose-400 font-extrabold"
+              className="text-[10px] px-1 rounded bg-amber-500/20 text-amber-400 font-extrabold"
               title={`${c.error_posts_count} posts have consecutive fetch errors`}
             >
               ⚠️ {c.error_posts_count}
@@ -170,7 +170,7 @@ export default function AdminCampaignsPage() {
           {c.status === 'ACTIVE' ? (
             <button
               onClick={() => handleForceStop(c)}
-              className="px-2.5 py-1 rounded-lg border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors"
+              className="px-2.5 py-1 rounded-lg border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors"
               title="Pause campaign and suspend Celery post polling"
             >
               <Square size={11} /> Force Stop
@@ -194,7 +194,7 @@ export default function AdminCampaignsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-5 border-white/[0.08]">
         <div>
           <h1 className="text-2xl font-black tracking-tight flex items-center gap-2.5">
-            <Layers className="text-rose-500" size={24} /> Campaign Operations & Tracking
+            <Layers className="text-amber-400" size={24} /> Campaign Operations & Tracking
           </h1>
           <p className="text-xs text-slate-500 font-medium mt-1">
             Global campaign oversight, budget allocations, and scraper polling lifecycle control.
@@ -209,13 +209,13 @@ export default function AdminCampaignsPage() {
               : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
           }`}
         >
-          <RefreshCw size={13} className={isLoading ? 'animate-spin text-rose-500' : ''} />
+          <RefreshCw size={13} className={isLoading ? 'animate-spin text-amber-500' : ''} />
           <span>Refresh Campaigns</span>
         </button>
       </div>
 
       {errorMsg && (
-        <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs font-semibold">
+        <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold">
           {errorMsg}
         </div>
       )}

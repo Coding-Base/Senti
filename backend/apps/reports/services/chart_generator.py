@@ -463,7 +463,7 @@ class ChartGenerator:
         return b64
 
     @classmethod
-    def generate_budget_breakdown_chart(cls, influencer_fees, theme='DARK'):
+    def generate_budget_breakdown_chart(cls, influencer_fees, theme='DARK', currency='NGN'):
         """
         Generate a pie chart showing budget allocation across influencers.
         """
@@ -493,8 +493,16 @@ class ChartGenerator:
         except Exception:
             cmap = plt.get_cmap('tab10')
         colors = [cmap(i % 10) for i in range(len(data))]
-        
-        labels = [f"{n}\n${f:,.0f} ({f/total_fee*100:.1f}%)" for n, f in zip(names, fees)]
+
+        currency_symbols = {
+            'NGN': '₦',
+            'USD': '$',
+            'GBP': '£',
+            'EUR': '€',
+            'ZAR': 'R',
+        }
+        curr_sym = currency_symbols.get((currency or 'NGN').upper(), currency or '₦')
+        labels = [f"{n}\n{curr_sym}{f:,.0f} ({f/total_fee*100:.1f}%)" for n, f in zip(names, fees)]
         
         wedges, texts = ax.pie(
             fees, colors=colors, startangle=140,

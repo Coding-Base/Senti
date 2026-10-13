@@ -28,6 +28,8 @@ from apps.admin_panel.views import (
     TestApiKeysView,
     CampaignPipelineCostsOverviewView,
     CampaignPipelineCostDetailView,
+    CeleryMetricsView,
+    DjangoPerformanceMetricsView,
 )
 
 router = DefaultRouter()
@@ -60,6 +62,8 @@ urlpatterns = [
     path('system/db-stats/', DatabaseStatsView.as_view(), name='admin-db-stats'),
     path('system/api-spend/', ApiSpendView.as_view(), name='admin-api-spend'),
     path('system/test-keys/', TestApiKeysView.as_view(), name='admin-test-keys'),
+    path('system/celery-metrics/', CeleryMetricsView.as_view(), name='admin-celery-metrics'),
+    path('system/performance/', DjangoPerformanceMetricsView.as_view(), name='admin-performance'),
 
     # Campaign Pipeline Lifecycle Accounting
     path('campaigns/pipeline-costs/', CampaignPipelineCostsOverviewView.as_view(), name='admin-campaigns-pipeline-costs'),

@@ -439,7 +439,7 @@ class PDFReportGenerator:
             'brand_name': campaign.brand.name if campaign.brand else 'General Brand',
             'goal': campaign.goal or 'Brand Awareness',
             'budget': float(campaign.budget or 0.0),
-            'currency': campaign.currency or 'USD',
+            'currency': campaign.currency or 'NGN',
             'total_posts': total_posts,
             'total_views': total_views,
             'total_engagement': total_engagement,
@@ -909,7 +909,11 @@ class PDFReportGenerator:
                     'name': ci.influencer.display_name,
                     'fee': ci.fee
                 })
-            charts['budget_breakdown'] = ChartGenerator.generate_budget_breakdown_chart(influencer_fees, theme=prop_theme)
+            charts['budget_breakdown'] = ChartGenerator.generate_budget_breakdown_chart(
+                influencer_fees,
+                theme=prop_theme,
+                currency=campaign.currency or 'NGN'
+            )
             
             # 2. Creator Ranking Chart
             creators_data = []

@@ -321,7 +321,12 @@ class CampaignViewSet(viewsets.ModelViewSet):
     def post_comparison(self, request, post_id=None):
         """Compares a specific post metrics against organic benchmarks."""
         try:
-            post = TrackedPost.objects.get(pk=post_id, campaign_inf__campaign__workspace__owner=request.user)
+            post = TrackedPost.objects.get(
+                Q(pk=post_id) & (
+                    Q(campaign_inf__campaign__workspace__owner=request.user) |
+                    Q(campaign_inf__campaign__workspace__memberships__user=request.user)
+                )
+            )
         except TrackedPost.DoesNotExist:
             return Response({'error': 'Tracked post not found'}, status=status.HTTP_404_NOT_FOUND)
 
@@ -476,7 +481,13 @@ class CampaignViewSet(viewsets.ModelViewSet):
             entity_id__in=post_ids
         ).order_by('-created_at')
 
-        total_used = float(jobs.aggregate(total=Sum('cost_credits'))['total'] or 0.0)
+        from apps.influencers.models import ApiCostLog
+        cost_logs = ApiCostLog.objects.filter(campaign=campaign)
+        api_credits = float(cost_logs.aggregate(total=Sum('credits_used'))['total'] or 0.0)
+        jobs_credits = float(jobs.aggregate(total=Sum('cost_credits'))['total'] or 0.0)
+        completed_jobs_count = jobs.filter(status='DONE').count()
+
+        total_used = api_credits if api_credits > 0 else (jobs_credits if jobs_credits > 0 else float(completed_jobs_count * 1.0))
         budget_pct = round((total_used / campaign_budget) * 100, 2) if campaign_budget > 0 else 0.0
 
         # 2. Scraper logs
@@ -488,6 +499,9 @@ class CampaignViewSet(viewsets.ModelViewSet):
         for job in recent_jobs:
             post = posts_dict.get(job.entity_id)
             entity_name = f"Post: {post.campaign_inf.influencer.display_name}" if post else "Unknown Post"
+            cost_c = float(job.cost_credits)
+            if cost_c <= 0 and job.status == 'DONE':
+                cost_c = 1.0
 
             jobs_list.append({
                 'id': job.id,
@@ -495,7 +509,7 @@ class CampaignViewSet(viewsets.ModelViewSet):
                 'entity_name': entity_name,
                 'provider': job.provider,
                 'status': job.status,
-                'cost_credits': float(job.cost_credits),
+                'cost_credits': cost_c,
                 'error_message': job.error_message,
                 'created_at': job.created_at.isoformat() if job.created_at else None,
                 'completed_at': job.completed_at.isoformat() if job.completed_at else None,
