@@ -5,12 +5,14 @@ from rest_framework_simplejwt.views import (
     TokenRefreshView,
 )
 from apps.integrations import webhooks
+from apps.accounts.views import UserNotificationView
 
 api_patterns = [
     # Auth
     path('auth/token/', TokenObtainPairView.as_view(), name='token_obtain_pair'),
     path('auth/token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
     path('auth/', include('apps.accounts.urls')),
+    path('notifications/', UserNotificationView.as_view(), name='user_notifications'),
     # Apps
     path('influencers/', include('apps.influencers.urls')),
     path('campaigns/', include('apps.campaigns.urls')),

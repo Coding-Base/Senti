@@ -529,3 +529,150 @@ class BrandViewSet(viewsets.ModelViewSet):
         if workspace_id:
             qs = qs.filter(workspace_id=workspace_id)
         return qs
+
+
+from rest_framework.views import APIView
+
+class UserNotificationView(APIView):
+    """
+    Returns real dynamic in-app notifications aggregated from real workspace events:
+    - Generated reports (completed/failed)
+    - Live deliverable polling and comment ingestion (FetchJob)
+    - Campaign status transitions
+    - Creator Senti score recalculations
+    """
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def get(self, request):
+        from apps.reports.models import GeneratedReport
+        from apps.campaigns.models import Campaign, TrackedPost
+        from apps.influencers.models import FetchJob, WorkspaceInfluencer
+
+        user = request.user
+        workspace_ids = list(
+            Workspace.objects.filter(
+                Q(owner=user) | Q(memberships__user=user)
+            ).values_list('id', flat=True)
+        )
+
+        read_ids = set(request.session.get('read_notifications', []))
+        notifications = []
+
+        # 1. Real Reports
+        reports = GeneratedReport.objects.filter(
+            campaign__workspace_id__in=workspace_ids
+        ).select_related('campaign').order_by('-generated_at')[:10]
+
+        for r in reports:
+            campaign_name = r.campaign.name if r.campaign else 'Campaign'
+            notif_id = f"report-{r.id}-{r.status}"
+            is_completed = r.status == GeneratedReport.ReportStatus.COMPLETED
+            notifications.append({
+                'id': notif_id,
+                'title': f"{r.get_report_type_display()} {'Ready' if is_completed else r.status.capitalize()}",
+                'message': f"PDF report for '{campaign_name}' is compiled and available for client presentation." if is_completed else f"Report generation {r.status.lower()} for '{campaign_name}'.",
+                'created_at': r.generated_at.isoformat(),
+                'read': notif_id in read_ids,
+                'type': 'success' if is_completed else 'alert',
+                'url': f"/campaigns/{r.campaign_id}" if r.campaign_id else "/reports",
+            })
+
+        # 2. Real Deliverable Ingestions (FetchJob for tracked posts)
+        tracked_posts = TrackedPost.objects.filter(
+            campaign_inf__campaign__workspace_id__in=workspace_ids
+        ).values_list('id', flat=True)
+
+        if tracked_posts:
+            jobs = FetchJob.objects.filter(
+                entity_type='POST',
+                entity_id__in=list(tracked_posts[:50])
+            ).order_by('-created_at')[:10]
+
+            for job in jobs:
+                notif_id = f"fetch-{job.id}-{job.status}"
+                is_done = job.status == 'DONE'
+                notifications.append({
+                    'id': notif_id,
+                    'title': "Deliverable Comments Synced" if is_done else "Deliverable Sync Alert",
+                    'message': "Latest comments and sentiment metrics updated for tracked campaign post." if is_done else f"Failed to poll post comments ({job.error_message[:60] if job.error_message else 'Timeout'}).",
+                    'created_at': job.created_at.isoformat(),
+                    'read': notif_id in read_ids,
+                    'type': 'success' if is_done else 'alert',
+                    'url': "/campaigns",
+                })
+
+        # 3. Real Campaign Status Changes
+        campaigns = Campaign.objects.filter(
+            workspace_id__in=workspace_ids
+        ).order_by('-created_at')[:5]
+
+        for camp in campaigns:
+            notif_id = f"camp-{camp.id}-{camp.status}"
+            status_text = 'Active Monitoring' if camp.status == 'ACTIVE' else 'Paused' if camp.status in ('STOPPED', 'PAUSED') else 'Proposal Mode'
+            notifications.append({
+                'id': notif_id,
+                'title': f"Campaign {status_text}",
+                'message': f"'{camp.name}' is currently in {status_text.lower()} state.",
+                'created_at': camp.created_at.isoformat(),
+                'read': notif_id in read_ids,
+                'type': 'info',
+                'url': f"/campaigns/{camp.id}",
+            })
+
+        # 4. Real Influencer Senti Scores
+        ws_influencers = WorkspaceInfluencer.objects.filter(
+            workspace_id__in=workspace_ids
+        ).select_related('global_influencer').order_by('-added_at')[:5]
+
+        for wi in ws_influencers:
+            inf = wi.global_influencer
+            if inf and inf.senti_score:
+                notif_id = f"inf-{inf.id}-{inf.senti_score}"
+                notifications.append({
+                    'id': notif_id,
+                    'title': f"Senti Score: {inf.display_name}",
+                    'message': f"Resonance authenticity score calculated at {inf.senti_score}/100 across platforms.",
+                    'created_at': inf.updated_at.isoformat() if inf.updated_at else wi.added_at.isoformat(),
+                    'read': notif_id in read_ids,
+                    'type': 'info',
+                    'url': f"/influencers/{inf.id}",
+                })
+
+        # Sort all notifications by created_at descending
+        notifications.sort(key=lambda x: x['created_at'], reverse=True)
+        notifications = notifications[:20]
+
+        # Calculate relative time string
+        now = timezone.now()
+        for n in notifications:
+            dt = timezone.datetime.fromisoformat(n['created_at'])
+            diff = now - dt
+            seconds = int(diff.total_seconds())
+            if seconds < 60:
+                n['time'] = 'Just now'
+            elif seconds < 3600:
+                n['time'] = f"{seconds // 60}m ago"
+            elif seconds < 86400:
+                n['time'] = f"{seconds // 3600}h ago"
+            else:
+                n['time'] = f"{seconds // 86400}d ago"
+
+        unread_count = sum(1 for n in notifications if not n['read'])
+        return Response({
+            'unread_count': unread_count,
+            'results': notifications
+        })
+
+    def post(self, request):
+        """Mark notification(s) as read."""
+        notif_id = request.data.get('id')
+        read_ids = set(request.session.get('read_notifications', []))
+        if notif_id:
+            read_ids.add(str(notif_id))
+        else:
+            all_ids = request.data.get('all_ids', [])
+            for aid in all_ids:
+                read_ids.add(str(aid))
+        request.session['read_notifications'] = list(read_ids)
+        request.session.modified = True
+        return Response({'message': 'Notifications marked as read.', 'read_count': len(read_ids)})

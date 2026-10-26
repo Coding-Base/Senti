@@ -1,7 +1,7 @@
 import os
 from django.conf import settings
 from django.db.models import Q
-from django.http import HttpResponse, Http404
+from django.http import HttpResponse, Http404, FileResponse
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -100,13 +100,8 @@ class GeneratedReportViewSet(viewsets.ModelViewSet):
         if not os.path.exists(filepath) or os.path.isdir(filepath):
             raise Http404("Report file does not exist")
 
-        with open(filepath, 'rb') as f:
-            response = HttpResponse(f.read(), content_type='application/pdf')
-            # Check if it was HTML fallback
-            if filepath.endswith('.html'):
-                response['Content-Type'] = 'text/html'
-            response['Content-Disposition'] = f'attachment; filename="{os.path.basename(filepath)}"'
-            return response
+        content_type = 'text/html' if filepath.endswith('.html') else 'application/pdf'
+        return FileResponse(open(filepath, 'rb'), content_type=content_type, as_attachment=True, filename=os.path.basename(filepath))
 
     @action(detail=False, methods=['get', 'patch'], url_path='preview/(?P<campaign_id>[^/.]+)')
     def preview(self, request, campaign_id=None):

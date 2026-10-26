@@ -66,7 +66,7 @@ export default function AdminAuditLogsPage() {
       case 'RETRY':
         return 'bg-amber-500/15 text-amber-400 border-amber-500/30';
       case 'CONFIG_CHANGE':
-        return 'bg-purple-500/15 text-purple-400 border-purple-500/30';
+        return 'bg-zinc-100 text-zinc-900 border border-zinc-200 dark:bg-zinc-800 dark:text-zinc-100 dark:border-zinc-700';
       default:
         return 'bg-slate-500/15 text-slate-300 border-slate-500/30';
     }
@@ -125,7 +125,7 @@ export default function AdminAuditLogsPage() {
 
   return (
     <div className="space-y-6 font-sans">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-5 border-white/[0.08]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-5 border-slate-200 dark:border-white/[0.08]">
         <div>
           <h1 className="text-2xl font-black tracking-tight flex items-center gap-2.5">
             <ShieldCheck className="text-amber-400" size={24} /> Administrative Audit Trail
@@ -173,7 +173,7 @@ export default function AdminAuditLogsPage() {
             value={actionFilter}
             onChange={(e) => setActionFilter(e.target.value)}
             className={`text-xs rounded-xl px-2.5 py-1.5 border font-bold ${
-              isDark ? 'bg-[#141722] border-white/[0.08] text-slate-300' : 'bg-white border-slate-200 text-slate-700'
+              isDark ? 'bg-white dark:bg-[#141722] border-slate-200 dark:border-white/[0.08] text-slate-800 dark:text-slate-300' : 'bg-white border-slate-200 text-slate-700'
             }`}
           >
             <option value="ALL">All Actions</option>

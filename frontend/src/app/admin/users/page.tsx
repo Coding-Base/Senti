@@ -162,7 +162,7 @@ export default function AdminUsersPage() {
               u.admin_role === 'SUPER_ADMIN'
                 ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
                 : u.is_platform_admin
-                ? 'bg-purple-500/20 text-purple-400 border border-purple-500/30'
+                ? 'bg-zinc-100 text-zinc-900 border border-zinc-200 dark:bg-zinc-800 dark:text-zinc-100 dark:border-zinc-700'
                 : 'bg-slate-500/20 text-slate-400 border border-slate-500/30'
             }`}
           >
@@ -170,7 +170,7 @@ export default function AdminUsersPage() {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="font-bold text-xs text-white">{u.email}</span>
+              <span className="font-bold text-xs text-slate-900 dark:text-white">{u.email}</span>
               {u.admin_role === 'SUPER_ADMIN' && (
                 <span className="flex items-center gap-1 text-[10px] bg-amber-500/15 text-amber-400 border border-amber-500/30 px-1.5 py-0.2 rounded font-extrabold">
                   <Crown size={10} /> Super Admin
@@ -243,7 +243,7 @@ export default function AdminUsersPage() {
                 onChange={(e) => handleSetAdminRole(u, e.target.value as AdminRole)}
                 className={`text-[10px] font-bold rounded-lg px-2 py-1 border transition-colors cursor-pointer ${
                   isDark
-                    ? 'bg-[#141722] border-white/[0.08] text-slate-300'
+                    ? 'bg-white dark:bg-[#141722] border-slate-200 dark:border-white/[0.08] text-slate-800 dark:text-slate-300'
                     : 'bg-slate-100 border-slate-200 text-slate-700'
                 }`}
               >
@@ -259,7 +259,7 @@ export default function AdminUsersPage() {
                 className={`p-1.5 rounded-lg border text-xs font-bold transition-all cursor-pointer ${
                   u.is_active
                     ? 'hover:bg-amber-500/20 text-slate-400 hover:text-amber-400 border-white/[0.08]'
-                    : 'hover:bg-emerald-500/20 text-slate-400 hover:text-emerald-400 border-white/[0.08]'
+                    : isDark ? 'hover:bg-emerald-500/20 text-slate-400 hover:text-emerald-400 border-white/[0.08]' : 'hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 border-slate-200'
                 }`}
                 title={u.is_active ? 'Suspend User Account' : 'Reactivate User Account'}
               >
@@ -277,7 +277,7 @@ export default function AdminUsersPage() {
   return (
     <div className="space-y-6 font-sans">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-5 border-white/[0.08]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-5 border-slate-200 dark:border-white/[0.08]">
         <div>
           <h1 className="text-2xl font-black tracking-tight flex items-center gap-2.5">
             <Users className="text-amber-500" size={24} /> User Directory & Access Control
@@ -329,28 +329,28 @@ export default function AdminUsersPage() {
 
       {/* Pending Admin Invitations (Super Admin Only) */}
       {isSuperAdmin && invitations.length > 0 && (
-        <div className="bg-slate-900/60 border border-indigo-500/20 rounded-2xl p-5 space-y-3">
+        <div className="bg-white dark:bg-[#151e27] border border-slate-200 dark:border-white/[0.08] rounded-2xl p-5 space-y-3 shadow-xs">
           <div className="flex items-center gap-2">
-            <Clock size={16} className="text-indigo-400" />
-            <h2 className="text-sm font-bold text-white">
+            <Clock size={16} className="text-amber-500 dark:text-amber-400" />
+            <h2 className="text-sm font-bold text-slate-900 dark:text-white">
               Pending Administrator Invitations ({invitations.length})
             </h2>
           </div>
-          <div className="divide-y divide-white/[0.06]">
+          <div className="divide-y divide-slate-100 dark:divide-white/[0.06]">
             {invitations.map((inv) => (
               <div key={inv.id} className="py-2.5 flex items-center justify-between text-xs">
                 <div className="flex items-center gap-2">
-                  <Mail size={14} className="text-slate-500" />
-                  <span className="font-semibold text-white">{inv.email}</span>
-                  <span className="text-[10px] bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 px-2 py-0.5 rounded font-bold">
+                  <Mail size={14} className="text-slate-400" />
+                  <span className="font-semibold text-slate-800 dark:text-slate-200">{inv.email}</span>
+                  <span className="text-[10px] bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-400 dark:border-indigo-500/30 px-2 py-0.5 rounded font-bold">
                     {inv.admin_role}
                   </span>
                 </div>
                 <div className="flex items-center gap-3">
-                  <span className="text-[10px] text-slate-500">Sent by {inv.invited_by_email}</span>
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400">Sent by {inv.invited_by_email}</span>
                   <button
                     onClick={() => handleRevokeAdminInvite(inv.id)}
-                    className="text-amber-400 hover:underline text-xs"
+                    className="text-rose-600 dark:text-rose-400 hover:underline text-xs font-semibold cursor-pointer"
                   >
                     Revoke
                   </button>
@@ -376,7 +376,7 @@ export default function AdminUsersPage() {
         title="Invite Platform Administrator"
       >
         <form onSubmit={handleSendAdminInvite} className="space-y-4">
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-slate-600 dark:text-slate-400">
             Send an email invitation with a secure one-time authorization link. The invitee will set their password and receive the designated administrative permissions.
           </p>
 
@@ -421,7 +421,7 @@ export default function AdminUsersPage() {
             <Button
               type="submit"
               disabled={isSendingInvite || !inviteEmail}
-              className="bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold px-4 py-2 rounded-lg"
+              className="bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-100 text-xs font-semibold px-4 py-2 rounded-lg"
             >
               {isSendingInvite ? 'Sending...' : 'Send Admin Invitation'}
             </Button>

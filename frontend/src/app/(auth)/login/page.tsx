@@ -3,13 +3,12 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Flame, Eye, EyeOff } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, ArrowRight, Target, BarChart3, FileText } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/Button';
-
-import { ThemeToggle } from '@/components/layout/ThemeToggle';
 import { SentiMark } from '@/components/brand/SentiLogo';
+import { PublicHeader } from '@/components/layout/PublicHeader';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -29,132 +28,225 @@ export default function LoginPage() {
 
     try {
       const res = await api.post<{ access: string }>('/auth/token/', {
-        email,
+        email: email.trim(),
         password,
       });
-      // The rememberMe flag can be used to set token expiration logic in the store if needed
       await loginStore.login(res.access);
       router.push('/dashboard');
     } catch (err: any) {
-      setErrorMsg(err.message || 'Invalid credentials. Please try again.');
+      setErrorMsg(err.message || 'Invalid email or password. Please try again.');
     } finally {
       setIsLoading(false);
     }
   };
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-screen bg-[var(--bg)] text-[var(--text)] relative overflow-hidden font-body px-4">
-      {/* Top right theme toggle */}
-      <div className="absolute top-6 right-6 z-20">
-        <ThemeToggle />
-      </div>
+    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] flex flex-col font-sans transition-colors">
+      {/* Header from home page */}
+      <PublicHeader />
 
-      {/* Background ambient glow */}
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[700px] bg-amber-500/10 rounded-full blur-[140px] -z-10 pointer-events-none" />
-
-      {/* Main Card */}
-      <div className="w-full max-w-[420px] bg-[var(--surface)] border border-[var(--line)] rounded-2xl p-8 shadow-2xl relative z-10 transition-colors">
+      {/* Full-bleed two-column layout taking full width and height of screen */}
+      <main className="flex-1 pt-16 sm:pt-20 grid grid-cols-1 lg:grid-cols-12 w-full">
         
-        {/* Header */}
-        <div className="flex flex-col items-center mb-8">
-          <SentiMark size={48} className="mb-4 shadow-lg shadow-amber-500/20" />
-          <h1 className="text-2xl font-bold text-[var(--text)] font-display tracking-tight mb-1.5">Welcome back</h1>
-          <p className="text-[var(--muted)] text-sm font-body">Sign in to your Senti workspace</p>
-        </div>
+        {/* Left Column - 50% width on desktop */}
+        <div className="lg:col-span-6 flex flex-col justify-between p-8 sm:p-12 lg:p-16 xl:p-20 bg-gradient-to-br from-[#0c0e15] via-[#121622] to-[#1a1f30] text-white relative overflow-hidden border-b lg:border-b-0 lg:border-r border-white/10">
+          {/* Ambient lighting glows */}
+          <div className="absolute -top-32 -left-32 w-96 h-96 bg-indigo-500/20 rounded-full blur-3xl pointer-events-none" />
+          <div className="absolute bottom-0 right-0 w-80 h-80 bg-amber-500/15 rounded-full blur-3xl pointer-events-none" />
 
-        {errorMsg && (
-          <div className="bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-medium px-4 py-3 rounded-lg mb-6">
-            {errorMsg}
-          </div>
-        )}
+          {/* Top Brand */}
+          <div className="relative z-10">
+            <div className="flex items-center gap-3">
+              <SentiMark size={40} className="shadow-lg shadow-indigo-500/25" />
+              <div className="flex flex-col leading-none">
+                <span className="text-xl font-bold tracking-tight text-white font-sans">
+                  Senti
+                </span>
+                <span className="text-[10px] uppercase font-bold tracking-[0.2em] text-indigo-300/80 mt-1 font-sans">
+                  Influencer Intelligence
+                </span>
+              </div>
+            </div>
 
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="space-y-5">
-          {/* Email */}
-          <div>
-            <label className="text-sm font-medium text-[var(--text)] block mb-2">
-              Email address
-            </label>
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full bg-[var(--bg)] border border-[var(--line)] text-[var(--text)] text-sm rounded-lg px-4 py-3 focus:outline-none focus:border-[var(--accent)] focus:ring-1 focus:ring-[var(--accent)] transition-all placeholder-[var(--muted)]"
-              placeholder="admin@sentimentri.com"
-            />
-          </div>
+            {/* Headline and narrative */}
+            <div className="mt-10 sm:mt-12 space-y-4">
+              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-white font-sans leading-[1.15]">
+                Verify creator impact before you deploy budget.
+              </h1>
+              <p className="text-sm sm:text-base text-slate-300/85 leading-relaxed font-sans max-w-xl">
+                Audit audience sentiment authenticity, detect bot anomalies, and track campaign ROI across Instagram and TikTok in real-time.
+              </p>
+            </div>
 
-          {/* Password */}
-          <div>
-            <label className="text-sm font-medium text-[var(--text)] block mb-2">
-              Password
-            </label>
-            <div className="relative">
-              <input
-                type={showPassword ? 'text' : 'password'}
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full bg-[var(--bg)] border border-[var(--line)] text-[var(--text)] text-sm rounded-lg px-4 py-3 pr-10 focus:outline-none focus:border-[var(--accent)] focus:ring-1 focus:ring-[var(--accent)] transition-all placeholder-[var(--muted)]"
-                placeholder="••••••••"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--muted)] hover:text-[var(--text)] transition-colors"
-              >
-                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-              </button>
+            {/* 3 Key Feature Bullets */}
+            <div className="mt-10 sm:mt-12 space-y-4 max-w-xl">
+              <div className="flex items-start gap-4 p-4 rounded-2xl bg-white/[0.04] border border-white/[0.07] backdrop-blur-sm">
+                <div className="w-10 h-10 rounded-xl bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center shrink-0 mt-0.5 text-indigo-300">
+                  <Target size={20} />
+                </div>
+                <div>
+                  <h2 className="text-sm font-bold text-white tracking-wide font-sans">Proprietary Senti Scoring</h2>
+                  <p className="text-xs text-slate-400 mt-1 leading-relaxed font-sans">
+                    4-pillar weighted engine evaluating authentic sentiment vs synthetic engagement.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-4 p-4 rounded-2xl bg-white/[0.04] border border-white/[0.07] backdrop-blur-sm">
+                <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/30 flex items-center justify-center shrink-0 mt-0.5 text-amber-300">
+                  <BarChart3 size={20} />
+                </div>
+                <div>
+                  <h2 className="text-sm font-bold text-white tracking-wide font-sans">Real-Time Comment Auditing</h2>
+                  <p className="text-xs text-slate-400 mt-1 leading-relaxed font-sans">
+                    Instant NLP emotion classification, keyword clustering, and anomaly spike alerts.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-4 p-4 rounded-2xl bg-white/[0.04] border border-white/[0.07] backdrop-blur-sm">
+                <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center shrink-0 mt-0.5 text-emerald-300">
+                  <FileText size={20} />
+                </div>
+                <div>
+                  <h2 className="text-sm font-bold text-white tracking-wide font-sans">Executive Board Reports</h2>
+                  <p className="text-xs text-slate-400 mt-1 leading-relaxed font-sans">
+                    One-click compiled PDF dossiers for client approvals, deliverables, and ROI analysis.
+                  </p>
+                </div>
+              </div>
             </div>
           </div>
 
-          {/* Remember & Forgot */}
-          <div className="flex items-center justify-between pt-1">
-            <label className="flex items-center gap-2 cursor-pointer group">
-              <input
-                type="checkbox"
-                checked={rememberMe}
-                onChange={(e) => setRememberMe(e.target.checked)}
-                className="w-4 h-4 rounded border-[var(--line)] bg-[var(--bg)] text-[var(--accent)] focus:ring-[var(--accent)] cursor-pointer accent-[var(--accent)]"
-              />
-              <span className="text-sm text-[var(--muted)] group-hover:text-[var(--text)] transition-colors">Remember me</span>
-            </label>
-            <Link href="#" className="text-sm text-[var(--muted)] hover:text-[var(--text)] transition-colors">
-              Forgot password?
-            </Link>
+          {/* Bottom Telemetry Status */}
+          <div className="relative z-10 pt-8 mt-10 border-t border-white/[0.08] flex items-center justify-between text-xs text-slate-400">
+            <div className="flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+              <span className="font-semibold text-slate-300">Engine Online</span>
+            </div>
+            <span className="text-slate-400 font-mono text-[11px]">SociaVault & DeepSeek Active</span>
           </div>
-
-          {/* Submit */}
-          <Button
-            type="submit"
-            isLoading={isLoading}
-            className="w-full py-3.5 mt-2 text-sm font-bold rounded-xl shadow-lg shadow-amber-500/20"
-          >
-            Sign in
-          </Button>
-        </form>
-
-        {/* Divider */}
-        <div className="flex items-center gap-4 my-6">
-          <div className="h-[1px] flex-1 bg-[var(--line)]" />
-          <span className="text-xs text-[var(--muted)]">or</span>
-          <div className="h-[1px] flex-1 bg-[var(--line)]" />
         </div>
 
-        {/* Footer Link */}
-        <div className="text-center text-sm text-[var(--muted)]">
-          Don't have an account?{' '}
-          <Link href="/register" className="text-[var(--accent)] hover:underline font-semibold transition-colors">
-            Create agency workspace
-          </Link>
-        </div>
-      </div>
+        {/* Right Column - 50% width on desktop */}
+        <div className="lg:col-span-6 flex items-center justify-center p-6 sm:p-12 lg:p-16 xl:p-20 bg-[var(--surface)] text-[var(--text)]">
+          <div className="w-full max-w-md space-y-6">
+            
+            {/* Header */}
+            <div>
+              <span className="text-[11px] uppercase tracking-wider font-bold text-[var(--accent)] block mb-1.5 font-sans">
+                Workspace Authentication
+              </span>
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-[var(--text)] tracking-tight font-sans">
+                Sign in to your account
+              </h2>
+            </div>
 
-      {/* Copyright */}
-      <div className="mt-8 text-xs text-[var(--muted)]">
-        © {new Date().getFullYear()} Senti Inc.
-      </div>
+            {/* Error banner */}
+            {errorMsg && (
+              <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-red-600 dark:text-red-400 text-xs font-semibold leading-relaxed">
+                {errorMsg}
+              </div>
+            )}
+
+            {/* Form */}
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <label className="text-xs font-bold text-[var(--text)] block mb-2 font-sans">
+                  Email Address
+                </label>
+                <div className="relative">
+                  <Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--muted)] pointer-events-none" />
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="w-full bg-[var(--bg)] border border-[var(--line)] text-[var(--text)] text-sm rounded-xl pl-10 pr-4 py-3 focus:outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/15 transition-all placeholder-[var(--muted)]/60 font-medium font-sans"
+                    placeholder="name@agency.com"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <label className="text-xs font-bold text-[var(--text)] block font-sans">
+                    Password
+                  </label>
+                  <Link
+                    href="#"
+                    className="text-xs text-[var(--muted)] hover:text-[var(--accent)] transition-colors font-semibold font-sans"
+                  >
+                    Forgot password?
+                  </Link>
+                </div>
+                <div className="relative">
+                  <Lock size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--muted)] pointer-events-none" />
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full bg-[var(--bg)] border border-[var(--line)] text-[var(--text)] text-sm rounded-xl pl-10 pr-10 py-3 focus:outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/15 transition-all placeholder-[var(--muted)]/60 font-medium font-sans"
+                    placeholder="••••••••••••"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[var(--muted)] hover:text-[var(--text)] transition-colors cursor-pointer"
+                  >
+                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between pt-1">
+                <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={rememberMe}
+                    onChange={(e) => setRememberMe(e.target.checked)}
+                    className="w-4 h-4 rounded border-[var(--line)] bg-[var(--bg)] text-[var(--accent)] focus:ring-[var(--accent)] cursor-pointer accent-[var(--accent)]"
+                  />
+                  <span className="text-xs text-[var(--muted)] hover:text-[var(--text)] transition-colors font-medium font-sans">
+                    Keep me signed in for 30 days
+                  </span>
+                </label>
+              </div>
+
+              <Button
+                type="submit"
+                isLoading={isLoading}
+                className="w-full py-3.5 text-sm font-bold rounded-xl shadow-lg shadow-indigo-500/20 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white transition-all flex items-center justify-center gap-2 mt-2 font-sans"
+              >
+                Sign in to Workspace <ArrowRight size={16} />
+              </Button>
+            </form>
+
+            {/* Divider */}
+            <div className="flex items-center gap-4 pt-2">
+              <div className="h-[1px] flex-1 bg-[var(--line)]" />
+              <span className="text-xs uppercase font-bold text-[var(--muted)] tracking-wider font-sans">or</span>
+              <div className="h-[1px] flex-1 bg-[var(--line)]" />
+            </div>
+
+            {/* Toggle to Register */}
+            <div className="text-center pt-1">
+              <p className="text-xs text-[var(--muted)] font-sans">
+                Don't have an agency workspace yet?{' '}
+                <Link
+                  href="/register"
+                  className="text-[var(--accent)] hover:underline font-bold transition-colors inline-flex items-center gap-1 font-sans"
+                >
+                  Create agency workspace <ArrowRight size={13} />
+                </Link>
+              </p>
+            </div>
+
+          </div>
+        </div>
+
+      </main>
     </div>
   );
 }

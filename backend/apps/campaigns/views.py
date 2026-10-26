@@ -320,14 +320,13 @@ class CampaignViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['get'], url_path='compare-post/(?P<post_id>[^/.]+)')
     def post_comparison(self, request, post_id=None):
         """Compares a specific post metrics against organic benchmarks."""
-        try:
-            post = TrackedPost.objects.get(
-                Q(pk=post_id) & (
-                    Q(campaign_inf__campaign__workspace__owner=request.user) |
-                    Q(campaign_inf__campaign__workspace__memberships__user=request.user)
-                )
+        post = TrackedPost.objects.filter(
+            Q(pk=post_id) & (
+                Q(campaign_inf__campaign__workspace__owner=request.user) |
+                Q(campaign_inf__campaign__workspace__memberships__user=request.user)
             )
-        except TrackedPost.DoesNotExist:
+        ).distinct().first()
+        if not post:
             return Response({'error': 'Tracked post not found'}, status=status.HTTP_404_NOT_FOUND)
 
         comparison = BenchmarkEngine.compare_post_to_benchmark(post)

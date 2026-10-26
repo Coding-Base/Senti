@@ -261,7 +261,14 @@ export default function AdminInfluencersPage() {
           <img
             src={i.avatar_url || 'https://abs.twimg.com/sticky/default_profile_images/default_profile_normal.png'}
             alt={i.display_name}
-            className="w-8 h-8 rounded-full object-cover border border-white/[0.08] shrink-0"
+            referrerPolicy="no-referrer"
+            onError={(e) => {
+              const clean = (i.display_name || 'Creator').trim();
+              const parts = clean.split(/\s+/);
+              const initials = ((parts[0]?.[0] || '') + (parts[1]?.[0] || parts[0]?.[1] || '')).toUpperCase() || 'CR';
+              (e.target as HTMLImageElement).src = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160"><rect width="160" height="160" rx="80" fill="%2318181b"/><text x="50%" y="54%" font-family="system-ui,-apple-system,sans-serif" font-size="52" font-weight="700" fill="%23fafafa" text-anchor="middle" dominant-baseline="middle">${initials}</text></svg>`;
+            }}
+            className={`w-8 h-8 rounded-full object-cover border border-slate-200 dark:border-white/[0.08] shrink-0`}
           />
           <div className="min-w-0">
             <span className="font-bold text-xs truncate block hover:text-amber-400 transition-colors">
@@ -290,7 +297,7 @@ export default function AdminInfluencersPage() {
             </span>
           )}
           {i.x_handle && (
-            <span className="px-1.5 py-0.5 rounded bg-white/10 text-slate-300 border border-white/20">
+            <span className="px-1.5 py-0.5 rounded border bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-white/20">
               X: @{i.x_handle}
             </span>
           )}
@@ -427,7 +434,7 @@ export default function AdminInfluencersPage() {
 
           <button
             onClick={() => setCreatorToDelete(i)}
-            className="p-1.5 rounded-lg border border-white/[0.08] hover:border-amber-500/30 hover:bg-amber-500/15 text-slate-400 hover:text-amber-400 text-xs cursor-pointer transition-colors"
+            className="p-1.5 rounded-lg border border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-slate-400 hover:border-amber-500/30 hover:bg-amber-500/15 hover:text-amber-500 text-xs cursor-pointer transition-colors"
             title="Delete from global catalog"
           >
             <Trash2 size={13} />
@@ -440,7 +447,7 @@ export default function AdminInfluencersPage() {
   return (
     <div className="space-y-6 font-sans">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-5 border-white/[0.08]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-5 border-slate-200 dark:border-white/[0.08]">
         <div>
           <h1 className="text-2xl font-black tracking-tight flex items-center gap-2.5">
             <Sparkles className="text-amber-400" size={24} /> Influencer Catalog & Freshness Engine
@@ -520,14 +527,14 @@ export default function AdminInfluencersPage() {
             </div>
 
             <div className="flex items-center gap-2">
-              <div className="flex items-center gap-1 bg-white/[0.02] border border-white/[0.08] rounded-xl px-2.5 py-1">
+              <div className="flex items-center gap-1 bg-slate-100 dark:bg-white/[0.02] border border-slate-200 dark:border-white/[0.08] rounded-xl px-2.5 py-1">
                 <input
                   type="number"
                   min={1}
                   max={8760}
                   value={thresholdHours}
                   onChange={(e) => setThresholdHours(Math.max(1, parseInt(e.target.value) || 1))}
-                  className="w-14 bg-transparent text-xs font-mono font-bold text-center focus:outline-none text-white"
+                  className="w-14 bg-transparent text-xs font-mono font-bold text-center focus:outline-none text-slate-900 dark:text-white"
                 />
                 <span className="text-[10px] font-mono text-slate-400 uppercase">hrs</span>
               </div>
@@ -638,7 +645,7 @@ export default function AdminInfluencersPage() {
               isDark ? 'bg-[#0E1017] border-white/[0.1] text-slate-200' : 'bg-white border-slate-200 text-slate-800'
             }`}
           >
-            <div className="flex items-center justify-between border-b pb-3 border-white/[0.08]">
+            <div className={`flex items-center justify-between border-b pb-3 border-slate-200 dark:border-white/[0.08]`}>
               <div className="flex items-center gap-2">
                 <Plus className="text-amber-400" size={18} />
                 <h3 className="text-sm font-extrabold uppercase tracking-wider">
@@ -688,7 +695,7 @@ export default function AdminInfluencersPage() {
                 />
               </div>
 
-              <div className="p-3.5 rounded-xl border border-white/[0.06] bg-white/[0.02] space-y-3">
+              <div className="p-3.5 rounded-xl border border-slate-200 dark:border-white/[0.06] bg-slate-50 dark:bg-white/[0.02] space-y-3">
                 <span className="text-[10px] font-black uppercase text-slate-400 block">
                   Platform Profiles (Provide at least one)
                 </span>
@@ -787,7 +794,7 @@ export default function AdminInfluencersPage() {
             </div>
 
             <p className="text-xs text-slate-400 leading-relaxed">
-              Are you sure you want to delete <span className="font-bold text-white">{creatorToDelete.display_name}</span>? This will permanently remove the record, metrics, and DeepSeek cache from the platform directory.
+              Are you sure you want to delete <span className="font-bold text-slate-900 dark:text-white">{creatorToDelete.display_name}</span>? This will permanently remove the record, metrics, and DeepSeek cache from the platform directory.
             </p>
 
             <div className="flex items-center justify-end gap-2 pt-2">
@@ -831,7 +838,7 @@ export default function AdminInfluencersPage() {
               Dispatch background tasks to re-scrape SociaVault, recalculate comments, sentiment, and Senti scores across the catalog.
             </p>
 
-            <div className="space-y-2 p-3.5 rounded-xl border border-white/[0.06] bg-white/[0.02]">
+            <div className="space-y-2 p-3.5 rounded-xl border border-slate-200 dark:border-white/[0.06] bg-slate-50 dark:bg-white/[0.02]">
               <label className="flex items-center gap-2.5 cursor-pointer text-xs">
                 <input
                   type="radio"

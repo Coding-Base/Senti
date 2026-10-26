@@ -93,7 +93,7 @@ export default function AdminMetricsPage() {
   return (
     <div className="space-y-8 font-sans pb-12">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-5 border-white/[0.08]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-5 border-slate-200 dark:border-white/[0.08]">
         <div>
           <h1 className="text-2xl font-black tracking-tight flex items-center gap-2.5">
             <BarChart3 className="text-amber-500" size={24} /> Celery & Prometheus Metrics
@@ -234,7 +234,7 @@ export default function AdminMetricsPage() {
                     {inFlight} <span className="text-[10px] text-slate-500 font-sans font-normal">active</span>
                   </div>
                 </div>
-                <div className="space-y-1 mt-2 pt-2 border-t border-white/[0.06]">
+                <div className="space-y-1 mt-2 pt-2 border-t border-slate-100 dark:border-white/[0.06]">
                   <div className="text-[10px] text-slate-400 font-mono flex justify-between">
                     <span>{qName === 'scheduled' ? 'Scheduled:' : 'Queued:'}</span>
                     <span className={`font-bold ${depth > 0 ? 'text-amber-400' : ''}`}>{depth}</span>
@@ -256,7 +256,7 @@ export default function AdminMetricsPage() {
           isDark ? 'bg-[#0D0F16] border-white/[0.08]' : 'bg-white border-slate-200'
         }`}
       >
-        <div className="p-6 border-b border-white/[0.06] flex items-center justify-between">
+        <div className="p-6 border-b border-slate-100 dark:border-white/[0.06] flex items-center justify-between">
           <div>
             <span className="text-xs font-black uppercase tracking-wider block">
               Celery Task Execution & Latency Telemetry

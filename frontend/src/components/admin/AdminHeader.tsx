@@ -14,13 +14,14 @@ import {
   ExternalLink,
   Shield,
   Activity,
+  Menu,
 } from 'lucide-react';
 import { useAdminAuthStore } from '@/stores/adminAuthStore';
 import { useAdminThemeStore } from '@/stores/adminThemeStore';
 import { adminApi } from '@/lib/adminApi';
 import { AdminNotification } from '@/lib/types';
 
-export const AdminHeader: React.FC = () => {
+export const AdminHeader: React.FC<{ onMenuClick?: () => void }> = ({ onMenuClick }) => {
   const pathname = usePathname();
   const { adminUser } = useAdminAuthStore();
   const { theme, toggleTheme } = useAdminThemeStore();
@@ -74,14 +75,22 @@ export const AdminHeader: React.FC = () => {
 
   return (
     <header
-      className={`h-16 px-8 flex items-center justify-between border-b sticky top-0 z-20 backdrop-blur-md transition-colors duration-200 ${
+      className={`h-16 px-3 sm:px-6 lg:px-8 flex items-center justify-between border-b sticky top-0 z-20 backdrop-blur-md transition-colors duration-200 ${
         isDark
-          ? 'bg-[#08090D]/80 border-white/[0.08]'
+          ? 'bg-[#151e27]/90 border-white/[0.08]'
           : 'bg-white/80 border-slate-200'
       }`}
     >
       {/* Left: Breadcrumbs & Global Search */}
-      <div className="flex items-center gap-6">
+      <div className="flex items-center gap-3 sm:gap-6 min-w-0">
+        <button
+          type="button"
+          onClick={onMenuClick}
+          className="lg:hidden inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-500/20 text-slate-400 hover:bg-slate-500/10"
+          aria-label="Open admin navigation menu"
+        >
+          <Menu size={18} />
+        </button>
         <div className="flex items-center gap-2 text-xs font-bold text-slate-500">
           <Link href="/admin" className="hover:text-amber-500 transition-colors">
             Ops Center
@@ -114,7 +123,7 @@ export const AdminHeader: React.FC = () => {
       </div>
 
       {/* Right Controls: Health Pill, Theme Toggle, Notification Bell */}
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-2 sm:gap-4">
         {/* Live System Status Pill */}
         <Link href="/admin/system">
           <div
@@ -166,7 +175,7 @@ export const AdminHeader: React.FC = () => {
             <div
               className={`absolute right-0 mt-3 w-80 sm:w-96 rounded-2xl shadow-2xl border p-4 z-50 animate-in fade-in slide-in-from-top-2 duration-150 ${
                 isDark
-                  ? 'bg-[#0E1017] border-white/[0.12] text-slate-200 shadow-black/80'
+                  ? 'bg-[#1b2631] border-white/[0.12] text-slate-200 shadow-black/40'
                   : 'bg-white border-slate-200 text-slate-900 shadow-slate-300'
               }`}
             >

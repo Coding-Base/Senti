@@ -167,6 +167,10 @@ export interface Influencer {
   last_fetch_run_at?: string;
   last_fetch_attempt_at?: string;
   last_fetch_error?: string;
+  refresh_queued?: boolean;
+  is_stale?: boolean;
+  stale_message?: string;
+  age_display?: string;
 }
 
 export interface TrackedPost {

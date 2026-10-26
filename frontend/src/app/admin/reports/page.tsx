@@ -157,7 +157,7 @@ export default function AdminReportsPage() {
               href={`${BASE_API_URL}/reports/${r.id}/download/?token=${adminToken || ''}`}
               target="_blank"
               rel="noreferrer"
-              className="p-1.5 rounded-lg border border-white/[0.08] hover:bg-white/[0.08] text-xs font-bold text-slate-300 hover:text-white transition-colors"
+              className="p-1.5 rounded-lg border border-slate-200 dark:border-white/[0.08] hover:bg-slate-100 dark:hover:bg-white/[0.08] text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white text-xs font-bold transition-colors"
               title="Download compiled document"
             >
               <Download size={13} />
@@ -174,7 +174,7 @@ export default function AdminReportsPage() {
           )}
           <button
             onClick={() => handleDelete(r)}
-            className="p-1.5 rounded-lg border border-white/[0.08] hover:bg-amber-500/20 text-slate-500 hover:text-amber-400 text-xs cursor-pointer transition-colors"
+            className="p-1.5 rounded-lg border border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-slate-500 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-500/20 text-xs cursor-pointer transition-colors"
             title="Delete report entry"
           >
             <Trash2 size={13} />
@@ -186,7 +186,7 @@ export default function AdminReportsPage() {
 
   return (
     <div className="space-y-6 font-sans">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-5 border-white/[0.08]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-5 border-slate-200 dark:border-white/[0.08]">
         <div>
           <h1 className="text-2xl font-black tracking-tight flex items-center gap-2.5">
             <FileText className="text-amber-500" size={24} /> Generated Reports Archive
@@ -238,7 +238,7 @@ export default function AdminReportsPage() {
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               className={`text-xs rounded-xl px-2.5 py-1.5 border font-bold ${
-                isDark ? 'bg-[#141722] border-white/[0.08] text-slate-300' : 'bg-white border-slate-200 text-slate-700'
+                isDark ? 'bg-white dark:bg-[#141722] border-slate-200 dark:border-white/[0.08] text-slate-800 dark:text-slate-300' : 'bg-white border-slate-200 text-slate-700'
               }`}
             >
               <option value="">All Statuses</option>

@@ -57,7 +57,8 @@ def update_post_polling_schedule(tracked_post):
         tracked_post.save(update_fields=['next_poll_at'])
         return tracked_post
 
-    ref_time = tracked_post.published_at or tracked_post.created_at or timezone.now()
+    # Base deliverable decay on when it was captured into the campaign (created_at)
+    ref_time = tracked_post.created_at or tracked_post.published_at or timezone.now()
     tier = get_polling_tier_for_post(ref_time, workspace, campaign=campaign)
     
     config = get_workspace_polling_tiers(workspace)

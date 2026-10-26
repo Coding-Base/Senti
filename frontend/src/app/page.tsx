@@ -288,9 +288,9 @@ export default function HomePage() {
                 strokeDasharray="207" strokeDashoffset="31" />
               <defs>
                 <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stopColor="#f59e0b" />
-                  <stop offset="55%" stopColor="#ec4899" />
-                  <stop offset="100%" stopColor="#6366f1" />
+                  <stop offset="0%" stopColor="#315e91" />
+                  <stop offset="55%" stopColor="#537ca8" />
+                  <stop offset="100%" stopColor="#8aaccd" />
                 </linearGradient>
               </defs>
             </svg>

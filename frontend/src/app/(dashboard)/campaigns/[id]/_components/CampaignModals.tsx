@@ -1,0 +1,193 @@
+'use client';
+
+import React from 'react';
+import { AlertTriangle, ExternalLink, RefreshCw } from 'lucide-react';
+import { Modal } from '@/components/ui/Modal';
+import { Button } from '@/components/ui/Button';
+import { PLATFORM_META, Pill, Select, cx } from '@/components/ui/kit';
+import { ReportProgressModal } from '@/components/reports/ReportProgressModal';
+import { INPUT, LABEL } from './shared';
+import type { CampaignCtx } from './shared';
+
+export function CampaignModals({ c }: { c: CampaignCtx }) {
+  const {
+    campaign, creatorOptions, influencerList,
+    isModalOpen, setIsModalOpen, errorMsg, handleCaptureLink, campaignInfId, setCampaignInfId, postUrl, setPostUrl, isSubmitting,
+    selectedPostIdForCompare, setSelectedPostIdForCompare, comparisonData, setComparisonData, isLoadingCompare,
+    isStopConfirmOpen, setIsStopConfirmOpen, executeStopCampaign, isTogglingStatus,
+    sentimentModalOpen, setSentimentModalOpen, sentimentModalType, sentimentModalInfluencerId, sentimentModalComments,
+    isLoadingSentimentModalComments, openSentimentModal,
+    downloadModalOpen, setDownloadModalOpen, downloadReportType, downloadProgress, downloadStage, downloadElapsed, downloadStatus, downloadErrorMessage,
+  } = c;
+
+  const closeCompare = () => { setSelectedPostIdForCompare(null); setComparisonData(null); };
+  const cd = comparisonData;
+  const stat = (label: string, value: React.ReactNode, sub?: React.ReactNode, tone?: string) => (
+    <div className="rounded-xl bg-[var(--surface-hover)] p-4">
+      <div className="text-[13px] text-[var(--muted)]">{label}</div>
+      <div className={cx('mt-1 text-xl font-medium tabular-nums', tone)}>{value}</div>
+      {sub && <div className="mt-0.5 text-xs">{sub}</div>}
+    </div>
+  );
+
+  return (
+    <>
+      {/* Add post link */}
+      <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title="Add a sponsored post link">
+        {errorMsg && <div role="alert" className="mb-4 rounded-xl bg-[var(--neg-soft)] px-4 py-3 text-sm text-[var(--neg)]">{errorMsg}</div>}
+        <form onSubmit={handleCaptureLink} className="space-y-4">
+          <div>
+            <label className={LABEL}>Creator *</label>
+            <Select
+              className="w-full [&>button]:w-full [&>button]:justify-between"
+              value={campaignInfId}
+              onChange={setCampaignInfId}
+              options={[{ value: '', label: 'Select a creator from the roster' }, ...creatorOptions.map((o: any) => ({ value: String(o.id), label: o.name }))]}
+            />
+          </div>
+          <div>
+            <label htmlFor="post-url" className={LABEL}>Post URL (Instagram, TikTok or X) *</label>
+            <input id="post-url" type="url" required value={postUrl} onChange={(e) => setPostUrl(e.target.value)} placeholder="https://www.instagram.com/p/…" className={INPUT} />
+            <p className="mt-1.5 text-xs text-[var(--muted)]">Senti starts collecting engagement metrics and ingesting comments for sentiment analysis as soon as you save.</p>
+          </div>
+          <div className="flex justify-end gap-2.5 border-t border-[var(--line)] pt-4">
+            <Button type="button" variant="secondary" onClick={() => setIsModalOpen(false)}>Cancel</Button>
+            <Button type="submit" isLoading={isSubmitting} disabled={!campaignInfId || !postUrl}>Save and monitor</Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Sponsored vs organic */}
+      <Modal isOpen={Boolean(selectedPostIdForCompare)} onClose={closeCompare} title="Sponsored vs organic baseline" maxWidth="max-w-lg">
+        {isLoadingCompare || !cd ? (
+          <div className="flex items-center justify-center gap-2.5 py-12 text-sm text-[var(--muted)]">
+            <RefreshCw className="animate-spin text-[var(--accent)]" size={18} /> Comparing with the creator’s baseline…
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between rounded-xl border border-[var(--line)] p-4">
+              <div>
+                <div className="text-sm font-medium">Resonance efficiency</div>
+                <div className="text-xs text-[var(--muted)]">Compared with the organic post average</div>
+              </div>
+              <div className="text-3xl font-medium tabular-nums text-[var(--accent-text)]">{cd.resonance_efficiency !== undefined ? `${cd.resonance_efficiency.toFixed(1)}%` : '0.0%'}</div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              {stat(
+                'Sponsored post views',
+                cd.sponsored_views !== undefined ? cd.sponsored_views.toLocaleString() : '0',
+                cd.views_diff_pct !== undefined && (
+                  <span className={cd.views_diff_pct >= 0 ? 'text-[var(--pos)]' : 'text-[var(--neg)]'}>
+                    {cd.views_diff_pct >= 0 ? '+' : ''}{cd.views_diff_pct.toFixed(1)}% {cd.views_diff_pct >= 0 ? 'above' : 'below'} organic norm
+                  </span>
+                )
+              )}
+              {stat('Organic average views', cd.organic_avg_views !== undefined ? cd.organic_avg_views.toLocaleString() : '0', <span className="text-[var(--muted)]">From the last 10 posts</span>, 'text-[var(--muted)]')}
+              {stat('Sponsored engagement rate', cd.sponsored_eng_rate !== undefined ? `${cd.sponsored_eng_rate.toFixed(2)}%` : '0.00%', undefined, 'text-[var(--pos)]')}
+              {stat('Organic engagement rate', cd.organic_eng_rate !== undefined ? `${cd.organic_eng_rate.toFixed(2)}%` : '0.00%', undefined, 'text-[var(--muted)]')}
+            </div>
+            <div className="flex justify-end border-t border-[var(--line)] pt-4"><Button onClick={closeCompare}>Close</Button></div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Pause confirmation */}
+      <Modal isOpen={isStopConfirmOpen} onClose={() => setIsStopConfirmOpen(false)} title="Pause live tracking">
+        <div className="space-y-5 text-center">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[var(--neg-soft)] text-[var(--neg)]"><AlertTriangle size={26} /></div>
+          <div className="space-y-2">
+            <h4 className="text-base font-medium">Pause monitoring for “{campaign.name}”?</h4>
+            <p className="text-[13px] leading-relaxed text-[var(--muted)]">Pausing suspends automated background polling and sentiment auditing on all deliverable links. You can resume at any time.</p>
+          </div>
+          <div className="flex gap-3 border-t border-[var(--line)] pt-4">
+            <Button variant="secondary" onClick={() => setIsStopConfirmOpen(false)} className="flex-1">Keep running</Button>
+            <Button variant="danger" onClick={executeStopCampaign} isLoading={isTogglingStatus} className="flex-1">Pause tracking</Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Comment drilldown */}
+      <Modal isOpen={sentimentModalOpen} onClose={() => setSentimentModalOpen(false)} title={`${sentimentModalType === 'POS' ? 'Top positive' : 'Top negative'} comments`} maxWidth="max-w-5xl">
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="text-[13px] text-[var(--muted)]">Creator</div>
+              <div className="text-sm font-medium">
+                {sentimentModalInfluencerId === 'all' ? 'All campaign creators' : influencerList.find((i: any) => String(i.id) === sentimentModalInfluencerId)?.name || 'Campaign creator'}
+              </div>
+            </div>
+            <div role="group" aria-label="Sentiment" className="inline-flex rounded-[10px] bg-[var(--surface-hover)] p-[3px]">
+              {([['POS', 'Top positive'], ['NEG', 'Top negative']] as const).map(([type, label]) => (
+                <button
+                  key={type}
+                  type="button"
+                  aria-pressed={sentimentModalType === type}
+                  onClick={() => openSentimentModal(sentimentModalInfluencerId, type)}
+                  className={cx('h-7 rounded-lg px-3 text-[13px] font-medium transition-colors', sentimentModalType === type ? 'bg-[var(--surface)] text-[var(--text)] shadow-sm' : 'text-[var(--muted)] hover:text-[var(--text)]')}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {isLoadingSentimentModalComments ? (
+            <div className="flex items-center justify-center gap-2.5 py-16 text-sm text-[var(--muted)]">
+              <RefreshCw className="animate-spin text-[var(--accent)]" size={18} /> Fetching the top 20 comments per platform…
+            </div>
+          ) : (
+            <div className="grid gap-4 lg:grid-cols-3">
+              {(['IG', 'TT', 'X'] as const).map((key) => {
+                const meta = PLATFORM_META[key];
+                const list: any[] = sentimentModalComments[key] || [];
+                return (
+                  <div key={key} className="flex max-h-[420px] flex-col rounded-xl border border-[var(--line)]">
+                    <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-3">
+                      <span className="text-sm font-medium">{meta.name}</span>
+                      <Pill>{list.length} comments</Pill>
+                    </div>
+                    <div className="flex-1 divide-y divide-[var(--line)] overflow-y-auto">
+                      {list.length === 0 ? (
+                        <p className="p-6 text-center text-[13px] text-[var(--muted)]">No {sentimentModalType === 'POS' ? 'positive' : 'negative'} comments found.</p>
+                      ) : (
+                        list.map((cm: any) => (
+                          <div key={cm.id} className="space-y-1.5 p-4">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-[13px] font-medium">@{cm.author_handle}</span>
+                              {cm.emotion_category && cm.emotion_category.toUpperCase() !== 'NEUTRAL' && <Pill tone="accent">{cm.emotion_category}</Pill>}
+                              {cm.brand_mentioned && <Pill tone="neu">Brand</Pill>}
+                            </div>
+                            <p className="text-sm leading-relaxed">{cm.text}</p>
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]">
+                              <span>Creator: <b className="font-medium text-[var(--text)]">{cm.influencer_name}</b></span>
+                              {cm.post_url && (
+                                <a href={cm.post_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-[var(--accent-text)] hover:underline"><ExternalLink size={11} /> View post</a>
+                              )}
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          <div className="flex justify-end border-t border-[var(--line)] pt-4"><Button onClick={() => setSentimentModalOpen(false)}>Close</Button></div>
+        </div>
+      </Modal>
+
+      {/* PDF compile progress */}
+      <ReportProgressModal
+        isOpen={downloadModalOpen}
+        onClose={() => setDownloadModalOpen(false)}
+        reportType={downloadReportType}
+        progress={downloadProgress}
+        stage={downloadStage}
+        elapsedSeconds={downloadElapsed}
+        status={downloadStatus}
+        errorMessage={downloadErrorMessage}
+      />
+    </>
+  );
+}

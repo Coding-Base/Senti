@@ -61,7 +61,7 @@ export default function CampaignPipelineCostPage() {
       <div className="p-8 space-y-4 max-w-4xl mx-auto font-sans">
         <Link
           href="/admin/campaigns"
-          className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-white"
+          className="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
         >
           <ArrowLeft size={14} /> Back to Campaigns
         </Link>
@@ -87,12 +87,12 @@ export default function CampaignPipelineCostPage() {
   const reportStage = stage_breakdown?.executive_report || { total_usd: 0, categories: {} };
 
   return (
-    <div className="space-y-8 font-sans p-6 max-w-6xl mx-auto text-slate-100">
+    <div className="space-y-8 font-sans p-6 max-w-6xl mx-auto text-slate-900 dark:text-slate-100">
       {/* Navigation & Header */}
-      <div className="space-y-3 border-b border-white/[0.08] pb-6">
+      <div className="space-y-3 border-b border-slate-200 dark:border-white/[0.08] pb-6">
         <Link
           href="/admin/campaigns"
-          className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-purple-400 transition"
+          className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 hover:text-purple-500 transition"
         >
           <ArrowLeft size={14} /> Back to Campaigns Directory
         </Link>
@@ -100,16 +100,16 @@ export default function CampaignPipelineCostPage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2.5 mb-1">
-              <span className="p-2 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-400">
+              <span className="p-2 rounded-xl bg-zinc-100 text-zinc-900 border border-zinc-200 dark:bg-zinc-800 dark:text-zinc-100 dark:border-zinc-700">
                 <DollarSign size={20} />
               </span>
-              <h1 className="text-2xl font-black tracking-tight text-white">
+              <h1 className="text-2xl font-black tracking-tight text-slate-900 dark:text-white">
                 {campaign_name}
               </h1>
             </div>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-600 dark:text-slate-400">
               Pipeline Financial Audit — Workspace:{' '}
-              <span className="text-slate-200 font-semibold">{workspace_name}</span>
+              <span className="text-slate-800 dark:text-slate-200 font-semibold">{workspace_name}</span>
             </p>
           </div>
 
@@ -129,29 +129,29 @@ export default function CampaignPipelineCostPage() {
       {/* KPI Stage Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* Stage 1: Proposal */}
-        <div className="bg-slate-900/60 border border-white/[0.08] rounded-2xl p-5 space-y-3">
+        <div className="bg-white dark:bg-[#0D0F16] border border-slate-200 dark:border-white/[0.08] rounded-2xl p-5 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-xxs font-extrabold uppercase tracking-wider text-purple-400 bg-purple-500/10 border border-purple-500/20 px-2 py-0.5 rounded">
+            <span className="text-xxs font-extrabold uppercase tracking-wider text-zinc-900 bg-zinc-100 border border-zinc-200 dark:text-zinc-100 dark:bg-zinc-800 dark:border-zinc-700 px-2 py-0.5 rounded">
               Stage 1
             </span>
-            <Sparkles size={16} className="text-purple-400" />
+            <Sparkles size={16} className="text-zinc-600 dark:text-zinc-400" />
           </div>
           <div>
-            <h3 className="text-sm font-bold text-white">Proposal Creation</h3>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">Proposal Creation</h3>
             <p className="text-[11px] text-slate-400 mt-0.5">
               Creator scoping, SociaVault profile scraping & DeepSeek proposal generation.
             </p>
           </div>
-          <div className="pt-2 border-t border-white/[0.06] flex items-baseline justify-between">
+          <div className="pt-2 border-t border-slate-100 dark:border-white/[0.06] flex items-baseline justify-between">
             <span className="text-xs text-slate-500 font-medium">Stage Spend:</span>
-            <span className="text-lg font-bold text-white font-mono">
+            <span className="text-lg font-bold text-slate-900 dark:text-white font-mono">
               ${proposalStage.total_usd.toFixed(4)}
             </span>
           </div>
         </div>
 
         {/* Stage 2: Monitoring */}
-        <div className="bg-slate-900/60 border border-white/[0.08] rounded-2xl p-5 space-y-3">
+        <div className="bg-white dark:bg-[#0D0F16] border border-slate-200 dark:border-white/[0.08] rounded-2xl p-5 space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-xxs font-extrabold uppercase tracking-wider text-blue-400 bg-blue-500/10 border border-blue-500/20 px-2 py-0.5 rounded">
               Stage 2
@@ -159,21 +159,21 @@ export default function CampaignPipelineCostPage() {
             <Activity size={16} className="text-blue-400" />
           </div>
           <div>
-            <h3 className="text-sm font-bold text-white">Active Monitoring</h3>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">Active Monitoring</h3>
             <p className="text-[11px] text-slate-400 mt-0.5">
               SociaVault post metrics polling, comments ingestion & sentiment classification.
             </p>
           </div>
-          <div className="pt-2 border-t border-white/[0.06] flex items-baseline justify-between">
+          <div className="pt-2 border-t border-slate-100 dark:border-white/[0.06] flex items-baseline justify-between">
             <span className="text-xs text-slate-500 font-medium">Stage Spend:</span>
-            <span className="text-lg font-bold text-white font-mono">
+            <span className="text-lg font-bold text-slate-900 dark:text-white font-mono">
               ${monitoringStage.total_usd.toFixed(4)}
             </span>
           </div>
         </div>
 
         {/* Stage 3: Executive Report */}
-        <div className="bg-slate-900/60 border border-white/[0.08] rounded-2xl p-5 space-y-3">
+        <div className="bg-white dark:bg-[#0D0F16] border border-slate-200 dark:border-white/[0.08] rounded-2xl p-5 space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-xxs font-extrabold uppercase tracking-wider text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded">
               Stage 3
@@ -181,14 +181,14 @@ export default function CampaignPipelineCostPage() {
             <FileText size={16} className="text-emerald-400" />
           </div>
           <div>
-            <h3 className="text-sm font-bold text-white">Executive Report</h3>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">Executive Report</h3>
             <p className="text-[11px] text-slate-400 mt-0.5">
               DeepSeek executive audit insights, ROI metrics & worker PDF generation.
             </p>
           </div>
-          <div className="pt-2 border-t border-white/[0.06] flex items-baseline justify-between">
+          <div className="pt-2 border-t border-slate-100 dark:border-white/[0.06] flex items-baseline justify-between">
             <span className="text-xs text-slate-500 font-medium">Stage Spend:</span>
-            <span className="text-lg font-bold text-white font-mono">
+            <span className="text-lg font-bold text-slate-900 dark:text-white font-mono">
               ${reportStage.total_usd.toFixed(4)}
             </span>
           </div>
@@ -196,18 +196,18 @@ export default function CampaignPipelineCostPage() {
       </div>
 
       {/* Provider Breakdown */}
-      <div className="bg-slate-900/60 border border-white/[0.08] rounded-2xl p-6 space-y-4">
-        <h2 className="text-sm font-bold text-white flex items-center gap-2">
-          <Cpu size={16} className="text-purple-400" />
+      <div className="bg-white dark:bg-[#0D0F16] border border-slate-200 dark:border-white/[0.08] rounded-2xl p-6 space-y-4">
+        <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+          <Cpu size={16} className="text-amber-500 dark:text-amber-400" />
           Spend Breakdown by Service Provider
         </h2>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
           {Object.entries(provider_breakdown || {}).map(([provider, pData]: [string, any]) => (
-            <div key={provider} className="p-4 bg-slate-950/60 border border-white/[0.06] rounded-xl space-y-1">
+            <div key={provider} className="p-4 bg-slate-50 dark:bg-white/[0.02] border border-slate-200 dark:border-white/[0.06] rounded-xl space-y-1">
               <span className="text-xxs font-extrabold uppercase tracking-wider text-slate-400">
                 {provider}
               </span>
-              <div className="text-xl font-black text-white font-mono">
+              <div className="text-xl font-black text-slate-900 dark:text-white font-mono">
                 ${Number(pData.total_usd || 0).toFixed(4)}
               </div>
               <span className="text-[10px] text-slate-500 block">
@@ -224,11 +224,11 @@ export default function CampaignPipelineCostPage() {
       </div>
 
       {/* Itemized API Call Ledger */}
-      <div className="bg-slate-900/60 border border-white/[0.08] rounded-2xl overflow-hidden shadow-sm space-y-0">
-        <div className="p-5 border-b border-white/[0.08] flex items-center justify-between">
+      <div className="bg-white dark:bg-[#0D0F16] border border-slate-200 dark:border-white/[0.08] rounded-2xl overflow-hidden shadow-sm space-y-0">
+        <div className="p-5 border-b border-slate-200 dark:border-white/[0.08] flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Clock size={16} className="text-slate-400" />
-            <h2 className="text-sm font-bold text-white">Itemized Financial Ledger (Recent Calls)</h2>
+            <h2 className="text-sm font-bold text-slate-900 dark:text-white">Itemized Financial Ledger (Recent Calls)</h2>
           </div>
           <span className="text-xs text-slate-400 font-mono">
             {recent_logs?.length || 0} events recorded
@@ -237,7 +237,7 @@ export default function CampaignPipelineCostPage() {
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs font-sans">
-            <thead className="bg-slate-950/70 text-xxs uppercase tracking-wider text-slate-400 border-b border-white/[0.08]">
+            <thead className={`bg-slate-50 dark:bg-slate-950/70 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-white/[0.08] text-xxs uppercase tracking-wider border-b`}>
               <tr>
                 <th className="px-5 py-3 font-semibold">Service / Endpoint</th>
                 <th className="px-5 py-3 font-semibold">Stage</th>
@@ -252,7 +252,7 @@ export default function CampaignPipelineCostPage() {
                 <tr key={log.id} className="hover:bg-white/[0.02] transition">
                   <td className="px-5 py-3">
                     <div className="flex items-center gap-2">
-                      <span className="font-bold text-white">{log.provider}</span>
+                      <span className="font-bold text-slate-900 dark:text-white">{log.provider}</span>
                       <span className="text-[10px] text-slate-500 truncate max-w-xs">{log.endpoint}</span>
                     </div>
                   </td>

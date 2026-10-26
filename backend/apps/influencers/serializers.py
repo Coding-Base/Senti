@@ -152,15 +152,11 @@ class InfluencerSerializer(serializers.ModelSerializer):
         return sum(m.followers for m in obj.platform_metrics.all())
 
     def get_avatar_url(self, obj):
-        # Prefer global avatar
+        # Prefer global avatar if available, otherwise direct avatar url
         avatar = obj.global_influencer.avatar_url if (obj.global_influencer and obj.global_influencer.avatar_url) else obj.avatar_url
-        if not avatar or 'default_profile_images/default_profile' in avatar:
-            return 'https://abs.twimg.com/sticky/default_profile_images/default_profile_normal.png'
-        
-        request = self.context.get('request')
-        if request:
-            return request.build_absolute_uri(f'/api/v1/influencers/{obj.id}/avatar/')
-        return f'/api/v1/influencers/{obj.id}/avatar/'
+        if avatar and 'default_profile_images/default_profile' not in avatar:
+            return avatar
+        return 'https://abs.twimg.com/sticky/default_profile_images/default_profile_normal.png'
 
     def get_data_freshness(self, obj):
         if obj.global_influencer:
@@ -183,18 +179,19 @@ class InfluencerSerializer(serializers.ModelSerializer):
         return 'Fresh'
 
     def get_senti_score(self, obj):
-        if obj.senti_score:
-            return obj.senti_score
-        if obj.global_influencer and obj.global_influencer.senti_score:
+        # Always mirror global influencer score to ensure 100% parity across user & admin dashboards
+        if obj.global_influencer and obj.global_influencer.senti_score is not None:
             return obj.global_influencer.senti_score
+        if obj.senti_score is not None:
+            return obj.senti_score
         return 0
 
     def get_senti_label(self, obj):
-        if obj.senti_score and obj.senti_label:
-            return obj.senti_label
         if obj.global_influencer and obj.global_influencer.senti_label:
             return obj.global_influencer.senti_label
-        return obj.senti_label or 'AVERAGE'
+        if obj.senti_label:
+            return obj.senti_label
+        return 'AVERAGE'
 
     def get_centi_score(self, obj):
         return self.get_senti_score(obj)
@@ -210,24 +207,24 @@ class InfluencerSerializer(serializers.ModelSerializer):
         return obj.sentiment_rating or 'NEUTRAL'
 
     def get_fake_follower_score(self, obj):
-        if obj.fake_follower_score:
-            return obj.fake_follower_score
-        if obj.global_influencer and obj.global_influencer.fake_follower_score:
+        if obj.global_influencer and obj.global_influencer.fake_follower_score is not None:
             return obj.global_influencer.fake_follower_score
+        if obj.fake_follower_score is not None:
+            return obj.fake_follower_score
         return 0
 
     def get_consistency_score(self, obj):
-        if obj.consistency_score:
-            return obj.consistency_score
-        if obj.global_influencer and obj.global_influencer.consistency_score:
+        if obj.global_influencer and obj.global_influencer.consistency_score is not None:
             return obj.global_influencer.consistency_score
+        if obj.consistency_score is not None:
+            return obj.consistency_score
         return 0
 
     def get_reach_score(self, obj):
-        if obj.reach_score:
-            return obj.reach_score
-        if obj.global_influencer and obj.global_influencer.reach_score:
+        if obj.global_influencer and obj.global_influencer.reach_score is not None:
             return obj.global_influencer.reach_score
+        if obj.reach_score is not None:
+            return obj.reach_score
         return 0
 
     def get_senti_components(self, obj):

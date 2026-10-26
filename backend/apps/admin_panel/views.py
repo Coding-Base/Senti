@@ -346,7 +346,72 @@ class AdminNotificationView(APIView):
     """Fetches role-filtered in-app notifications and manages read status."""
     permission_classes = (IsPlatformAdmin,)
 
+    def _sync_real_platform_events(self):
+        """Populate admin notifications dynamically from real platform anomalies and milestones."""
+        from apps.influencers.models import FetchJob
+        from apps.reports.models import GeneratedReport
+        from apps.campaigns.models import TrackedPost
+        from apps.accounts.models import User
+
+        # 1. Sync Scraper Failures
+        for job in FetchJob.objects.filter(status='FAIL').order_by('-created_at')[:10]:
+            title = f"Scraper Job Failed: {job.provider}"
+            msg = f"Failed to ingest {job.entity_type} #{job.entity_id}: {(job.error_message or 'Unknown error')[:200]}"
+            if not AdminNotification.objects.filter(title=title, message=msg).exists():
+                AdminNotification.objects.create(
+                    title=title,
+                    message=msg,
+                    category=AdminNotification.Categories.DEV_ALERT,
+                    severity=AdminNotification.Severities.CRITICAL,
+                    link="/admin/system/scraper-jobs"
+                )
+
+        # 2. Sync Completed PDF Reports
+        for report in GeneratedReport.objects.filter(status='COMPLETED').order_by('-generated_at')[:10]:
+            campaign_name = report.campaign.name if report.campaign else f"Campaign #{report.campaign_id}"
+            title = f"PDF Report Compiled: #{report.id}"
+            msg = f"{report.get_report_type_display()} executive presentation generated for {campaign_name}."
+            if not AdminNotification.objects.filter(title=title, message=msg).exists():
+                AdminNotification.objects.create(
+                    title=title,
+                    message=msg,
+                    category=AdminNotification.Categories.SUPPORT_ALERT,
+                    severity=AdminNotification.Severities.INFO,
+                    link="/admin/reports"
+                )
+
+        # 3. Sync Posts in Error Queue
+        for post in TrackedPost.objects.filter(consecutive_fetch_failures__gte=5).order_by('-last_fetch_attempt_at')[:10]:
+            title = f"Post Polling Error: Post #{post.id}"
+            msg = f"Deliverable has failed {post.consecutive_fetch_failures} consecutive poll attempts: {(post.last_fetch_error or 'Network timeout')[:200]}"
+            if not AdminNotification.objects.filter(title=title, message=msg).exists():
+                AdminNotification.objects.create(
+                    title=title,
+                    message=msg,
+                    category=AdminNotification.Categories.DEV_ALERT,
+                    severity=AdminNotification.Severities.WARNING,
+                    link="/admin/system/error-queue"
+                )
+
+        # 4. Sync New Users
+        for u in User.objects.order_by('-date_joined')[:5]:
+            title = f"New Platform User: {u.email}"
+            msg = f"User {u.get_full_name() or u.username} registered with role {getattr(u, 'role', 'USER')}."
+            if not AdminNotification.objects.filter(title=title, message=msg).exists():
+                AdminNotification.objects.create(
+                    title=title,
+                    message=msg,
+                    category=AdminNotification.Categories.SUPPORT_ALERT,
+                    severity=AdminNotification.Severities.INFO,
+                    link="/admin/users"
+                )
+
     def get(self, request):
+        try:
+            self._sync_real_platform_events()
+        except Exception as e:
+            logger.warning(f"Failed to auto-sync admin events: {e}")
+
         user_role = getattr(request.user, 'admin_role', 'SUPPORT')
         qs = AdminNotification.objects.all().order_by('-created_at')
 

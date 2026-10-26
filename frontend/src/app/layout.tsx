@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { ToastContainer } from "@/components/ui/Toast";
+import { MuiProviders } from "@/components/ui/MuiProviders";
 
 export const metadata: Metadata = {
   title: "Senti — Where Influence Becomes Intelligence",
@@ -23,7 +24,7 @@ export default function RootLayout({
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
           rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,300;1,9..144,400;1,9..144,500;1,9..144,600&family=Manrope:wght@600;700;800&display=swap"
+          href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&display=swap"
         />
         <script
           dangerouslySetInnerHTML={{
@@ -46,8 +47,10 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-full flex flex-col bg-[var(--bg)] text-[var(--text)] transition-colors">
-        {children}
-        <ToastContainer />
+        <MuiProviders>
+          {children}
+          <ToastContainer />
+        </MuiProviders>
       </body>
     </html>
   );

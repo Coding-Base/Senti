@@ -3,13 +3,12 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { 
-  ChevronLeft, Eye, Save, Download, AlertTriangle, Sparkles, 
+  ChevronLeft, Save, Download, AlertTriangle, Sparkles, 
   Trash2, Plus, ArrowUpRight, BarChart3, Heart, MessageSquare, 
   TrendingUp, Users, Check
 } from 'lucide-react';
-import { Card } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
 import { ReportProgressModal } from '@/components/reports/ReportProgressModal';
+import { Panel, PanelHeader, Pill, buttonClass, cx } from '@/components/ui/kit';
 import { api, BASE_URL } from '@/lib/api';
 import { useToastStore } from '@/stores/toastStore';
 import { useAuthStore } from '@/stores/authStore';
@@ -30,6 +29,10 @@ const SECTIONS_LIST = [
   { id: 'intelligence', name: '07. Campaign Intelligence' },
   { id: 'recs', name: '08. Recommendations' }
 ];
+
+const TEXTAREA = 'w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3 text-xs text-[var(--text)] outline-none transition-colors placeholder:text-[var(--muted)] focus:border-[var(--accent)] resize-y';
+const INPUT = 'h-9 w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 text-xs text-[var(--text)] outline-none transition-colors placeholder:text-[var(--muted)] focus:border-[var(--accent)]';
+const LABEL = 'mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]';
 
 export default function ReportPreviewPage() {
   const { id } = useParams();
@@ -193,7 +196,6 @@ export default function ReportPreviewPage() {
 
   // Compile PDF report
   const handleGeneratePDF = async () => {
-    // Proactively save draft first
     setIsSaving(true);
     try {
       const payload = {
@@ -236,7 +238,7 @@ export default function ReportPreviewPage() {
         setDownloadStage('Aggregating campaign metrics & audience benchmarks...');
       } else if (seconds === 4) {
         setDownloadProgress(52);
-        setDownloadStage('Generating high-resolution dark-mode analytics charts...');
+        setDownloadStage('Generating high-resolution analytics charts...');
       } else if (seconds === 7) {
         setDownloadProgress(74);
         setDownloadStage('Synthesizing executive intelligence & qualitative insights...');
@@ -249,7 +251,6 @@ export default function ReportPreviewPage() {
     }, 1000);
 
     try {
-      // Trigger new compilation
       const reportResp = await api.post<any>('/reports/', {
         campaign_id: Number(id),
         report_type: 'CAMPAIGN_PERFORMANCE',
@@ -257,15 +258,16 @@ export default function ReportPreviewPage() {
       
       const reportId = reportResp.id;
 
-      // Poll until completed
       const checkStatus = async (): Promise<string> => {
         return new Promise((resolve, reject) => {
           let attempts = 0;
-          const maxAttempts = 90;
+          let consecutiveErrors = 0;
+          const maxAttempts = 180;
           const interval = setInterval(async () => {
             attempts++;
             try {
               const statusData = await api.get<any>(`/reports/${reportId}/status/`);
+              consecutiveErrors = 0;
               if (statusData.status === 'COMPLETED' || statusData.status === 'READY') {
                 clearInterval(interval);
                 resolve(statusData.file_path || '');
@@ -274,8 +276,12 @@ export default function ReportPreviewPage() {
                 reject(new Error('Compilation failed or timed out.'));
               }
             } catch (err) {
-              clearInterval(interval);
-              reject(err);
+              consecutiveErrors++;
+              console.warn(`Transient polling hiccup (${consecutiveErrors}/5):`, err);
+              if (consecutiveErrors >= 5) {
+                clearInterval(interval);
+                reject(err);
+              }
             }
           }, 1200);
         });
@@ -284,12 +290,42 @@ export default function ReportPreviewPage() {
       await checkStatus();
       clearInterval(timerInterval);
       setDownloadProgress(100);
-      setDownloadStage('PDF compiled successfully! Opening download...');
+      setDownloadStage('PDF compiled successfully! Downloading file...');
       setDownloadStatus('ready');
       
-      // Trigger download
-      const token = useAuthStore.getState().token;
-      window.open(`${BASE_URL}/reports/${reportId}/download/?token=${token || ''}`, '_blank');
+      const currentToken = useAuthStore.getState().token || (typeof window !== 'undefined' ? localStorage.getItem('access_token') : null);
+      try {
+        const dlUrl = `${BASE_URL}/reports/${reportId}/download/?token=${currentToken || ''}`;
+        const res = await fetch(dlUrl, {
+          headers: currentToken ? { Authorization: `Bearer ${currentToken}` } : {},
+        });
+        if (res.ok) {
+          const blob = await res.blob();
+          const blobUrl = window.URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = blobUrl;
+          link.download = `campaign_executive_report_${reportId}.pdf`;
+          document.body.appendChild(link);
+          link.click();
+          window.URL.revokeObjectURL(blobUrl);
+          document.body.removeChild(link);
+        } else {
+          const link = document.createElement('a');
+          link.href = dlUrl;
+          link.download = `campaign_executive_report_${reportId}.pdf`;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+        }
+      } catch (dlErr) {
+        console.error('Download error:', dlErr);
+        const link = document.createElement('a');
+        link.href = `${BASE_URL}/reports/${reportId}/download/?token=${currentToken || ''}`;
+        link.download = `campaign_executive_report_${reportId}.pdf`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      }
       addToast('Campaign report compiled and downloaded successfully.', 'success');
       setTimeout(() => {
         setDownloadModalOpen(false);
@@ -310,7 +346,6 @@ export default function ReportPreviewPage() {
     setHasUnsavedChanges(true);
   };
 
-  // Recommendation helpers
   const handleAddRecommendation = () => {
     setRecommendations([...recommendations, { title: 'New Recommendation', body: 'Detail of this action item.' }]);
     setHasUnsavedChanges(true);
@@ -330,21 +365,22 @@ export default function ReportPreviewPage() {
 
   if (isLoading) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[50vh] gap-4">
-        <div className="w-10 h-10 border-4 border-brand-primary border-t-transparent rounded-full animate-spin"></div>
-        <p className="text-sm font-semibold text-brand-muted animate-pulse">
-          Analyzing campaign metrics and preparing editable preview...
+      <div className="flex flex-col items-center justify-center min-h-[50vh] gap-3">
+        <div className="h-8 w-8 rounded-full border-2 border-[var(--accent)] border-t-transparent animate-spin" />
+        <p className="text-sm text-[var(--muted)]">
+          Preparing editable preview...
         </p>
       </div>
     );
   }
 
   return (
-    <div className="pb-24">
+    <div className="mx-auto max-w-7xl pb-24 space-y-6">
       {/* Header bar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between border-b border-brand-border/60 pb-6 mb-8 gap-4">
+      <div className="flex flex-col md:flex-row md:items-center justify-between border-b border-[var(--line)] pb-5 gap-4">
         <div className="flex items-center gap-3">
           <button 
+            type="button"
             onClick={() => {
               if (hasUnsavedChanges) {
                 if (confirm('You have unsaved report draft edits. Are you sure you want to exit?')) {
@@ -354,62 +390,59 @@ export default function ReportPreviewPage() {
                 router.push(`/campaigns/${id}`);
               }
             }}
-            className="w-10 h-10 rounded-xl bg-brand-card hover:bg-brand-bg border border-brand-border flex items-center justify-center text-brand-muted hover:text-brand-text cursor-pointer transition-colors shadow-sm"
+            className="w-9 h-9 rounded-xl bg-[var(--surface)] hover:bg-[var(--surface-hover)] border border-[var(--line)] flex items-center justify-center text-[var(--muted)] hover:text-[var(--text)] cursor-pointer transition-colors"
           >
-            <ChevronLeft size={20} />
+            <ChevronLeft size={18} />
           </button>
-          <div className="space-y-1">
-            <h1 className="text-2xl font-black text-brand-text flex items-center gap-2">
+          <div className="space-y-0.5">
+            <h1 className="text-xl font-bold tracking-tight text-[var(--text)] flex items-center gap-2">
               Report Preview & Editor
               {hasUnsavedChanges && (
-                <span className="text-xxs px-2 py-0.5 bg-amber-500/10 text-amber-400 border border-amber-500/20 rounded-full font-bold uppercase tracking-wider animate-pulse">
-                  Unsaved Draft Edits
-                </span>
+                <Pill tone="warn">Unsaved Edits</Pill>
               )}
             </h1>
-            <p className="text-xs text-brand-muted font-bold uppercase tracking-wider flex items-center gap-2">
+            <p className="text-xs text-[var(--muted)] flex items-center gap-2">
               <span>{data?.campaign?.name}</span>
-              <span className="text-brand-border">•</span>
+              <span>•</span>
               <span>Client: {data?.campaign?.brand?.name}</span>
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
-          <Button 
-            variant="secondary" 
+        <div className="flex items-center gap-2.5 shrink-0">
+          <button 
+            type="button"
             onClick={handleSaveDraft}
-            isLoading={isSaving}
-            className="border-brand-border bg-brand-card text-brand-text hover:bg-brand-bg font-extrabold text-xs inline-flex items-center gap-2 px-4 py-2.5"
+            disabled={isSaving}
+            className={buttonClass({ variant: 'secondary', size: 'sm' })}
           >
-            <Save size={15} /> Save Draft
-          </Button>
+            <Save size={14} /> Save Draft
+          </button>
 
-          <Button 
+          <button 
+            type="button"
             onClick={handleGeneratePDF}
-            isLoading={isCompiling}
             disabled={isCompiling}
-            className="bg-brand-primary text-white hover:bg-brand-primary/95 font-extrabold text-xs inline-flex items-center gap-2 px-4 py-2.5 shadow-md"
+            className={buttonClass({ variant: 'primary', size: 'sm' })}
           >
-            <Download size={15} /> Generate PDF Report
-          </Button>
+            <Download size={14} /> Generate PDF Report
+          </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-8 relative">
+      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 relative">
         {/* Sticky Sidebar Navigation Column */}
         <div className="lg:col-span-1 h-full">
-          <div className="sticky top-20 z-20 space-y-3 bg-brand-card/95 backdrop-blur-md border border-brand-border/60 p-4 rounded-2xl shadow-md max-h-[calc(100vh-6.5rem)] flex flex-col">
-            <div className="flex items-center justify-between px-1 pb-1 border-b border-brand-border/40 shrink-0">
-              <h4 className="text-xxs font-black text-brand-muted uppercase tracking-widest">Report Sections</h4>
-              <span className="text-[10px] font-bold text-brand-primary bg-brand-primary/10 px-1.5 py-0.5 rounded">
-                8 Sections
-              </span>
+          <Panel className="sticky top-20 z-20 space-y-2.5 p-3.5 max-h-[calc(100vh-6.5rem)] flex flex-col">
+            <div className="flex items-center justify-between px-1 pb-2 border-b border-[var(--line)] shrink-0">
+              <h4 className="text-[10px] font-semibold text-[var(--muted)] uppercase tracking-wider">Sections</h4>
+              <Pill tone="muted">8 Sections</Pill>
             </div>
-            <div className="flex flex-row lg:flex-col overflow-x-auto lg:overflow-x-visible pb-2 lg:pb-0 gap-1.5 scrollbar-none flex-1 overflow-y-auto pr-0.5">
+            <div className="flex flex-row lg:flex-col overflow-x-auto lg:overflow-x-visible gap-1 flex-1 overflow-y-auto pr-0.5">
               {SECTIONS_LIST.map((s) => (
                 <button
                   key={s.id}
+                  type="button"
                   onClick={() => {
                     setActiveSection(s.id);
                     const el = document.getElementById(s.id);
@@ -417,108 +450,104 @@ export default function ReportPreviewPage() {
                       el.scrollIntoView({ behavior: 'smooth', block: 'start' });
                     }
                   }}
-                  className={`py-2.5 px-3.5 text-xs font-bold text-left rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-between ${
+                  className={cx(
+                    'py-2 px-3 text-xs font-medium text-left rounded-xl transition-colors whitespace-nowrap shrink-0 flex items-center justify-between',
                     activeSection === s.id
-                      ? 'bg-brand-primary text-white shadow-md shadow-brand-primary/20 scale-[1.02]'
-                      : 'border border-brand-border/40 hover:bg-brand-bg text-brand-muted hover:text-brand-text'
-                  }`}
+                      ? 'bg-[var(--surface-hover)] text-[var(--text)] shadow-sm'
+                      : 'text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)]'
+                  )}
                 >
                   <span>{s.name}</span>
                   {activeSection === s.id && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
+                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" />
                   )}
                 </button>
               ))}
             </div>
-          </div>
+          </Panel>
         </div>
 
         {/* Dynamic Editor Panel */}
-        <div className="lg:col-span-3 space-y-8">
-          
+        <div className="lg:col-span-3 space-y-6">
           {/* 01. EXECUTIVE SUMMARY */}
           <section id="summary" className="scroll-mt-6">
-            <Card className="bg-brand-card border border-brand-border p-6 rounded-2xl space-y-6">
-              <div className="border-b border-brand-border/60 pb-4">
-                <h3 className="text-base font-extrabold text-brand-text uppercase tracking-wide">01 • Executive Performance Summary</h3>
-                <p className="text-xs text-brand-muted font-medium mt-1">Configure introduction overview and section qualitative insight.</p>
-              </div>
+            <Panel className="space-y-5">
+              <PanelHeader
+                title="01 • Executive Performance Summary"
+                subtitle="Configure introduction overview and section qualitative insight."
+              />
 
-              {/* Editable summary overview */}
-              <div className="space-y-2">
-                <label className="text-xxs uppercase tracking-wider text-brand-muted font-bold block">Campaign Health Summary</label>
+              <div className="space-y-1.5">
+                <label className={LABEL}>Campaign Health Summary</label>
                 <textarea
                   value={executiveSummaryInsight}
                   onChange={(e) => handleFieldChange(setExecutiveSummaryInsight, e.target.value)}
-                  className="w-full bg-brand-bg border border-brand-border rounded-xl p-3 text-xs text-brand-text focus:outline-none focus:border-brand-primary min-h-[100px] resize-y"
+                  className={cx(TEXTAREA, 'min-h-[100px]')}
                   placeholder="Enter high-level summary..."
                 />
               </div>
 
-              {/* Readonly KPIs */}
               <div>
-                <label className="text-xxs uppercase tracking-wider text-brand-muted font-bold block mb-3">Gross Metrics Cards (Preview)</label>
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                <label className={LABEL}>Gross Metrics (Preview)</label>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
                   {[
-                    { label: 'Total Posts', val: data?.total_posts, sub: 'tracked campaign uploads' },
-                    { label: 'Organic Reach', val: data?.total_followers_fmt, sub: 'followers across roster' },
+                    { label: 'Total Posts', val: data?.total_posts, sub: 'tracked uploads' },
+                    { label: 'Organic Reach', val: data?.total_followers_fmt, sub: 'followers pool' },
                     { label: 'Total Views', val: data?.total_views_fmt, sub: 'video impressions' },
                     { label: 'Engagement Rate', val: data?.engagement_rate_str, sub: 'resonance rate (CR)' },
                     { label: 'Audience Activeness', val: data?.audience_activeness_str, sub: 'views per follower' },
                     { label: 'Net Sentiment', val: data?.net_sentiment_str, sub: 'positive affinity' },
                   ].map((card, idx) => (
-                    <div key={idx} className="bg-brand-bg/50 border border-brand-border/60 rounded-xl p-3 text-center">
-                      <span className="text-[10px] font-bold text-brand-muted block uppercase tracking-wider">{card.label}</span>
-                      <span className="text-lg font-black text-brand-text block mt-1.5 mb-1">{card.val}</span>
-                      <span className="text-[9px] font-semibold text-brand-primary block">{card.sub}</span>
+                    <div key={idx} className="bg-[var(--surface-hover)] border border-[var(--line)] rounded-xl p-3 text-center">
+                      <span className="text-[10px] font-medium text-[var(--muted)] block uppercase tracking-wider">{card.label}</span>
+                      <span className="text-base font-bold text-[var(--text)] block mt-1 mb-0.5">{card.val}</span>
+                      <span className="text-[10px] text-[var(--accent-text)] block">{card.sub}</span>
                     </div>
                   ))}
                 </div>
               </div>
-            </Card>
+            </Panel>
           </section>
 
           {/* 02. PLATFORM PERFORMANCE */}
           <section id="platforms" className="scroll-mt-6">
-            <Card className="bg-brand-card border border-brand-border p-6 rounded-2xl space-y-6">
-              <div className="border-b border-brand-border/60 pb-4">
-                <h3 className="text-base font-extrabold text-brand-text uppercase tracking-wide">02 • Platform Performance</h3>
-                <p className="text-xs text-brand-muted font-medium mt-1">Comparative metrics and engagement velocity over time.</p>
-              </div>
+            <Panel className="space-y-5">
+              <PanelHeader
+                title="02 • Platform Performance"
+                subtitle="Comparative metrics and engagement velocity over time."
+              />
 
-              {/* Editable Platform Insight */}
-              <div className="space-y-2">
-                <label className="text-xxs uppercase tracking-wider text-brand-muted font-bold block">Platform Performance Insight</label>
+              <div className="space-y-1.5">
+                <label className={LABEL}>Platform Performance Insight</label>
                 <textarea
                   value={platformPerformanceInsight}
                   onChange={(e) => handleFieldChange(setPlatformPerformanceInsight, e.target.value)}
-                  className="w-full bg-brand-bg border border-brand-border rounded-xl p-3 text-xs text-brand-text focus:outline-none focus:border-brand-primary min-h-[90px]"
+                  className={cx(TEXTAREA, 'min-h-[90px]')}
                   placeholder="Enter platform metrics analysis..."
                 />
               </div>
 
-              {/* Readonly metrics table */}
               <div>
-                <label className="text-xxs uppercase tracking-wider text-brand-muted font-bold block mb-3">Platform Metrics (Read-only)</label>
-                <div className="border border-brand-border rounded-xl overflow-hidden">
-                  <table className="w-full text-left text-xxs border-collapse">
-                    <thead className="bg-brand-bg/80 text-brand-muted uppercase font-bold border-b border-brand-border">
+                <label className={LABEL}>Platform Metrics (Read-only)</label>
+                <div className="border border-[var(--line)] rounded-xl overflow-hidden">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead className="bg-[var(--surface-hover)] text-[var(--muted)] uppercase font-semibold text-[10px] border-b border-[var(--line)]">
                       <tr>
-                        <th className="p-3">Platform</th>
-                        <th className="p-3 text-center">Posts</th>
-                        <th className="p-3 text-right">Views</th>
-                        <th className="p-3 text-right">Engagement</th>
-                        <th className="p-3 text-right">ER</th>
+                        <th className="p-2.5">Platform</th>
+                        <th className="p-2.5 text-center">Posts</th>
+                        <th className="p-2.5 text-right">Views</th>
+                        <th className="p-2.5 text-right">Engagement</th>
+                        <th className="p-2.5 text-right">ER</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-brand-border/50 text-brand-text font-semibold">
+                    <tbody className="divide-y divide-[var(--line)] text-[var(--text)]">
                       {data?.platform_data?.map((p: any, idx: number) => (
-                        <tr key={idx}>
-                          <td className="p-3">{p.platform_name}</td>
-                          <td className="p-3 text-center">{p.posts_count}</td>
-                          <td className="p-3 text-right">{p.views_fmt}</td>
-                          <td className="p-3 text-right">{p.engagement_fmt}</td>
-                          <td className="p-3 text-right text-brand-primary font-bold">{p.engagement_rate_str}</td>
+                        <tr key={idx} className="hover:bg-[var(--surface-hover)] transition-colors">
+                          <td className="p-2.5 font-medium">{p.platform_name}</td>
+                          <td className="p-2.5 text-center">{p.posts_count}</td>
+                          <td className="p-2.5 text-right font-mono">{p.views_fmt}</td>
+                          <td className="p-2.5 text-right font-mono">{p.engagement_fmt}</td>
+                          <td className="p-2.5 text-right text-[var(--accent-text)] font-semibold font-mono">{p.engagement_rate_str}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -526,352 +555,299 @@ export default function ReportPreviewPage() {
                 </div>
               </div>
 
-              {/* Daily timeline preview */}
               {data?.charts?.engagement_velocity && (
-                <div className="bg-brand-bg border border-brand-border rounded-xl p-4 text-center">
-                  <span className="text-[10px] font-bold text-brand-muted uppercase tracking-wider block mb-3">Engagement Velocity Chart</span>
+                <div className="bg-[var(--surface-hover)] border border-[var(--line)] rounded-xl p-4 text-center">
+                  <span className="text-[10px] font-semibold text-[var(--muted)] uppercase tracking-wider block mb-2">Engagement Velocity Chart</span>
                   <img src={`data:image/png;base64,${data.charts.engagement_velocity}`} alt="Timeline chart" className="max-h-[180px] mx-auto rounded-lg" />
                 </div>
               )}
-            </Card>
+            </Panel>
           </section>
 
           {/* 03. SENTIMENT ANALYSIS */}
           <section id="sentiment" className="scroll-mt-6">
-            <Card className="bg-brand-card border border-brand-border p-6 rounded-2xl space-y-6">
-              <div className="border-b border-brand-border/60 pb-4">
-                <h3 className="text-base font-extrabold text-brand-text uppercase tracking-wide">03 • Sentiment Analysis</h3>
-                <p className="text-xs text-brand-muted font-medium mt-1">NLP analysis of comment stream and emotional summaries.</p>
-              </div>
+            <Panel className="space-y-5">
+              <PanelHeader
+                title="03 • Sentiment Analysis"
+                subtitle="NLP analysis of comment stream and emotional summaries."
+              />
 
-              {/* Insight */}
-              <div className="space-y-2">
-                <label className="text-xxs uppercase tracking-wider text-brand-muted font-bold block">Sentiment Section Insight</label>
+              <div className="space-y-1.5">
+                <label className={LABEL}>Sentiment Section Insight</label>
                 <textarea
                   value={sentimentAnalysisInsight}
                   onChange={(e) => handleFieldChange(setSentimentAnalysisInsight, e.target.value)}
-                  className="w-full bg-brand-bg border border-brand-border rounded-xl p-3 text-xs text-brand-text focus:outline-none focus:border-brand-primary min-h-[90px]"
+                  className={cx(TEXTAREA, 'min-h-[90px]')}
                 />
               </div>
 
-              {/* Side by side summaries */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <label className="text-xxs uppercase tracking-wider text-emerald-400 font-bold block">Positive Comment Themes Summary</label>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                <div className="space-y-1.5">
+                  <label className={LABEL}><span className="text-[var(--pos)]">●</span> Positive Comment Themes</label>
                   <textarea
                     value={positiveCommentsSummary}
                     onChange={(e) => handleFieldChange(setPositiveCommentsSummary, e.target.value)}
-                    className="w-full bg-brand-bg border border-brand-border rounded-xl p-3 text-xs text-brand-text focus:outline-none focus:border-brand-primary min-h-[110px]"
+                    className={cx(TEXTAREA, 'min-h-[110px]')}
                   />
                 </div>
-                <div className="space-y-2">
-                  <label className="text-xxs uppercase tracking-wider text-rose-400 font-bold block">Negative Comment Themes Summary</label>
+                <div className="space-y-1.5">
+                  <label className={LABEL}><span className="text-[var(--neg)]">●</span> Negative Comment Themes</label>
                   <textarea
                     value={negativeCommentsSummary}
                     onChange={(e) => handleFieldChange(setNegativeCommentsSummary, e.target.value)}
-                    className="w-full bg-brand-bg border border-brand-border rounded-xl p-3 text-xs text-brand-text focus:outline-none focus:border-brand-primary min-h-[110px]"
+                    className={cx(TEXTAREA, 'min-h-[110px]')}
                   />
                 </div>
               </div>
 
-              {/* Donut preview */}
               {data?.charts?.sentiment_donut && (
-                <div className="bg-brand-bg border border-brand-border rounded-xl p-4 text-center">
-                  <span className="text-[10px] font-bold text-brand-muted uppercase tracking-wider block mb-3">Donut Chart Preview</span>
+                <div className="bg-[var(--surface-hover)] border border-[var(--line)] rounded-xl p-4 text-center">
+                  <span className="text-[10px] font-semibold text-[var(--muted)] uppercase tracking-wider block mb-2">Donut Chart Preview</span>
                   <img src={`data:image/png;base64,${data.charts.sentiment_donut}`} alt="Donut chart" className="max-h-[180px] mx-auto rounded-lg" />
                 </div>
               )}
-            </Card>
+            </Panel>
           </section>
 
           {/* 04. CAMPAIGN BRAND MENTIONS */}
           <section id="brand" className="scroll-mt-6">
-            <Card className="bg-brand-card border border-brand-border p-6 rounded-2xl space-y-6">
-              <div className="border-b border-brand-border/60 pb-4">
-                <h3 className="text-base font-extrabold text-brand-text uppercase tracking-wide">04 • Campaign Brand Mentions</h3>
-                <p className="text-xs text-brand-muted font-medium mt-1">Analysis of direct brand name mentions in user feedback.</p>
-              </div>
+            <Panel className="space-y-5">
+              <PanelHeader
+                title="04 • Campaign Brand Mentions"
+                subtitle="Analysis of direct brand name mentions in user feedback."
+              />
 
-              <div className="space-y-2">
-                <label className="text-xxs uppercase tracking-wider text-brand-muted font-bold block">Mentions Section Insight</label>
+              <div className="space-y-1.5">
+                <label className={LABEL}>Mentions Section Insight</label>
                 <textarea
                   value={brandMentionsInsight}
                   onChange={(e) => handleFieldChange(setBrandMentionsInsight, e.target.value)}
-                  className="w-full bg-brand-bg border border-brand-border rounded-xl p-3 text-xs text-brand-text focus:outline-none focus:border-brand-primary min-h-[90px]"
+                  className={cx(TEXTAREA, 'min-h-[90px]')}
                 />
               </div>
 
-              {/* Qualitative mention summaries */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <label className="text-xxs uppercase tracking-wider text-emerald-400 font-bold block">Positive Brand Perception Detail</label>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                <div className="space-y-1.5">
+                  <label className={LABEL}>Positive Brand Perception</label>
                   <textarea
                     value={brandPositiveQualitative}
                     onChange={(e) => handleFieldChange(setBrandPositiveQualitative, e.target.value)}
-                    className="w-full bg-brand-bg border border-brand-border rounded-xl p-3 text-xs text-brand-text focus:outline-none focus:border-brand-primary min-h-[90px]"
+                    className={cx(TEXTAREA, 'min-h-[90px]')}
                   />
                 </div>
-                <div className="space-y-2">
-                  <label className="text-xxs uppercase tracking-wider text-rose-400 font-bold block">Negative Brand Friction Detail</label>
+                <div className="space-y-1.5">
+                  <label className={LABEL}>Negative Brand Friction</label>
                   <textarea
                     value={brandNegativeQualitative}
                     onChange={(e) => handleFieldChange(setBrandNegativeQualitative, e.target.value)}
-                    className="w-full bg-brand-bg border border-brand-border rounded-xl p-3 text-xs text-brand-text focus:outline-none focus:border-brand-primary min-h-[90px]"
+                    className={cx(TEXTAREA, 'min-h-[90px]')}
                   />
                 </div>
               </div>
-            </Card>
+            </Panel>
           </section>
 
           {/* 05. CREATOR PERFORMANCE */}
           <section id="creators" className="scroll-mt-6">
-            <Card className="bg-brand-card border border-brand-border p-6 rounded-2xl space-y-6">
-              <div className="border-b border-brand-border/60 pb-4">
-                <h3 className="text-base font-extrabold text-brand-text uppercase tracking-wide">05 • Creator Performance</h3>
-                <p className="text-xs text-brand-muted font-medium mt-1">Creator rankings, output breakdown, and resonance score comparison.</p>
-              </div>
+            <Panel className="space-y-5">
+              <PanelHeader
+                title="05 • Creator Performance"
+                subtitle="Creator rankings, output breakdown, and resonance score comparison."
+              />
 
-              <div className="space-y-2">
-                <label className="text-xxs uppercase tracking-wider text-brand-muted font-bold block">Creator Performance Insight</label>
+              <div className="space-y-1.5">
+                <label className={LABEL}>Creator Performance Insight</label>
                 <textarea
                   value={creatorPerformanceInsight}
                   onChange={(e) => handleFieldChange(setCreatorPerformanceInsight, e.target.value)}
-                  className="w-full bg-brand-bg border border-brand-border rounded-xl p-3 text-xs text-brand-text focus:outline-none focus:border-brand-primary min-h-[90px]"
+                  className={cx(TEXTAREA, 'min-h-[90px]')}
                 />
               </div>
 
-              {/* Creator Matrix Table */}
               <div>
-                <label className="text-xxs uppercase tracking-wider text-brand-muted font-bold block mb-3">Lineup Detailed Metrics (Read-only)</label>
-                <div className="border border-brand-border rounded-xl overflow-hidden overflow-x-auto">
-                  <table className="w-full text-left text-xxs border-collapse min-w-[700px]">
-                    <thead className="bg-brand-bg/80 text-brand-muted uppercase font-bold border-b border-brand-border">
+                <label className={LABEL}>Lineup Detailed Metrics (Read-only)</label>
+                <div className="border border-[var(--line)] rounded-xl overflow-hidden overflow-x-auto">
+                  <table className="w-full text-left text-xs border-collapse min-w-[650px]">
+                    <thead className="bg-[var(--surface-hover)] text-[var(--muted)] uppercase font-semibold text-[10px] border-b border-[var(--line)]">
                       <tr>
-                        <th className="p-3">Creator</th>
-                        <th className="p-3 text-right">Posts</th>
-                        <th className="p-3 text-right">Views</th>
-                        <th className="p-3 text-right">Engagement</th>
-                        <th className="p-3 text-right">ER</th>
-                        <th className="p-3 text-right">Activeness</th>
-                        <th className="p-3 text-right">Resonance Eff</th>
+                        <th className="p-2.5">Creator</th>
+                        <th className="p-2.5 text-right">Posts</th>
+                        <th className="p-2.5 text-right">Views</th>
+                        <th className="p-2.5 text-right">Engagement</th>
+                        <th className="p-2.5 text-right">ER</th>
+                        <th className="p-2.5 text-right">Activeness</th>
+                        <th className="p-2.5 text-right">Resonance</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-brand-border/50 text-brand-text font-semibold">
+                    <tbody className="divide-y divide-[var(--line)] text-[var(--text)]">
                       {data?.influencers?.map((inf: any, idx: number) => (
-                        <tr key={idx}>
-                          <td className="p-3 text-brand-text font-bold">{inf.name}</td>
-                          <td className="p-3 text-right">{inf.posts_count}</td>
-                          <td className="p-3 text-right">{inf.views_fmt}</td>
-                          <td className="p-3 text-right">{inf.engagement_fmt}</td>
-                          <td className="p-3 text-right">{inf.engagement_rate_str}</td>
-                          <td className="p-3 text-right">{inf.audience_activeness_str}</td>
-                          <td className="p-3 text-right text-brand-primary">{inf.resonance_efficiency_str}</td>
+                        <tr key={idx} className="hover:bg-[var(--surface-hover)] transition-colors">
+                          <td className="p-2.5 font-medium">{inf.name}</td>
+                          <td className="p-2.5 text-right font-mono">{inf.posts_count}</td>
+                          <td className="p-2.5 text-right font-mono">{inf.views_fmt}</td>
+                          <td className="p-2.5 text-right font-mono">{inf.engagement_fmt}</td>
+                          <td className="p-2.5 text-right font-mono">{inf.engagement_rate_str}</td>
+                          <td className="p-2.5 text-right font-mono">{inf.audience_activeness_str}</td>
+                          <td className="p-2.5 text-right font-mono text-[var(--accent-text)] font-semibold">{inf.resonance_efficiency_str}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
               </div>
-            </Card>
+            </Panel>
           </section>
 
           {/* 06. NATIVE COMPARISON */}
           <section id="benchmarks" className="scroll-mt-6">
-            <Card className="bg-brand-card border border-brand-border p-6 rounded-2xl space-y-6">
-              <div className="border-b border-brand-border/60 pb-4">
-                <h3 className="text-base font-extrabold text-brand-text uppercase tracking-wide">06 • Creator Insights (Native vs Campaign)</h3>
-                <p className="text-xs text-brand-muted font-medium mt-1">Sponsored integration vs organic non-sponsored historical benchmarks.</p>
-              </div>
+            <Panel className="space-y-5">
+              <PanelHeader
+                title="06 • Creator Insights (Native vs Campaign)"
+                subtitle="Sponsored integration vs organic non-sponsored historical benchmarks."
+              />
 
-              <div className="space-y-2">
-                <label className="text-xxs uppercase tracking-wider text-brand-muted font-bold block">Native vs. Campaign Insight</label>
+              <div className="space-y-1.5">
+                <label className={LABEL}>Native vs. Campaign Insight</label>
                 <textarea
                   value={creatorNativeVsCampaignInsight}
                   onChange={(e) => handleFieldChange(setCreatorNativeVsCampaignInsight, e.target.value)}
-                  className="w-full bg-brand-bg border border-brand-border rounded-xl p-3 text-xs text-brand-text focus:outline-none focus:border-brand-primary min-h-[90px]"
+                  className={cx(TEXTAREA, 'min-h-[90px]')}
                 />
               </div>
 
-              {/* Grouped bar chart preview */}
               {data?.charts?.native_vs_campaign && (
-                <div className="bg-brand-bg border border-brand-border rounded-xl p-4 text-center">
-                  <span className="text-[10px] font-bold text-brand-muted uppercase tracking-wider block mb-3">Grouped Comparison Chart Preview</span>
-                  <img src={`data:image/png;base64,${data.charts.native_vs_campaign}`} alt="Native vs Campaign chart" className="max-h-[220px] mx-auto rounded-lg" />
+                <div className="bg-[var(--surface-hover)] border border-[var(--line)] rounded-xl p-4 text-center">
+                  <span className="text-[10px] font-semibold text-[var(--muted)] uppercase tracking-wider block mb-2">Grouped Comparison Chart Preview</span>
+                  <img src={`data:image/png;base64,${data.charts.native_vs_campaign}`} alt="Native vs Campaign chart" className="max-h-[200px] mx-auto rounded-lg" />
                 </div>
               )}
-            </Card>
+            </Panel>
           </section>
 
           {/* 07. CAMPAIGN INTELLIGENCE */}
           <section id="intelligence" className="scroll-mt-6">
-            <Card className="bg-brand-card border border-brand-border p-6 rounded-2xl space-y-6">
-              <div className="border-b border-brand-border/60 pb-4">
-                <h3 className="text-base font-extrabold text-brand-text uppercase tracking-wide">07 • Campaign Intelligence (Strategic Q&A)</h3>
-                <p className="text-xs text-brand-muted font-medium mt-1">Deep Qualitative strategic insights answering critical campaign questions.</p>
-              </div>
+            <Panel className="space-y-5">
+              <PanelHeader
+                title="07 • Campaign Intelligence (Strategic Q&A)"
+                subtitle="Deep qualitative strategic insights answering critical campaign questions."
+              />
 
-              {/* Insight */}
-              <div className="space-y-2">
-                <label className="text-xxs uppercase tracking-wider text-brand-muted font-bold block">Intelligence Section Insight Override</label>
+              <div className="space-y-1.5">
+                <label className={LABEL}>Intelligence Section Insight Override</label>
                 <textarea
                   value={campaignIntelligenceInsight}
                   onChange={(e) => handleFieldChange(setCampaignIntelligenceInsight, e.target.value)}
-                  className="w-full bg-brand-bg border border-brand-border rounded-xl p-3 text-xs text-brand-text focus:outline-none focus:border-brand-primary min-h-[70px]"
+                  className={cx(TEXTAREA, 'min-h-[70px]')}
                 />
               </div>
 
               {/* 8 Questions */}
-              <div className="space-y-4 pt-2">
-                <div className="space-y-1.5">
-                  <label className="text-xxs font-bold text-brand-text block">1. Which content formats are performing best (tutorials, lifestyle, storytelling)?</label>
-                  <textarea
-                    value={q1}
-                    onChange={(e) => handleFieldChange(setQ1, e.target.value)}
-                    className="w-full bg-brand-bg border border-brand-border rounded-xl p-2.5 text-xs text-brand-text focus:outline-none focus:border-brand-primary min-h-[70px]"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-xxs font-bold text-brand-text block">2. Which videos drive highest watch time, engagement, and completion?</label>
-                  <textarea
-                    value={q2}
-                    onChange={(e) => handleFieldChange(setQ2, e.target.value)}
-                    className="w-full bg-brand-bg border border-brand-border rounded-xl p-2.5 text-xs text-brand-text focus:outline-none focus:border-brand-primary min-h-[70px]"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-xxs font-bold text-brand-text block">3. Where viewers typically drop off and recurring patterns?</label>
-                  <textarea
-                    value={q3}
-                    onChange={(e) => handleFieldChange(setQ3, e.target.value)}
-                    className="w-full bg-brand-bg border border-brand-border rounded-xl p-2.5 text-xs text-brand-text focus:outline-none focus:border-brand-primary min-h-[70px]"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-xxs font-bold text-brand-text block">4. Whether product integration feels natural or needs adjustment?</label>
-                  <textarea
-                    value={q4}
-                    onChange={(e) => handleFieldChange(setQ4, e.target.value)}
-                    className="w-full bg-brand-bg border border-brand-border rounded-xl p-2.5 text-xs text-brand-text focus:outline-none focus:border-brand-primary min-h-[70px]"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-xxs font-bold text-brand-text block">5. Which creators, hooks, styles, captions deliver best results?</label>
-                  <textarea
-                    value={q5}
-                    onChange={(e) => handleFieldChange(setQ5, e.target.value)}
-                    className="w-full bg-brand-bg border border-brand-border rounded-xl p-2.5 text-xs text-brand-text focus:outline-none focus:border-brand-primary min-h-[70px]"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-xxs font-bold text-brand-text block">6. Common patterns in lower-performing content?</label>
-                  <textarea
-                    value={q6}
-                    onChange={(e) => handleFieldChange(setQ6, e.target.value)}
-                    className="w-full bg-brand-bg border border-brand-border rounded-xl p-2.5 text-xs text-brand-text focus:outline-none focus:border-brand-primary min-h-[70px]"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-xxs font-bold text-brand-text block">7. Platform-specific TikTok insights?</label>
-                  <textarea
-                    value={q7}
-                    onChange={(e) => handleFieldChange(setQ7, e.target.value)}
-                    className="w-full bg-brand-bg border border-brand-border rounded-xl p-2.5 text-xs text-brand-text focus:outline-none focus:border-brand-primary min-h-[70px]"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-xxs font-bold text-brand-text block">8. Other observations/recommendations to improve content performance?</label>
-                  <textarea
-                    value={q8}
-                    onChange={(e) => handleFieldChange(setQ8, e.target.value)}
-                    className="w-full bg-brand-bg border border-brand-border rounded-xl p-2.5 text-xs text-brand-text focus:outline-none focus:border-brand-primary min-h-[70px]"
-                  />
-                </div>
+              <div className="space-y-3.5 pt-1">
+                {[
+                  { q: '1. Which content formats are performing best (tutorials, lifestyle, storytelling)?', val: q1, set: setQ1 },
+                  { q: '2. Which videos drive highest watch time, engagement, and completion?', val: q2, set: setQ2 },
+                  { q: '3. Where viewers typically drop off and recurring patterns?', val: q3, set: setQ3 },
+                  { q: '4. Whether product integration feels natural or needs adjustment?', val: q4, set: setQ4 },
+                  { q: '5. Which creators, hooks, styles, captions deliver best results?', val: q5, set: setQ5 },
+                  { q: '6. Common patterns in lower-performing content?', val: q6, set: setQ6 },
+                  { q: '7. Platform-specific TikTok insights?', val: q7, set: setQ7 },
+                  { q: '8. Other observations/recommendations to improve content performance?', val: q8, set: setQ8 },
+                ].map((item, idx) => (
+                  <div key={idx} className="space-y-1">
+                    <label className="text-xs font-medium text-[var(--text)] block">{item.q}</label>
+                    <textarea
+                      value={item.val}
+                      onChange={(e) => handleFieldChange(item.set, e.target.value)}
+                      className={cx(TEXTAREA, 'min-h-[65px]')}
+                    />
+                  </div>
+                ))}
               </div>
-            </Card>
+            </Panel>
           </section>
 
           {/* 08. RECOMMENDATIONS */}
           <section id="recs" className="scroll-mt-6">
-            <Card className="bg-brand-card border border-brand-border p-6 rounded-2xl space-y-6">
-              <div className="border-b border-brand-border/60 pb-4 flex justify-between items-center">
+            <Panel className="space-y-5">
+              <div className="border-b border-[var(--line)] pb-4 flex justify-between items-center">
                 <div>
-                  <h3 className="text-base font-extrabold text-brand-text uppercase tracking-wide">08 • Strategic Recommendations</h3>
-                  <p className="text-xs text-brand-muted font-medium mt-1">Detailed action items for subsequent marketing execution.</p>
+                  <h3 className="text-base font-semibold text-[var(--text)]">08 • Strategic Recommendations</h3>
+                  <p className="text-xs text-[var(--muted)] mt-0.5">Detailed action items for subsequent marketing execution.</p>
                 </div>
-                <Button 
+                <button 
+                  type="button"
                   onClick={handleAddRecommendation}
-                  className="bg-brand-primary/10 hover:bg-brand-primary/20 text-brand-primary border border-brand-primary/30 font-bold text-xs py-1.5 px-3 rounded-lg flex items-center gap-1 shrink-0"
+                  className={buttonClass({ variant: 'secondary', size: 'sm' })}
                 >
                   <Plus size={14} /> Add Rec
-                </Button>
+                </button>
               </div>
 
-              {/* Editable Recommendation items */}
-              <div className="space-y-4 pt-2">
+              <div className="space-y-3 pt-1">
                 {recommendations.map((rec, idx) => (
-                  <div key={idx} className="bg-brand-bg/50 border border-brand-border rounded-xl p-4 relative space-y-3">
+                  <div key={idx} className="bg-[var(--surface-hover)] border border-[var(--line)] rounded-xl p-3.5 relative space-y-2.5">
                     <button 
+                      type="button"
                       onClick={() => handleRemoveRecommendation(idx)}
-                      className="absolute top-4 right-4 text-rose-400 hover:text-rose-500 cursor-pointer p-1"
+                      className="absolute top-3 right-3 text-[var(--muted)] hover:text-[var(--neg)] cursor-pointer p-1 transition-colors"
                       title="Remove Recommendation"
                     >
-                      <Trash2 size={16} />
+                      <Trash2 size={15} />
                     </button>
                     
-                    <div className="space-y-1.5 pr-8">
-                      <label className="text-[10px] uppercase font-bold text-brand-muted block">Rec Title</label>
+                    <div className="space-y-1 pr-7">
+                      <label className="text-[10px] uppercase font-semibold text-[var(--muted)] block">Rec Title</label>
                       <input
                         type="text"
                         value={rec.title}
                         onChange={(e) => handleUpdateRecommendation(idx, 'title', e.target.value)}
-                        className="w-full bg-brand-bg border border-brand-border rounded-lg px-3 py-1.5 text-xs text-brand-text font-bold focus:outline-none focus:border-brand-primary"
+                        className={INPUT}
                       />
                     </div>
 
-                    <div className="space-y-1.5">
-                      <label className="text-[10px] uppercase font-bold text-brand-muted block">Rec Body Text</label>
+                    <div className="space-y-1">
+                      <label className="text-[10px] uppercase font-semibold text-[var(--muted)] block">Rec Body Text</label>
                       <textarea
                         value={rec.body}
                         onChange={(e) => handleUpdateRecommendation(idx, 'body', e.target.value)}
-                        className="w-full bg-brand-bg border border-brand-border rounded-lg p-3 text-xs text-brand-text focus:outline-none focus:border-brand-primary min-h-[70px]"
+                        className={cx(TEXTAREA, 'min-h-[70px]')}
                       />
                     </div>
                   </div>
                 ))}
 
                 {recommendations.length === 0 && (
-                  <p className="text-xs text-brand-muted text-center py-6">
-                    No recommendations specified. Click "Add Rec" to create one.
+                  <p className="text-xs text-[var(--muted)] text-center py-6">
+                    No recommendations specified. Click &ldquo;Add Rec&rdquo; to create one.
                   </p>
                 )}
               </div>
-            </Card>
+            </Panel>
           </section>
-
         </div>
       </div>
 
       {/* Floating Action Bar */}
-      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-brand-card/90 backdrop-blur-md border border-brand-border rounded-2xl py-3 px-6 shadow-2xl flex items-center gap-6 z-40 shrink-0">
-        <span className="text-xxs font-bold text-brand-muted uppercase tracking-wider hidden sm:inline">Report Compiler Status</span>
-        <div className="flex items-center gap-3">
-          <Button 
-            variant="secondary" 
+      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-[var(--surface)] border border-[var(--line)] rounded-2xl py-2.5 px-5 shadow-[var(--shadow-xl)] flex items-center gap-4 z-40 shrink-0">
+        <span className="text-xs text-[var(--muted)] hidden sm:inline">Report Compiler</span>
+        <div className="flex items-center gap-2.5">
+          <button 
+            type="button"
             onClick={handleSaveDraft}
-            isLoading={isSaving}
-            className="border-brand-border bg-brand-card text-brand-text hover:bg-brand-bg font-extrabold text-xs inline-flex items-center gap-2 px-4 py-2"
+            disabled={isSaving}
+            className={buttonClass({ variant: 'secondary', size: 'sm' })}
           >
             <Save size={14} /> Save Draft
-          </Button>
+          </button>
 
-          <Button 
+          <button 
+            type="button"
             onClick={handleGeneratePDF}
-            isLoading={isCompiling}
             disabled={isCompiling}
-            className="bg-brand-primary text-white hover:bg-brand-primary/95 font-extrabold text-xs inline-flex items-center gap-2 px-4 py-2 shadow-md animate-pulse"
+            className={buttonClass({ variant: 'primary', size: 'sm' })}
           >
-            <Download size={14} /> Generate & Download Final PDF
-          </Button>
+            <Download size={14} /> Generate & Download PDF
+          </button>
         </div>
       </div>
 

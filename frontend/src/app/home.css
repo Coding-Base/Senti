@@ -1,26 +1,26 @@
 /* ================================================================
-   PALETTE
+   PALETTE - PAPER SLATE HARMONIZED
    ================================================================ */
 :root {
   --white: #ffffff;
-  --ink: #0a0e1a;
-  --ink-2: #1e2536;
-  --body: #4a5163;
-  --muted: #787f92;
-  --muted-2: #a0a6b5;
+  --ink: #141414;
+  --ink-2: #1e1e1d;
+  --body: #4a4a45;
+  --muted: #6b6b66;
+  --muted-2: #9a9a92;
 
-  --line: rgba(10, 14, 26, 0.07);
-  --line-2: rgba(10, 14, 26, 0.04);
-  --line-strong: rgba(10, 14, 26, 0.12);
+  --line: #e8e8e4;
+  --line-2: #f2f1ee;
+  --line-strong: #d5d5cf;
 
-  --amber: #f59e0b;
-  --amber-deep: #d97706;
-  --gold: #fbbf24;
-  --rose: #ec4899;
-  --rose-soft: #f472b6;
-  --indigo: #6366f1;
-  --sky: #0ea5e9;
-  --mint: #10b981;
+  --amber: #4f46e5;
+  --amber-deep: #4338ca;
+  --gold: #6366f1;
+  --rose: #d0432f;
+  --rose-soft: #fce5e0;
+  --indigo: #4f46e5;
+  --sky: #4f7fe0;
+  --mint: #2e8f55;
 
   --shadow-xs: 0 1px 2px rgba(10, 14, 26, 0.04);
   --shadow-sm: 0 2px 8px -2px rgba(10, 14, 26, 0.06), 0 4px 16px -8px rgba(10, 14, 26, 0.04);
@@ -29,11 +29,33 @@
   --shadow-xl: 0 24px 60px -16px rgba(10, 14, 26, 0.14), 0 60px 120px -40px rgba(10, 14, 26, 0.15);
 }
 
+html.dark, html[data-mode="dark"] {
+  --white: #191918;
+  --ink: #efefe9;
+  --ink-2: #222220;
+  --body: #9a9a92;
+  --muted: #9a9a92;
+  --muted-2: #6b6b66;
+
+  --line: #2b2b28;
+  --line-2: #222220;
+  --line-strong: #3d3d38;
+
+  --amber: #6366f1;
+  --amber-deep: #4f46e5;
+  --gold: #818cf8;
+  --rose: #f87171;
+  --rose-soft: #451a1a;
+  --indigo: #6366f1;
+  --sky: #60a5fa;
+  --mint: #34d399;
+}
+
 /* ================================================================
    RESET - SCOPED TO HOME PAGE CONTAINER
    ================================================================ */
 .sentimentri-home {
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-family: 'DM Sans', sans-serif;
   background: #ffffff;
   color: #0a0e1a;
   line-height: 1.6;
@@ -46,22 +68,22 @@
 
 html.dark .sentimentri-home,
 html[data-mode="dark"] .sentimentri-home {
-  background: #070b12 !important;
-  color: #f1f5f9 !important;
+  background: #111110 !important;
+  color: #efefe9 !important;
 }
 
 html.light .sentimentri-home,
 html[data-mode="light"] .sentimentri-home {
   background: #ffffff !important;
-  color: #0a0e1a !important;
+  color: #141414 !important;
 }
 
 .sentimentri-home a { color: inherit; text-decoration: none; }
 .sentimentri-home button { font-family: inherit; border: none; background: none; color: inherit; cursor: pointer; }
 .sentimentri-home img, .sentimentri-home svg { display: block; max-width: 100%; }
-.sentimentri-home ::selection { background: rgba(245, 158, 11, 0.22); color: var(--ink); }
+.sentimentri-home ::selection { background: rgba(49, 94, 145, 0.18); color: var(--ink); }
 
-.font-display { font-family: 'Fraunces', 'Inter', serif; font-optical-sizing: auto; letter-spacing: -0.03em; }
+.font-display { font-family: 'DM Sans', sans-serif; font-optical-sizing: auto; letter-spacing: 0; }
 
 .container { max-width: 1200px; margin: 0 auto; padding: 0 28px; }
 .container-wide { max-width: 1400px; margin: 0 auto; padding: 0 28px; }
@@ -75,6 +97,7 @@ html[data-mode="light"] .sentimentri-home {
   z-index: 0;
   pointer-events: none;
   overflow: hidden;
+  display: none;
 }
 .accent-layer .orb {
   position: absolute;
@@ -161,9 +184,9 @@ html[data-mode="light"] .sentimentri-home {
 .brand-mark {
   width: 38px; height: 38px;
   border-radius: 11px;
-  background: linear-gradient(135deg, #fef3c7, #fed7aa 45%, #fbcfe8);
+  background: linear-gradient(135deg, #edf3f8, #dbe6f0 45%, #c5d5e5);
   display: flex; align-items: center; justify-content: center;
-  box-shadow: 0 6px 16px -6px rgba(245, 158, 11, 0.5), inset 0 1px 0 rgba(255,255,255,0.9);
+  box-shadow: 0 4px 12px -6px rgba(49, 94, 145, 0.2), inset 0 1px 0 rgba(255,255,255,0.9);
   position: relative;
 }
 .brand-mark::after {
@@ -172,9 +195,9 @@ html[data-mode="light"] .sentimentri-home {
   border-radius: inherit;
   border: 1px solid rgba(255,255,255,0.7);
 }
-.brand-mark svg { width: 19px; height: 19px; color: #b45309; }
+.brand-mark svg { width: 19px; height: 19px; color: #315e91; }
 .brand-text { display: flex; flex-direction: column; line-height: 1; }
-.brand-text strong { font-family: 'Fraunces'; font-size: 19px; font-weight: 600; letter-spacing: -0.035em; color: var(--ink); }
+.brand-text strong { font-family: 'DM Sans'; font-size: 19px; font-weight: 500; letter-spacing: 0; color: var(--ink); }
 .brand-text small { font-size: 9px; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase; color: var(--muted-2); margin-top: 3px; }
 
 .nav-links {
@@ -217,22 +240,22 @@ html[data-mode="light"] .sentimentri-home {
   letter-spacing: -0.005em;
 }
 .btn-primary {
-  color: #070b12 !important;
-  background: #f59e0b !important;
-  box-shadow: 0 4px 18px -4px rgba(245, 158, 11, 0.45), inset 0 1px 0 rgba(255,255,255,0.25);
-  font-weight: 700;
+  color: #ffffff !important;
+  background: #315e91 !important;
+  box-shadow: 0 4px 14px -4px rgba(49, 94, 145, 0.2), inset 0 1px 0 rgba(255,255,255,0.16);
+  font-weight: 500;
 }
 .btn-primary::before {
   content: '';
   position: absolute; inset: 0;
-  background: linear-gradient(135deg, #d97706, #f59e0b 50%, #fbbf24);
+  background: linear-gradient(135deg, #244a75, #315e91 50%, #537ca8);
   opacity: 0;
   transition: opacity 0.35s;
 }
 .btn-primary > * { position: relative; z-index: 1; color: inherit; }
 .btn-primary:hover {
   transform: translateY(-2px);
-  box-shadow: 0 10px 28px -6px rgba(245, 158, 11, 0.65);
+  box-shadow: 0 8px 20px -6px rgba(49, 94, 145, 0.28);
 }
 .btn-primary:hover::before { opacity: 1; }
 .btn-primary svg { transition: transform 0.3s; stroke: currentColor; }
@@ -308,18 +331,18 @@ html[data-mode="light"] .sentimentri-home {
   padding: 8px 15px 8px 12px;
   border-radius: 999px;
   background: #fff;
-  border: 1px solid rgba(245, 158, 11, 0.28);
+  border: 1px solid rgba(49, 94, 145, 0.28);
   font-size: 11px; font-weight: 700;
   letter-spacing: 0.12em; text-transform: uppercase;
   color: #92400e;
   width: fit-content;
-  box-shadow: 0 4px 16px -6px rgba(245, 158, 11, 0.28);
+  box-shadow: 0 4px 16px -6px rgba(49, 94, 145, 0.28);
 }
 .tag-dot {
   width: 6px; height: 6px;
   border-radius: 999px;
-  background: #f59e0b;
-  box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.18);
+  background: #537ca8;
+  box-shadow: 0 0 0 4px rgba(49, 94, 145, 0.18);
 }
 
 .hero h1 {
@@ -335,7 +358,7 @@ html[data-mode="light"] .sentimentri-home {
   font-style: italic;
   font-weight: 400;
   color: transparent;
-  background: linear-gradient(115deg, #d97706, #ec4899 45%, #6366f1 90%);
+  background: linear-gradient(115deg, #315e91, #647181 45%, #8aaccd 90%);
   -webkit-background-clip: text;
   background-clip: text;
   background-size: 200% 200%;
@@ -452,7 +475,7 @@ html[data-mode="light"] .sentimentri-home {
   padding: 18px;
   background: linear-gradient(135deg, #fffbeb, #fef9ec);
   border-radius: 18px;
-  border: 1px solid rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(49, 94, 145, 0.1);
   margin-bottom: 14px;
 }
 .cc-ring {
@@ -558,7 +581,7 @@ html[data-mode="light"] .sentimentri-home {
   display: flex; align-items: center; justify-content: center;
   flex-shrink: 0;
 }
-.float-pill.f1 .ic { background: linear-gradient(135deg, #fef3c7, #fed7aa); color: #b45309; }
+.float-pill.f1 .ic { background: linear-gradient(135deg, #fef3c7, #fed7aa); color: #315e91; }
 .float-pill.f2 .ic { background: linear-gradient(135deg, #fce7f3, #fbcfe8); color: #be185d; }
 .float-pill .info { display: flex; flex-direction: column; gap: 1px; }
 .float-pill .info strong { font-size: 12.5px; font-weight: 600; color: var(--ink); }
@@ -637,7 +660,7 @@ html[data-mode="light"] .sentimentri-home {
   color: var(--body);
   box-shadow: var(--shadow-xs);
 }
-.eyebrow svg { color: #f59e0b; }
+.eyebrow svg { color: #537ca8; }
 
 .sec-title {
   font-family: 'Fraunces';
@@ -652,7 +675,7 @@ html[data-mode="light"] .sentimentri-home {
   font-style: italic;
   font-weight: 400;
   color: transparent;
-  background: linear-gradient(115deg, #d97706, #ec4899 50%, #6366f1);
+  background: linear-gradient(115deg, #315e91, #647181 50%, #8aaccd);
   -webkit-background-clip: text;
   background-clip: text;
   background-size: 200% 200%;
@@ -694,7 +717,7 @@ html[data-mode="light"] .sentimentri-home {
 .manifesto-quote .accent {
   font-style: italic;
   color: transparent;
-  background: linear-gradient(115deg, #d97706, #ec4899 50%, #6366f1);
+  background: linear-gradient(115deg, #315e91, #647181 50%, #8aaccd);
   -webkit-background-clip: text;
   background-clip: text;
   background-size: 200% 200%;
@@ -742,7 +765,7 @@ html[data-mode="light"] .sentimentri-home {
   background: linear-gradient(90deg, transparent, currentColor, transparent);
   opacity: 0.6;
 }
-.pillar.p1 { color: #d97706; }
+.pillar.p1 { color: #315e91; }
 .pillar.p2 { color: #4f46e5; }
 .pillar.p3 { color: #db2777; }
 
@@ -760,7 +783,7 @@ html[data-mode="light"] .sentimentri-home {
   position: relative;
   z-index: 1;
 }
-.pillar.p1 .icon { background: linear-gradient(135deg, #fef3c7, #fed7aa); color: #b45309; }
+.pillar.p1 .icon { background: linear-gradient(135deg, #fef3c7, #fed7aa); color: #315e91; }
 .pillar.p2 .icon { background: linear-gradient(135deg, #e0e7ff, #c7d2fe); color: #4338ca; }
 .pillar.p3 .icon { background: linear-gradient(135deg, #fce7f3, #fbcfe8); color: #be185d; }
 
@@ -808,7 +831,7 @@ html[data-mode="light"] .sentimentri-home {
   font-style: italic;
   font-weight: 400;
   color: transparent;
-  background: linear-gradient(115deg, #d97706, #ec4899 60%, #6366f1);
+  background: linear-gradient(115deg, #315e91, #647181 60%, #8aaccd);
   -webkit-background-clip: text;
   background-clip: text;
   background-size: 200% 200%;
@@ -853,7 +876,7 @@ html[data-mode="light"] .sentimentri-home {
   display: flex; align-items: center; justify-content: center;
   flex-shrink: 0;
 }
-.w-exist-card.a .ic { background: linear-gradient(135deg, #fef3c7, #fed7aa); color: #b45309; }
+.w-exist-card.a .ic { background: linear-gradient(135deg, #fef3c7, #fed7aa); color: #315e91; }
 .w-exist-card.b .ic { background: linear-gradient(135deg, #e0e7ff, #c7d2fe); color: #4338ca; }
 .w-exist-card.c .ic { background: linear-gradient(135deg, #fce7f3, #fbcfe8); color: #be185d; }
 .w-exist-card .copy { display: flex; flex-direction: column; gap: 4px; }
@@ -897,7 +920,7 @@ html[data-mode="light"] .sentimentri-home {
   font-style: italic;
   font-weight: 400;
   color: transparent;
-  background: linear-gradient(115deg, #d97706, #ec4899 60%, #6366f1);
+  background: linear-gradient(115deg, #315e91, #647181 60%, #8aaccd);
   -webkit-background-clip: text;
   background-clip: text;
   background-size: 200% 200%;
@@ -925,7 +948,7 @@ html[data-mode="light"] .sentimentri-home {
   border-radius: 999px;
   background: linear-gradient(135deg, #fef3c7, #fed7aa);
   display: flex; align-items: center; justify-content: center;
-  color: #b45309;
+  color: #315e91;
   margin-top: 2px;
 }
 
@@ -972,7 +995,7 @@ html[data-mode="light"] .sentimentri-home {
   display: flex; align-items: center; justify-content: center;
   flex-shrink: 0;
   background: linear-gradient(135deg, #fef3c7, #fed7aa);
-  color: #b45309;
+  color: #315e91;
 }
 .visual-chip .info { display: flex; flex-direction: column; gap: 2px; }
 .visual-chip .info strong { font-size: 13.5px; font-weight: 600; color: var(--ink); }
@@ -1011,14 +1034,14 @@ html[data-mode="light"] .sentimentri-home {
   letter-spacing: -0.04em;
   line-height: 1;
   color: transparent;
-  background: linear-gradient(135deg, #d97706, #ec4899);
+  background: linear-gradient(135deg, #315e91, #647181);
   -webkit-background-clip: text;
   background-clip: text;
   margin-bottom: 20px;
   display: block;
 }
 .value-card:nth-child(2) .value-num {
-  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  background: linear-gradient(135deg, #8aaccd, #8b5cf6);
   -webkit-background-clip: text;
   background-clip: text;
 }
@@ -1067,14 +1090,14 @@ html[data-mode="light"] .sentimentri-home {
 }
 .stage.s1 {
   background: linear-gradient(155deg, #fffbeb 0%, #fef3c7 70%, #fde68a 130%);
-  border: 1px solid rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(49, 94, 145, 0.16);
 }
 .stage.s2 {
   background: linear-gradient(155deg, #eef2ff 0%, #e0e7ff 70%, #c7d2fe 130%);
   border: 1px solid rgba(99, 102, 241, 0.16);
 }
 .stage:hover { transform: translateY(-5px); }
-.stage.s1:hover { box-shadow: 0 30px 60px -20px rgba(245, 158, 11, 0.28); }
+.stage.s1:hover { box-shadow: 0 30px 60px -20px rgba(49, 94, 145, 0.28); }
 .stage.s2:hover { box-shadow: 0 30px 60px -20px rgba(99, 102, 241, 0.28); }
 
 .stage-num-bg {
@@ -1088,7 +1111,7 @@ html[data-mode="light"] .sentimentri-home {
   opacity: 0.08;
   pointer-events: none;
 }
-.stage.s1 .stage-num-bg { color: #b45309; }
+.stage.s1 .stage-num-bg { color: #315e91; }
 .stage.s2 .stage-num-bg { color: #4338ca; }
 
 .stage-head {
@@ -1108,7 +1131,7 @@ html[data-mode="light"] .sentimentri-home {
   text-transform: uppercase;
   backdrop-filter: blur(10px);
 }
-.stage.s1 .stage-step-pill { color: #b45309; }
+.stage.s1 .stage-step-pill { color: #315e91; }
 .stage.s2 .stage-step-pill { color: #4338ca; }
 .stage-step-pill .n {
   width: 18px; height: 18px;
@@ -1118,7 +1141,7 @@ html[data-mode="light"] .sentimentri-home {
   font-weight: 800;
   color: #fff;
 }
-.stage.s1 .stage-step-pill .n { background: #d97706; }
+.stage.s1 .stage-step-pill .n { background: #315e91; }
 .stage.s2 .stage-step-pill .n { background: #4f46e5; }
 
 .stage-icon {
@@ -1131,7 +1154,7 @@ html[data-mode="light"] .sentimentri-home {
   position: relative;
   z-index: 1;
 }
-.stage.s1 .stage-icon { color: #b45309; }
+.stage.s1 .stage-icon { color: #315e91; }
 .stage.s2 .stage-icon { color: #4338ca; }
 
 .stage h3 {
@@ -1173,7 +1196,7 @@ html[data-mode="light"] .sentimentri-home {
   margin-top: 2px;
   box-shadow: 0 2px 6px -1px rgba(10, 14, 26, 0.12);
 }
-.stage.s1 .stage-list-item .ic { color: #b45309; }
+.stage.s1 .stage-list-item .ic { color: #315e91; }
 .stage.s2 .stage-list-item .ic { color: #4338ca; }
 
 /* ================================================================
@@ -1273,7 +1296,7 @@ html[data-mode="light"] .sentimentri-home {
   position: absolute;
   top: 0; left: 0; right: 0;
   height: 3px;
-  background: linear-gradient(90deg, transparent, #d97706, #ec4899, #6366f1, transparent);
+  background: linear-gradient(90deg, transparent, #315e91, #647181, #8aaccd, transparent);
   opacity: 0.7;
 }
 .letter-card::after {
@@ -1293,7 +1316,7 @@ html[data-mode="light"] .sentimentri-home {
   padding: 6px 14px 6px 10px;
   border-radius: 999px;
   background: linear-gradient(135deg, #fffbeb, #fef3c7);
-  border: 1px solid rgba(245, 158, 11, 0.25);
+  border: 1px solid rgba(49, 94, 145, 0.25);
   font-size: 10.5px;
   font-weight: 800;
   letter-spacing: 0.16em;
@@ -1303,7 +1326,7 @@ html[data-mode="light"] .sentimentri-home {
   position: relative;
   z-index: 1;
 }
-.letter-mark svg { color: #d97706; }
+.letter-mark svg { color: #315e91; }
 .letter-body {
   position: relative;
   z-index: 1;
@@ -1370,7 +1393,7 @@ html[data-mode="light"] .sentimentri-home {
   padding: 80px 60px;
   text-align: center;
   background: linear-gradient(155deg, #fffbeb 0%, #fef3c7 40%, #fce7f3 130%);
-  border: 1px solid rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(49, 94, 145, 0.18);
   border-radius: 36px;
   box-shadow: var(--shadow-xl);
   position: relative;
@@ -1411,7 +1434,7 @@ html[data-mode="light"] .sentimentri-home {
   font-style: italic;
   font-weight: 400;
   color: transparent;
-  background: linear-gradient(115deg, #d97706, #ec4899 50%, #6366f1);
+  background: linear-gradient(115deg, #315e91, #647181 50%, #8aaccd);
   -webkit-background-clip: text;
   background-clip: text;
   background-size: 200% 200%;
@@ -1452,7 +1475,7 @@ html[data-mode="light"] .sentimentri-home {
   width: 22px; height: 22px;
   border-radius: 999px;
   display: flex; align-items: center; justify-content: center;
-  background: linear-gradient(135deg, #d97706, #ec4899);
+  background: linear-gradient(135deg, #315e91, #647181);
   color: #fff;
   margin-top: 1px;
   box-shadow: 0 4px 10px -2px rgba(217, 119, 6, 0.4);
@@ -1543,7 +1566,7 @@ html[data-mode="light"] .sentimentri-home {
 .stats-copy h3 em {
   font-style: italic;
   color: transparent;
-  background: linear-gradient(115deg, #d97706, #ec4899 60%);
+  background: linear-gradient(115deg, #315e91, #647181 60%);
   -webkit-background-clip: text;
   background-clip: text;
 }
@@ -1582,9 +1605,9 @@ html[data-mode="light"] .sentimentri-home {
   width: 32px; height: 3px;
   border-radius: 0 0 3px 0;
 }
-.stat:nth-child(1)::before { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
-.stat:nth-child(2)::before { background: linear-gradient(90deg, #ec4899, #f472b6); }
-.stat:nth-child(3)::before { background: linear-gradient(90deg, #6366f1, #818cf8); }
+.stat:nth-child(1)::before { background: linear-gradient(90deg, #537ca8, #8aaccd); }
+.stat:nth-child(2)::before { background: linear-gradient(90deg, #647181, #94a3b8); }
+.stat:nth-child(3)::before { background: linear-gradient(90deg, #8aaccd, #818cf8); }
 
 .stat .num {
   font-family: 'Fraunces';
@@ -1737,7 +1760,7 @@ html[data-mode="light"] .sentimentri-home {
   padding: 96px 48px;
   text-align: center;
   background: linear-gradient(160deg, #fffbeb 0%, #fef3c7 45%, #fce7f3 100%);
-  border: 1px solid rgba(245, 158, 11, 0.15);
+  border: 1px solid rgba(49, 94, 145, 0.15);
   box-shadow: var(--shadow-xl);
 }
 @media (min-width: 640px) { .cta-card { padding: 120px 72px; } }
@@ -1776,7 +1799,7 @@ html[data-mode="light"] .sentimentri-home {
   font-style: italic;
   font-weight: 400;
   color: transparent;
-  background: linear-gradient(115deg, #d97706, #ec4899 50%, #6366f1);
+  background: linear-gradient(115deg, #315e91, #647181 50%, #8aaccd);
   -webkit-background-clip: text;
   background-clip: text;
   background-size: 200% 200%;
@@ -2031,7 +2054,7 @@ html[data-mode="dark"] .nav-links a.active {
 html.dark .theme-switch-btn,
 html[data-mode="dark"] .theme-switch-btn {
   background: #0d131d !important;
-  color: #fbbf24 !important;
+  color: #8aaccd !important;
   border-color: rgba(255, 255, 255, 0.16) !important;
 }
 
@@ -2039,7 +2062,7 @@ html.dark .theme-switch-btn:hover,
 html[data-mode="dark"] .theme-switch-btn:hover {
   background: #131b28 !important;
   border-color: var(--amber) !important;
-  box-shadow: 0 0 16px rgba(245, 158, 11, 0.3) !important;
+  box-shadow: 0 0 16px rgba(49, 94, 145, 0.3) !important;
 }
 
 html.dark .btn-ghost,
@@ -2078,9 +2101,9 @@ html.dark .mobile-menu a:hover {
 
 /* Tags & Badges */
 html.dark .tag {
-  background: rgba(245, 158, 11, 0.1) !important;
-  border-color: rgba(245, 158, 11, 0.35) !important;
-  color: #fbbf24 !important;
+  background: rgba(49, 94, 145, 0.1) !important;
+  border-color: rgba(49, 94, 145, 0.35) !important;
+  color: #8aaccd !important;
 }
 
 html.dark .eyebrow {
@@ -2130,7 +2153,7 @@ html.dark .pillar {
 }
 
 html.dark .pillar:hover {
-  border-color: rgba(245, 158, 11, 0.4) !important;
+  border-color: rgba(49, 94, 145, 0.4) !important;
 }
 
 /* Why Exist Cards */
@@ -2152,7 +2175,7 @@ html.dark .stage {
 }
 html.dark .stage.s1 {
   background: linear-gradient(155deg, #0d131d 0%, #151d2c 100%) !important;
-  border-color: rgba(245, 158, 11, 0.25) !important;
+  border-color: rgba(49, 94, 145, 0.25) !important;
 }
 html.dark .stage.s2 {
   background: linear-gradient(155deg, #0d131d 0%, #131b28 100%) !important;
@@ -2163,7 +2186,7 @@ html.dark .stage-num-bg {
 }
 html.dark .stage-step-pill {
   background: rgba(255, 255, 255, 0.08) !important;
-  color: #fbbf24 !important;
+  color: #8aaccd !important;
 }
 html.dark .stage-icon {
   background: rgba(255, 255, 255, 0.08) !important;
@@ -2181,8 +2204,8 @@ html.dark .serve-card {
 html.dark .serve-label {
   background: rgba(13, 19, 29, 0.92) !important;
   backdrop-filter: blur(12px) !important;
-  color: #fbbf24 !important;
-  border: 1px solid rgba(245, 158, 11, 0.35) !important;
+  color: #8aaccd !important;
+  border: 1px solid rgba(49, 94, 145, 0.35) !important;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5) !important;
 }
 
@@ -2192,9 +2215,9 @@ html.dark .letter-card {
   border-color: var(--line) !important;
 }
 html.dark .letter-signature-badge {
-  background: rgba(245, 158, 11, 0.15) !important;
-  color: #fbbf24 !important;
-  border: 1px solid rgba(245, 158, 11, 0.3) !important;
+  background: rgba(49, 94, 145, 0.15) !important;
+  color: #8aaccd !important;
+  border: 1px solid rgba(49, 94, 145, 0.3) !important;
 }
 
 /* Promise Card */
@@ -2212,7 +2235,7 @@ html.dark .testi {
   border-color: var(--line) !important;
 }
 html.dark .testi-stars {
-  background: rgba(245, 158, 11, 0.12) !important;
+  background: rgba(49, 94, 145, 0.12) !important;
 }
 
 /* STATS SECTION (Fixes the 3 white number cards) */
@@ -2229,7 +2252,7 @@ html.dark .stat {
 
 html.dark .stat:hover {
   background: #131b28 !important;
-  border-color: rgba(245, 158, 11, 0.35) !important;
+  border-color: rgba(49, 94, 145, 0.35) !important;
   box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.7) !important;
   transform: translateY(-4px);
 }
@@ -2250,7 +2273,7 @@ html.dark .faq {
 
 html.dark .faq.open {
   background: #111827 !important;
-  border-color: rgba(245, 158, 11, 0.35) !important;
+  border-color: rgba(49, 94, 145, 0.35) !important;
 }
 
 html.dark .faq-q {
@@ -2353,7 +2376,7 @@ html[data-mode="light"] .cc-name span {
 html.light .cc-ring-wrap,
 html[data-mode="light"] .cc-ring-wrap {
   background: linear-gradient(135deg, #fffbeb, #fef9ec) !important;
-  border-color: rgba(245, 158, 11, 0.1) !important;
+  border-color: rgba(49, 94, 145, 0.1) !important;
 }
 
 html.light .cc-ring .pct,
@@ -2418,4 +2441,39 @@ html.light footer,
 html[data-mode="light"] footer {
   background: #ffffff !important;
   border-top-color: rgba(10, 14, 26, 0.07) !important;
+}
+
+.sentimentri-home {
+  --amber: #2563eb;
+  --amber-deep: #1d4ed8;
+  --gold: #60a5fa;
+  --line: rgba(16, 24, 40, 0.1);
+  --line-strong: rgba(16, 24, 40, 0.18);
+}
+
+.sentimentri-home .accent-layer {
+  display: none;
+}
+
+.sentimentri-home .btn {
+  border-radius: 10px;
+}
+
+.sentimentri-home .btn-primary {
+  color: #ffffff !important;
+  background: #2563eb !important;
+  box-shadow: 0 4px 14px -4px rgba(37, 99, 235, 0.36);
+}
+
+.sentimentri-home .btn-primary::before {
+  background: linear-gradient(135deg, #1d4ed8, #2563eb 55%, #60a5fa);
+}
+
+.sentimentri-home .btn-ghost {
+  border-radius: 10px;
+}
+
+.sentimentri-home :focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 3px;
 }

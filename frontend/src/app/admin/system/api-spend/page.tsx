@@ -136,7 +136,7 @@ export default function ApiSpendPage() {
       key: 'created_at',
       header: 'Timestamp',
       render: (j) => (
-        <span className="font-mono text-xs text-slate-400">
+        <span className="font-mono text-xs text-slate-600 dark:text-slate-400">
           {new Date(j.created_at).toLocaleString([], {
             month: 'short',
             day: 'numeric',
@@ -168,10 +168,10 @@ export default function ApiSpendPage() {
       header: 'Target / Endpoint',
       render: (j) => (
         <div className="flex flex-col gap-0.5 text-xs">
-          <span className="font-bold text-white truncate max-w-[200px]">
+          <span className="font-bold text-slate-900 dark:text-white truncate max-w-[200px]">
             {j.target_name || j.entity_type}
           </span>
-          <span className="font-mono text-[10px] text-slate-500 truncate max-w-[200px]">
+          <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400 truncate max-w-[200px]">
             {j.endpoint || j.entity_type} {j.entity_id ? `(#${j.entity_id})` : ''}
           </span>
         </div>
@@ -182,7 +182,7 @@ export default function ApiSpendPage() {
       header: 'Cost (USD)',
       align: 'right',
       render: (j) => (
-        <span className="font-mono font-bold text-xs text-emerald-400">
+        <span className="font-mono font-bold text-xs text-emerald-600 dark:text-emerald-400">
           ${parseFloat(j.cost_credits || 0).toFixed(4)}
         </span>
       ),
@@ -192,7 +192,7 @@ export default function ApiSpendPage() {
       header: 'Latency',
       align: 'right',
       render: (j) => (
-        <span className="font-mono text-xs text-slate-400">
+        <span className="font-mono text-xs text-slate-600 dark:text-slate-400">
           {j.response_time_ms ? `${j.response_time_ms}ms` : j.duration_seconds ? `${parseFloat(j.duration_seconds).toFixed(1)}s` : '—'}
         </span>
       ),
@@ -237,13 +237,13 @@ export default function ApiSpendPage() {
             <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-widest bg-amber-500/15 text-amber-400 border border-amber-500/30">
               TELEMETRY & USAGE
             </span>
-            <span className="text-xs text-slate-500 font-mono">SociaVault Unified & DeepSeek AI</span>
+            <span className="text-xs text-slate-600 dark:text-slate-400 font-mono">SociaVault Unified & DeepSeek AI</span>
           </div>
-          <h1 className="text-2xl font-black tracking-tight text-white flex items-center gap-2.5">
+          <h1 className="text-2xl font-black tracking-tight text-slate-900 dark:text-white flex items-center gap-2.5">
             <DollarSign className="text-emerald-400" size={26} />
             API Spend & Provider Usage
           </h1>
-          <p className="text-xs text-slate-400 mt-1 max-w-2xl">
+          <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-2xl">
             Live credit spend tracking, daily budget cap utilization, provider credentials health diagnostics, and scraper cost breakdown.
           </p>
         </div>
@@ -252,7 +252,7 @@ export default function ApiSpendPage() {
           <button
             onClick={handleProbeKeys}
             disabled={isProbing}
-            className="flex items-center gap-2 px-3.5 py-2 text-xs font-bold rounded-xl border border-white/10 hover:bg-white/5 text-slate-200 transition-all cursor-pointer disabled:opacity-50"
+            className="flex items-center gap-2 px-3.5 py-2 text-xs font-bold rounded-xl border border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/5 text-slate-800 dark:text-slate-200 transition-all cursor-pointer disabled:opacity-50"
           >
             <RefreshCw size={13} className={isProbing ? 'animate-spin text-amber-500' : ''} />
             {isProbing ? 'Probing Credentials...' : 'Probe Live API Keys'}
@@ -288,12 +288,12 @@ export default function ApiSpendPage() {
                 <Globe size={20} />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                   SociaVault Unified Engine
                   <span className="text-[10px] text-slate-500 font-mono">IG, TikTok, X</span>
                 </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Target: <span className="font-mono text-slate-300">api.sociavault.com/v1/scrape</span>
+                <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                  Target: <span className="font-mono text-slate-700 dark:text-slate-300">api.sociavault.com/v1/scrape</span>
                 </p>
               </div>
             </div>
@@ -312,10 +312,10 @@ export default function ApiSpendPage() {
             )}
           </div>
 
-          <div className="mt-4 pt-3 border-t border-white/[0.06] flex items-center justify-between text-xs">
-            <span className="text-slate-400">
+          <div className="mt-4 pt-3 border-t border-slate-100 dark:border-white/[0.06] flex items-center justify-between text-xs">
+            <span className="text-slate-600 dark:text-slate-400">
               Response Latency:{' '}
-              <span className="font-mono text-slate-300">
+              <span className="font-mono text-slate-800 dark:text-slate-200">
                 {keyResults?.sociavault?.latency_ms ? `${keyResults.sociavault.latency_ms} ms` : '—'}
               </span>
             </span>
@@ -329,7 +329,7 @@ export default function ApiSpendPage() {
             </a>
           </div>
           {keyResults?.sociavault?.message && (
-            <p className="text-[11px] text-slate-400 mt-2 bg-white/[0.02] p-2.5 rounded-lg border border-white/[0.04]">
+            <p className="text-[11px] text-slate-400 mt-2 bg-slate-50 dark:bg-white/[0.02] p-2.5 rounded-lg border border-slate-200 dark:border-white/[0.04] text-slate-700 dark:text-slate-400">
               {keyResults.sociavault.message}
             </p>
           )}
@@ -347,12 +347,12 @@ export default function ApiSpendPage() {
                 <Brain size={20} />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                   DeepSeek AI Engine
                   <span className="text-[10px] text-slate-500 font-mono">Creator Intel & Sentiment</span>
                 </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Target: <span className="font-mono text-slate-300">api.deepseek.com</span>
+                <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                  Target: <span className="font-mono text-slate-700 dark:text-slate-300">api.deepseek.com</span>
                 </p>
               </div>
             </div>
@@ -371,10 +371,10 @@ export default function ApiSpendPage() {
             )}
           </div>
 
-          <div className="mt-4 pt-3 border-t border-white/[0.06] flex items-center justify-between text-xs">
-            <span className="text-slate-400">
+          <div className="mt-4 pt-3 border-t border-slate-100 dark:border-white/[0.06] flex items-center justify-between text-xs">
+            <span className="text-slate-600 dark:text-slate-400">
               Response Latency:{' '}
-              <span className="font-mono text-slate-300">
+              <span className="font-mono text-slate-800 dark:text-slate-200">
                 {keyResults?.deepseek?.latency_ms ? `${keyResults.deepseek.latency_ms} ms` : '—'}
               </span>
             </span>
@@ -388,7 +388,7 @@ export default function ApiSpendPage() {
             </a>
           </div>
           {keyResults?.deepseek?.message && (
-            <p className="text-[11px] text-slate-400 mt-2 bg-white/[0.02] p-2.5 rounded-lg border border-white/[0.04]">
+            <p className="text-[11px] text-slate-400 mt-2 bg-slate-50 dark:bg-white/[0.02] p-2.5 rounded-lg border border-slate-200 dark:border-white/[0.04] text-slate-700 dark:text-slate-400">
               {keyResults.deepseek.message}
             </p>
           )}
@@ -404,19 +404,19 @@ export default function ApiSpendPage() {
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Lifetime API Spend</span>
+            <span className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider">Lifetime API Spend</span>
             <div className="w-8 h-8 rounded-lg bg-emerald-500/10 flex items-center justify-center text-emerald-400">
               <DollarSign size={16} />
             </div>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl font-black text-white font-mono">
+            <span className="text-2xl font-black text-slate-900 dark:text-white font-mono">
               ${(summary?.lifetime_total_usd || 0).toFixed(2)}
             </span>
             <span className="text-xs text-slate-500 font-mono">USD</span>
           </div>
-          <p className="text-[11px] text-slate-400 mt-1">
-            Across <span className="font-mono text-slate-300">{summary?.lifetime_jobs_count || 0}</span> calls (Avg ${((summary?.avg_cost_per_job || 0)).toFixed(4)}/call)
+          <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
+            Across <span className="font-mono text-slate-800 dark:text-slate-200">{summary?.lifetime_jobs_count || 0}</span> calls (Avg ${((summary?.avg_cost_per_job || 0)).toFixed(4)}/call)
           </p>
         </div>
 
@@ -427,19 +427,19 @@ export default function ApiSpendPage() {
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">SociaVault Unified</span>
+            <span className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider">SociaVault Unified</span>
             <div className="w-8 h-8 rounded-lg bg-amber-500/10 flex items-center justify-center text-amber-400">
               <Globe size={16} />
             </div>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl font-black text-amber-400 font-mono">
+            <span className="text-2xl font-black text-amber-600 dark:text-amber-400 font-mono">
               ${(summary?.lifetime_sociavault_usd || 0).toFixed(2)}
             </span>
             <span className="text-xs text-slate-500 font-mono">USD</span>
           </div>
-          <p className="text-[11px] text-slate-400 mt-1">
-            24h Spend: <span className="font-mono text-slate-300">${(summary?.sociavault_spend_24h || 0).toFixed(2)}</span>
+          <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
+            24h Spend: <span className="font-mono text-slate-800 dark:text-slate-200">${(summary?.sociavault_spend_24h || 0).toFixed(2)}</span>
           </p>
         </div>
 
@@ -450,19 +450,19 @@ export default function ApiSpendPage() {
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">DeepSeek AI Engine</span>
+            <span className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider">DeepSeek AI Engine</span>
             <div className="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center text-blue-400">
               <Brain size={16} />
             </div>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl font-black text-blue-400 font-mono">
+            <span className="text-2xl font-black text-blue-600 dark:text-blue-400 font-mono">
               ${(summary?.lifetime_deepseek_usd || 0).toFixed(2)}
             </span>
             <span className="text-xs text-slate-500 font-mono">USD</span>
           </div>
-          <p className="text-[11px] text-slate-400 mt-1">
-            24h Spend: <span className="font-mono text-slate-300">${(summary?.deepseek_spend_24h || 0).toFixed(2)}</span>
+          <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
+            24h Spend: <span className="font-mono text-slate-800 dark:text-slate-200">${(summary?.deepseek_spend_24h || 0).toFixed(2)}</span>
           </p>
         </div>
 
@@ -473,13 +473,13 @@ export default function ApiSpendPage() {
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">24h Budget Burn Rate</span>
-            <span className="text-xs font-mono font-bold text-slate-400">
+            <span className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider">24h Budget Burn Rate</span>
+            <span className="text-xs font-mono font-bold text-slate-700 dark:text-slate-300">
               {summary?.budget_utilization_pct || 0}%
             </span>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl font-black text-white font-mono">
+            <span className="text-2xl font-black text-slate-900 dark:text-white font-mono">
               ${(summary?.spend_24h || 0).toFixed(2)}
             </span>
             <span className="text-xs text-slate-500 font-mono">
@@ -487,7 +487,7 @@ export default function ApiSpendPage() {
             </span>
           </div>
           {/* Progress bar */}
-          <div className="w-full h-2 rounded-full bg-white/[0.05] mt-2 overflow-hidden">
+          <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-white/[0.08] mt-2 overflow-hidden">
             <div
               className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-amber-500 transition-all duration-500"
               style={{ width: `${Math.min(summary?.budget_utilization_pct || 0, 100)}%` }}
@@ -511,25 +511,25 @@ export default function ApiSpendPage() {
           <div>
             <div className="flex items-center justify-between mb-4">
               <div>
-                <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                   <BarChart3 size={16} className="text-amber-400" />
                   30-Day Daily API Spend ($ USD)
                 </h3>
-                <p className="text-xs text-slate-400">Daily cost breakdown across providers</p>
+                <p className="text-xs text-slate-600 dark:text-slate-400">Daily cost breakdown across providers</p>
               </div>
 
               <div className="flex items-center gap-3 text-xs">
-                <span className="flex items-center gap-1.5 text-amber-400 font-medium">
+                <span className="flex items-center gap-1.5 text-amber-600 dark:text-amber-400 font-medium">
                   <span className="w-2.5 h-2.5 rounded-full bg-amber-500" /> SociaVault
                 </span>
-                <span className="flex items-center gap-1.5 text-blue-400 font-medium">
+                <span className="flex items-center gap-1.5 text-blue-600 dark:text-blue-400 font-medium">
                   <span className="w-2.5 h-2.5 rounded-full bg-blue-500" /> DeepSeek
                 </span>
               </div>
             </div>
 
             {/* Daily Bars */}
-            <div className="h-44 flex items-end gap-1.5 pt-6 pb-2 border-b border-white/[0.06]">
+            <div className="h-44 flex items-end gap-1.5 pt-6 pb-2 border-b border-slate-200 dark:border-white/[0.06]">
               {timeseries.map((pt, idx) => {
                 const totalPct = Math.min((pt.total / maxDailySpend) * 100, 100);
                 const svVal = pt.sociavault || 0;
@@ -564,7 +564,7 @@ export default function ApiSpendPage() {
               })}
             </div>
 
-            <div className="flex justify-between items-center text-[10px] text-slate-500 mt-2 font-mono">
+            <div className="flex justify-between items-center text-[10px] text-slate-600 dark:text-slate-400 mt-2 font-mono">
               <span>{timeseries[0]?.label || '30 days ago'}</span>
               <span>15 days ago</span>
               <span>Today</span>
@@ -579,7 +579,7 @@ export default function ApiSpendPage() {
           }`}
         >
           <div>
-            <h3 className="text-sm font-bold text-white flex items-center gap-2 mb-1">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2 mb-1">
               <Layers size={16} className="text-amber-400" />
               Spend by Category
             </h3>
@@ -587,8 +587,8 @@ export default function ApiSpendPage() {
 
             <div className="space-y-4">
               {/* Creator Profiling */}
-              <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.06]">
-                <div className="flex items-center justify-between text-xs font-bold text-slate-300">
+              <div className="p-4 rounded-xl border border-slate-200 dark:border-white/[0.06] bg-slate-50 dark:bg-white/[0.02]">
+                <div className="flex items-center justify-between text-xs font-bold text-slate-800 dark:text-slate-200">
                   <span className="flex items-center gap-2">
                     <Sparkles size={14} className="text-amber-400" />
                     Creator Profiling
@@ -597,7 +597,7 @@ export default function ApiSpendPage() {
                     ${(byEntity['INFLUENCER']?.cost || 0).toFixed(2)}
                   </span>
                 </div>
-                <div className="w-full h-1.5 rounded-full bg-white/[0.05] mt-2 overflow-hidden">
+                <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-white/[0.08] mt-2 overflow-hidden">
                   <div
                     className="h-full bg-amber-500 rounded-full"
                     style={{
@@ -609,7 +609,7 @@ export default function ApiSpendPage() {
                     }}
                   />
                 </div>
-                <div className="flex justify-between text-[11px] text-slate-500 mt-1 font-mono">
+                <div className="flex justify-between text-[11px] text-slate-600 dark:text-slate-400 mt-1 font-mono">
                   <span>{byEntity['INFLUENCER']?.count || 0} profile calls</span>
                   <span>
                     {summary?.lifetime_total_usd
@@ -621,8 +621,8 @@ export default function ApiSpendPage() {
               </div>
 
               {/* Post Metric Polling */}
-              <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.06]">
-                <div className="flex items-center justify-between text-xs font-bold text-slate-300">
+              <div className="p-4 rounded-xl border border-slate-200 dark:border-white/[0.06] bg-slate-50 dark:bg-white/[0.02]">
+                <div className="flex items-center justify-between text-xs font-bold text-slate-800 dark:text-slate-200">
                   <span className="flex items-center gap-2">
                     <Clock size={14} className="text-amber-400" />
                     Tracked Post Polling
@@ -631,7 +631,7 @@ export default function ApiSpendPage() {
                     ${(byEntity['POST']?.cost || 0).toFixed(2)}
                   </span>
                 </div>
-                <div className="w-full h-1.5 rounded-full bg-white/[0.05] mt-2 overflow-hidden">
+                <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-white/[0.08] mt-2 overflow-hidden">
                   <div
                     className="h-full bg-amber-500 rounded-full"
                     style={{
@@ -643,7 +643,7 @@ export default function ApiSpendPage() {
                     }}
                   />
                 </div>
-                <div className="flex justify-between text-[11px] text-slate-500 mt-1 font-mono">
+                <div className="flex justify-between text-[11px] text-slate-600 dark:text-slate-400 mt-1 font-mono">
                   <span>{byEntity['POST']?.count || 0} post scrape calls</span>
                   <span>
                     {summary?.lifetime_total_usd
@@ -655,8 +655,8 @@ export default function ApiSpendPage() {
               </div>
 
               {/* AI Creator Intelligence */}
-              <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.06]">
-                <div className="flex items-center justify-between text-xs font-bold text-slate-300">
+              <div className="p-4 rounded-xl border border-slate-200 dark:border-white/[0.06] bg-slate-50 dark:bg-white/[0.02]">
+                <div className="flex items-center justify-between text-xs font-bold text-slate-800 dark:text-slate-200">
                   <span className="flex items-center gap-2">
                     <Brain size={14} className="text-blue-400" />
                     DeepSeek Intelligence & Sentiment
@@ -665,7 +665,7 @@ export default function ApiSpendPage() {
                     ${(byEntity['AI_AUDIT']?.cost || 0).toFixed(2)}
                   </span>
                 </div>
-                <div className="w-full h-1.5 rounded-full bg-white/[0.05] mt-2 overflow-hidden">
+                <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-white/[0.08] mt-2 overflow-hidden">
                   <div
                     className="h-full bg-blue-500 rounded-full"
                     style={{
@@ -677,7 +677,7 @@ export default function ApiSpendPage() {
                     }}
                   />
                 </div>
-                <div className="flex justify-between text-[11px] text-slate-500 mt-1 font-mono">
+                <div className="flex justify-between text-[11px] text-slate-600 dark:text-slate-400 mt-1 font-mono">
                   <span>{byEntity['AI_AUDIT']?.count || 0} LLM calls</span>
                   <span>
                     {summary?.lifetime_total_usd
@@ -690,7 +690,7 @@ export default function ApiSpendPage() {
             </div>
           </div>
 
-          <div className="mt-6 pt-4 border-t border-white/[0.06] text-[11px] text-slate-400 flex items-center gap-2">
+          <div className="mt-6 pt-4 border-t border-slate-100 dark:border-white/[0.06] text-[11px] text-slate-400 flex items-center gap-2">
             <ShieldCheck size={14} className="text-emerald-400 shrink-0" />
             <span>Budget cap enforced hourly by background worker safeguards.</span>
           </div>
@@ -706,11 +706,11 @@ export default function ApiSpendPage() {
         >
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <Sparkles size={16} className="text-amber-400" />
                 Top 5 Cost Driver Creators
               </h3>
-              <p className="text-xs text-slate-400">Influencer profiles with the highest cumulative API spend</p>
+              <p className="text-xs text-slate-600 dark:text-slate-400">Influencer profiles with the highest cumulative API spend</p>
             </div>
           </div>
 
@@ -718,11 +718,11 @@ export default function ApiSpendPage() {
             {topInfluencers.map((inf, i) => (
               <div
                 key={i}
-                className="p-3.5 rounded-xl bg-white/[0.02] border border-white/[0.06] flex flex-col justify-between"
+                className="p-3.5 rounded-xl border border-slate-200 dark:border-white/[0.06] bg-slate-50 dark:bg-white/[0.02] flex flex-col justify-between"
               >
                 <div>
                   <div className="text-[10px] font-mono text-slate-500">#{inf.id}</div>
-                  <div className="text-xs font-bold text-white truncate mt-0.5">{inf.name}</div>
+                  <div className="text-xs font-bold text-slate-900 dark:text-white truncate mt-0.5">{inf.name}</div>
                 </div>
                 <div className="mt-3 flex items-baseline justify-between">
                   <span className="font-mono text-xs font-bold text-emerald-400">${inf.spend.toFixed(2)}</span>
@@ -738,19 +738,19 @@ export default function ApiSpendPage() {
       <div className="space-y-4">
         <div className="flex items-center justify-between">
           <div>
-            <h3 className="text-sm font-bold text-white flex items-center gap-2">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <DollarSign size={16} className="text-emerald-400" />
               API Spend & Call Ledger
             </h3>
-            <p className="text-xs text-slate-400">Server-side paginated transaction log of all executed API requests</p>
+            <p className="text-xs text-slate-600 dark:text-slate-400">Server-side paginated transaction log of all executed API requests</p>
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="text-xs text-slate-500 font-medium">Provider:</span>
+            <span className="text-xs text-slate-600 dark:text-slate-400 font-medium">Provider:</span>
             <select
               value={providerFilter}
               onChange={(e) => setProviderFilter(e.target.value)}
-              className="text-xs rounded-xl px-3 py-1.5 bg-white/[0.04] border border-white/[0.08] text-white focus:outline-none focus:border-amber-500 font-bold"
+              className="text-xs rounded-xl px-3 py-1.5 bg-white dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] text-slate-900 dark:text-white focus:outline-none focus:border-amber-500 font-bold shadow-xs"
             >
               <option value="ALL">All Providers</option>
               <option value="SOCIAVAULT">SociaVault</option>

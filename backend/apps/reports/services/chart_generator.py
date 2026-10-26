@@ -263,7 +263,7 @@ class ChartGenerator:
         bars = ax.barh(y_pos, values, color=colors, height=0.6, edgecolor=pal['donut_edge'], linewidth=0.5)
         
         ax.set_yticks(y_pos)
-        ax.set_yticklabels(labels, fontweight='medium', color=pal['text_body'])
+        ax.set_yticklabels(labels, fontweight='normal', color=pal['text_body'])
         ax.tick_params(axis='both', colors=pal['text_muted'])
         ax.invert_yaxis()
         ax.set_xlabel('Comment Count', color=pal['text_muted'])
@@ -377,7 +377,7 @@ class ChartGenerator:
                        edgecolor=pal['donut_edge'], linewidth=0, zorder=3)
         
         ax.set_yticks(y_pos)
-        ax.set_yticklabels(names, fontweight='medium', color=pal['text_body'], fontsize=10)
+        ax.set_yticklabels(names, fontweight='normal', color=pal['text_body'], fontsize=10)
         ax.invert_yaxis()
         
         # Remove all borders for cleaner look
@@ -396,7 +396,7 @@ class ChartGenerator:
         for bar, val, score in zip(bars, engagements, centi_scores):
             label_text = f'{val:,}  (Centi: {score}/100)'
             ax.text(bar.get_width() + max_eng * 0.02, bar.get_y() + bar.get_height() / 2,
-                    label_text, va='center', fontsize=9, color=pal['text_muted'], fontweight='medium')
+                    label_text, va='center', fontsize=9, color=pal['text_muted'], fontweight='normal')
         
         plt.tight_layout()
         b64 = _fig_to_base64(fig)
@@ -549,7 +549,7 @@ class ChartGenerator:
         bars_neg = ax.barh(y_pos, negatives, left=left_neg, label='Negative', color=COLORS['negative'], height=0.55)
         
         ax.set_yticks(y_pos)
-        ax.set_yticklabels(names, fontweight='medium', color=pal['text_body'])
+        ax.set_yticklabels(names, fontweight='normal', color=pal['text_body'])
         ax.tick_params(axis='both', colors=pal['text_muted'])
         ax.invert_yaxis()
         ax.set_xlabel('Sentiment Percentage (%)', color=pal['text_muted'])

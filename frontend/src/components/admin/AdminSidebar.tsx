@@ -22,9 +22,12 @@ import {
   ShieldAlert,
   Terminal,
   DollarSign,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import { useAdminAuthStore } from '@/stores/adminAuthStore';
 import { useAdminThemeStore } from '@/stores/adminThemeStore';
+import { useSidebarStore } from '@/stores/sidebarStore';
 import { SentiMark } from '@/components/brand/SentiLogo';
 
 interface NavLinkItem {
@@ -41,10 +44,14 @@ interface NavSection {
   links: NavLinkItem[];
 }
 
-export const AdminSidebar: React.FC = () => {
+export const AdminSidebar: React.FC<{ mobileOpen?: boolean; onMobileClose?: () => void }> = ({
+  mobileOpen = false,
+  onMobileClose,
+}) => {
   const pathname = usePathname();
   const { adminUser, logout } = useAdminAuthStore();
   const { theme } = useAdminThemeStore();
+  const { isAdminCollapsed, toggleAdminCollapsed } = useSidebarStore();
   const isDark = theme === 'dark';
 
   const role = adminUser?.admin_role || 'SUPPORT';
@@ -92,59 +99,87 @@ export const AdminSidebar: React.FC = () => {
   const getRoleBadgeClasses = () => {
     switch (role) {
       case 'SUPER_ADMIN':
-        return 'bg-amber-500/15 text-amber-400 border-amber-500/30';
+        return 'bg-amber-500/15 text-amber-500 border-amber-500/30';
       case 'DEVELOPER':
-        return 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30';
+        return 'bg-indigo-500/15 text-indigo-500 border-indigo-500/30';
       default:
-        return 'bg-sky-500/15 text-sky-400 border-sky-500/30';
+        return 'bg-sky-500/15 text-sky-500 border-sky-500/30';
     }
   };
 
   return (
+    <>
+    {mobileOpen && (
+      <button
+        type="button"
+        aria-label="Close admin navigation menu"
+        onClick={onMobileClose}
+        className="fixed inset-0 z-20 bg-slate-950/50 backdrop-blur-[2px] lg:hidden"
+      />
+    )}
     <aside
-      className={`w-64 flex flex-col h-screen fixed left-0 top-0 z-30 transition-colors duration-200 border-r ${
+      className={`${
+        isAdminCollapsed ? 'w-20' : 'w-64'
+      } flex flex-col h-screen fixed left-0 top-0 z-30 transition-all duration-200 border-r lg:translate-x-0 ${
+        mobileOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
+      } ${
         isDark
-          ? 'bg-[#08090D] border-white/[0.08] text-slate-200'
+          ? 'bg-[#151e27] border-white/[0.08] text-slate-200'
           : 'bg-white border-slate-200 text-slate-800'
       }`}
     >
       {/* Brand Header */}
-      <div className={`p-5 border-b flex items-center justify-between ${
-        isDark ? 'border-white/[0.08]' : 'border-slate-200'
-      }`}>
-        <Link href="/admin" className="flex items-center gap-3 group">
-          <SentiMark size={32} className="group-hover:scale-105 transition-transform" />
-          <div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-sm font-black tracking-tight font-sans">Senti</span>
-              <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-500 border border-amber-500/30">
-                OPS
+      <div className={`border-b transition-all duration-200 ${
+        isAdminCollapsed ? 'p-3 flex flex-col items-center gap-2' : 'p-5 flex items-center justify-between'
+      } ${isDark ? 'border-white/[0.08]' : 'border-slate-200'}`}>
+        <Link href="/admin" className="flex items-center gap-3 group min-w-0" title="Admin Command Center">
+          <SentiMark size={30} className="group-hover:scale-105 transition-transform shrink-0" />
+          {!isAdminCollapsed && (
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="text-sm font-black tracking-tight font-sans text-slate-900 dark:text-white">Senti</span>
+                <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-500 border border-amber-500/30">
+                  OPS
+                </span>
+              </div>
+              <span className="text-[10px] text-slate-500 font-bold tracking-wider uppercase block truncate">
+                Admin Command
               </span>
             </div>
-            <span className="text-[10px] text-slate-500 font-bold tracking-wider uppercase block">
-              Admin Command
-            </span>
-          </div>
+          )}
         </Link>
+        <button
+          onClick={toggleAdminCollapsed}
+          className="hidden lg:flex p-1.5 rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors shrink-0 cursor-pointer"
+          title={isAdminCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        >
+          {isAdminCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+        </button>
       </div>
 
       {/* Role Badge Indicator */}
-      <div className={`px-5 py-3 border-b flex items-center justify-between ${
-        isDark ? 'border-white/[0.04] bg-white/[0.01]' : 'border-slate-100 bg-slate-50'
-      }`}>
+      <div className={`border-b flex items-center transition-all duration-200 ${
+        isAdminCollapsed ? 'justify-center py-2.5 px-2' : 'justify-between px-5 py-3'
+      } ${isDark ? 'border-white/[0.04] bg-white/[0.01]' : 'border-slate-100 bg-slate-50'}`}
+        title={`Access Tier: ${role.replace('_', ' ')}`}
+      >
         <div className="flex items-center gap-2">
           <Terminal size={13} className="text-slate-400" />
-          <span className="text-[10px] font-extrabold uppercase text-slate-400 tracking-wider">
-            Access Tier
-          </span>
+          {!isAdminCollapsed && (
+            <span className="text-[10px] font-extrabold uppercase text-slate-400 tracking-wider">
+              Access Tier
+            </span>
+          )}
         </div>
-        <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded border tracking-wider ${getRoleBadgeClasses()}`}>
-          {role.replace('_', ' ')}
-        </span>
+        {!isAdminCollapsed && (
+          <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded border tracking-wider ${getRoleBadgeClasses()}`}>
+            {role.replace('_', ' ')}
+          </span>
+        )}
       </div>
 
       {/* Navigation Sections */}
-      <nav className="flex-1 p-3.5 space-y-6 overflow-y-auto">
+      <nav className={`flex-1 overflow-y-auto ${isAdminCollapsed ? 'p-2 space-y-4' : 'p-3.5 space-y-6'}`}>
         {navSections.map((section, sIdx) => {
           if (section.roles && !section.roles.includes(role)) {
             return null;
@@ -157,10 +192,14 @@ export const AdminSidebar: React.FC = () => {
           if (visibleLinks.length === 0) return null;
 
           return (
-            <div key={sIdx} className="space-y-1.5">
-              <span className="px-3 text-[10px] font-black tracking-widest text-slate-500 uppercase block">
-                {section.title}
-              </span>
+            <div key={sIdx} className="space-y-1">
+              {!isAdminCollapsed ? (
+                <span className="px-3 text-[10px] font-black tracking-widest text-slate-400 uppercase block">
+                  {section.title}
+                </span>
+              ) : sIdx > 0 ? (
+                <div className="border-t border-slate-100 dark:border-white/[0.06] my-2" />
+              ) : null}
               <div className="space-y-0.5">
                 {visibleLinks.map((link) => {
                   const Icon = link.icon;
@@ -172,21 +211,25 @@ export const AdminSidebar: React.FC = () => {
                     <Link
                       key={link.path}
                       href={link.path}
-                      className={`flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold transition-all duration-150 ${
+                      onClick={onMobileClose}
+                      title={link.name}
+                      className={`flex items-center rounded-xl text-xs font-bold transition-all duration-150 ${
+                        isAdminCollapsed ? 'justify-center p-2.5' : 'gap-3 px-3 py-2'
+                      } ${
                         isActive
                           ? isDark
-                            ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30 shadow-sm shadow-amber-500/10'
-                            : 'bg-amber-50 text-amber-700 border border-amber-200 shadow-sm'
+                            ? 'bg-blue-500/15 text-blue-300 border border-blue-400/30 shadow-sm shadow-blue-500/10'
+                            : 'bg-blue-50 text-blue-700 border border-blue-200 shadow-sm'
                           : isDark
                           ? 'text-slate-400 hover:text-white hover:bg-white/[0.04]'
                           : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                       }`}
                     >
                       <Icon
-                        size={15}
-                        className={isActive ? (isDark ? 'text-amber-400' : 'text-amber-700') : 'text-slate-400'}
+                        size={17}
+                        className={isActive ? (isDark ? 'text-blue-300' : 'text-blue-700') : 'text-slate-400'}
                       />
-                      <span>{link.name}</span>
+                      {!isAdminCollapsed && <span>{link.name}</span>}
                     </Link>
                   );
                 })}
@@ -197,34 +240,59 @@ export const AdminSidebar: React.FC = () => {
       </nav>
 
       {/* Footer Profile & Logout */}
-      <div className={`p-4 border-t ${isDark ? 'border-white/[0.08] bg-white/[0.01]' : 'border-slate-200 bg-slate-50'}`}>
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-amber-500 to-amber-600 flex items-center justify-center font-black text-xs text-slate-900 shrink-0 shadow-sm">
+      <div className={`border-t transition-all duration-200 ${
+        isAdminCollapsed ? 'p-2 flex flex-col items-center gap-2' : 'p-4 flex items-center justify-between'
+      } ${isDark ? 'border-white/[0.08] bg-white/[0.01]' : 'border-slate-200 bg-slate-50'}`}>
+        {isAdminCollapsed ? (
+          <>
+            <div
+              className="w-8 h-8 rounded-full bg-gradient-to-tr from-amber-500 to-amber-600 flex items-center justify-center font-black text-xs text-slate-900 shrink-0 shadow-sm"
+              title={adminUser?.email}
+            >
               {adminUser?.email?.charAt(0).toUpperCase() || 'A'}
             </div>
-            <div className="min-w-0">
-              <span className="text-xs font-bold truncate block" title={adminUser?.email}>
-                {adminUser?.email?.split('@')[0] || 'Admin'}
-              </span>
-              <span className="text-[10px] text-slate-500 font-mono block">
-                {adminUser?.email?.split('@')[1] || 'sentimentri.com'}
-              </span>
+            <button
+              onClick={logout}
+              className={`p-2 rounded-lg transition-colors cursor-pointer ${
+                isDark
+                  ? 'hover:bg-amber-500/15 text-slate-400 hover:text-amber-400'
+                  : 'hover:bg-amber-100 text-slate-500 hover:text-amber-700'
+              }`}
+              title="Sign out of operations session"
+            >
+              <LogOut size={16} />
+            </button>
+          </>
+        ) : (
+          <div className="flex items-center justify-between w-full">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-amber-500 to-amber-600 flex items-center justify-center font-black text-xs text-slate-900 shrink-0 shadow-sm">
+                {adminUser?.email?.charAt(0).toUpperCase() || 'A'}
+              </div>
+              <div className="min-w-0">
+                <span className="text-xs font-bold truncate block text-slate-900 dark:text-white" title={adminUser?.email}>
+                  {adminUser?.email?.split('@')[0] || 'Admin'}
+                </span>
+                <span className="text-[10px] text-slate-500 font-mono block truncate">
+                  {adminUser?.email?.split('@')[1] || 'sentimentri.com'}
+                </span>
+              </div>
             </div>
+            <button
+              onClick={logout}
+              className={`p-2 rounded-lg transition-colors cursor-pointer shrink-0 ${
+                isDark
+                  ? 'hover:bg-amber-500/15 text-slate-400 hover:text-amber-400'
+                  : 'hover:bg-amber-100 text-slate-500 hover:text-amber-700'
+              }`}
+              title="Sign out of operations session"
+            >
+              <LogOut size={16} />
+            </button>
           </div>
-          <button
-            onClick={logout}
-            className={`p-2 rounded-lg transition-colors cursor-pointer ${
-              isDark
-                ? 'hover:bg-amber-500/15 text-slate-400 hover:text-amber-400'
-                : 'hover:bg-amber-100 text-slate-500 hover:text-amber-700'
-            }`}
-            title="Sign out of operations session"
-          >
-            <LogOut size={16} />
-          </button>
-        </div>
+        )}
       </div>
     </aside>
+    </>
   );
 };

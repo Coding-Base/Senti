@@ -71,7 +71,7 @@ export default function AdminSystemHealthPage() {
   return (
     <div className="space-y-8 font-sans">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-5 border-white/[0.08]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-5 border-slate-200 dark:border-white/[0.08]">
         <div>
           <h1 className="text-2xl font-black tracking-tight flex items-center gap-2.5">
             <Activity className="text-amber-500" size={24} /> Infrastructure & Service Telemetry
@@ -109,7 +109,7 @@ export default function AdminSystemHealthPage() {
           }`}
         >
           <div>
-            <div className="flex items-center justify-between pb-3 border-b border-white/[0.06] mb-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/[0.06] mb-4">
               <div className="flex items-center gap-2">
                 <Database size={18} className="text-blue-400" />
                 <span className="text-xs font-black uppercase tracking-wider">PostgreSQL</span>
@@ -146,7 +146,7 @@ export default function AdminSystemHealthPage() {
             </div>
           </div>
 
-          <div className="pt-4 border-t border-white/[0.06] mt-4 flex items-center justify-between text-[11px] text-slate-500 font-bold">
+          <div className="pt-4 border-t border-slate-100 dark:border-white/[0.06] mt-4 flex items-center justify-between text-[11px] text-slate-500 font-bold">
             <span>Pool Protocol</span>
             <span className="text-emerald-400">TCP KeepAlive Active</span>
           </div>
@@ -159,7 +159,7 @@ export default function AdminSystemHealthPage() {
           }`}
         >
           <div>
-            <div className="flex items-center justify-between pb-3 border-b border-white/[0.06] mb-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/[0.06] mb-4">
               <div className="flex items-center gap-2">
                 <Zap size={18} className="text-indigo-400" />
                 <span className="text-xs font-black uppercase tracking-wider">Redis Broker</span>
@@ -196,7 +196,7 @@ export default function AdminSystemHealthPage() {
             </div>
           </div>
 
-          <div className="pt-4 border-t border-white/[0.06] mt-4 flex items-center justify-between text-[11px] text-slate-500 font-bold">
+          <div className="pt-4 border-t border-slate-100 dark:border-white/[0.06] mt-4 flex items-center justify-between text-[11px] text-slate-500 font-bold">
             <span>Broker Mode</span>
             <span className="text-slate-400 font-mono">Celery / Cache</span>
           </div>
@@ -209,7 +209,7 @@ export default function AdminSystemHealthPage() {
           }`}
         >
           <div>
-            <div className="flex items-center justify-between pb-3 border-b border-white/[0.06] mb-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/[0.06] mb-4">
               <div className="flex items-center gap-2">
                 <Cpu size={18} className="text-amber-400" />
                 <span className="text-xs font-black uppercase tracking-wider">Celery Workers</span>
@@ -248,7 +248,7 @@ export default function AdminSystemHealthPage() {
             </div>
           </div>
 
-          <div className="pt-4 border-t border-white/[0.06] mt-4 flex items-center justify-between text-[11px] text-slate-500 font-bold">
+          <div className="pt-4 border-t border-slate-100 dark:border-white/[0.06] mt-4 flex items-center justify-between text-[11px] text-slate-500 font-bold">
             <span>Concurrency</span>
             <span className="text-slate-400 font-mono">Prefork / EventLoop</span>
           </div>

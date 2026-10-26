@@ -63,9 +63,9 @@ export const StatCard: React.FC<StatCardProps> = ({
         };
       default:
         return {
-          iconBg: isDark ? 'bg-purple-500/10 text-purple-400 border-purple-500/25' : 'bg-purple-50 text-purple-600 border-purple-200',
-          hoverBorder: 'hover:border-purple-500/40',
-          progressFill: 'bg-purple-500',
+          iconBg: isDark ? 'bg-zinc-800 text-zinc-100 border-zinc-700' : 'bg-zinc-100 text-zinc-900 border-zinc-200',
+          hoverBorder: isDark ? 'hover:border-zinc-600' : 'hover:border-zinc-400',
+          progressFill: isDark ? 'bg-zinc-200' : 'bg-zinc-800',
         };
     }
   };
@@ -115,7 +115,7 @@ export const StatCard: React.FC<StatCardProps> = ({
       {/* Progress or Trend Sub-strip */}
       {progress && (
         <div className="space-y-1.5 pt-1">
-          <div className="w-full bg-slate-800/40 h-1.5 rounded-full overflow-hidden border border-white/[0.04]">
+          <div className={`w-full ${isDark ? 'bg-slate-800/40 border-white/[0.04]' : 'bg-slate-100 border-slate-200'} h-1.5 rounded-full overflow-hidden border`}>
             <div className={`h-full rounded-full ${colors.progressFill}`} style={{ width: `${pct}%` }} />
           </div>
           <div className="flex justify-between text-[10px] text-slate-500 font-mono font-bold">

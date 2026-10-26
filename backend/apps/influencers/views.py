@@ -34,6 +34,76 @@ class InfluencerViewSet(viewsets.ModelViewSet):
             qs = qs.filter(workspace_id=workspace_id)
         return qs
 
+    def retrieve(self, request, *args, **kwargs):
+        from django.utils import timezone
+        instance = self.get_object()
+        global_inf = instance.global_influencer
+
+        refresh_queued = False
+        stale_message = ""
+        is_stale = False
+        age_display = ""
+
+        if global_inf:
+            is_stale = global_inf.is_data_stale
+            age_display = global_inf.age_display
+            if is_stale:
+                stale_message = (
+                    f"The current metrics for {instance.display_name} are {age_display}. "
+                    f"An automatic background update has been started to fetch the latest social metrics and recalculate Senti Score."
+                )
+                if not global_inf.scrape_in_progress:
+                    global_inf.scrape_in_progress = True
+                    global_inf.save(update_fields=['scrape_in_progress'])
+                    instance.last_fetch_attempt_at = timezone.now()
+                    instance.save(update_fields=['last_fetch_attempt_at'])
+                    from tasks.influencer_tasks import refresh_global_influencer_task
+                    refresh_global_influencer_task.delay(global_inf.id)
+                    refresh_queued = True
+
+        serializer = self.get_serializer(instance)
+        data = dict(serializer.data)
+        data['is_stale'] = is_stale
+        data['age_display'] = age_display
+        data['stale_message'] = stale_message
+        data['refresh_queued'] = refresh_queued
+        return Response(data)
+
+    def list(self, request, *args, **kwargs):
+        workspace_id = request.query_params.get('workspace_id')
+        if workspace_id:
+            from apps.influencers.models import GlobalInfluencer, WorkspaceInfluencer
+            # Sync global database catalog creators to this workspace so the user sees all creators
+            global_infs = GlobalInfluencer.objects.all()
+            existing_global_ids = set(
+                Influencer.objects.filter(workspace_id=workspace_id, global_influencer__isnull=False)
+                .values_list('global_influencer_id', flat=True)
+            )
+            for gi in global_infs:
+                if gi.id not in existing_global_ids:
+                    Influencer.objects.get_or_create(
+                        workspace_id=workspace_id,
+                        global_influencer=gi,
+                        defaults={
+                            'display_name': gi.display_name,
+                            'niche': gi.niche,
+                            'ig_handle': gi.ig_handle,
+                            'tiktok_handle': gi.tiktok_handle,
+                            'x_handle': gi.x_handle,
+                            'avatar_url': gi.avatar_url,
+                            'senti_score': gi.senti_score,
+                            'senti_label': gi.senti_label,
+                            'fake_follower_score': gi.fake_follower_score,
+                            'consistency_score': gi.consistency_score,
+                            'reach_score': gi.reach_score,
+                        }
+                    )
+                    WorkspaceInfluencer.objects.get_or_create(
+                        workspace_id=workspace_id,
+                        global_influencer=gi
+                    )
+        return super().list(request, *args, **kwargs)
+
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -224,48 +294,75 @@ class InfluencerViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['get'], permission_classes=[permissions.AllowAny])
     def avatar(self, request, pk=None):
         influencer = self.get_object()
-        if not influencer.avatar_url or 'default_profile_images/default_profile' in influencer.avatar_url:
-            from django.http import Http404
-            raise Http404("No custom avatar set")
-        
+        from django.http import HttpResponse
+
+        def _fallback_svg():
+            clean_name = (influencer.display_name or 'Creator').strip()
+            parts = clean_name.split()
+            initials = (parts[0][0] + (parts[1][0] if len(parts) > 1 else ''))[:2].upper() if clean_name else 'CR'
+            svg = f'''<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
+              <defs>
+                <linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#18181b"/>
+                  <stop offset="100%" stop-color="#27272a"/>
+                </linearGradient>
+              </defs>
+              <rect width="160" height="160" rx="80" fill="url(#g)"/>
+              <text x="50%" y="54%" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="52" font-weight="700" fill="#fafafa" text-anchor="middle" dominant-baseline="middle">{initials}</text>
+            </svg>'''
+            resp = HttpResponse(svg, content_type='image/svg+xml')
+            resp['Cache-Control'] = 'public, max-age=3600'
+            return resp
+
+        avatar_url = None
+        if influencer.global_influencer and influencer.global_influencer.avatar_url:
+            avatar_url = influencer.global_influencer.avatar_url
+        if not avatar_url:
+            avatar_url = influencer.avatar_url
+
+        if not avatar_url or 'default_profile_images/default_profile' in avatar_url or 'example.com' in avatar_url:
+            return _fallback_svg()
+
         import requests
         import urllib.parse
         import socket
         import ipaddress
-        from django.http import HttpResponse, HttpResponseRedirect, HttpResponseForbidden
-        
-        parsed = urllib.parse.urlparse(influencer.avatar_url)
+
+        parsed = urllib.parse.urlparse(avatar_url)
         hostname = parsed.hostname
         if not hostname:
-            return HttpResponseForbidden("Invalid URL")
-        
-        allowed_domains = ['cdninstagram.com', 'fbcdn.net', 'twimg.com', 'tiktokcdn.com', 'pbs.twimg.com', 'instagram.com']
+            return _fallback_svg()
+
+        allowed_domains = [
+            'cdninstagram.com', 'fbcdn.net', 'twimg.com', 'tiktokcdn.com',
+            'tiktokcdn-us.com', 'tiktokcdn-eu.com', 'tiktokv.com', 'byteoversea.com',
+            'muscdn.com', 'pbs.twimg.com', 'instagram.com', 'googleusercontent.com',
+            'yt3.ggpht.com', 'akamaihd.net'
+        ]
         if not any(hostname == domain or hostname.endswith('.' + domain) for domain in allowed_domains):
-            return HttpResponseForbidden("Domain not in allowlist")
+            return _fallback_svg()
 
         try:
             ip = socket.gethostbyname(hostname)
             ip_obj = ipaddress.ip_address(ip)
             if ip_obj.is_private or ip_obj.is_loopback or str(ip_obj).startswith('169.254.'):
-                return HttpResponseForbidden("Blocked private IP")
+                return _fallback_svg()
         except socket.error:
-            return HttpResponseForbidden("DNS resolution failed")
+            return _fallback_svg()
 
         try:
-            # Bypass referrer blocks by sending a generic desktop User-Agent
             headers = {
                 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-                'Referer': 'https://www.instagram.com/' if 'instagram' in influencer.avatar_url else ''
+                'Referer': 'https://www.instagram.com/' if 'instagram' in avatar_url else ''
             }
-            response = requests.get(influencer.avatar_url, headers=headers, timeout=5)
+            response = requests.get(avatar_url, headers=headers, timeout=5)
             response.raise_for_status()
-            
+
             django_response = HttpResponse(response.content, content_type=response.headers.get('Content-Type', 'image/jpeg'))
             django_response['Cache-Control'] = 'public, max-age=86400'
             return django_response
-        except Exception as e:
-            # Redirect to fallback ui-avatars if fetching from CDN fails (e.g. expired link)
-            return HttpResponseRedirect(f"https://ui-avatars.com/api/?name={influencer.display_name}&background=1e1e2d&color=fff&size=150")
+        except Exception:
+            return _fallback_svg()
 
 
 

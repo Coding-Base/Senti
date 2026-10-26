@@ -105,7 +105,7 @@ export default function AdminErrorQueuePage() {
       header: 'Campaign & Creator',
       render: (p) => (
         <div className="min-w-0">
-          <span className="font-bold text-xs truncate block text-white">{p.campaign_name}</span>
+          <span className="font-bold text-xs truncate block text-slate-900 dark:text-white">{p.campaign_name}</span>
           <span className="text-[10px] text-slate-400 block">Creator: {p.influencer_name}</span>
         </div>
       ),
@@ -216,9 +216,9 @@ export default function AdminErrorQueuePage() {
 
   return (
     <div className="space-y-6 font-sans">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-5 border-white/[0.08]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-5 border-slate-200 dark:border-white/[0.08]">
         <div>
-          <h1 className="text-2xl font-black tracking-tight flex items-center gap-2.5 text-white">
+          <h1 className="text-2xl font-black tracking-tight flex items-center gap-2.5 text-slate-900 dark:text-white">
             <AlertTriangle className="text-amber-500" size={24} /> Post Fetch Failure Queue
           </h1>
           <p className="text-xs text-slate-400 font-medium mt-1">
@@ -272,7 +272,7 @@ export default function AdminErrorQueuePage() {
           <select
             value={platformFilter}
             onChange={(e) => setPlatformFilter(e.target.value)}
-            className="text-xs rounded-xl px-2.5 py-1.5 border font-bold bg-[#141722] border-white/[0.08] text-slate-300"
+            className="text-xs rounded-xl px-2.5 py-1.5 border font-bold bg-white dark:bg-[#141722] border-slate-200 dark:border-white/[0.08] text-slate-800 dark:text-slate-300"
           >
             <option value="ALL">All Platforms</option>
             <option value="IG">Instagram</option>

@@ -64,7 +64,7 @@ export default function AdminDashboardPage() {
   return (
     <div className="space-y-8 font-sans">
       {/* Top Welcome Strip */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b pb-6 border-white/[0.08]">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b pb-6 border-slate-200 dark:border-white/[0.08]">
         <div>
           <div className="flex items-center gap-3">
             <h1 className="text-2xl font-black tracking-tight">Platform Command Center</h1>
@@ -213,7 +213,7 @@ export default function AdminDashboardPage() {
           }`}
         >
           <div>
-            <div className="flex items-center justify-between pb-3 border-b border-white/[0.06]">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/[0.06]">
               <span className="text-xs font-black uppercase tracking-wider">Queue Health</span>
               <Link href="/admin/system" className="text-[10px] text-amber-400 font-extrabold hover:underline flex items-center gap-1">
                 Deep Health <ExternalLink size={10} />
@@ -252,7 +252,7 @@ export default function AdminDashboardPage() {
             </div>
           </div>
 
-          <div className="pt-4 border-t border-white/[0.06] mt-4">
+          <div className="pt-4 border-t border-slate-100 dark:border-white/[0.06] mt-4">
             <Link
               href="/admin/system/error-queue"
               className="w-full py-2.5 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-400 text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors"
@@ -272,11 +272,11 @@ export default function AdminDashboardPage() {
             isDark ? 'bg-[#0D0F16] border-white/[0.08]' : 'bg-white border-slate-200'
           }`}
         >
-          <div className="flex items-center justify-between pb-3 border-b border-white/[0.06] mb-3">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/[0.06] mb-3">
             <span className="text-xs font-black uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
               <XCircle size={14} /> Recent Scraper Failures
             </span>
-            <Link href="/admin/system/scraper-jobs" className="text-[10px] text-slate-400 hover:text-white font-bold">
+            <Link href="/admin/system/scraper-jobs" className="text-[10px] text-slate-500 dark:text-slate-400 hover:text-amber-500 font-bold">
               View All Jobs →
             </Link>
           </div>
@@ -318,11 +318,11 @@ export default function AdminDashboardPage() {
             isDark ? 'bg-[#0D0F16] border-white/[0.08]' : 'bg-white border-slate-200'
           }`}
         >
-          <div className="flex items-center justify-between pb-3 border-b border-white/[0.06] mb-3">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/[0.06] mb-3">
             <span className="text-xs font-black uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
               <ShieldCheck size={14} className="text-amber-400" /> Administrative Audit Trail
             </span>
-            <Link href="/admin/audit-logs" className="text-[10px] text-slate-400 hover:text-white font-bold">
+            <Link href="/admin/audit-logs" className="text-[10px] text-slate-500 dark:text-slate-400 hover:text-amber-500 font-bold">
               View Full Trail →
             </Link>
           </div>

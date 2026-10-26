@@ -8,7 +8,7 @@ import {
   ChevronLeft, 
   PlusCircle, 
   Calendar, 
-  DollarSign, 
+  Wallet, 
   ExternalLink, 
   TrendingUp, 
   Download, 
@@ -31,13 +31,15 @@ import {
   Heart,
   Share2,
   MoreHorizontal,
-  Copy
+  Copy,
+  Pause
 } from 'lucide-react';
 import {
   PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid,
   Tooltip, Legend, ResponsiveContainer
 } from 'recharts';
 import { Card } from '@/components/ui/Card';
+import { Pill } from '@/components/ui/kit';
 import { ChartWrapper } from '@/components/charts/ChartWrapper';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
@@ -55,19 +57,20 @@ import {
 } from '@/lib/types';
 import { useAuthStore } from '@/stores/authStore';
 
-const SENTIMENT_COLORS = ['#10B981', '#64748B', '#EF4444'];
+const SENTIMENT_COLORS = ['#2e8f55', '#4f7fe0', '#d0432f'];
 const ENGAGEMENT_COLORS = ['#8B5CF6', '#A78BFA', '#10B981', '#3B82F6'];
 
 const chartTooltipStyle = {
   contentStyle: {
-    backgroundColor: '#0E0D1B',
-    border: '1px solid #1B182F',
-    borderRadius: '8px',
+    backgroundColor: 'var(--surface)',
+    border: '1px solid var(--line)',
+    borderRadius: '12px',
     fontSize: '12px',
-    color: '#F5F3FF',
+    color: 'var(--text)',
+    boxShadow: 'var(--shadow-lg)',
   },
-  itemStyle: { color: '#F5F3FF' },
-  labelStyle: { color: '#8E8AA7', fontWeight: 700 },
+  itemStyle: { color: 'var(--text)' },
+  labelStyle: { color: 'var(--muted)', fontWeight: 500 },
 };
 
 export default function CampaignDetail() {
@@ -344,9 +347,10 @@ export default function CampaignDetail() {
         setIsLoadingCompare(true);
         const data = await api.get<any>(`/campaigns/compare-post/${selectedPostIdForCompare}/`);
         setComparisonData(data);
-      } catch (err) {
+      } catch (err: any) {
         console.error('Failed to load comparison benchmarks:', err);
         setComparisonData(null);
+        addToast(err?.message || 'Failed to load comparison benchmarks for this post.', 'error');
       } finally {
         setIsLoadingCompare(false);
       }
@@ -608,20 +612,58 @@ export default function CampaignDetail() {
       
       if (report && report.id) {
         let attempts = 0;
-        const maxAttempts = 90;
+        let consecutiveErrors = 0;
+        const maxAttempts = 180;
         const pollInterval = setInterval(async () => {
           attempts++;
           try {
             const statusRes = await api.get<{status: string}>(`/reports/${report.id}/status/`);
+            consecutiveErrors = 0;
             if (statusRes.status === 'READY' || statusRes.status === 'COMPLETED') {
               clearInterval(pollInterval);
               clearInterval(timerInterval);
               setIsCompilingReport(false);
               setDownloadProgress(100);
-              setDownloadStage('PDF compiled successfully! Opening download...');
+              setDownloadStage('PDF compiled successfully! Downloading file...');
               setDownloadStatus('ready');
-              window.open(`${BASE_URL}/reports/${report.id}/download/?token=${token || ''}`, '_blank');
-              addToast('PDF report compiled successfully! Opening download...', 'success');
+
+              try {
+                const currentToken = token || (typeof window !== 'undefined' ? localStorage.getItem('access_token') : null);
+                const dlUrl = `${BASE_URL}/reports/${report.id}/download/?token=${currentToken || ''}`;
+                const res = await fetch(dlUrl, {
+                  headers: currentToken ? { Authorization: `Bearer ${currentToken}` } : {},
+                });
+                if (res.ok) {
+                  const blob = await res.blob();
+                  const blobUrl = window.URL.createObjectURL(blob);
+                  const link = document.createElement('a');
+                  link.href = blobUrl;
+                  link.download = `${(campaign.name || 'campaign').toLowerCase().replace(/[^a-z0-9_-]/g, '_')}_report_${report.id}.pdf`;
+                  document.body.appendChild(link);
+                  link.click();
+                  window.URL.revokeObjectURL(blobUrl);
+                  document.body.removeChild(link);
+                } else {
+                  // Fallback anchor
+                  const link = document.createElement('a');
+                  link.href = dlUrl;
+                  link.download = `report_${report.id}.pdf`;
+                  document.body.appendChild(link);
+                  link.click();
+                  document.body.removeChild(link);
+                }
+              } catch (dlErr) {
+                console.error('Direct download error, opening link:', dlErr);
+                const currentToken = token || (typeof window !== 'undefined' ? localStorage.getItem('access_token') : null);
+                const link = document.createElement('a');
+                link.href = `${BASE_URL}/reports/${report.id}/download/?token=${currentToken || ''}`;
+                link.download = `report_${report.id}.pdf`;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+              }
+
+              addToast('PDF report compiled and downloaded successfully!', 'success');
               setTimeout(() => {
                 setDownloadModalOpen(false);
               }, 2200);
@@ -634,11 +676,15 @@ export default function CampaignDetail() {
               addToast('PDF compilation failed or timed out.', 'error');
             }
           } catch (e: any) {
-            clearInterval(pollInterval);
-            clearInterval(timerInterval);
-            setIsCompilingReport(false);
-            setDownloadStatus('failed');
-            setDownloadErrorMessage(e.message || 'Network error while checking compilation status.');
+            consecutiveErrors++;
+            console.warn(`Transient polling hiccup (${consecutiveErrors}/5):`, e);
+            if (consecutiveErrors >= 5) {
+              clearInterval(pollInterval);
+              clearInterval(timerInterval);
+              setIsCompilingReport(false);
+              setDownloadStatus('failed');
+              setDownloadErrorMessage(e.message || 'Network error while checking compilation status.');
+            }
           }
         }, 1200);
       }
@@ -795,16 +841,17 @@ export default function CampaignDetail() {
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-2xl font-black text-brand-text tracking-tight">{campaign.name}</h1>
             <span className={`px-3 py-1 rounded-lg text-xxs font-extrabold uppercase tracking-wider border shadow-sm flex items-center gap-1.5 ${
-              campaign.status === 'ACTIVE' ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30' :
-              campaign.status === 'PROPOSAL' ? 'bg-purple-500/20 text-purple-300 border-purple-500/30' :
-              campaign.status === 'APPROVED' ? 'bg-blue-500/20 text-blue-400 border-blue-500/30' :
-              campaign.status === 'STOPPED' ? 'bg-rose-500/20 text-rose-400 border-rose-500/30' :
-              'bg-slate-500/20 text-slate-300 border-slate-500/30'
+              campaign.status === 'ACTIVE' ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20' :
+              campaign.status === 'PROPOSAL' ? 'bg-zinc-100 text-zinc-900 border-zinc-300 dark:bg-zinc-800 dark:text-zinc-100 dark:border-zinc-700 font-black' :
+              campaign.status === 'APPROVED' ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20' :
+              campaign.status === 'STOPPED' ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20' :
+              'bg-zinc-100 text-zinc-800 border-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700'
             }`}>
               {campaign.status === 'ACTIVE' ? <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping mr-0.5" /> : null}
               {campaign.status === 'PROPOSAL' ? <FileText size={12} /> : null}
               {campaign.status === 'APPROVED' ? <CheckCircle2 size={12} /> : null}
-              {campaign.status} Stage
+              {campaign.status === 'STOPPED' ? <Pause size={12} /> : null}
+              {campaign.status === 'STOPPED' ? 'PAUSED Stage' : `${campaign.status} Stage`}
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-5 text-xs text-brand-muted font-semibold">
@@ -812,7 +859,7 @@ export default function CampaignDetail() {
               <Calendar size={14} className="text-brand-primary" /> 
               {campaign.start_date && campaign.end_date ? `${campaign.start_date} → ${campaign.end_date}` : 'Timeline: Active Rolling Execution'}
             </span>
-            <span className="flex items-center gap-1.5"><DollarSign size={14} className="text-emerald-500" /> Budget: <strong className="text-brand-text">{currencySymbol}{Number(campaign.budget).toLocaleString()}</strong></span>
+            <span className="flex items-center gap-1.5"><Wallet size={14} className="text-emerald-500" /> Budget: <strong className="text-brand-text">{currencySymbol}{Number(campaign.budget).toLocaleString()}</strong></span>
             <span className="flex items-center gap-1.5"><Users size={14} className="text-amber-500" /> Brand: <strong className="text-brand-text">{campaign.brand_name || 'Internal'}</strong></span>
           </div>
         </div>
@@ -825,17 +872,17 @@ export default function CampaignDetail() {
             <button
               onClick={handleToggleCampaignStatus}
               disabled={isTogglingStatus}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-rose-500 hover:bg-rose-500/10 border border-rose-500/30 transition-all cursor-pointer"
-              title="Pause automatic scraper monitoring for this campaign"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-amber-500 hover:bg-amber-500/10 border border-amber-500/30 transition-all cursor-pointer"
+              title="Pause automatic monitoring for this campaign"
             >
-              <Square size={13} className="fill-current" />
+              <Pause size={13} className="fill-current" />
               <span>{isTogglingStatus ? 'Pausing...' : 'Pause Execution'}</span>
             </button>
           ) : campaign.status !== 'PROPOSAL' ? (
             <button
               onClick={handleToggleCampaignStatus}
               disabled={isTogglingStatus}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-emerald-500 hover:bg-emerald-500/10 border border-emerald-500/30 transition-all cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 border border-emerald-500/30 transition-all cursor-pointer bg-transparent"
               title="Resume automatic deliverable polling"
             >
               <Play size={13} className="fill-current" />
@@ -843,23 +890,24 @@ export default function CampaignDetail() {
             </button>
           ) : null}
 
-          {/* Secondary Action: Download PDF Report */}
-          <Button 
-            variant="secondary"
-            onClick={() => handleDownloadPDF(campaign.status === 'PROPOSAL' ? 'CAMPAIGN_PROPOSAL' : 'CAMPAIGN_PERFORMANCE')}
-            isLoading={isCompilingReport}
-            disabled={isCompilingReport}
-            className="bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[var(--text)] border border-[var(--line)] font-bold text-xs py-2 px-3.5 inline-flex items-center gap-2 shadow-sm rounded-xl cursor-pointer"
-            title="Download PDF report for client presentation"
-          >
-            <Download size={14} /> 
-            <span>{isCompilingReport ? 'Compiling PDF...' : 'Download PDF'}</span>
-          </Button>
+          {/* Secondary Action: Preview Campaign Report (outside in live execution mode) */}
+          {activeTab !== 'proposal' && (
+            <Button 
+              variant="secondary"
+              onClick={() => router.push(`/campaigns/${campaign.id}/report-preview`)}
+              className="bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[var(--text)] border border-[var(--line)] font-bold text-xs py-2 px-3.5 inline-flex items-center gap-2 shadow-sm rounded-xl cursor-pointer"
+              title="Preview executive report presentation"
+            >
+              <Eye size={14} className="text-amber-500" />
+              <span>Preview Campaign Report</span>
+            </Button>
+          )}
 
           {/* Primary Action: Capture Deliverable Link */}
           <Button 
+            variant="primary"
             onClick={() => setIsModalOpen(true)}
-            className="inline-flex items-center gap-2 font-extrabold text-xs bg-amber-500 hover:bg-amber-400 text-[#070B12] py-2 px-4 shadow-md shadow-amber-500/20 rounded-xl cursor-pointer"
+            className="cursor-pointer"
           >
             <PlusCircle size={15} />
             <span>Capture Deliverable Link</span>
@@ -877,17 +925,31 @@ export default function CampaignDetail() {
             </button>
 
             {moreMenuOpen && (
-              <div className="absolute right-0 mt-2 w-56 bg-[var(--surface)] border border-[var(--line)] rounded-2xl shadow-2xl py-2 z-50 text-xs space-y-1">
-                {campaign.status !== 'PROPOSAL' && (
+              <div className="absolute right-0 mt-2 w-64 bg-[var(--surface)] border border-[var(--line)] rounded-2xl shadow-2xl py-2 z-50 text-xs space-y-1">
+                {/* Descriptive PDF Downloads based on active stage */}
+                {activeTab === 'proposal' ? (
                   <button
                     onClick={() => {
                       setMoreMenuOpen(false);
-                      router.push(`/campaigns/${campaign.id}/report-preview`);
+                      handleDownloadPDF('CAMPAIGN_PROPOSAL');
                     }}
+                    disabled={isCompilingReport}
                     className="w-full text-left px-4 py-2 hover:bg-[var(--bg)] text-[var(--text)] font-semibold flex items-center gap-2 cursor-pointer"
                   >
-                    <Eye size={14} className="text-amber-500" />
-                    <span>Preview Campaign Report</span>
+                    <Download size={14} className="text-amber-500" />
+                    <span>{isCompilingReport ? 'Compiling Proposal PDF...' : 'Download Proposal Report (PDF)'}</span>
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      handleDownloadPDF('CAMPAIGN_PERFORMANCE');
+                    }}
+                    disabled={isCompilingReport}
+                    className="w-full text-left px-4 py-2 hover:bg-[var(--bg)] text-[var(--text)] font-semibold flex items-center gap-2 cursor-pointer"
+                  >
+                    <Download size={14} className="text-amber-500" />
+                    <span>{isCompilingReport ? 'Compiling Executive PDF...' : 'Download Executive Report (PDF)'}</span>
                   </button>
                 )}
 
@@ -898,7 +960,7 @@ export default function CampaignDetail() {
                       handleApproveProposal();
                     }}
                     disabled={isApproving}
-                    className="w-full text-left px-4 py-2 hover:bg-[var(--bg)] text-emerald-500 font-semibold flex items-center gap-2 cursor-pointer"
+                    className="w-full text-left px-4 py-2 hover:bg-[var(--bg)] text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-2 cursor-pointer"
                   >
                     <CheckCircle2 size={14} />
                     <span>Approve & Launch Execution</span>
@@ -960,7 +1022,7 @@ export default function CampaignDetail() {
           }`}
         >
           <BarChart3 size={16} className={activeTab === 'analytics' ? 'text-amber-500' : ''} />
-          Scraper & System Analytics
+          Telemetry & System Analytics
           {activeTab === 'analytics' && <div className="absolute -bottom-[2px] left-0 right-0 h-[2px] bg-amber-500 shadow-[0_0_10px_rgba(245,158,11,0.5)]" />}
         </button>
       </div>
@@ -968,14 +1030,14 @@ export default function CampaignDetail() {
       {/* TAB 1: STAGE 1 PROPOSAL VIEW */}
       {activeTab === 'proposal' && (
         <div className="space-y-8">
-          {/* Proposal Notification Banner */}
-          <div className="bg-gradient-to-r from-purple-900/30 via-brand-card to-brand-primary/10 border border-purple-500/40 rounded-2xl p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-lg">
+          {/* Proposal Header Banner */}
+          <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-xs">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
-                <Sparkles className="text-purple-400" size={18} />
-                <h3 className="text-base font-black text-brand-text">Client Proposal Mode & Projection Summary</h3>
+                <Sparkles className="text-[var(--accent)]" size={18} />
+                <h3 className="text-base font-semibold text-[var(--text)]">Client Proposal Mode & Projection Summary</h3>
               </div>
-              <p className="text-xs text-brand-muted leading-relaxed max-w-2xl font-medium">
+              <p className="text-xs text-[var(--muted)] leading-relaxed max-w-2xl">
                 Review pre-execution algorithmic forecasts calculated from selected creators&apos; historical Senti Scores and organic benchmarks. Once the client approves this proposal, switch to Stage 2 for real-time tracking.
               </p>
             </div>
@@ -984,58 +1046,58 @@ export default function CampaignDetail() {
               <Button
                 onClick={handleApproveProposal}
                 isLoading={isApproving}
-                className="bg-purple-600 hover:bg-purple-500 text-white font-extrabold text-xs py-3 px-6 shadow-md whitespace-nowrap flex items-center gap-2"
+                className="whitespace-nowrap"
               >
                 <CheckCircle2 size={16} /> Approve & Move to Stage 2
               </Button>
             ) : (
-              <div className="px-4 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-extrabold flex items-center gap-2">
-                <CheckCircle2 size={15} /> Client Proposal Approved
-              </div>
+              <Pill tone="pos" className="text-xs py-1 px-3">
+                <CheckCircle2 size={14} className="mr-1" /> Client Proposal Approved
+              </Pill>
             )}
           </div>
 
           {/* Projected KPI Estimates Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-            <Card className="p-5 bg-brand-card border border-brand-border rounded-2xl space-y-2 shadow-sm">
-              <span className="text-xxs font-black text-brand-muted uppercase tracking-wider block">Estimated Audience Reach</span>
-              <span className="text-3xl font-black text-brand-text font-mono block">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 shadow-xs space-y-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)] block">Estimated Reach</span>
+              <span className="text-3xl font-bold tracking-tight text-[var(--text)] tabular-nums block">
                 {campaign.estimated_reach ? campaign.estimated_reach.toLocaleString() : '0'}
               </span>
-              <span className="text-xxs font-bold text-emerald-400 block">Combined authentic follower pool</span>
-            </Card>
+              <span className="text-xs text-[var(--pos)] block font-medium">Combined authentic audience</span>
+            </div>
 
-            <Card className="p-5 bg-brand-card border border-brand-border rounded-2xl space-y-2 shadow-sm">
-              <span className="text-xxs font-black text-brand-muted uppercase tracking-wider block">Projected Total Views</span>
-              <span className="text-3xl font-black text-blue-400 font-mono block">
+            <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 shadow-xs space-y-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)] block">Projected Views</span>
+              <span className="text-3xl font-bold tracking-tight text-[var(--text)] tabular-nums block">
                 {campaign.estimated_views ? campaign.estimated_views.toLocaleString() : '0'}
               </span>
-              <span className="text-xxs font-bold text-brand-muted block">Algorithmic view expectation</span>
-            </Card>
+              <span className="text-xs text-[var(--muted)] block">Algorithmic view forecast</span>
+            </div>
 
-            <Card className="p-5 bg-brand-card border border-brand-border rounded-2xl space-y-2 shadow-sm">
-              <span className="text-xxs font-black text-brand-muted uppercase tracking-wider block">Est. Engagement & AAR</span>
+            <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 shadow-xs space-y-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)] block">Est. Engagement & AAR</span>
               <div className="flex items-baseline gap-2">
-                <span className="text-3xl font-black text-purple-400 font-mono">
+                <span className="text-3xl font-bold tracking-tight text-[var(--text)] tabular-nums">
                   {campaign.estimated_engagement ? campaign.estimated_engagement.toLocaleString() : '0'}
                 </span>
-                <span className="text-xs font-black text-brand-muted font-mono">({campaign.estimated_aar ? campaign.estimated_aar.toFixed(1) : '0'}% AAR)</span>
+                <span className="text-xs font-semibold text-[var(--muted)] tabular-nums">({campaign.estimated_aar ? campaign.estimated_aar.toFixed(1) : '0'}% AAR)</span>
               </div>
-              <span className="text-xxs font-bold text-brand-muted block">Expected interactions & attention</span>
-            </Card>
+              <span className="text-xs text-[var(--muted)] block">Interactions & attention</span>
+            </div>
 
-            <Card className="p-5 bg-brand-card border border-brand-border rounded-2xl space-y-2 shadow-sm">
-              <span className="text-xxs font-black text-brand-muted uppercase tracking-wider block">Cost Efficiency (CPE & CPM)</span>
+            <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 shadow-xs space-y-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)] block">Cost Efficiency</span>
               <div className="flex items-baseline gap-3">
-                <span className="text-2xl font-black text-emerald-400 font-mono">
-                  {currencySymbol}{campaign.estimated_cpe ? campaign.estimated_cpe.toFixed(2) : '0'} <span className="text-xxs text-brand-muted font-normal">CPE</span>
+                <span className="text-2xl font-bold text-[var(--pos)] tabular-nums">
+                  {currencySymbol}{campaign.estimated_cpe ? campaign.estimated_cpe.toFixed(2) : '0'} <span className="text-xs font-normal text-[var(--muted)]">CPE</span>
                 </span>
-                <span className="text-xl font-black text-brand-text font-mono">
-                  {currencySymbol}{campaign.estimated_cpm ? campaign.estimated_cpm.toFixed(2) : '0'} <span className="text-xxs text-brand-muted font-normal">CPM</span>
+                <span className="text-lg font-semibold text-[var(--text)] tabular-nums">
+                  {currencySymbol}{campaign.estimated_cpm ? campaign.estimated_cpm.toFixed(2) : '0'} <span className="text-xs font-normal text-[var(--muted)]">CPM</span>
                 </span>
               </div>
-              <span className="text-xxs font-bold text-brand-muted block">Based on {currencySymbol}{Number(campaign.budget).toLocaleString()} budget</span>
-            </Card>
+              <span className="text-xs text-[var(--muted)] block">On {currencySymbol}{Number(campaign.budget).toLocaleString()} budget</span>
+            </div>
           </div>
 
           {/* AI Qualitative Insights Section */}
@@ -1044,7 +1106,7 @@ export default function CampaignDetail() {
               <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-brand-border/60 pb-4">
                 <div className="space-y-1">
                   <h3 className="text-base font-extrabold text-brand-text flex items-center gap-2">
-                    <Sparkles className="text-purple-400 fill-purple-400/10" size={18} />
+                    <Sparkles className="text-[var(--text)]" size={18} />
                     AI Qualitative Proposal Analysis
                   </h3>
                   <p className="text-xxs text-brand-muted font-medium">
@@ -1056,7 +1118,7 @@ export default function CampaignDetail() {
                     onClick={handleGenerateLLMInsights}
                     isLoading={isGeneratingInsights}
                     disabled={isSavingInsights || isGeneratingInsights}
-                    className="bg-purple-600/10 hover:bg-purple-600/20 text-purple-400 border border-purple-500/30 text-xs py-2 px-4 inline-flex items-center gap-2"
+                    className="bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 border border-zinc-950 dark:border-white font-bold text-xs py-2 px-4 inline-flex items-center gap-2 shadow-sm rounded-xl cursor-pointer transition-all hover:opacity-90"
                   >
                     <Sparkles size={14} /> {isGeneratingInsights ? 'Analyzing comments...' : 'Generate AI Insights'}
                   </Button>
@@ -1078,8 +1140,8 @@ export default function CampaignDetail() {
                   onClick={() => setSelectedLlmInfluencerId(null)}
                   className={`px-3.5 py-1.5 rounded-lg text-xs font-bold border transition-all ${
                     selectedLlmInfluencerId === null
-                      ? "bg-purple-600/20 text-purple-300 border-purple-500/40 shadow-sm font-black"
-                      : "bg-brand-bg text-brand-muted border-brand-border hover:text-brand-text"
+                      ? "bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 border-zinc-950 dark:border-white shadow-sm font-black"
+                      : "bg-[var(--surface)] text-[var(--muted)] border-[var(--line)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)]"
                   }`}
                 >
                   ✨ Campaign Summary
@@ -1091,8 +1153,8 @@ export default function CampaignDetail() {
                     onClick={() => setSelectedLlmInfluencerId(ci.id)}
                     className={`px-3.5 py-1.5 rounded-lg text-xs font-bold border transition-all ${
                       selectedLlmInfluencerId === ci.id
-                        ? "bg-purple-600/20 text-purple-300 border-purple-500/40 shadow-sm font-black"
-                        : "bg-brand-bg text-brand-muted border-brand-border hover:text-brand-text"
+                        ? "bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 border-zinc-950 dark:border-white shadow-sm font-black"
+                        : "bg-[var(--surface)] text-[var(--muted)] border-[var(--line)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)]"
                     }`}
                   >
                     {ci.influencer.display_name}
@@ -1288,7 +1350,7 @@ export default function CampaignDetail() {
                 <h3 className="text-base font-extrabold text-brand-text">Proposal Creator Roster</h3>
                 <p className="text-xxs text-brand-muted mt-0.5">Influencers assigned to this proposal and their agreed budget allocations.</p>
               </div>
-              <span className="text-xs font-extrabold text-purple-400 bg-purple-500/10 border border-purple-500/20 px-3 py-1 rounded-lg">
+              <span className="text-xs font-bold text-zinc-900 bg-zinc-100 border border-zinc-200 dark:text-zinc-100 dark:bg-zinc-800 dark:border-zinc-700 px-3 py-1 rounded-lg">
                 {campaign.campaign_influencers?.length || 0} Creators Included
               </span>
             </div>
@@ -1313,7 +1375,9 @@ export default function CampaignDetail() {
                     {campaign.campaign_influencers.map((ci) => {
                       const inf = ci.influencer;
                       const score = inf?.senti_score ?? inf?.centi_score ?? 0;
-                      const avatarSrc = `${BASE_URL}/influencers/${inf?.id || 1}/avatar/`;
+                      const avatarSrc = inf?.avatar_url && !inf.avatar_url.includes('/api/v1')
+                    ? inf.avatar_url
+                    : `${BASE_URL}/influencers/${inf?.id || 1}/avatar/`;
                       
                       return (
                         <tr key={ci.id} onClick={() => router.push(`/influencers/${inf?.id}`)} className="hover:bg-brand-bg/60 transition-colors cursor-pointer group">
@@ -1509,39 +1573,97 @@ export default function CampaignDetail() {
 
           {/* Charts Row */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Sentiment Distribution Pie */}
-            <ChartWrapper
-              title="Audited Comments Sentiment Breakdown"
-              subtitle={hasSentiment ? 'NLP breakdown across all live deliverables' : 'Sample data — capture post URLs to activate live auditing'}
-              height={290}
-            >
-              <ResponsiveContainer width="100%" height={290}>
-                <PieChart>
-                  <Pie
-                    data={sentimentPieData}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={65}
-                    outerRadius={105}
-                    paddingAngle={5}
-                    dataKey="value"
-                    stroke="#0E0D1B"
-                    strokeWidth={2}
-                  >
-                    {sentimentPieData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={SENTIMENT_COLORS[index]} />
-                    ))}
-                  </Pie>
-                  <Tooltip {...chartTooltipStyle} />
-                  <Legend 
-                    verticalAlign="bottom" 
-                    height={36} 
-                    iconType="circle"
-                    formatter={(value) => <span className="text-xs font-extrabold text-brand-text/90 ml-1">{value}</span>}
-                  />
-                </PieChart>
-              </ResponsiveContainer>
-            </ChartWrapper>
+            {/* Sentiment Distribution Donut */}
+            <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 shadow-sm">
+              <div className="mb-4 flex items-center justify-between">
+                <div>
+                  <h3 className="text-base font-semibold text-[var(--text)]">Audited Comments Sentiment Breakdown</h3>
+                  <p className="text-xs text-[var(--muted)]">
+                    {hasSentiment ? 'NLP sentiment distribution across audited comments' : 'Awaiting deliverable links to begin comment auditing'}
+                  </p>
+                </div>
+                <Pill tone={totalSentiment > 0 ? 'pos' : 'muted'}>
+                  {totalSentiment.toLocaleString()} comments
+                </Pill>
+              </div>
+
+              {totalSentiment === 0 ? (
+                <div className="flex h-64 flex-col items-center justify-center rounded-xl bg-[var(--surface-hover)] text-center text-xs text-[var(--muted)]">
+                  <span className="font-medium text-[var(--text)]">No audited comments recorded yet</span>
+                  <span className="mt-1 text-[11px]">Capture post URLs to activate live sentiment auditing</span>
+                </div>
+              ) : (
+                <div className="relative flex flex-col items-center justify-center">
+                  <div className="relative h-64 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={sentimentPieData}
+                          cx="50%"
+                          cy="50%"
+                          innerRadius={68}
+                          outerRadius={104}
+                          paddingAngle={3}
+                          dataKey="value"
+                          stroke="var(--surface)"
+                          strokeWidth={3}
+                        >
+                          {sentimentPieData.map((entry, index) => (
+                            <Cell key={`cell-${index}`} fill={SENTIMENT_COLORS[index % SENTIMENT_COLORS.length]} />
+                          ))}
+                        </Pie>
+                        <Tooltip
+                          content={({ active, payload }) => {
+                            if (!active || !payload?.length) return null;
+                            const d = payload[0];
+                            const pct = totalSentiment > 0 ? ((Number(d.value) / totalSentiment) * 100).toFixed(1) : '0';
+                            return (
+                              <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs shadow-md">
+                                <p className="font-semibold text-[var(--text)]">{d.name}</p>
+                                <p className="text-[var(--muted)]">
+                                  {Number(d.value).toLocaleString()} comments ({pct}%)
+                                </p>
+                              </div>
+                            );
+                          }}
+                        />
+                      </PieChart>
+                    </ResponsiveContainer>
+
+                    {/* Donut Center Metric */}
+                    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+                      <span className="text-2xl font-bold tracking-tight text-[var(--text)] tabular-nums">
+                        {totalSentiment.toLocaleString()}
+                      </span>
+                      <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--muted)]">
+                        Audited
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Clean Minimalist Legend */}
+                  <div className="mt-4 flex w-full max-w-sm justify-around border-t border-[var(--line)] pt-3 text-xs">
+                    {sentimentPieData.map((entry, index) => {
+                      const pct = totalSentiment > 0 ? ((entry.value / totalSentiment) * 100).toFixed(1) : '0';
+                      return (
+                        <div key={entry.name} className="flex flex-col items-center gap-1">
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className="h-2.5 w-2.5 rounded-full"
+                              style={{ backgroundColor: SENTIMENT_COLORS[index] }}
+                            />
+                            <span className="font-medium text-[var(--text)]">{entry.name}</span>
+                          </div>
+                          <span className="text-[11px] text-[var(--muted)] tabular-nums">
+                            {entry.value.toLocaleString()} ({pct}%)
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
 
             {/* Live Engagement Volume */}
             <ChartWrapper
@@ -1583,7 +1705,7 @@ export default function CampaignDetail() {
                     onClick={handleGenerateExecLLMInsights}
                     isLoading={isGeneratingExecInsights}
                     disabled={isSavingExecInsights || isGeneratingExecInsights}
-                    className="bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-xs py-2 px-4 inline-flex items-center gap-2"
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-600 font-bold text-xs py-2 px-4 inline-flex items-center gap-2 shadow-sm rounded-xl cursor-pointer transition-all"
                   >
                     <Sparkles size={14} /> {isGeneratingExecInsights ? 'Auditing comments...' : 'Run Performance Audit'}
                   </Button>
@@ -1605,8 +1727,8 @@ export default function CampaignDetail() {
                   onClick={() => setSelectedExecLlmInfluencerId(null)}
                   className={`px-3.5 py-1.5 rounded-lg text-xs font-bold border transition-all ${
                     selectedExecLlmInfluencerId === null
-                      ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/40 shadow-sm font-black"
-                      : "bg-brand-bg text-brand-muted border-brand-border hover:text-brand-text"
+                      ? "bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 border-zinc-950 dark:border-white shadow-sm font-black"
+                      : "bg-[var(--surface)] text-[var(--muted)] border-[var(--line)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)]"
                   }`}
                 >
                   ✨ Campaign Audit Summary
@@ -1618,8 +1740,8 @@ export default function CampaignDetail() {
                     onClick={() => setSelectedExecLlmInfluencerId(ci.id)}
                     className={`px-3.5 py-1.5 rounded-lg text-xs font-bold border transition-all ${
                       selectedExecLlmInfluencerId === ci.id
-                        ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/40 shadow-sm font-black"
-                        : "bg-brand-bg text-brand-muted border-brand-border hover:text-brand-text"
+                        ? "bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 border-zinc-950 dark:border-white shadow-sm font-black"
+                        : "bg-[var(--surface)] text-[var(--muted)] border-[var(--line)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)]"
                     }`}
                   >
                     {ci.influencer.display_name}
@@ -1775,7 +1897,7 @@ export default function CampaignDetail() {
                           </td>
                           <td className="py-4 px-4 text-right font-mono font-black text-emerald-400">{postER.toFixed(2)}%</td>
                           <td className="py-4 px-6 text-center whitespace-nowrap">
-                            <Button variant="secondary" onClick={() => setSelectedPostIdForCompare(p.id)} className="py-1 px-2.5 text-xxs font-black uppercase tracking-wider border-brand-border hover:border-purple-500 hover:text-purple-300 transition-colors shadow-sm">
+                            <Button variant="secondary" onClick={() => setSelectedPostIdForCompare(p.id)} className="py-1 px-2.5 text-xxs font-black uppercase tracking-wider border-brand-border hover:border-zinc-400 hover:text-[var(--text)] transition-colors shadow-sm">
                               Compare
                             </Button>
                           </td>
@@ -2021,7 +2143,7 @@ export default function CampaignDetail() {
             </div>
             {recentComments.length === 0 ? (
               <div className="text-center py-12 text-brand-muted text-xs font-bold">
-                No comments in stream yet. Comments will populate automatically as workers complete scraper cycles.
+                No comments in stream yet. Comments will populate automatically as live polling cycles complete.
               </div>
             ) : (
               <div className="divide-y divide-brand-border/60">
@@ -2035,7 +2157,7 @@ export default function CampaignDetail() {
                         <div className="flex items-center gap-2">
                           <span className="text-xs font-extrabold text-brand-text font-mono">@{c.author_handle || 'user'}</span>
                           {showEmotion && (
-                            <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                            <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase bg-zinc-100 text-zinc-900 border border-zinc-200 dark:bg-zinc-800 dark:text-zinc-100 dark:border-zinc-700">
                               {c.emotion_category}
                             </span>
                           )}
@@ -2070,7 +2192,7 @@ export default function CampaignDetail() {
           {isLoadingAnalytics || !analyticsData ? (
             <div className="flex flex-col items-center justify-center py-20 text-brand-muted gap-2.5">
               <RefreshCw className="animate-spin text-brand-primary" size={24} />
-              <span className="text-sm font-extrabold text-brand-text">Compiling campaign analytics & scraper logs...</span>
+              <span className="text-sm font-extrabold text-brand-text">Compiling campaign analytics & telemetry logs...</span>
             </div>
           ) : (
             <>
@@ -2087,16 +2209,16 @@ export default function CampaignDetail() {
                 </Card>
 
                 <Card className="p-5 bg-brand-card border border-brand-border rounded-2xl shadow-sm space-y-2">
-                  <span className="text-xxs font-black text-brand-muted uppercase tracking-wider block">Completed Scraper Tasks</span>
+                  <span className="text-xxs font-black text-brand-muted uppercase tracking-wider block">Completed Ingestion Tasks</span>
                   <span className="text-3xl font-black text-emerald-400 font-mono block">
                     {analyticsData.overall_stats.total_completed_jobs}
                   </span>
-                  <span className="text-xxs font-bold text-brand-muted block">Successful API & scraper syncs</span>
+                  <span className="text-xxs font-bold text-brand-muted block">Successful API & polling syncs</span>
                 </Card>
 
                 <Card className="p-5 bg-brand-card border border-brand-border rounded-2xl shadow-sm space-y-2">
                   <span className="text-xxs font-black text-brand-muted uppercase tracking-wider block">Active Monitored Deliverables</span>
-                  <span className="text-3xl font-black text-purple-400 font-mono block">
+                  <span className="text-3xl font-black text-emerald-500 font-mono block">
                     {analyticsData.overall_stats.total_monitoring_posts}
                   </span>
                   <span className="text-xxs font-bold text-brand-muted block">Scheduled in background loop</span>
@@ -2106,11 +2228,11 @@ export default function CampaignDetail() {
               {/* Scraper Jobs Logs Table */}
               <Card className="p-0 overflow-hidden bg-brand-card border border-brand-border rounded-2xl shadow-md">
                 <div className="p-5 border-b border-brand-border">
-                  <h3 className="text-base font-extrabold text-brand-text">Recent Scraper Job Execution Logs</h3>
+                  <h3 className="text-base font-extrabold text-brand-text">Recent Sync & Polling Logs</h3>
                   <p className="text-xxs text-brand-muted mt-0.5">Real-time operational audit trail of background worker calls.</p>
                 </div>
                 {analyticsData.jobs_logs.length === 0 ? (
-                  <div className="text-center py-12 text-brand-muted text-xs font-bold">No scraper jobs logged yet for this campaign.</div>
+                  <div className="text-center py-12 text-brand-muted text-xs font-bold">No sync jobs logged yet for this campaign.</div>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse text-xs">
@@ -2190,7 +2312,7 @@ export default function CampaignDetail() {
               className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-xl px-4 py-2.5 focus:outline-none focus:border-brand-primary"
             />
             <span className="text-xxs text-brand-muted block mt-1">
-              Sentimentri AI will automatically begin scraping engagement metrics and ingesting comments for Lexicon sentiment analysis.
+              Sentimentri AI will automatically begin collecting engagement metrics and ingesting comments for Lexicon sentiment analysis.
             </span>
           </div>
 
@@ -2212,19 +2334,29 @@ export default function CampaignDetail() {
         title="Sponsored vs Organic Baseline Comparison"
       >
         <div className="space-y-6">
-          {isLoadingCompare || !comparisonData ? (
+          {isLoadingCompare ? (
             <div className="flex items-center justify-center py-12 text-brand-muted gap-2">
               <RefreshCw className="animate-spin text-brand-primary" size={20} />
               <span className="text-xs font-bold">Analyzing algorithmic performance vs creator baseline...</span>
             </div>
+          ) : !comparisonData ? (
+            <div className="text-center py-12 text-brand-muted space-y-3">
+              <p className="text-sm font-semibold text-rose-400">Failed to load comparison data</p>
+              <p className="text-xs">No benchmark comparison could be loaded for this post.</p>
+              <div className="pt-2">
+                <Button variant="secondary" onClick={() => { setSelectedPostIdForCompare(null); setComparisonData(null); }}>
+                  Close
+                </Button>
+              </div>
+            </div>
           ) : (
             <div className="space-y-5">
-              <div className="p-4 rounded-2xl bg-purple-600/10 border border-purple-500/20 flex items-center justify-between">
+              <div className="p-4 rounded-2xl bg-[var(--surface-hover)] border border-[var(--line)] flex items-center justify-between">
                 <div>
                   <h4 className="text-sm font-extrabold text-brand-text">Resonance Efficiency Rating</h4>
                   <span className="text-xxs text-brand-muted">Performance compared against organic post average</span>
                 </div>
-                <span className="text-2xl font-black text-purple-400 font-mono">
+                <span className="text-2xl font-black text-[var(--text)] font-mono">
                   {comparisonData.resonance_efficiency !== undefined ? `${comparisonData.resonance_efficiency.toFixed(1)}%` : '0.0%'}
                 </span>
               </div>
@@ -2288,7 +2420,7 @@ export default function CampaignDetail() {
           <div className="space-y-2">
             <h4 className="text-base font-black text-brand-text">Pause monitoring for &quot;{campaign.name}&quot;?</h4>
             <p className="text-xs text-brand-muted leading-relaxed font-medium">
-              Pausing execution will suspend automated Celery scrapers and Lexicon NLP auditing on all deliverable links.
+              Pausing execution will suspend automated background polling and Lexicon NLP auditing on all deliverable links.
             </p>
           </div>
           <div className="flex items-center gap-3 pt-4 border-t border-brand-border">
@@ -2384,7 +2516,7 @@ export default function CampaignDetail() {
                             </span>
                             <div className="flex items-center gap-1 flex-shrink-0">
                               {c.emotion_category && c.emotion_category.toUpperCase() !== 'NEUTRAL' && (
-                                <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-purple-500/20 text-purple-300">
+                                <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-zinc-100 text-zinc-900 border border-zinc-200 dark:bg-zinc-800 dark:text-zinc-100 dark:border-zinc-700">
                                   {c.emotion_category}
                                 </span>
                               )}

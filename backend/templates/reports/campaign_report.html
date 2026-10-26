@@ -9,7 +9,10 @@
            SENTIMENTRI — EXECUTIVE CAMPAIGN AUDIT PDF STYLESHEET
            ================================================================ */
 
-        @import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Poppins:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,400;0,600;0,700;0,800;1,400&display=swap");
+        /* System & web-safe font fallback stacks for instant offline PDF compilation */
+        :root {
+            --font-main: {% if campaign.workspace.report_font_style == 'POPPINS' %}'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif{% elif campaign.workspace.report_font_style == 'SERIF' %}'Playfair Display', Georgia, Cambria, 'Times New Roman', serif{% elif campaign.workspace.report_font_style == 'SANS' %}'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif{% else %}-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif{% endif %};
+        }
 
         @page {
             size: A4;
@@ -17,20 +20,20 @@
             background-color: {% if campaign.workspace.report_theme == 'DARK' %}#030303{% else %}#ffffff{% endif %};
             @bottom-right {
                 content: "Page " counter(page) " of " counter(pages);
-                font-family: {% if campaign.workspace.report_font_style == 'POPPINS' %}'Poppins', sans-serif{% elif campaign.workspace.report_font_style == 'SERIF' %}'Playfair Display', serif{% elif campaign.workspace.report_font_style == 'SANS' %}'Inter', sans-serif{% else %}'Helvetica Neue', Helvetica, Arial, sans-serif{% endif %};
+                font-family: var(--font-main);
                 font-size: 7.5pt;
                 color: {% if campaign.workspace.report_theme == 'DARK' %}#71717a{% else %}#94a3b8{% endif %};
             }
             @bottom-left {
                 content: {% if campaign.workspace.report_show_watermark %}"Sentimentri Intelligence Report • Confidential"{% else %}""{% endif %};
-                font-family: {% if campaign.workspace.report_font_style == 'POPPINS' %}'Poppins', sans-serif{% elif campaign.workspace.report_font_style == 'SERIF' %}'Playfair Display', serif{% elif campaign.workspace.report_font_style == 'SANS' %}'Inter', sans-serif{% else %}'Helvetica Neue', Helvetica, Arial, sans-serif{% endif %};
+                font-family: var(--font-main);
                 font-size: 7.5pt;
                 color: {% if campaign.workspace.report_theme == 'DARK' %}#71717a{% else %}#94a3b8{% endif %};
             }
             {% if campaign.workspace.report_show_watermark %}
             @top-right {
                 content: "CONFIDENTIAL";
-                font-family: {% if campaign.workspace.report_font_style == 'POPPINS' %}'Poppins', sans-serif{% elif campaign.workspace.report_font_style == 'SERIF' %}'Playfair Display', serif{% elif campaign.workspace.report_font_style == 'SANS' %}'Inter', sans-serif{% else %}'Helvetica Neue', Helvetica, Arial, sans-serif{% endif %};
+                font-family: var(--font-main);
                 font-size: 6.5pt;
                 font-weight: bold;
                 letter-spacing: 1.5px;
@@ -47,7 +50,7 @@
 
         /* --- Base Typography --- */
         body {
-            font-family: {% if campaign.workspace.report_font_style == 'POPPINS' %}'Poppins', sans-serif{% elif campaign.workspace.report_font_style == 'SERIF' %}'Playfair Display', serif{% elif campaign.workspace.report_font_style == 'SANS' %}'Inter', sans-serif{% else %}'Helvetica Neue', Helvetica, Arial, sans-serif{% endif %};
+            font-family: var(--font-main);
             color: {% if campaign.workspace.report_theme == 'DARK' %}#f4f4f5{% else %}#1e293b{% endif %};
             line-height: 1.5;
             font-size: 9pt;

@@ -91,7 +91,7 @@ export default function AdminConfigPage() {
 
   return (
     <div className="space-y-8 font-sans">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-5 border-white/[0.08]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-5 border-slate-200 dark:border-white/[0.08]">
         <div>
           <h1 className="text-2xl font-black tracking-tight flex items-center gap-2.5">
             <Sliders className="text-amber-400" size={24} /> Runtime System Configurations
@@ -156,7 +156,7 @@ export default function AdminConfigPage() {
                 value={newKey}
                 onChange={(e) => setNewKey(e.target.value)}
                 placeholder="e.g. DAILY_SCRAPER_TIMEOUT_SECONDS"
-                className="w-full text-xs rounded-xl p-2.5 border bg-black/20 border-white/[0.08] font-mono"
+                className="w-full text-xs rounded-xl p-2.5 border bg-white dark:bg-black/20 border-slate-200 dark:border-white/[0.08] text-slate-900 dark:text-white font-mono"
               />
             </div>
 
@@ -165,7 +165,7 @@ export default function AdminConfigPage() {
               <select
                 value={newType}
                 onChange={(e) => setNewType(e.target.value as any)}
-                className="w-full text-xs rounded-xl p-2.5 border bg-black/20 border-white/[0.08] font-mono"
+                className="w-full text-xs rounded-xl p-2.5 border bg-white dark:bg-black/20 border-slate-200 dark:border-white/[0.08] text-slate-900 dark:text-white font-mono"
               >
                 <option value="string">String</option>
                 <option value="int">Integer</option>
@@ -183,7 +183,7 @@ export default function AdminConfigPage() {
                 value={newValue}
                 onChange={(e) => setNewValue(e.target.value)}
                 placeholder="Value..."
-                className="w-full text-xs rounded-xl p-2.5 border bg-black/20 border-white/[0.08] font-mono"
+                className="w-full text-xs rounded-xl p-2.5 border bg-white dark:bg-black/20 border-slate-200 dark:border-white/[0.08] text-slate-900 dark:text-white font-mono"
               />
             </div>
           </div>
@@ -195,7 +195,7 @@ export default function AdminConfigPage() {
               value={newDesc}
               onChange={(e) => setNewDesc(e.target.value)}
               placeholder="What this variable governs..."
-              className="w-full text-xs rounded-xl p-2.5 border bg-black/20 border-white/[0.08]"
+              className="w-full text-xs rounded-xl p-2.5 border bg-white dark:bg-black/20 border-slate-200 dark:border-white/[0.08] text-slate-900 dark:text-white"
             />
           </div>
 
@@ -266,7 +266,7 @@ export default function AdminConfigPage() {
           isDark ? 'bg-[#0D0F16] border-white/[0.08]' : 'bg-white border-slate-200'
         }`}
       >
-        <div className="p-4 border-b border-white/[0.06] flex items-center justify-between">
+        <div className="p-4 border-b border-slate-100 dark:border-white/[0.06] flex items-center justify-between">
           <span className="text-xs font-black uppercase tracking-wider">Active System Configs ({configs.length})</span>
         </div>
 
@@ -298,7 +298,7 @@ export default function AdminConfigPage() {
                       }
                     }}
                     disabled={!isSuperAdmin}
-                    className="text-xs font-mono font-bold px-3 py-1.5 rounded-lg border bg-black/20 border-white/[0.08] focus:border-amber-500"
+                    className="text-xs font-mono font-bold px-3 py-1.5 rounded-lg border bg-white dark:bg-black/20 border-slate-200 dark:border-white/[0.08] text-slate-900 dark:text-white focus:border-amber-500"
                   />
                 </div>
               </div>

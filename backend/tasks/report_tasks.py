@@ -1,5 +1,6 @@
 import logging
 from celery import shared_task
+from celery.exceptions import SoftTimeLimitExceeded
 from django.contrib.auth import get_user_model
 from apps.reports.services.pdf_generator import PDFReportGenerator
 
@@ -7,7 +8,7 @@ logger = logging.getLogger(__name__)
 User = get_user_model()
 
 
-@shared_task(queue='reports', soft_time_limit=120, time_limit=180)
+@shared_task(queue='reports', soft_time_limit=300, time_limit=360)
 def generate_pdf_report_task(report_id):
     """Asynchronously generates comprehensive WeasyPrint PDF reports and updates status."""
     from apps.reports.models import GeneratedReport
@@ -33,6 +34,10 @@ def generate_pdf_report_task(report_id):
             logger.error(f"Report {report_id}: PDFReportGenerator returned False.")
         report.save()
         return success
+    except SoftTimeLimitExceeded:
+        logger.error(f"Report {report_id}: Generation timed out (soft time limit exceeded).")
+        GeneratedReport.objects.filter(pk=report_id).update(status=GeneratedReport.ReportStatus.FAILED)
+        return False
     except Exception as e:
         logger.error(f"Report {report_id}: Generation failed with exception: {str(e)}", exc_info=True)
         GeneratedReport.objects.filter(pk=report_id).update(status=GeneratedReport.ReportStatus.FAILED)

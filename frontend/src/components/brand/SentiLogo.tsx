@@ -4,7 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 
 interface SentiLogoProps {
-  variant?: 'mark' | 'full' | 'with-subtitle';
+  variant?: 'mark' | 'full' | 'with-subtitle' | 'wordmark';
   size?: number; // Height in px (default 32)
   href?: string;
   className?: string;
@@ -21,23 +21,16 @@ export const SentiMark: React.FC<{ size?: number; className?: string }> = ({ siz
       role="img" 
       aria-label="Senti"
     >
-      <defs>
-        <linearGradient id="sentiMarkGrad" x1="0" y1="0" x2="48" y2="48" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#FBBF24" />
-          <stop offset="0.55" stopColor="#F97316" />
-          <stop offset="1" stopColor="#EA580C" />
-        </linearGradient>
-      </defs>
-      <rect width="48" height="48" rx="13" fill="url(#sentiMarkGrad)" />
+      <rect width="48" height="48" rx="12" className="fill-zinc-950 dark:fill-white transition-colors" />
       <path 
         d="M31 15.5 C28 8.5 14 8.5 14 18.5 C14 27.5 33 24 33 33 C33 41.5 18 41 14.5 34.5" 
         fill="none" 
-        stroke="#070B12" 
+        className="stroke-white dark:stroke-zinc-950 transition-colors"
         strokeWidth="5" 
         strokeLinecap="round" 
         strokeLinejoin="round" 
       />
-      <circle cx="38.5" cy="10.5" r="2.4" fill="#070B12" />
+      <circle cx="38.5" cy="10.5" r="2.4" className="fill-white dark:fill-zinc-950 transition-colors" />
     </svg>
   );
 };
@@ -54,7 +47,7 @@ export const SentiLogo: React.FC<SentiLogoProps> = ({
       <SentiMark size={size} />
 
       {/* Typography */}
-      {variant === 'full' && (
+      {(variant === 'full' || variant === 'wordmark') && (
         <div className="flex items-center text-[var(--text)]">
           <svg 
             xmlns="http://www.w3.org/2000/svg" 
