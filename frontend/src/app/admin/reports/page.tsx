@@ -15,6 +15,8 @@ import { adminApi, BASE_API_URL } from '@/lib/adminApi';
 import { useAdminAuthStore } from '@/stores/adminAuthStore';
 import { useAdminThemeStore } from '@/stores/adminThemeStore';
 import { DataTable, Column } from '@/components/admin/DataTable';
+import { Modal } from '@/components/ui/Modal';
+import { Button } from '@/components/ui/Button';
 
 interface AdminReportItem {
   id: number;
@@ -79,14 +81,22 @@ export default function AdminReportsPage() {
     }
   };
 
-  const handleDelete = async (report: AdminReportItem) => {
-    if (!confirm(`Are you sure you want to delete report #${report.id}?`)) return;
+  const [reportToDelete, setReportToDelete] = useState<AdminReportItem | null>(null);
+  const [isDeletingReport, setIsDeletingReport] = useState(false);
+
+  const handleDeleteReportConfirm = async () => {
+    if (!reportToDelete) return;
     try {
-      await adminApi.delete(`/reports/${report.id}/`);
-      setSuccessMsg(`Report #${report.id} deleted.`);
-      loadReports();
+      setIsDeletingReport(true);
+      setErrorMsg('');
+      await adminApi.delete(`/reports/${reportToDelete.id}/`);
+      setSuccessMsg(`Report #${reportToDelete.id} deleted.`);
+      setReportToDelete(null);
+      loadReports(page);
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to delete report.');
+    } finally {
+      setIsDeletingReport(false);
     }
   };
 
@@ -115,7 +125,7 @@ export default function AdminReportsPage() {
       render: (r) => (
         <div className="min-w-0">
           <span className="font-bold text-xs truncate block">{r.campaign_name || 'System Wide'}</span>
-          <span className="text-[10px] text-slate-500 block">Requested by: {r.generated_by_email || 'System'}</span>
+          <span className="text-[10px] text-slate-700 dark:text-slate-400 font-semibold block">Requested by: {r.generated_by_email || 'System'}</span>
         </div>
       ),
     },
@@ -123,7 +133,7 @@ export default function AdminReportsPage() {
       key: 'report_type',
       header: 'Format & Type',
       render: (r) => (
-        <span className="text-[10px] font-mono font-bold text-slate-300">
+        <span className="text-[10px] font-mono font-bold text-slate-900 dark:text-slate-200">
           {r.report_type.replace('_', ' ')}
         </span>
       ),
@@ -141,7 +151,7 @@ export default function AdminReportsPage() {
       key: 'generated_at',
       header: 'Timestamp',
       render: (r) => (
-        <span className="text-[10px] text-slate-500 font-mono">
+        <span className="text-[10px] text-slate-700 dark:text-slate-400 font-mono font-medium">
           {new Date(r.generated_at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
         </span>
       ),
@@ -173,8 +183,8 @@ export default function AdminReportsPage() {
             </button>
           )}
           <button
-            onClick={() => handleDelete(r)}
-            className="p-1.5 rounded-lg border border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-slate-500 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-500/20 text-xs cursor-pointer transition-colors"
+            onClick={() => setReportToDelete(r)}
+            className="p-1.5 rounded-lg border border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 text-xs cursor-pointer transition-colors"
             title="Delete report entry"
           >
             <Trash2 size={13} />
@@ -191,7 +201,7 @@ export default function AdminReportsPage() {
           <h1 className="text-2xl font-black tracking-tight flex items-center gap-2.5">
             <FileText className="text-amber-500" size={24} /> Generated Reports Archive
           </h1>
-          <p className="text-xs text-slate-500 font-medium mt-1">
+          <p className="text-xs text-slate-700 dark:text-slate-400 font-semibold mt-1">
             Audit compiled client PDF reports, review compilation failures, and re-trigger PDF generator tasks.
           </p>
         </div>
@@ -249,6 +259,42 @@ export default function AdminReportsPage() {
           </div>
         }
       />
+
+      {/* Delete Report Confirmation Modal */}
+      {reportToDelete && (
+        <Modal
+          isOpen={!!reportToDelete}
+          onClose={() => setReportToDelete(null)}
+          title="Delete Generated Report"
+        >
+          <div className="space-y-4">
+            <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+              Are you sure you want to permanently delete report #{reportToDelete.id} (
+              <span className="font-bold text-slate-900 dark:text-white">{reportToDelete.report_type.replace('_', ' ')}</span>
+              ) for campaign <span className="font-bold text-slate-900 dark:text-white">{reportToDelete.campaign_name || 'System Wide'}</span>?
+              The stored PDF asset and its database record will be purged.
+            </p>
+            <div className="flex items-center justify-end gap-3 pt-3">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setReportToDelete(null)}
+                className="text-xs"
+              >
+                Cancel
+              </Button>
+              <button
+                onClick={handleDeleteReportConfirm}
+                disabled={isDeletingReport}
+                className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center gap-2 cursor-pointer transition-colors"
+              >
+                {isDeletingReport ? <RefreshCw size={12} className="animate-spin" /> : <Trash2 size={12} />}
+                <span>Confirm Delete</span>
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

@@ -8,6 +8,7 @@ import {
   TrendingUp, Users, Check
 } from 'lucide-react';
 import { ReportProgressModal } from '@/components/reports/ReportProgressModal';
+import { Modal } from '@/components/ui/Modal';
 import { Panel, PanelHeader, Pill, buttonClass, cx } from '@/components/ui/kit';
 import { api, BASE_URL } from '@/lib/api';
 import { useToastStore } from '@/stores/toastStore';
@@ -42,6 +43,7 @@ export default function ReportPreviewPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isCompiling, setIsCompiling] = useState(false);
+  const [isExitModalOpen, setIsExitModalOpen] = useState(false);
   const [data, setData] = useState<any>(null);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
 
@@ -383,9 +385,7 @@ export default function ReportPreviewPage() {
             type="button"
             onClick={() => {
               if (hasUnsavedChanges) {
-                if (confirm('You have unsaved report draft edits. Are you sure you want to exit?')) {
-                  router.push(`/campaigns/${id}`);
-                }
+                setIsExitModalOpen(true);
               } else {
                 router.push(`/campaigns/${id}`);
               }
@@ -862,6 +862,33 @@ export default function ReportPreviewPage() {
         status={downloadStatus}
         errorMessage={downloadErrorMessage}
       />
+
+      {/* Unsaved Changes Confirmation Modal */}
+      {isExitModalOpen && (
+        <Modal isOpen={isExitModalOpen} onClose={() => setIsExitModalOpen(false)} title="Unsaved report changes">
+          <div className="space-y-4">
+            <p className="text-sm text-[var(--muted)] leading-relaxed">
+              You have unsaved draft edits in this report. If you exit now, any modifications made since your last save will be discarded.
+            </p>
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button type="button" onClick={() => setIsExitModalOpen(false)} className={buttonClass()}>
+                Keep editing
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsExitModalOpen(false);
+                  addToast('Unsaved report draft edits discarded.', 'info');
+                  router.push(`/campaigns/${id}`);
+                }}
+                className={buttonClass({ variant: 'danger' })}
+              >
+                Discard & exit
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

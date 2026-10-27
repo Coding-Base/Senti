@@ -87,11 +87,11 @@ export const StatCard: React.FC<StatCardProps> = ({
       {/* Top Header */}
       <div className="flex items-start justify-between">
         <div>
-          <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 block">
+          <span className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-400 block">
             {title}
           </span>
           {subtitle && (
-            <span className="text-[10px] text-slate-400 font-medium block mt-0.5">
+            <span className="text-[11px] text-slate-600 dark:text-slate-400 font-semibold block mt-0.5">
               {subtitle}
             </span>
           )}

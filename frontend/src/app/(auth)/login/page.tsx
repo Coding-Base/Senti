@@ -122,9 +122,9 @@ export default function LoginPage() {
           <div className="relative z-10 pt-8 mt-10 border-t border-white/[0.08] flex items-center justify-between text-xs text-slate-400">
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-              <span className="font-semibold text-slate-300">Engine Online</span>
+             
             </div>
-            <span className="text-slate-400 font-mono text-[11px]">SociaVault & DeepSeek Active</span>
+            
           </div>
         </div>
 

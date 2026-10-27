@@ -25,8 +25,8 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # Copy project code (this layer busts cache on every code change, but deps are already installed)
 COPY . /app/
 
-# Make entrypoint executable (runs migrations before starting the app)
-RUN chmod +x /app/entrypoint.sh
+# Make entrypoint executable and ensure LF line endings
+RUN sed -i 's/\r$//' /app/entrypoint.sh && chmod +x /app/entrypoint.sh
 
 RUN adduser --disabled-password --gecos '' appuser && chown -R appuser /app
 USER appuser

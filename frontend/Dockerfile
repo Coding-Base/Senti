@@ -12,6 +12,7 @@ RUN npm install --legacy-peer-deps
 COPY . .
 
 ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 
 EXPOSE 3000

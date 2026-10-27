@@ -1,10 +1,11 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { AlertCircle, CheckCircle2, Crown, Mail, RefreshCw, Trash2, UserPlus } from 'lucide-react';
+import { Crown, Mail, RefreshCw, Trash2, UserPlus } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { EmptyState, Panel, Pill, Select, buttonClass, cx } from '@/components/ui/kit';
 import { useAuthStore } from '@/stores/authStore';
+import { useToastStore } from '@/stores/toastStore';
 import { api } from '@/lib/api';
 import { WorkspaceMember, WorkspaceInvitation } from '@/lib/types';
 
@@ -22,16 +23,24 @@ const INPUT = 'h-10 w-full rounded-xl border border-[var(--line)] bg-[var(--surf
 
 export default function WorkspaceMembersPage() {
   const { activeWorkspace } = useAuthStore();
+  const { addToast } = useToastStore();
   const [members, setMembers] = useState<WorkspaceMember[]>([]);
   const [invitations, setInvitations] = useState<WorkspaceInvitation[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [feedbackMsg, setFeedbackMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Invite modal
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<Role>('VIEWER');
   const [isSendingInvite, setIsSendingInvite] = useState(false);
+
+  // Remove member modal
+  const [memberToRemove, setMemberToRemove] = useState<WorkspaceMember | null>(null);
+  const [isRemovingMember, setIsRemovingMember] = useState(false);
+
+  // Revoke invite modal
+  const [inviteToRevoke, setInviteToRevoke] = useState<WorkspaceInvitation | null>(null);
+  const [isRevokingInvite, setIsRevokingInvite] = useState(false);
 
   const fetchMembersAndInvites = async () => {
     if (!activeWorkspace?.id) return;
@@ -44,7 +53,7 @@ export default function WorkspaceMembersPage() {
       setMembers(membersData);
       setInvitations(invitesData);
     } catch (err: any) {
-      setFeedbackMsg({ type: 'error', text: err.message || 'Failed to load team data.' });
+      addToast(err.message || 'Failed to load team data.', 'error');
     } finally {
       setIsLoading(false);
     }
@@ -57,14 +66,13 @@ export default function WorkspaceMembersPage() {
     if (!activeWorkspace?.id || !inviteEmail) return;
     try {
       setIsSendingInvite(true);
-      setFeedbackMsg(null);
       await api.post(`/auth/workspaces/${activeWorkspace.id}/invitations/`, { email: inviteEmail, role: inviteRole });
-      setFeedbackMsg({ type: 'success', text: `Invitation sent to ${inviteEmail}.` });
+      addToast(`Invitation sent to ${inviteEmail}.`, 'success');
       setInviteEmail('');
       setIsInviteModalOpen(false);
       fetchMembersAndInvites();
     } catch (err: any) {
-      setFeedbackMsg({ type: 'error', text: err.message || 'Failed to send invitation.' });
+      addToast(err.message || 'Failed to send invitation.', 'error');
     } finally {
       setIsSendingInvite(false);
     }
@@ -74,37 +82,54 @@ export default function WorkspaceMembersPage() {
     if (!activeWorkspace?.id) return;
     try {
       await api.patch(`/auth/workspaces/${activeWorkspace.id}/members/${memberId}/`, { role: newRole });
-      setFeedbackMsg({ type: 'success', text: 'Member role updated.' });
+      addToast('Member role updated successfully.', 'success');
       fetchMembersAndInvites();
     } catch (err: any) {
-      setFeedbackMsg({ type: 'error', text: err.message || 'Failed to update role.' });
+      addToast(err.message || 'Failed to update role.', 'error');
     }
   };
 
-  const handleRemoveMember = async (member: WorkspaceMember) => {
+  const handleRemoveMember = (member: WorkspaceMember) => {
     if (!activeWorkspace?.id) return;
     if (member.is_owner) {
-      setFeedbackMsg({ type: 'error', text: 'The workspace owner cannot be removed.' });
+      addToast('The workspace owner cannot be removed.', 'warning');
       return;
     }
-    if (!confirm(`Are you sure you want to remove ${member.email} from this workspace?`)) return;
+    setMemberToRemove(member);
+  };
+
+  const confirmRemoveMember = async () => {
+    if (!activeWorkspace?.id || !memberToRemove) return;
     try {
-      await api.delete(`/auth/workspaces/${activeWorkspace.id}/members/${member.id}/remove/`);
-      setFeedbackMsg({ type: 'success', text: `${member.email} has been removed.` });
+      setIsRemovingMember(true);
+      await api.delete(`/auth/workspaces/${activeWorkspace.id}/members/${memberToRemove.id}/remove/`);
+      addToast(`${memberToRemove.email} has been removed from workspace.`, 'success');
+      setMemberToRemove(null);
       fetchMembersAndInvites();
     } catch (err: any) {
-      setFeedbackMsg({ type: 'error', text: err.message || 'Failed to remove member.' });
+      addToast(err.message || 'Failed to remove member.', 'error');
+    } finally {
+      setIsRemovingMember(false);
     }
   };
 
-  const handleRevokeInvite = async (inviteId: number) => {
+  const handleRevokeInvite = (inv: WorkspaceInvitation) => {
     if (!activeWorkspace?.id) return;
+    setInviteToRevoke(inv);
+  };
+
+  const confirmRevokeInvite = async () => {
+    if (!activeWorkspace?.id || !inviteToRevoke) return;
     try {
-      await api.delete(`/auth/workspaces/${activeWorkspace.id}/invitations/${inviteId}/revoke/`);
-      setFeedbackMsg({ type: 'success', text: 'Invitation revoked.' });
+      setIsRevokingInvite(true);
+      await api.delete(`/auth/workspaces/${activeWorkspace.id}/invitations/${inviteToRevoke.id}/revoke/`);
+      addToast(`Invitation for ${inviteToRevoke.email} revoked.`, 'info');
+      setInviteToRevoke(null);
       fetchMembersAndInvites();
     } catch (err: any) {
-      setFeedbackMsg({ type: 'error', text: err.message || 'Failed to revoke invite.' });
+      addToast(err.message || 'Failed to revoke invite.', 'error');
+    } finally {
+      setIsRevokingInvite(false);
     }
   };
 
@@ -123,22 +148,6 @@ export default function WorkspaceMembersPage() {
           <UserPlus size={16} /> Invite member
         </button>
       </header>
-
-      {feedbackMsg && (
-        <div
-          role="status"
-          className={cx(
-            'flex items-center justify-between gap-3 rounded-xl px-4 py-3 text-sm',
-            feedbackMsg.type === 'success' ? 'bg-[var(--pos-soft)] text-[var(--pos)]' : 'bg-[var(--neg-soft)] text-[var(--neg)]'
-          )}
-        >
-          <span className="flex items-center gap-2">
-            {feedbackMsg.type === 'success' ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />}
-            {feedbackMsg.text}
-          </span>
-          <button type="button" onClick={() => setFeedbackMsg(null)} className="text-xs font-medium hover:underline">Dismiss</button>
-        </div>
-      )}
 
       {/* Members */}
       <Panel className="p-0">
@@ -185,7 +194,7 @@ export default function WorkspaceMembersPage() {
                   <td className="whitespace-nowrap px-6 py-3.5 text-[13px] text-[var(--muted)]">{new Date(member.joined_at).toLocaleDateString()}</td>
                   <td className="px-6 py-3.5 text-right">
                     {!member.is_owner && (
-                      <button type="button" onClick={() => handleRemoveMember(member)} title="Remove member" aria-label={`Remove ${member.email}`} className="rounded-lg p-2 text-[var(--muted)] transition-colors hover:bg-[var(--neg-soft)] hover:text-[var(--neg)]">
+                      <button type="button" onClick={() => handleRemoveMember(member)} title="Remove member" aria-label={`Remove ${member.email}`} className="rounded-lg p-2 text-[var(--muted)] transition-colors hover:bg-[var(--neg-soft)] hover:text-[var(--neg)] cursor-pointer">
                         <Trash2 size={16} />
                       </button>
                     )}
@@ -227,7 +236,7 @@ export default function WorkspaceMembersPage() {
                     <td className="px-6 py-3.5 text-[13px] text-[var(--muted)]">{inv.invited_by_email}</td>
                     <td className="px-6 py-3.5"><Pill tone="warn">Pending</Pill></td>
                     <td className="px-6 py-3.5 text-right">
-                      <button type="button" onClick={() => handleRevokeInvite(inv.id)} className="text-[13px] font-medium text-[var(--neg)] hover:underline">Revoke</button>
+                      <button type="button" onClick={() => handleRevokeInvite(inv)} className="text-[13px] font-medium text-[var(--neg)] hover:underline cursor-pointer">Revoke</button>
                     </td>
                   </tr>
                 ))}
@@ -259,6 +268,50 @@ export default function WorkspaceMembersPage() {
           </div>
         </form>
       </Modal>
+
+      {/* Remove Member Confirmation Modal */}
+      {memberToRemove && (
+        <Modal isOpen={!!memberToRemove} onClose={() => setMemberToRemove(null)} title="Remove team member">
+          <div className="space-y-4">
+            <p className="text-sm text-[var(--muted)] leading-relaxed">
+              Are you sure you want to remove <span className="font-semibold text-[var(--text)]">{memberToRemove.email}</span> from <span className="font-semibold text-[var(--text)]">{activeWorkspace?.name}</span>? They will lose access to all campaigns, creators, and reports in this workspace.
+            </p>
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button type="button" onClick={() => setMemberToRemove(null)} className={buttonClass()}>Cancel</button>
+              <button
+                type="button"
+                disabled={isRemovingMember}
+                onClick={confirmRemoveMember}
+                className={buttonClass({ variant: 'danger' })}
+              >
+                {isRemovingMember ? 'Removing…' : 'Remove member'}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* Revoke Invite Confirmation Modal */}
+      {inviteToRevoke && (
+        <Modal isOpen={!!inviteToRevoke} onClose={() => setInviteToRevoke(null)} title="Revoke invitation">
+          <div className="space-y-4">
+            <p className="text-sm text-[var(--muted)] leading-relaxed">
+              Are you sure you want to revoke the pending invitation for <span className="font-semibold text-[var(--text)]">{inviteToRevoke.email}</span>? The link sent to them will be invalidated immediately.
+            </p>
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button type="button" onClick={() => setInviteToRevoke(null)} className={buttonClass()}>Cancel</button>
+              <button
+                type="button"
+                disabled={isRevokingInvite}
+                onClick={confirmRevokeInvite}
+                className={buttonClass({ variant: 'danger' })}
+              >
+                {isRevokingInvite ? 'Revoking…' : 'Revoke invitation'}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

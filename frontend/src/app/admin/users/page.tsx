@@ -45,6 +45,24 @@ export default function AdminUsersPage() {
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<'SUPER_ADMIN' | 'DEVELOPER' | 'SUPPORT'>('SUPPORT');
   const [isSendingInvite, setIsSendingInvite] = useState(false);
+  const [userToDelete, setUserToDelete] = useState<AdminUser | null>(null);
+  const [isDeletingUser, setIsDeletingUser] = useState(false);
+
+  const handleDeleteUserConfirm = async () => {
+    if (!userToDelete) return;
+    try {
+      setIsDeletingUser(true);
+      setErrorMsg('');
+      await adminApi.delete(`/users/${userToDelete.id}/`);
+      setSuccessMsg(`User ${userToDelete.email} has been permanently deleted.`);
+      setUserToDelete(null);
+      loadUsers(page);
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to delete user.');
+    } finally {
+      setIsDeletingUser(false);
+    }
+  };
 
   const isSuperAdmin = adminUser?.admin_role === 'SUPER_ADMIN';
 
@@ -177,7 +195,7 @@ export default function AdminUsersPage() {
                 </span>
               )}
             </div>
-            <span className="text-[10px] text-slate-500">@{u.username}</span>
+            <span className="text-[10px] text-slate-700 dark:text-slate-400 font-semibold">@{u.username}</span>
           </div>
         </div>
       ),
@@ -200,7 +218,7 @@ export default function AdminUsersPage() {
               {u.admin_role || 'ADMIN'}
             </span>
           ) : (
-            <span className="text-[10px] text-slate-500 font-medium">Standard User</span>
+            <span className="text-[10px] text-slate-700 dark:text-slate-400 font-semibold">Standard User</span>
           )}
         </div>
       ),
@@ -210,7 +228,7 @@ export default function AdminUsersPage() {
       header: 'Workspaces',
       align: 'center',
       render: (u) => (
-        <span className="font-mono text-xs font-bold text-slate-400">
+        <span className="font-mono text-xs font-bold text-slate-900 dark:text-slate-200">
           {(u.owned_workspaces_count || 0) + (u.memberships_count || 0)}
         </span>
       ),
@@ -254,17 +272,28 @@ export default function AdminUsersPage() {
             )}
 
             {!isTargetSuper ? (
-              <button
-                onClick={() => handleToggleActive(u)}
-                className={`p-1.5 rounded-lg border text-xs font-bold transition-all cursor-pointer ${
-                  u.is_active
-                    ? 'hover:bg-amber-500/20 text-slate-400 hover:text-amber-400 border-white/[0.08]'
-                    : isDark ? 'hover:bg-emerald-500/20 text-slate-400 hover:text-emerald-400 border-white/[0.08]' : 'hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 border-slate-200'
-                }`}
-                title={u.is_active ? 'Suspend User Account' : 'Reactivate User Account'}
-              >
-                {u.is_active ? <UserX size={14} /> : <UserCheck size={14} />}
-              </button>
+              <>
+                <button
+                  onClick={() => handleToggleActive(u)}
+                  className={`p-1.5 rounded-lg border text-xs font-bold transition-all cursor-pointer ${
+                    u.is_active
+                      ? 'hover:bg-amber-500/20 text-slate-600 dark:text-slate-400 hover:text-amber-500 border-slate-200 dark:border-white/[0.08]'
+                      : isDark ? 'hover:bg-emerald-500/20 text-slate-400 hover:text-emerald-400 border-white/[0.08]' : 'hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 border-slate-200'
+                  }`}
+                  title={u.is_active ? 'Suspend User Account' : 'Reactivate User Account'}
+                >
+                  {u.is_active ? <UserX size={14} /> : <UserCheck size={14} />}
+                </button>
+                {isSuperAdmin && (
+                  <button
+                    onClick={() => setUserToDelete(u)}
+                    className="p-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 text-xs font-bold transition-all cursor-pointer"
+                    title="Delete User Permanently"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                )}
+              </>
             ) : (
               <span className="text-[10px] text-slate-600 font-semibold italic">Protected</span>
             )}
@@ -282,7 +311,7 @@ export default function AdminUsersPage() {
           <h1 className="text-2xl font-black tracking-tight flex items-center gap-2.5">
             <Users className="text-amber-500" size={24} /> User Directory & Access Control
           </h1>
-          <p className="text-xs text-slate-500 font-medium mt-1">
+          <p className="text-xs text-slate-700 dark:text-slate-400 font-semibold mt-1">
             Audit platform users, configure admin tiers, and send one-time administrator invites.
           </p>
         </div>
@@ -428,6 +457,41 @@ export default function AdminUsersPage() {
           </div>
         </form>
       </Modal>
+
+      {/* Delete User Confirmation Modal */}
+      {userToDelete && (
+        <Modal
+          isOpen={!!userToDelete}
+          onClose={() => setUserToDelete(null)}
+          title="Delete User Account"
+        >
+          <div className="space-y-4">
+            <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+              Are you sure you want to permanently delete user{' '}
+              <span className="font-bold text-slate-900 dark:text-white">{userToDelete.email}</span>?
+              All associated session tokens, workspace memberships, and preferences will be permanently wiped.
+            </p>
+            <div className="flex items-center justify-end gap-3 pt-3">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setUserToDelete(null)}
+                className="text-xs"
+              >
+                Cancel
+              </Button>
+              <button
+                onClick={handleDeleteUserConfirm}
+                disabled={isDeletingUser}
+                className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center gap-2 cursor-pointer transition-colors"
+              >
+                {isDeletingUser ? <RefreshCw size={12} className="animate-spin" /> : <Trash2 size={12} />}
+                <span>Confirm Delete</span>
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

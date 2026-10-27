@@ -19,6 +19,8 @@ import {
 import { adminApi } from '@/lib/adminApi';
 import { useAdminThemeStore } from '@/stores/adminThemeStore';
 import { DataTable, Column } from '@/components/admin/DataTable';
+import { NICHE_CATEGORIES } from '@/lib/constants';
+import { ModernDropdown } from '@/components/ui/ModernDropdown';
 
 interface AdminGlobalInfluencerItem {
   id: number;
@@ -72,7 +74,7 @@ export default function AdminInfluencersPage() {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isSubmittingAdd, setIsSubmittingAdd] = useState(false);
   const [newDisplayName, setNewDisplayName] = useState('');
-  const [newNiche, setNewNiche] = useState('');
+  const [newNiche, setNewNiche] = useState<string>(NICHE_CATEGORIES[0]);
   const [newIgHandle, setNewIgHandle] = useState('');
   const [newTiktokHandle, setNewTiktokHandle] = useState('');
   const [newXHandle, setNewXHandle] = useState('');
@@ -222,7 +224,7 @@ export default function AdminInfluencersPage() {
       setSuccessMsg(`Creator successfully added! SociaVault profiling task dispatched.`);
       setIsAddModalOpen(false);
       setNewDisplayName('');
-      setNewNiche('');
+      setNewNiche(NICHE_CATEGORIES[0]);
       setNewIgHandle('');
       setNewTiktokHandle('');
       setNewXHandle('');
@@ -679,19 +681,14 @@ export default function AdminInfluencersPage() {
               </div>
 
               <div>
-                <label className="text-[10px] font-black uppercase text-slate-400 block mb-1">
+                <label className="text-[10px] font-black uppercase text-slate-700 dark:text-slate-400 block mb-1">
                   Primary Niche / Category
                 </label>
-                <input
-                  type="text"
+                <ModernDropdown
                   value={newNiche}
-                  onChange={(e) => setNewNiche(e.target.value)}
-                  placeholder="e.g. Tech, Lifestyle, Gaming, Fitness"
-                  className={`w-full text-xs rounded-xl px-3.5 py-2.5 border focus:outline-none focus:border-amber-500 font-sans ${
-                    isDark
-                      ? 'bg-white/[0.03] border-white/[0.08] text-white placeholder-slate-500'
-                      : 'bg-white border-slate-200 text-slate-800 placeholder-slate-400'
-                  }`}
+                  onChange={setNewNiche}
+                  options={NICHE_CATEGORIES}
+                  variant="admin"
                 />
               </div>
 

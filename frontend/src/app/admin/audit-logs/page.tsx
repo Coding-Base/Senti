@@ -58,17 +58,17 @@ export default function AdminAuditLogsPage() {
   const getActionBadge = (action: string) => {
     switch (action) {
       case 'CREATE':
-        return 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30';
+        return 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 font-bold';
       case 'UPDATE':
-        return 'bg-blue-500/15 text-blue-400 border-blue-500/30';
+        return 'bg-blue-500/15 text-blue-700 dark:text-blue-400 border border-blue-500/30 font-bold';
       case 'DELETE':
-        return 'bg-amber-600/15 text-amber-500 border-amber-600/30';
+        return 'bg-rose-500/15 text-rose-700 dark:text-rose-400 border border-rose-500/30 font-bold';
       case 'RETRY':
-        return 'bg-amber-500/15 text-amber-400 border-amber-500/30';
+        return 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30 font-bold';
       case 'CONFIG_CHANGE':
-        return 'bg-zinc-100 text-zinc-900 border border-zinc-200 dark:bg-zinc-800 dark:text-zinc-100 dark:border-zinc-700';
+        return 'bg-purple-500/15 text-purple-700 dark:text-purple-400 border border-purple-500/30 font-bold';
       default:
-        return 'bg-slate-500/15 text-slate-300 border-slate-500/30';
+        return 'bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-300 border border-slate-300 dark:border-slate-700 font-bold';
     }
   };
 
@@ -88,7 +88,7 @@ export default function AdminAuditLogsPage() {
       render: (l) => (
         <div className="min-w-0">
           <span className="font-bold text-xs truncate block">{l.description}</span>
-          <span className="text-[10px] text-slate-500 font-mono block">
+          <span className="text-[10px] text-slate-700 dark:text-slate-400 font-mono font-semibold block">
             Target: {l.entity_type} {l.entity_id ? `#${l.entity_id}` : ''}
           </span>
         </div>
@@ -98,7 +98,7 @@ export default function AdminAuditLogsPage() {
       key: 'admin_email',
       header: 'Initiated By',
       render: (l) => (
-        <span className="font-mono text-xs text-slate-300 block truncate">
+        <span className="font-mono text-xs font-bold text-slate-900 dark:text-slate-200 block truncate">
           {l.admin_email || 'System Action'}
         </span>
       ),
@@ -107,7 +107,7 @@ export default function AdminAuditLogsPage() {
       key: 'ip_address',
       header: 'Origin IP',
       render: (l) => (
-        <span className="font-mono text-[10px] text-slate-500">
+        <span className="font-mono text-[10px] text-slate-700 dark:text-slate-400 font-semibold">
           {l.ip_address || 'Internal/Docker'}
         </span>
       ),
@@ -116,7 +116,7 @@ export default function AdminAuditLogsPage() {
       key: 'created_at',
       header: 'Timestamp',
       render: (l) => (
-        <span className="text-[10px] text-slate-500 font-mono">
+        <span className="text-[10px] text-slate-700 dark:text-slate-400 font-mono font-medium">
           {new Date(l.created_at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
         </span>
       ),
@@ -130,7 +130,7 @@ export default function AdminAuditLogsPage() {
           <h1 className="text-2xl font-black tracking-tight flex items-center gap-2.5">
             <ShieldCheck className="text-amber-400" size={24} /> Administrative Audit Trail
           </h1>
-          <p className="text-xs text-slate-500 font-medium mt-1">
+          <p className="text-xs text-slate-700 dark:text-slate-400 font-semibold mt-1">
             Immutable security and compliance log of all mutations, overrides, task retries, and configuration changes.
           </p>
         </div>

@@ -6,6 +6,7 @@ import {
   RefreshCw,
   RotateCcw,
   ExternalLink,
+  Trash2,
   CheckCircle,
   Eye,
   Info,
@@ -15,6 +16,8 @@ import {
 import { adminApi } from '@/lib/adminApi';
 import { useAdminThemeStore } from '@/stores/adminThemeStore';
 import { DataTable, Column } from '@/components/admin/DataTable';
+import { Modal } from '@/components/ui/Modal';
+import { Button } from '@/components/ui/Button';
 
 interface DiagnosticInfo {
   category: string;
@@ -60,6 +63,24 @@ export default function AdminErrorQueuePage() {
   const [platformFilter, setPlatformFilter] = useState('ALL');
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const [postToDelete, setPostToDelete] = useState<ErrorPostItem | null>(null);
+  const [isDeletingPost, setIsDeletingPost] = useState(false);
+
+  const handleDeletePostConfirm = async () => {
+    if (!postToDelete) return;
+    try {
+      setIsDeletingPost(true);
+      setErrorMsg('');
+      await adminApi.delete(`/system/error-posts/${postToDelete.id}/`);
+      setSuccessMsg(`Post #${postToDelete.id} removed from platform tracking.`);
+      setPostToDelete(null);
+      loadErrorPosts(page);
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to remove post.');
+    } finally {
+      setIsDeletingPost(false);
+    }
+  };
 
   const loadErrorPosts = async (targetPage = 1) => {
     try {
@@ -106,7 +127,7 @@ export default function AdminErrorQueuePage() {
       render: (p) => (
         <div className="min-w-0">
           <span className="font-bold text-xs truncate block text-slate-900 dark:text-white">{p.campaign_name}</span>
-          <span className="text-[10px] text-slate-400 block">Creator: {p.influencer_name}</span>
+          <span className="text-[10px] text-slate-700 dark:text-slate-400 font-semibold block">Creator: {p.influencer_name}</span>
         </div>
       ),
     },
@@ -127,7 +148,7 @@ export default function AdminErrorQueuePage() {
             >
               {p.platform}
             </span>
-            <span className="text-[10px] text-slate-500 font-mono">Tier: {p.polling_tier}</span>
+            <span className="text-[10px] text-slate-700 dark:text-slate-400 font-mono font-medium">Tier: {p.polling_tier}</span>
           </div>
           <a
             href={p.post_url}
@@ -174,11 +195,11 @@ export default function AdminErrorQueuePage() {
                 >
                   {diag.badge}
                 </span>
-                <p className="text-[11px] text-slate-300 font-medium leading-relaxed">
+                <p className="text-[11px] text-slate-800 dark:text-slate-200 font-semibold leading-relaxed">
                   {diag.summary}
                 </p>
                 {diag.remediation && (
-                  <p className="text-[10px] text-emerald-400/90 font-mono mt-0.5">
+                  <p className="text-[10px] text-emerald-700 dark:text-emerald-400 font-semibold font-mono mt-0.5">
                     Fix: {diag.remediation}
                   </p>
                 )}
@@ -188,7 +209,7 @@ export default function AdminErrorQueuePage() {
                 {p.last_fetch_error || 'Timeout or empty API response payload'}
               </span>
             )}
-            <span className="text-[9px] text-slate-500 block">
+            <span className="text-[9px] text-slate-700 dark:text-slate-400 font-medium block">
               Last Attempt:{' '}
               {p.last_fetch_attempt_at
                 ? new Date(p.last_fetch_attempt_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -200,16 +221,25 @@ export default function AdminErrorQueuePage() {
     },
     {
       key: 'actions',
-      header: 'Action',
+      header: 'Actions',
       align: 'right',
       render: (p) => (
-        <button
-          onClick={() => handleRetryPost(p)}
-          className="px-2.5 py-1 rounded-lg border border-amber-500/30 text-amber-400 hover:bg-amber-500/20 text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
-          title="Reset failure counter and dispatch immediate poll"
-        >
-          <RotateCcw size={11} /> Reset & Poll Now
-        </button>
+        <div className="flex items-center justify-end gap-1.5">
+          <button
+            onClick={() => handleRetryPost(p)}
+            className="px-2.5 py-1 rounded-lg border border-amber-500/30 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
+            title="Reset failure counter and dispatch immediate poll"
+          >
+            <RotateCcw size={11} /> Reset & Poll
+          </button>
+          <button
+            onClick={() => setPostToDelete(p)}
+            className="p-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 text-xs font-bold flex items-center justify-center cursor-pointer transition-colors"
+            title="Dismiss and delete post from tracking"
+          >
+            <Trash2 size={12} />
+          </button>
+        </div>
       ),
     },
   ];
@@ -221,7 +251,7 @@ export default function AdminErrorQueuePage() {
           <h1 className="text-2xl font-black tracking-tight flex items-center gap-2.5 text-slate-900 dark:text-white">
             <AlertTriangle className="text-amber-500" size={24} /> Post Fetch Failure Queue
           </h1>
-          <p className="text-xs text-slate-400 font-medium mt-1">
+          <p className="text-xs text-slate-700 dark:text-slate-400 font-semibold mt-1">
             Posts with repetitive scraping failures or in ERROR status. Each entry includes automated diagnostic classification and remedial guidance.
           </p>
         </div>
@@ -282,6 +312,44 @@ export default function AdminErrorQueuePage() {
         }
         emptyMessage="Clean Error Queue! No tracked posts have failing scraper requests."
       />
+
+      {/* Delete Post Confirmation Modal */}
+      {postToDelete && (
+        <Modal
+          isOpen={!!postToDelete}
+          onClose={() => setPostToDelete(null)}
+          title="Dismiss Tracked Post"
+        >
+          <div className="space-y-4">
+            <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+              Are you sure you want to dismiss and delete post #{postToDelete.id} from campaign{' '}
+              <span className="font-bold text-slate-900 dark:text-white">{postToDelete.campaign_name}</span>?
+              This will permanently stop scraping attempts for:
+            </p>
+            <div className="p-2.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-white/[0.08] text-xs font-mono text-amber-600 dark:text-amber-400 break-all">
+              {postToDelete.post_url}
+            </div>
+            <div className="flex items-center justify-end gap-3 pt-3">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setPostToDelete(null)}
+                className="text-xs"
+              >
+                Cancel
+              </Button>
+              <button
+                onClick={handleDeletePostConfirm}
+                disabled={isDeletingPost}
+                className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center gap-2 cursor-pointer transition-colors"
+              >
+                {isDeletingPost ? <RefreshCw size={12} className="animate-spin" /> : <Trash2 size={12} />}
+                <span>Confirm Dismiss</span>
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

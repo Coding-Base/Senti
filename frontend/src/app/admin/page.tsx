@@ -72,7 +72,7 @@ export default function AdminDashboardPage() {
               {role.replace('_', ' ')} PRIVILEGES
             </span>
           </div>
-          <p className="text-xs text-slate-500 font-medium mt-1">
+          <p className="text-xs text-slate-700 dark:text-slate-400 font-semibold mt-1">
             Real-time infrastructure health, scraper budget telemetry, and platform operational metrics.
           </p>
         </div>
@@ -222,31 +222,31 @@ export default function AdminDashboardPage() {
 
             <div className="space-y-4 pt-4">
               <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-400 font-medium">Celery Worker Status</span>
+                <span className="text-slate-700 dark:text-slate-400 font-semibold">Celery Worker Status</span>
                 <span className="px-2 py-0.5 rounded text-[10px] font-extrabold uppercase bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
                   Online
                 </span>
               </div>
 
               <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-400 font-medium">Active Monitored Posts</span>
+                <span className="text-slate-700 dark:text-slate-400 font-semibold">Active Monitored Posts</span>
                 <span className="font-mono font-bold">{kpis?.monitoring_posts ?? 0}</span>
               </div>
 
               <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-400 font-medium">Posts in Error Queue</span>
-                <span className={`font-mono font-bold ${kpis?.error_posts ? 'text-amber-400' : 'text-slate-400'}`}>
+                <span className="text-slate-700 dark:text-slate-400 font-semibold">Posts in Error Queue</span>
+                <span className={`font-mono font-bold ${kpis?.error_posts ? 'text-amber-500 dark:text-amber-400 font-black' : 'text-slate-700 dark:text-slate-400 font-bold'}`}>
                   {kpis?.error_posts ?? 0}
                 </span>
               </div>
 
               <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-400 font-medium">Ingested Comments</span>
+                <span className="text-slate-700 dark:text-slate-400 font-semibold">Ingested Comments</span>
                 <span className="font-mono font-bold">{kpis?.total_comments?.toLocaleString() ?? 0}</span>
               </div>
 
               <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-400 font-medium">Generated PDF Reports</span>
+                <span className="text-slate-700 dark:text-slate-400 font-semibold">Generated PDF Reports</span>
                 <span className="font-mono font-bold">{kpis?.total_reports ?? 0}</span>
               </div>
             </div>
@@ -319,7 +319,7 @@ export default function AdminDashboardPage() {
           }`}
         >
           <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/[0.06] mb-3">
-            <span className="text-xs font-black uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+            <span className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-slate-200 flex items-center gap-1.5">
               <ShieldCheck size={14} className="text-amber-400" /> Administrative Audit Trail
             </span>
             <Link href="/admin/audit-logs" className="text-[10px] text-slate-500 dark:text-slate-400 hover:text-amber-500 font-bold">
@@ -339,12 +339,12 @@ export default function AdminDashboardPage() {
                   }`}
                 >
                   <div className="min-w-0">
-                    <span className="font-bold text-slate-200 block truncate">{log.description}</span>
+                    <span className="font-bold text-slate-900 dark:text-slate-100 block truncate">{log.description}</span>
                     <span className="text-[10px] text-slate-500">
-                      by <span className="text-slate-400 font-mono">{log.admin_email || 'System'}</span>
+                      by <span className="text-slate-700 dark:text-slate-400 font-mono font-semibold">{log.admin_email || 'System'}</span>
                     </span>
                   </div>
-                  <span className="text-[9px] text-slate-500 font-mono shrink-0">
+                  <span className="text-[9px] text-slate-700 dark:text-slate-400 font-mono font-semibold shrink-0">
                     {new Date(log.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </div>

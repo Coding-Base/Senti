@@ -105,10 +105,10 @@ export function DataTable<T extends Record<string, any>>({
         <table className="w-full text-left border-collapse text-xs">
           <thead>
             <tr
-              className={`border-b text-[10px] font-black uppercase tracking-wider ${
+              className={`border-b text-[11px] font-black uppercase tracking-wider ${
                 isDark
                   ? 'border-white/[0.08] bg-white/[0.02] text-slate-400'
-                  : 'border-slate-200 bg-slate-50 text-slate-500'
+                  : 'border-slate-200 bg-slate-100/80 text-slate-800'
               }`}
             >
               {columns.map((col) => {

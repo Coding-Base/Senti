@@ -4,7 +4,7 @@ from django.db import connection
 from django.db.models import Count, Sum, Q
 from django.utils import timezone
 from django.conf import settings
-from rest_framework import generics, viewsets, permissions, status
+from rest_framework import generics, viewsets, permissions, status, mixins
 from rest_framework.views import APIView
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -630,6 +630,17 @@ class AdminWorkspaceViewSet(viewsets.ModelViewSet):
     serializer_class = AdminWorkspaceSerializer
     pagination_class = StandardAdminPagination
 
+    def perform_destroy(self, instance):
+        AdminAuditLog.log_action(
+            admin_user=self.request.user,
+            action=AdminAuditLog.Actions.DELETE,
+            entity_type='Workspace',
+            entity_id=instance.id,
+            description=f"Deleted workspace '{instance.name}' (ID: {instance.id})",
+            request=self.request
+        )
+        instance.delete()
+
     def get_queryset(self):
         qs = super().get_queryset()
         search = self.request.query_params.get('search')
@@ -648,6 +659,17 @@ class AdminCampaignViewSet(viewsets.ModelViewSet):
     queryset = Campaign.objects.all().select_related('workspace', 'brand').order_by('-created_at')
     serializer_class = AdminCampaignSerializer
     pagination_class = StandardAdminPagination
+
+    def perform_destroy(self, instance):
+        AdminAuditLog.log_action(
+            admin_user=self.request.user,
+            action=AdminAuditLog.Actions.DELETE,
+            entity_type='Campaign',
+            entity_id=instance.id,
+            description=f"Deleted campaign '{instance.name}' (ID: {instance.id})",
+            request=self.request
+        )
+        instance.delete()
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -922,7 +944,7 @@ class AdminInfluencerViewSet(viewsets.ModelViewSet):
         return Response({'message': 'Failure counter reset to 0.'})
 
 
-class AdminReportViewSet(viewsets.ReadOnlyModelViewSet):
+class AdminReportViewSet(mixins.DestroyModelMixin, viewsets.ReadOnlyModelViewSet):
     """View and manage generated PDF reports."""
     permission_classes = (RequireSupportOrAbove,)
     queryset = GeneratedReport.objects.all().select_related('campaign', 'generated_by').order_by('-generated_at')
@@ -1179,6 +1201,30 @@ class RetryPostView(APIView):
             request=request
         )
         return Response({'message': f"Post #{post.id} scheduled for immediate re-fetch."})
+
+
+class DeleteErrorPostView(APIView):
+    """Deletes/dismisses a TrackedPost from the error queue and platform tracking."""
+    permission_classes = (RequireSupportOrAbove,)
+
+    def delete(self, request, pk=None):
+        try:
+            post = TrackedPost.objects.get(pk=pk)
+        except TrackedPost.DoesNotExist:
+            return Response({'error': 'TrackedPost not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+        post_url = post.post_url
+        post.delete()
+
+        AdminAuditLog.log_action(
+            admin_user=request.user,
+            action=AdminAuditLog.Actions.DELETE,
+            entity_type='TrackedPost',
+            entity_id=pk,
+            description=f"Admin deleted tracked error post #{pk} ({post_url}) from tracking",
+            request=request
+        )
+        return Response({'message': f"Post #{pk} permanently removed from tracking."}, status=status.HTTP_200_OK)
 
 
 class PollingQueueView(APIView):

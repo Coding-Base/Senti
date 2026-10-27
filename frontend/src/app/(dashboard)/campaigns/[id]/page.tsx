@@ -638,7 +638,7 @@ export default function CampaignDetail() {
                   const blobUrl = window.URL.createObjectURL(blob);
                   const link = document.createElement('a');
                   link.href = blobUrl;
-                  link.download = `${(campaign.name || 'campaign').toLowerCase().replace(/[^a-z0-9_-]/g, '_')}_report_${report.id}.pdf`;
+                  link.download = `${(campaign?.name || 'campaign').toLowerCase().replace(/[^a-z0-9_-]/g, '_')}_report_${report.id}.pdf`;
                   document.body.appendChild(link);
                   link.click();
                   window.URL.revokeObjectURL(blobUrl);

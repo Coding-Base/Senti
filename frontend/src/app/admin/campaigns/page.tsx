@@ -8,7 +8,10 @@ import {
   Square,
   AlertTriangle,
   Sparkles,
+  Trash2,
 } from 'lucide-react';
+import { Modal } from '@/components/ui/Modal';
+import { Button } from '@/components/ui/Button';
 import { adminApi } from '@/lib/adminApi';
 import { useAdminThemeStore } from '@/stores/adminThemeStore';
 import { DataTable, Column } from '@/components/admin/DataTable';
@@ -40,6 +43,24 @@ export default function AdminCampaignsPage() {
   const [statusFilter, setStatusFilter] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const [campaignToDelete, setCampaignToDelete] = useState<AdminCampaignItem | null>(null);
+  const [isDeletingCampaign, setIsDeletingCampaign] = useState(false);
+
+  const handleDeleteCampaignConfirm = async () => {
+    if (!campaignToDelete) return;
+    try {
+      setIsDeletingCampaign(true);
+      setErrorMsg('');
+      await adminApi.delete(`/campaigns/${campaignToDelete.id}/`);
+      setSuccessMsg(`Campaign "${campaignToDelete.name}" permanently deleted.`);
+      setCampaignToDelete(null);
+      loadCampaigns(page);
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to delete campaign.');
+    } finally {
+      setIsDeletingCampaign(false);
+    }
+  };
 
   const loadCampaigns = async (targetPage = 1) => {
     try {
@@ -111,7 +132,7 @@ export default function AdminCampaignsPage() {
       render: (c) => (
         <div className="min-w-0">
           <span className="font-bold text-xs truncate block">{c.name}</span>
-          <span className="text-[10px] text-slate-500 block">
+          <span className="text-[10px] text-slate-700 dark:text-slate-400 font-semibold block">
             {c.brand_name} · {c.workspace_name}
           </span>
         </div>
@@ -130,7 +151,7 @@ export default function AdminCampaignsPage() {
       key: 'budget',
       header: 'Budget',
       render: (c) => (
-        <span className="font-mono text-xs font-bold text-slate-300">
+        <span className="font-mono text-xs font-bold text-slate-900 dark:text-slate-200">
           {c.currency || 'NGN'} {Number(c.budget || 0).toLocaleString()}
         </span>
       ),
@@ -140,7 +161,7 @@ export default function AdminCampaignsPage() {
       header: 'Creators',
       align: 'center',
       render: (c) => (
-        <span className="font-mono text-xs font-bold text-slate-400">{c.influencers_count}</span>
+        <span className="font-mono text-xs font-bold text-slate-900 dark:text-slate-200">{c.influencers_count}</span>
       ),
     },
     {
@@ -170,7 +191,7 @@ export default function AdminCampaignsPage() {
           {c.status === 'ACTIVE' ? (
             <button
               onClick={() => handleForceStop(c)}
-              className="px-2.5 py-1 rounded-lg border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors"
+              className="px-2.5 py-1 rounded-lg border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors"
               title="Pause campaign and suspend Celery post polling"
             >
               <Square size={11} /> Force Stop
@@ -178,12 +199,19 @@ export default function AdminCampaignsPage() {
           ) : (
             <button
               onClick={() => handleForceRestart(c)}
-              className="px-2.5 py-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors"
+              className="px-2.5 py-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors"
               title="Activate campaign and schedule immediate scraper poll"
             >
               <Play size={11} /> Restart
             </button>
           )}
+          <button
+            onClick={() => setCampaignToDelete(c)}
+            className="p-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 text-xs font-bold flex items-center justify-center cursor-pointer transition-colors"
+            title="Delete Campaign"
+          >
+            <Trash2 size={12} />
+          </button>
         </div>
       ),
     },
@@ -196,7 +224,7 @@ export default function AdminCampaignsPage() {
           <h1 className="text-2xl font-black tracking-tight flex items-center gap-2.5">
             <Layers className="text-amber-400" size={24} /> Campaign Operations & Tracking
           </h1>
-          <p className="text-xs text-slate-500 font-medium mt-1">
+          <p className="text-xs text-slate-700 dark:text-slate-400 font-semibold mt-1">
             Global campaign oversight, budget allocations, and scraper polling lifecycle control.
           </p>
         </div>
@@ -260,6 +288,41 @@ export default function AdminCampaignsPage() {
           </select>
         }
       />
+
+      {/* Delete Campaign Confirmation Modal */}
+      {campaignToDelete && (
+        <Modal
+          isOpen={!!campaignToDelete}
+          onClose={() => setCampaignToDelete(null)}
+          title="Delete Campaign"
+        >
+          <div className="space-y-4">
+            <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+              Are you sure you want to permanently delete campaign{' '}
+              <span className="font-bold text-slate-900 dark:text-white">"{campaignToDelete.name}"</span>?
+              All tracked posts, metrics snapshots, and pipeline accounting logs will be permanently deleted.
+            </p>
+            <div className="flex items-center justify-end gap-3 pt-3">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setCampaignToDelete(null)}
+                className="text-xs"
+              >
+                Cancel
+              </Button>
+              <button
+                onClick={handleDeleteCampaignConfirm}
+                disabled={isDeletingCampaign}
+                className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center gap-2 cursor-pointer transition-colors"
+              >
+                {isDeletingCampaign ? <RefreshCw size={12} className="animate-spin" /> : <Trash2 size={12} />}
+                <span>Confirm Delete</span>
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

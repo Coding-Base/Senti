@@ -8,7 +8,10 @@ import {
   Sparkles,
   Users,
   Cpu,
+  Trash2,
 } from 'lucide-react';
+import { Modal } from '@/components/ui/Modal';
+import { Button } from '@/components/ui/Button';
 import { adminApi } from '@/lib/adminApi';
 import { useAdminThemeStore } from '@/stores/adminThemeStore';
 import { DataTable, Column } from '@/components/admin/DataTable';
@@ -38,6 +41,25 @@ export default function AdminWorkspacesPage() {
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
+  const [workspaceToDelete, setWorkspaceToDelete] = useState<AdminWorkspaceItem | null>(null);
+  const [isDeletingWs, setIsDeletingWs] = useState(false);
+
+  const handleDeleteWorkspaceConfirm = async () => {
+    if (!workspaceToDelete) return;
+    try {
+      setIsDeletingWs(true);
+      setErrorMsg('');
+      await adminApi.delete(`/workspaces/${workspaceToDelete.id}/`);
+      setSuccessMsg(`Workspace "${workspaceToDelete.name}" permanently deleted.`);
+      setWorkspaceToDelete(null);
+      loadWorkspaces(page);
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to delete workspace.');
+    } finally {
+      setIsDeletingWs(false);
+    }
+  };
 
   const loadWorkspaces = async (targetPage = 1) => {
     try {
@@ -74,7 +96,7 @@ export default function AdminWorkspacesPage() {
       render: (ws) => (
         <div className="min-w-0">
           <span className="font-bold text-xs truncate block">{ws.name}</span>
-          <span className="text-[10px] text-slate-500 block">Owner: {ws.owner_email}</span>
+          <span className="text-[10px] text-slate-700 dark:text-slate-400 font-semibold block">Owner: {ws.owner_email}</span>
         </div>
       ),
     },
@@ -98,7 +120,7 @@ export default function AdminWorkspacesPage() {
       header: 'Campaigns',
       align: 'center',
       render: (ws) => (
-        <span className="font-mono text-xs font-bold text-slate-400">{ws.campaigns_count}</span>
+        <span className="font-mono text-xs font-bold text-slate-900 dark:text-slate-200">{ws.campaigns_count}</span>
       ),
     },
     {
@@ -106,7 +128,7 @@ export default function AdminWorkspacesPage() {
       header: 'Creators',
       align: 'center',
       render: (ws) => (
-        <span className="font-mono text-xs font-bold text-slate-400">{ws.influencers_count}</span>
+        <span className="font-mono text-xs font-bold text-slate-900 dark:text-slate-200">{ws.influencers_count}</span>
       ),
     },
     {
@@ -114,7 +136,7 @@ export default function AdminWorkspacesPage() {
       header: 'Brands',
       align: 'center',
       render: (ws) => (
-        <span className="font-mono text-xs font-bold text-slate-400">{ws.brands_count}</span>
+        <span className="font-mono text-xs font-bold text-slate-900 dark:text-slate-200">{ws.brands_count}</span>
       ),
     },
     {
@@ -136,9 +158,25 @@ export default function AdminWorkspacesPage() {
       key: 'created_at',
       header: 'Onboarded',
       render: (ws) => (
-        <span className="text-[10px] text-slate-500 font-mono">
+        <span className="text-[10px] text-slate-700 dark:text-slate-400 font-mono font-medium">
           {new Date(ws.created_at).toLocaleDateString()}
         </span>
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      render: (ws) => (
+        <div className="flex items-center justify-end gap-1.5">
+          <button
+            onClick={() => setWorkspaceToDelete(ws)}
+            className="p-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 text-xs font-bold flex items-center justify-center cursor-pointer transition-colors"
+            title="Delete Workspace"
+          >
+            <Trash2 size={13} />
+          </button>
+        </div>
       ),
     },
   ];
@@ -150,7 +188,7 @@ export default function AdminWorkspacesPage() {
           <h1 className="text-2xl font-black tracking-tight flex items-center gap-2.5">
             <Building className="text-amber-500" size={24} /> Client Workspaces & Organizations
           </h1>
-          <p className="text-xs text-slate-500 font-medium mt-1">
+          <p className="text-xs text-slate-700 dark:text-slate-400 font-semibold mt-1">
             Global directory of agencies, enterprise brand clients, and tenant configurations.
           </p>
         </div>
@@ -171,6 +209,12 @@ export default function AdminWorkspacesPage() {
       {errorMsg && (
         <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold">
           {errorMsg}
+        </div>
+      )}
+
+      {successMsg && (
+        <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-semibold">
+          {successMsg}
         </div>
       )}
 
@@ -205,6 +249,41 @@ export default function AdminWorkspacesPage() {
           </select>
         }
       />
+
+      {/* Delete Workspace Confirmation Modal */}
+      {workspaceToDelete && (
+        <Modal
+          isOpen={!!workspaceToDelete}
+          onClose={() => setWorkspaceToDelete(null)}
+          title="Delete Workspace Organization"
+        >
+          <div className="space-y-4">
+            <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+              Are you sure you want to permanently delete workspace organization{' '}
+              <span className="font-bold text-slate-900 dark:text-white">"{workspaceToDelete.name}"</span>?
+              This will remove all associated campaigns, tracked posts, and tenant configuration.
+            </p>
+            <div className="flex items-center justify-end gap-3 pt-3">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setWorkspaceToDelete(null)}
+                className="text-xs"
+              >
+                Cancel
+              </Button>
+              <button
+                onClick={handleDeleteWorkspaceConfirm}
+                disabled={isDeletingWs}
+                className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center gap-2 cursor-pointer transition-colors"
+              >
+                {isDeletingWs ? <RefreshCw size={12} className="animate-spin" /> : <Trash2 size={12} />}
+                <span>Confirm Delete</span>
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

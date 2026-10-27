@@ -733,3 +733,34 @@ html.dark .promise-item {
   color: var(--text);
 }
 
+/* ================================================================
+   ADMIN PORTAL LIGHT MODE CONTRAST & VISIBILITY ENHANCEMENTS
+   Elevates stale slate greys to bold, crisp readable slate-700/800
+   matching the user dashboard design system.
+   ================================================================ */
+.light .text-slate-400,
+html:not(.dark) .light .text-slate-400,
+html:not(.dark) aside .text-slate-400 {
+  color: #475569 !important; /* slate-600 */
+}
+
+.light .text-slate-500,
+html:not(.dark) .light .text-slate-500,
+html:not(.dark) aside .text-slate-500 {
+  color: #334155 !important; /* slate-700 */
+}
+
+.light .text-slate-600,
+html:not(.dark) .light .text-slate-600,
+html:not(.dark) aside .text-slate-600 {
+  color: #1e293b !important; /* slate-800 */
+}
+
+/* Crisp table headers and subtext across admin tables */
+.light th,
+.light th span {
+  color: #0f172a !important; /* slate-900 */
+  font-weight: 700 !important;
+}
+
+
