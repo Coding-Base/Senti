@@ -13,7 +13,7 @@ import {
   Server,
   Zap,
 } from 'lucide-react';
-import { adminApi } from '@/lib/adminApi';
+import { useAdminSystemHealth } from '@/hooks/queries/useAdmin';
 import { useAdminThemeStore } from '@/stores/adminThemeStore';
 import { AdminSystemHealth } from '@/lib/types';
 
@@ -21,28 +21,9 @@ export default function AdminSystemHealthPage() {
   const { theme } = useAdminThemeStore();
   const isDark = theme === 'dark';
 
-  const [health, setHealth] = useState<AdminSystemHealth | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [errorMsg, setErrorMsg] = useState('');
-
-  const loadHealth = async () => {
-    try {
-      setIsLoading(true);
-      setErrorMsg('');
-      const data = await adminApi.get<AdminSystemHealth>('/system/health/');
-      setHealth(data);
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to fetch infrastructure health.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadHealth();
-    const interval = setInterval(loadHealth, 15000); // 15s auto-refresh
-    return () => clearInterval(interval);
-  }, []);
+  const { data: healthData, isLoading, error, refetch, isFetching } = useAdminSystemHealth({ refetchInterval: 15000 });
+  const health = healthData || null;
+  const errorMsg = error ? (error as any).message || 'Failed to fetch infrastructure health.' : '';
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -82,14 +63,15 @@ export default function AdminSystemHealthPage() {
         </div>
 
         <button
-          onClick={loadHealth}
+          onClick={() => refetch()}
+          disabled={isLoading || isFetching}
           className={`p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 cursor-pointer ${
             isDark
               ? 'bg-white/[0.03] border-white/[0.08] text-slate-300 hover:bg-white/[0.08]'
               : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
           }`}
         >
-          <RefreshCw size={13} className={isLoading ? 'animate-spin text-amber-500' : ''} />
+          <RefreshCw size={13} className={(isLoading || isFetching) ? 'animate-spin text-amber-500' : ''} />
           <span>Ping Services</span>
         </button>
       </div>

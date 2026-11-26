@@ -16,7 +16,18 @@ import {
   Sliders,
   Users,
 } from 'lucide-react';
-import { adminApi } from '@/lib/adminApi';
+import {
+  useAdminInfluencers,
+  useAdminInfluencerStalenessConfig,
+} from '@/hooks/queries/useAdmin';
+import {
+  useAdminUpdateStalenessConfig,
+  useAdminForceRefreshInfluencer,
+  useAdminResetInfluencerFailures,
+  useAdminRefetchAllInfluencers,
+  useAdminCreateInfluencer,
+  useAdminDeleteInfluencer,
+} from '@/hooks/mutations/useAdminMutations';
 import { useAdminThemeStore } from '@/stores/adminThemeStore';
 import { DataTable, Column } from '@/components/admin/DataTable';
 import { NICHE_CATEGORIES } from '@/lib/constants';
@@ -68,11 +79,9 @@ export default function AdminInfluencersPage() {
   // Staleness threshold state
   const [thresholdHours, setThresholdHours] = useState<number>(24);
   const [savedThresholdHours, setSavedThresholdHours] = useState<number>(24);
-  const [isSavingThreshold, setIsSavingThreshold] = useState(false);
 
   // Add Creator Modal state
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [isSubmittingAdd, setIsSubmittingAdd] = useState(false);
   const [newDisplayName, setNewDisplayName] = useState('');
   const [newNiche, setNewNiche] = useState<string>(NICHE_CATEGORIES[0]);
   const [newIgHandle, setNewIgHandle] = useState('');
@@ -81,93 +90,70 @@ export default function AdminInfluencersPage() {
 
   // Delete modal state
   const [creatorToDelete, setCreatorToDelete] = useState<AdminGlobalInfluencerItem | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
 
   // Refetch All modal state
   const [isRefetchAllModalOpen, setIsRefetchAllModalOpen] = useState(false);
   const [refetchOnlyStale, setRefetchOnlyStale] = useState(true);
-  const [isRefetchingAll, setIsRefetchingAll] = useState(false);
 
-  // Load staleness config
-  const loadStalenessConfig = async () => {
-    try {
-      const data = await adminApi.get<any>('/influencers/staleness-config/');
-      if (data && data.threshold_hours) {
-        setThresholdHours(data.threshold_hours);
-        setSavedThresholdHours(data.threshold_hours);
-      }
-    } catch (err: any) {
-      console.warn('Could not load staleness config:', err);
-    }
+  // TanStack Query & Mutations
+  const { data: stalenessData } = useAdminInfluencerStalenessConfig();
+  const updateStalenessMutation = useAdminUpdateStalenessConfig();
+  const forceRefreshMutation = useAdminForceRefreshInfluencer();
+  const resetFailuresMutation = useAdminResetInfluencerFailures();
+  const refetchAllMutation = useAdminRefetchAllInfluencers();
+  const createInfluencerMutation = useAdminCreateInfluencer();
+  const deleteInfluencerMutation = useAdminDeleteInfluencer();
+
+  const queryParams = {
+    page,
+    ...(search ? { search } : {}),
+    ...(freshnessFilter !== 'all' ? { freshness: freshnessFilter } : {}),
+    ...(ordering ? { ordering } : {}),
   };
+
+  const { data, isLoading, error, refetch, isFetching } = useAdminInfluencers(queryParams);
+  const influencers: AdminGlobalInfluencerItem[] = (data && (data as any).results)
+    ? (data as any).results
+    : (Array.isArray(data) ? (data as AdminGlobalInfluencerItem[]) : []);
+  const totalPages = (data && (data as any).total_pages) || 1;
+  const totalCount = (data && (data as any).count) || influencers.length;
+
+  useEffect(() => {
+    if (stalenessData?.threshold_hours) {
+      setThresholdHours(stalenessData.threshold_hours);
+      setSavedThresholdHours(stalenessData.threshold_hours);
+    }
+  }, [stalenessData?.threshold_hours]);
 
   // Save staleness threshold
   const handleSaveThreshold = async (targetHours?: number) => {
     const hoursToSave = targetHours !== undefined ? targetHours : thresholdHours;
     try {
-      setIsSavingThreshold(true);
       setErrorMsg('');
       setSuccessMsg('');
-      const data = await adminApi.post<any>('/influencers/staleness-config/', {
+      const res = await updateStalenessMutation.mutateAsync({
         threshold_hours: hoursToSave,
       });
-      setSavedThresholdHours(data.threshold_hours);
-      setThresholdHours(data.threshold_hours);
-      setSuccessMsg(data.message || `Influencer staleness threshold set to ${data.threshold_hours} hours.`);
-      // Reload influencers to re-evaluate staleness badges
-      loadInfluencers(page);
+      setSavedThresholdHours(res.threshold_hours);
+      setThresholdHours(res.threshold_hours);
+      setSuccessMsg(res.message || `Influencer staleness threshold set to ${res.threshold_hours} hours.`);
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to update staleness threshold.');
-    } finally {
-      setIsSavingThreshold(false);
     }
   };
-
-  // Load influencers from server
-  const loadInfluencers = async (targetPage = 1) => {
-    try {
-      setIsLoading(true);
-      setErrorMsg('');
-      const params: any = { page: targetPage };
-      if (search) params.search = search;
-      if (freshnessFilter !== 'all') params.freshness = freshnessFilter;
-      if (ordering) params.ordering = ordering;
-
-      const data = await adminApi.get<any>('/influencers/', { params });
-      if (data && data.results) {
-        setInfluencers(data.results);
-        setTotalPages(data.total_pages || 1);
-        setTotalCount(data.count || 0);
-        setPage(data.current_page || targetPage);
-      } else {
-        setInfluencers(Array.isArray(data) ? data : []);
-      }
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to load creator directory.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadStalenessConfig();
-    loadInfluencers(1);
-  }, []);
 
   // Trigger search / filter reload
   const handleFilterChange = (filter: string) => {
     setFreshnessFilter(filter);
     setPage(1);
-    setTimeout(() => loadInfluencers(1), 0);
   };
 
   // Trigger single force-refresh
   const handleForceRefresh = async (inf: AdminGlobalInfluencerItem) => {
     try {
       setErrorMsg('');
-      await adminApi.post(`/influencers/${inf.id}/force-refresh/`);
+      await forceRefreshMutation.mutateAsync(inf.id);
       setSuccessMsg(`Background scrape refresh task dispatched for ${inf.display_name}.`);
-      loadInfluencers(page);
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to trigger re-scrape.');
     }
@@ -177,9 +163,8 @@ export default function AdminInfluencersPage() {
   const handleResetFailures = async (inf: AdminGlobalInfluencerItem) => {
     try {
       setErrorMsg('');
-      await adminApi.post(`/influencers/${inf.id}/reset-failures/`);
+      await resetFailuresMutation.mutateAsync(inf.id);
       setSuccessMsg(`Failure counter reset for ${inf.display_name}.`);
-      loadInfluencers(page);
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to reset failures.');
     }
@@ -188,18 +173,14 @@ export default function AdminInfluencersPage() {
   // Trigger refetch all
   const handleRefetchAllConfirm = async () => {
     try {
-      setIsRefetchingAll(true);
       setErrorMsg('');
-      const data = await adminApi.post<any>('/influencers/refetch-all/', {
+      const res = await refetchAllMutation.mutateAsync({
         only_stale: refetchOnlyStale,
       });
-      setSuccessMsg(data.message || `Queued creators for background update.`);
+      setSuccessMsg(res.message || `Queued creators for background update.`);
       setIsRefetchAllModalOpen(false);
-      loadInfluencers(page);
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to trigger bulk refresh.');
-    } finally {
-      setIsRefetchingAll(false);
     }
   };
 
@@ -212,9 +193,8 @@ export default function AdminInfluencersPage() {
     }
 
     try {
-      setIsSubmittingAdd(true);
       setErrorMsg('');
-      await adminApi.post('/influencers/', {
+      await createInfluencerMutation.mutateAsync({
         display_name: newDisplayName.trim(),
         niche: newNiche.trim(),
         ig_handle: newIgHandle.trim(),
@@ -228,11 +208,9 @@ export default function AdminInfluencersPage() {
       setNewIgHandle('');
       setNewTiktokHandle('');
       setNewXHandle('');
-      loadInfluencers(1);
+      setPage(1);
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to create influencer record.');
-    } finally {
-      setIsSubmittingAdd(false);
     }
   };
 
@@ -240,16 +218,12 @@ export default function AdminInfluencersPage() {
   const handleDeleteConfirm = async () => {
     if (!creatorToDelete) return;
     try {
-      setIsDeleting(true);
       setErrorMsg('');
-      await adminApi.delete(`/influencers/${creatorToDelete.id}/`);
+      await deleteInfluencerMutation.mutateAsync(creatorToDelete.id);
       setSuccessMsg(`Creator ${creatorToDelete.display_name} deleted successfully.`);
       setCreatorToDelete(null);
-      loadInfluencers(page);
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to delete creator.');
-    } finally {
-      setIsDeleting(false);
     }
   };
 
@@ -542,11 +516,11 @@ export default function AdminInfluencersPage() {
               </div>
 
               <button
-                disabled={isSavingThreshold || thresholdHours === savedThresholdHours}
+                disabled={updateStalenessMutation.isPending || thresholdHours === savedThresholdHours}
                 onClick={() => handleSaveThreshold()}
                 className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-900 text-xs font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
               >
-                {isSavingThreshold ? (
+                {updateStalenessMutation.isPending ? (
                   <RefreshCw size={12} className="animate-spin" />
                 ) : (
                   <Check size={12} />
@@ -587,21 +561,18 @@ export default function AdminInfluencersPage() {
         onSearchChange={(v) => {
           setSearch(v);
           setPage(1);
-          setTimeout(() => loadInfluencers(1), 200);
         }}
         page={page}
         totalPages={totalPages}
         totalCount={totalCount}
         onPageChange={(p) => {
           setPage(p);
-          loadInfluencers(p);
         }}
         sortBy={ordering.replace('-', '')}
         sortOrder={ordering.startsWith('-') ? 'desc' : 'asc'}
         onSort={(key) => {
           const newOrder = ordering === `-${key}` ? key : `-${key}`;
           setOrdering(newOrder);
-          setTimeout(() => loadInfluencers(1), 0);
         }}
         filterComponent={
           <div className="flex items-center gap-1.5 text-xs">
@@ -625,7 +596,8 @@ export default function AdminInfluencersPage() {
         }
         actionComponent={
           <button
-            onClick={() => loadInfluencers(page)}
+            onClick={() => refetch()}
+            disabled={isLoading || isFetching}
             className={`p-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
               isDark
                 ? 'bg-white/[0.03] border-white/[0.08] text-slate-300 hover:bg-white/[0.08]'
@@ -633,7 +605,7 @@ export default function AdminInfluencersPage() {
             }`}
             title="Reload table"
           >
-            <RefreshCw size={12} className={isLoading ? 'animate-spin text-amber-400' : ''} />
+            <RefreshCw size={12} className={(isLoading || isFetching) ? 'animate-spin text-amber-400' : ''} />
             <span className="hidden sm:inline">Refresh</span>
           </button>
         }
@@ -759,10 +731,10 @@ export default function AdminInfluencersPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={isSubmittingAdd}
+                  disabled={createInfluencerMutation.isPending}
                   className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shadow-md shadow-amber-500/20 disabled:opacity-40"
                 >
-                  {isSubmittingAdd ? (
+                  {createInfluencerMutation.isPending ? (
                     <RefreshCw size={12} className="animate-spin" />
                   ) : (
                     <Plus size={12} />
@@ -804,11 +776,11 @@ export default function AdminInfluencersPage() {
               </button>
               <button
                 type="button"
-                disabled={isDeleting}
+                disabled={deleteInfluencerMutation.isPending}
                 onClick={handleDeleteConfirm}
                 className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
               >
-                {isDeleting ? <RefreshCw size={12} className="animate-spin" /> : <Trash2 size={12} />}
+                {deleteInfluencerMutation.isPending ? <RefreshCw size={12} className="animate-spin" /> : <Trash2 size={12} />}
                 <span>Confirm Delete</span>
               </button>
             </div>
@@ -873,11 +845,11 @@ export default function AdminInfluencersPage() {
               </button>
               <button
                 type="button"
-                disabled={isRefetchingAll}
+                disabled={refetchAllMutation.isPending}
                 onClick={handleRefetchAllConfirm}
                 className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-white text-xs font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-40 shadow-md shadow-amber-500/20"
               >
-                {isRefetchingAll ? <RefreshCw size={12} className="animate-spin" /> : <RefreshCw size={12} />}
+                {refetchAllMutation.isPending ? <RefreshCw size={12} className="animate-spin" /> : <RefreshCw size={12} />}
                 <span>Start Background Refetch</span>
               </button>
             </div>

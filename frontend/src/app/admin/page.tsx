@@ -26,7 +26,7 @@ import {
   ResponsiveContainer,
   CartesianGrid,
 } from 'recharts';
-import { adminApi } from '@/lib/adminApi';
+import { useAdminOverview } from '@/hooks/queries/useAdmin';
 import { useAdminAuthStore } from '@/stores/adminAuthStore';
 import { useAdminThemeStore } from '@/stores/adminThemeStore';
 import { StatCard } from '@/components/admin/StatCard';
@@ -37,26 +37,8 @@ export default function AdminDashboardPage() {
   const { theme } = useAdminThemeStore();
   const isDark = theme === 'dark';
 
-  const [data, setData] = useState<AdminDashboardData | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [errorMsg, setErrorMsg] = useState('');
-
-  const loadDashboard = async () => {
-    try {
-      setIsLoading(true);
-      setErrorMsg('');
-      const res = await adminApi.get<AdminDashboardData>('/dashboard/overview/');
-      setData(res);
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to load command center metrics.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadDashboard();
-  }, []);
+  const { data, isLoading, error, refetch, isFetching } = useAdminOverview();
+  const errorMsg = error ? (error as any).message || 'Failed to load command center metrics.' : '';
 
   const kpis = data?.kpis;
   const role = adminUser?.admin_role || 'SUPPORT';
@@ -79,15 +61,15 @@ export default function AdminDashboardPage() {
 
         <div className="flex items-center gap-3">
           <button
-            onClick={loadDashboard}
-            disabled={isLoading}
+            onClick={() => refetch()}
+            disabled={isLoading || isFetching}
             className={`p-2.5 rounded-xl border text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
               isDark
                 ? 'bg-white/[0.03] border-white/[0.08] hover:bg-white/[0.08] text-slate-300'
                 : 'bg-white border-slate-200 hover:bg-slate-100 text-slate-700'
             }`}
           >
-            <RefreshCw size={14} className={isLoading ? 'animate-spin text-amber-500' : ''} />
+            <RefreshCw size={14} className={(isLoading || isFetching) ? 'animate-spin text-amber-500' : ''} />
             <span>Sync Telemetry</span>
           </button>
         </div>

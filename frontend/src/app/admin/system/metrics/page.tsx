@@ -14,7 +14,7 @@ import {
   Server,
   Zap,
 } from 'lucide-react';
-import { adminApi } from '@/lib/adminApi';
+import { useAdminCeleryMetrics, useAdminPerformanceMetrics } from '@/hooks/queries/useAdmin';
 import { useAdminThemeStore } from '@/stores/adminThemeStore';
 
 interface TaskMetric {
@@ -56,33 +56,27 @@ export default function AdminMetricsPage() {
   const { theme } = useAdminThemeStore();
   const isDark = theme === 'dark';
 
-  const [celeryMetrics, setCeleryMetrics] = useState<CeleryMetricsResponse | null>(null);
-  const [perfMetrics, setPerfMetrics] = useState<PerformanceMetricsResponse | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [errorMsg, setErrorMsg] = useState('');
+  const {
+    data: celeryMetrics,
+    isLoading: isLoadingCelery,
+    error: celeryError,
+    refetch: refetchCelery,
+    isFetching: isFetchingCelery,
+  } = useAdminCeleryMetrics({ refetchInterval: 10000 });
 
-  const loadMetrics = async () => {
-    try {
-      setIsLoading(true);
-      setErrorMsg('');
-      const [celeryData, perfData] = await Promise.all([
-        adminApi.get<CeleryMetricsResponse>('/system/celery-metrics/'),
-        adminApi.get<PerformanceMetricsResponse>('/system/performance/'),
-      ]);
-      setCeleryMetrics(celeryData);
-      setPerfMetrics(perfData);
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to fetch Prometheus telemetry metrics.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const {
+    data: perfMetrics,
+    isLoading: isLoadingPerf,
+    error: perfError,
+    refetch: refetchPerf,
+    isFetching: isFetchingPerf,
+  } = useAdminPerformanceMetrics({ refetchInterval: 10000 });
 
-  useEffect(() => {
-    loadMetrics();
-    const interval = setInterval(loadMetrics, 10000); // 10s auto-refresh
-    return () => clearInterval(interval);
-  }, []);
+  const isLoading = isLoadingCelery || isLoadingPerf;
+  const isFetching = isFetchingCelery || isFetchingPerf;
+  const errorMsg = (celeryError || perfError)
+    ? ((celeryError as any)?.message || (perfError as any)?.message || 'Failed to fetch Prometheus telemetry metrics.')
+    : '';
 
   const taskEntries = Object.entries(celeryMetrics?.tasks || {});
   const totalExecutions = taskEntries.reduce((acc, [, t]) => acc + t.total, 0);
@@ -104,14 +98,18 @@ export default function AdminMetricsPage() {
         </div>
 
         <button
-          onClick={loadMetrics}
+          onClick={() => {
+            refetchCelery();
+            refetchPerf();
+          }}
+          disabled={isLoading || isFetching}
           className={`p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 cursor-pointer ${
             isDark
               ? 'bg-white/[0.03] border-white/[0.08] text-slate-300 hover:bg-white/[0.08]'
               : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
           }`}
         >
-          <RefreshCw size={13} className={isLoading ? 'animate-spin text-amber-500' : ''} />
+          <RefreshCw size={13} className={(isLoading || isFetching) ? 'animate-spin text-amber-500' : ''} />
           <span>Refresh Metrics</span>
         </button>
       </div>

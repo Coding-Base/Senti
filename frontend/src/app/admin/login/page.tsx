@@ -4,38 +4,31 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Mail, Lock, Eye, EyeOff, ArrowRight, ShieldAlert, Activity, Database } from 'lucide-react';
-import { adminApi } from '@/lib/adminApi';
-import { useAdminAuthStore } from '@/stores/adminAuthStore';
+import { useAdminLogin } from '@/hooks/mutations/useAdminMutations';
 import { SentiMark } from '@/components/brand/SentiLogo';
 import { PublicHeader } from '@/components/layout/PublicHeader';
 
 export default function AdminLoginPage() {
   const router = useRouter();
-  const { login } = useAdminAuthStore();
+  const loginMutation = useAdminLogin();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
-    setIsLoading(true);
 
     try {
-      const res = await adminApi.post<{ access: string; user: any }>('/auth/login/', {
+      await loginMutation.mutateAsync({
         email: email.trim(),
         password,
       });
-
-      await login(res.access);
       router.push('/admin');
     } catch (err: any) {
       setErrorMsg(err.message || 'Invalid administrator credentials. Access logged.');
-    } finally {
-      setIsLoading(false);
     }
   };
 
@@ -195,10 +188,10 @@ export default function AdminLoginPage() {
 
               <button
                 type="submit"
-                disabled={isLoading}
+                disabled={loginMutation.isPending}
                 className="w-full py-3.5 text-xs font-black uppercase tracking-wider rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 shadow-lg shadow-amber-500/20 transition-all flex items-center justify-center gap-2 mt-4 cursor-pointer disabled:opacity-50 font-sans"
               >
-                {isLoading ? (
+                {loginMutation.isPending ? (
                   <span className="flex items-center gap-2">
                     <svg className="animate-spin h-4 w-4 text-slate-950" fill="none" viewBox="0 0 24 24">
                       <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />

@@ -7,7 +7,7 @@ import {
   Search,
   Filter,
 } from 'lucide-react';
-import { adminApi } from '@/lib/adminApi';
+import { useAdminAuditLogs } from '@/hooks/queries/useAdmin';
 import { useAdminThemeStore } from '@/stores/adminThemeStore';
 import { DataTable, Column } from '@/components/admin/DataTable';
 import { AdminAuditLog } from '@/lib/types';
@@ -16,44 +16,23 @@ export default function AdminAuditLogsPage() {
   const { theme } = useAdminThemeStore();
   const isDark = theme === 'dark';
 
-  const [logs, setLogs] = useState<AdminAuditLog[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [actionFilter, setActionFilter] = useState('ALL');
   const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [totalCount, setTotalCount] = useState(0);
-  const [errorMsg, setErrorMsg] = useState('');
 
-  const loadLogs = async (targetPage = page) => {
-    try {
-      setIsLoading(true);
-      setErrorMsg('');
-      const params: any = {
-        page: targetPage,
-        page_size: 25,
-      };
-      if (search) params.search = search;
-      if (actionFilter && actionFilter !== 'ALL') params.action = actionFilter;
-
-      const res = await adminApi.get<{ count: number; total_pages: number; results: AdminAuditLog[] }>(
-        '/audit-logs/',
-        { params }
-      );
-      setLogs(res.results || []);
-      setTotalCount(res.count || 0);
-      setTotalPages(res.total_pages || 1);
-      setPage(targetPage);
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to load audit logs.');
-    } finally {
-      setIsLoading(false);
-    }
+  const queryParams = {
+    page,
+    page_size: 25,
+    ...(search ? { search } : {}),
+    ...(actionFilter !== 'ALL' ? { action: actionFilter } : {}),
   };
 
-  useEffect(() => {
-    loadLogs(1);
-  }, [actionFilter]);
+  const { data, isLoading, error, refetch, isFetching } = useAdminAuditLogs(queryParams);
+
+  const logs = data?.results || [];
+  const totalCount = data?.count || 0;
+  const totalPages = data?.total_pages || 1;
+  const errorMsg = error ? (error as any).message || 'Failed to load audit logs.' : '';
 
   const getActionBadge = (action: string) => {
     switch (action) {
@@ -136,14 +115,15 @@ export default function AdminAuditLogsPage() {
         </div>
 
         <button
-          onClick={() => loadLogs(page)}
+          onClick={() => refetch()}
+          disabled={isLoading || isFetching}
           className={`p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 cursor-pointer ${
             isDark
               ? 'bg-white/[0.03] border-white/[0.08] text-slate-300 hover:bg-white/[0.08]'
               : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
           }`}
         >
-          <RefreshCw size={13} className={isLoading ? 'animate-spin text-amber-500' : ''} />
+          <RefreshCw size={13} className={(isLoading || isFetching) ? 'animate-spin text-amber-500' : ''} />
           <span>Refresh Trail</span>
         </button>
       </div>
@@ -161,17 +141,20 @@ export default function AdminAuditLogsPage() {
         page={page}
         totalPages={totalPages}
         totalCount={totalCount}
-        onPageChange={(p) => loadLogs(p)}
+        onPageChange={(p) => setPage(p)}
         searchPlaceholder="Search description or admin email..."
         searchValue={search}
         onSearchChange={(v) => {
           setSearch(v);
-          loadLogs(1);
+          setPage(1);
         }}
         filterComponent={
           <select
             value={actionFilter}
-            onChange={(e) => setActionFilter(e.target.value)}
+            onChange={(e) => {
+              setActionFilter(e.target.value);
+              setPage(1);
+            }}
             className={`text-xs rounded-xl px-2.5 py-1.5 border font-bold ${
               isDark ? 'bg-white dark:bg-[#141722] border-slate-200 dark:border-white/[0.08] text-slate-800 dark:text-slate-300' : 'bg-white border-slate-200 text-slate-700'
             }`}
