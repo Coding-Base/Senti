@@ -694,7 +694,7 @@ export default function ApiSpendPage() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
-            {topInfluencers.map((inf, i) => (
+            {topInfluencers.map((inf: any, i: number) => (
               <div
                 key={i}
                 className="p-3.5 rounded-xl border border-slate-200 dark:border-white/[0.06] bg-slate-50 dark:bg-white/[0.02] flex flex-col justify-between"

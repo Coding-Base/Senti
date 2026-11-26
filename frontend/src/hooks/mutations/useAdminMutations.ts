@@ -1,6 +1,6 @@
 'use client';
 
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient, UseMutationOptions } from '@tanstack/react-query';
 import { queryKeys } from '@/lib/queryKeys';
 import { adminApi } from '@/lib/adminApi';
 import { AdminRole, AdminUser } from '@/lib/types';
@@ -362,7 +362,7 @@ export function useAdminRetryScraperJob() {
       return adminApi.post(`/system/retry-job/${jobId}/`);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.admin.scraperJobs() });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'scraper-jobs'] });
       queryClient.invalidateQueries({ queryKey: queryKeys.admin.overview });
     },
   });

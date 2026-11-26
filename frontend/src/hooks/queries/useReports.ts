@@ -17,9 +17,12 @@ export function useReports(workspaceId?: number | null) {
   return useQuery<GeneratedReport[]>({
     queryKey: queryKeys.reports.list(workspaceId || undefined),
     queryFn: async ({ signal }) => {
-      return api.get<GeneratedReport[]>('/reports/', { signal });
+      return api.get<GeneratedReport[]>('/reports/', {
+        params: workspaceId ? { workspace_id: workspaceId } : undefined,
+        signal,
+      });
     },
-    enabled: isHydrated && Boolean(token),
+    enabled: isHydrated && Boolean(token) && Boolean(workspaceId),
     staleTime: 1000 * 60 * 2, // 2 minutes
   });
 }

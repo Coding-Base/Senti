@@ -40,10 +40,14 @@ class GeneratedReportViewSet(viewsets.ModelViewSet):
 
 
     def get_queryset(self):
-        return GeneratedReport.objects.filter(
+        qs = GeneratedReport.objects.filter(
             Q(campaign__workspace__owner=self.request.user) |
             Q(campaign__workspace__memberships__user=self.request.user)
         ).distinct()
+        workspace_id = self.request.query_params.get('workspace_id') or self.request.headers.get('X-Workspace-ID')
+        if workspace_id:
+            qs = qs.filter(campaign__workspace_id=workspace_id)
+        return qs
 
     def create(self, request, *args, **kwargs):
         campaign_id = request.data.get('campaign_id')

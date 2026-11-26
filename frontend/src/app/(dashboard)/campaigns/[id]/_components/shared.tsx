@@ -3,9 +3,12 @@
 import React from 'react';
 import { Select, cx } from '@/components/ui/kit';
 import type { useCampaignDetail } from '../useCampaignDetail';
+import type { Campaign } from '@/lib/types';
 
 /* The page container builds one context object and hands it to each section. */
-export type CampaignCtx = ReturnType<typeof useCampaignDetail>;
+export type CampaignCtx = Omit<ReturnType<typeof useCampaignDetail>, 'campaign'> & {
+  campaign: Campaign;
+};
 
 export const platformLabel = (p?: string) => (p === 'IG' ? 'Instagram' : p === 'TT' ? 'TikTok' : 'X');
 export const fmt = (n?: number | null) => (n || 0).toLocaleString();

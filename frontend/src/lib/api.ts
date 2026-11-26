@@ -2,7 +2,7 @@ export const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:800
 export const BASE_API_URL = BASE_URL;
 
 interface RequestOptions extends RequestInit {
-  params?: Record<string, string | number | boolean | undefined | null>;
+  params?: Record<string, unknown>;
 }
 
 export function createApiClient(baseUrl: string, tokenKey: string, loginRedirect: string) {

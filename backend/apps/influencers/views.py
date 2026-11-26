@@ -437,26 +437,57 @@ class SystemAnalyticsViewSet(viewsets.ViewSet):
     permission_classes = (permissions.IsAuthenticated,)
 
     def list(self, request):
-        from django.db.models import Sum
+        from django.db.models import Sum, Q
         from datetime import timedelta
         from django.utils import timezone
         from django.conf import settings
         from apps.influencers.models import FetchJob, Influencer
         from apps.campaigns.models import TrackedPost
+        from apps.accounts.models import Workspace
 
         now = timezone.now()
         cutoff_24h = now - timedelta(hours=24)
+
+        workspace_id = request.query_params.get('workspace_id') or request.headers.get('X-Workspace-ID')
+        if workspace_id:
+            user_workspaces = Workspace.objects.filter(Q(owner=request.user) | Q(memberships__user=request.user))
+            if not user_workspaces.filter(id=workspace_id).exists() and not request.user.is_staff and not getattr(request.user, 'is_platform_admin', False):
+                return Response({'error': 'Unauthorized workspace access'}, status=status.HTTP_403_FORBIDDEN)
+
+            tracked_posts_qs = TrackedPost.objects.filter(campaign_inf__campaign__workspace_id=workspace_id)
+            tracked_post_ids = list(tracked_posts_qs.values_list('pk', flat=True))
+            influencer_ids = list(Influencer.objects.filter(workspace_id=workspace_id).values_list('pk', flat=True))
+
+            jobs_qs = FetchJob.objects.filter(
+                Q(entity_type='POST', entity_id__in=tracked_post_ids) |
+                Q(entity_type='INFLUENCER', entity_id__in=influencer_ids)
+            )
+            monitoring_posts = tracked_posts_qs.filter(
+                status=TrackedPost.Statuses.MONITORING
+            ).order_by('next_poll_at')[:50]
+            total_inf_count = len(influencer_ids)
+            total_monitoring_count = tracked_posts_qs.filter(status=TrackedPost.Statuses.MONITORING).count()
+        else:
+            if request.user.is_staff or getattr(request.user, 'is_platform_admin', False):
+                jobs_qs = FetchJob.objects.all()
+                monitoring_posts = TrackedPost.objects.filter(
+                    status=TrackedPost.Statuses.MONITORING
+                ).order_by('next_poll_at')[:50]
+                total_inf_count = Influencer.objects.count()
+                total_monitoring_count = TrackedPost.objects.filter(status=TrackedPost.Statuses.MONITORING).count()
+            else:
+                return Response({'error': 'workspace_id is required'}, status=status.HTTP_400_BAD_REQUEST)
         
         # 1. Budget Stats
         cap = float(getattr(settings, 'DAILY_CREDIT_BUDGET_CAP', 50.00))
-        total_used = FetchJob.objects.filter(
+        total_used = jobs_qs.filter(
             created_at__gte=cutoff_24h
         ).aggregate(total=Sum('cost_credits'))['total'] or 0.0
         
         budget_pct = round((float(total_used) / cap) * 100, 2) if cap > 0 else 0.0
 
         # 2. Scraper logs (recent jobs)
-        recent_jobs = FetchJob.objects.all().order_by('-created_at')[:50]
+        recent_jobs = jobs_qs.order_by('-created_at')[:50]
         jobs_list = []
         for job in recent_jobs:
             entity_name = "Unknown"

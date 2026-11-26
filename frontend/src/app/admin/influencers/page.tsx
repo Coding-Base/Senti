@@ -64,11 +64,7 @@ export default function AdminInfluencersPage() {
   const { theme } = useAdminThemeStore();
   const isDark = theme === 'dark';
 
-  const [influencers, setInfluencers] = useState<AdminGlobalInfluencerItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [totalCount, setTotalCount] = useState(0);
   const [search, setSearch] = useState('');
   const [freshnessFilter, setFreshnessFilter] = useState('all');
   const [ordering, setOrdering] = useState('-created_at');

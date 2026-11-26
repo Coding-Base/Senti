@@ -57,8 +57,8 @@ export function useCreateCampaign() {
 export function useApproveCampaign(campaignId?: string | number) {
   const queryClient = useQueryClient();
 
-  return useMutation({
-    mutationFn: async (overrideId?: string | number) => {
+  return useMutation<Campaign, Error, string | number | void>({
+    mutationFn: async (overrideId?: string | number | void) => {
       const targetId = String(overrideId || campaignId);
       if (!targetId || targetId === 'undefined') throw new Error('Campaign ID is required for approval.');
       const res = await api.post<CampaignActionResponse>(`/campaigns/${targetId}/approve/`, {});
@@ -83,8 +83,8 @@ export function useApproveCampaign(campaignId?: string | number) {
 export function useRestartCampaign(campaignId?: string | number) {
   const queryClient = useQueryClient();
 
-  return useMutation({
-    mutationFn: async (overrideId?: string | number) => {
+  return useMutation<Campaign, Error, string | number | void>({
+    mutationFn: async (overrideId?: string | number | void) => {
       const targetId = String(overrideId || campaignId);
       if (!targetId || targetId === 'undefined') throw new Error('Campaign ID is required.');
       const res = await api.post<CampaignActionResponse>(`/campaigns/${targetId}/restart/`, {});
@@ -109,8 +109,8 @@ export function useRestartCampaign(campaignId?: string | number) {
 export function useStopCampaign(campaignId?: string | number) {
   const queryClient = useQueryClient();
 
-  return useMutation({
-    mutationFn: async (overrideId?: string | number) => {
+  return useMutation<Campaign, Error, string | number | void>({
+    mutationFn: async (overrideId?: string | number | void) => {
       const targetId = String(overrideId || campaignId);
       if (!targetId || targetId === 'undefined') throw new Error('Campaign ID is required.');
       const res = await api.post<CampaignActionResponse>(`/campaigns/${targetId}/stop/`, {});
@@ -184,11 +184,11 @@ export function useRemoveInfluencer(campaignId?: string | number) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (payload: { campaign_influencer_id: number; campaignId?: string | number } | number) => {
-      const infId = typeof payload === 'number' ? payload : payload.campaign_influencer_id;
+    mutationFn: async (payload: { influencer_id?: number; campaign_influencer_id?: number; campaignId?: string | number } | number) => {
+      const infId = typeof payload === 'number' ? payload : (payload.influencer_id || payload.campaign_influencer_id);
       const targetId = typeof payload === 'object' && payload.campaignId ? String(payload.campaignId) : String(campaignId);
       if (!targetId || targetId === 'undefined') throw new Error('Campaign ID is required.');
-      return api.post(`/campaigns/${targetId}/remove_influencer/`, { campaign_influencer_id: infId });
+      return api.post(`/campaigns/${targetId}/remove_influencer/`, { influencer_id: infId, campaign_influencer_id: infId });
     },
     onSuccess: (_data, variables) => {
       const targetId = typeof variables === 'object' && variables.campaignId ? String(variables.campaignId) : String(campaignId);
@@ -205,8 +205,8 @@ export function useRemoveInfluencer(campaignId?: string | number) {
 export function useGenerateInsights(campaignId?: string | number) {
   const queryClient = useQueryClient();
 
-  return useMutation({
-    mutationFn: async (overrideId?: string | number) => {
+  return useMutation<Campaign, Error, string | number | void>({
+    mutationFn: async (overrideId?: string | number | void) => {
       const targetId = String(overrideId || campaignId);
       if (!targetId || targetId === 'undefined') throw new Error('Campaign ID is required.');
       return api.post<Campaign>(`/campaigns/${targetId}/generate_insights/`, {});
@@ -271,7 +271,7 @@ export function useSaveInsights(campaignId?: string | number) {
       if (updatedCampaign && updatedCampaign.id) {
         queryClient.setQueryData(queryKeys.campaigns.detail(targetId), updatedCampaign);
       }
-      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.detail(targetId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.detail(targetId), exact: true });
     },
   });
 }
@@ -283,8 +283,8 @@ export function useSaveInsights(campaignId?: string | number) {
 export function useGenerateExecInsights(campaignId?: string | number) {
   const queryClient = useQueryClient();
 
-  return useMutation({
-    mutationFn: async (overrideId?: string | number) => {
+  return useMutation<Campaign, Error, string | number | void>({
+    mutationFn: async (overrideId?: string | number | void) => {
       const targetId = String(overrideId || campaignId);
       if (!targetId || targetId === 'undefined') throw new Error('Campaign ID is required.');
       return api.post<Campaign>(`/campaigns/${targetId}/generate_execution_insights/`, {});
@@ -343,7 +343,7 @@ export function useSaveExecInsights(campaignId?: string | number) {
       if (updatedCampaign && updatedCampaign.id) {
         queryClient.setQueryData(queryKeys.campaigns.detail(targetId), updatedCampaign);
       }
-      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.detail(targetId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.detail(targetId), exact: true });
     },
   });
 }

@@ -49,8 +49,8 @@ export function useCreateInfluencer() {
 export function useRefreshInfluencer(id?: string | number) {
   const queryClient = useQueryClient();
 
-  return useMutation({
-    mutationFn: async (overrideId?: string | number) => {
+  return useMutation<any, Error, string | number | void>({
+    mutationFn: async (overrideId?: string | number | void) => {
       const targetId = String(overrideId || id);
       if (!targetId || targetId === 'undefined') throw new Error('Influencer ID is required.');
       return api.post(`/influencers/${targetId}/refresh/`, {});
