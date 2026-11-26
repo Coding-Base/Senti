@@ -7,7 +7,7 @@ import { AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, Play, Plus, Ref
 import { Modal } from '@/components/ui/Modal';
 import { EmptyState, Panel, Select, StatusPill, buttonClass, cx } from '@/components/ui/kit';
 import { useAuthStore } from '@/stores/authStore';
-import { Campaign, PaginatedResponse } from '@/lib/types';
+import { Campaign } from '@/lib/types';
 import { getCurrencySymbol } from '@/lib/currency';
 import { useCampaigns } from '@/hooks/queries/useCampaigns';
 import { useRestartCampaign, useStopCampaign } from '@/hooks/mutations/useCampaignMutations';
@@ -51,7 +51,14 @@ export default function CampaignsList() {
   }, [search]);
 
   // Query campaigns
-  const { data: queryData, isPending: isLoading, isPlaceholderData } = useCampaigns({
+  const {
+    data: queryData,
+    isPending: isLoading,
+    isError,
+    error,
+    refetch,
+    isPlaceholderData,
+  } = useCampaigns({
     workspaceId: activeWorkspace?.id,
     status: statusFilter !== 'ALL' ? statusFilter : undefined,
     search: debouncedSearch.trim() || undefined,
@@ -182,6 +189,23 @@ export default function CampaignsList() {
             <RefreshCw className="animate-spin text-[var(--accent)]" size={18} />
             <span>Loading campaigns…</span>
           </div>
+        ) : isError ? (
+          <div className="p-8 text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--neg-soft)] text-[var(--neg)]">
+              <AlertTriangle size={24} />
+            </div>
+            <h3 className="mt-4 font-medium text-base">Failed to load campaigns</h3>
+            <p className="mt-1 text-sm text-[var(--muted)]">
+              {error instanceof Error ? error.message : 'A network error occurred while retrieving campaign data.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => refetch()}
+              className={buttonClass({ variant: 'secondary', size: 'sm', className: 'mt-4 inline-flex items-center gap-1.5' })}
+            >
+              <RefreshCw size={14} /> Retry
+            </button>
+          </div>
         ) : campaigns.length === 0 ? (
           <div className="p-5">
             <EmptyState
@@ -197,7 +221,7 @@ export default function CampaignsList() {
             />
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className={cx('overflow-x-auto transition-opacity', isPlaceholderData && 'opacity-60')}>
             <table className="w-full border-collapse text-left text-sm">
               <thead>
                 <tr className="text-[13px] text-[var(--muted)]">

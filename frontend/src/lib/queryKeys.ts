@@ -25,7 +25,8 @@ export const queryKeys = {
     details: () => ['campaigns', 'detail'] as const,
     detail: (id: number | string) => ['campaigns', 'detail', String(id)] as const,
     analytics: (id: number | string) => ['campaigns', 'detail', String(id), 'analytics'] as const,
-    comments: (id: number | string) => ['campaigns', 'detail', String(id), 'comments'] as const,
+    comments: (id: number | string, filters?: Record<string, unknown>) =>
+      ['campaigns', 'detail', String(id), 'comments', filters ?? {}] as const,
     proposalSummary: (id: number | string) => ['campaigns', 'detail', String(id), 'proposal-summary'] as const,
     sentimentComments: (id: number | string, influencerId: string, sentiment: string) =>
       ['campaigns', 'detail', String(id), 'sentiment-comments', { influencerId, sentiment }] as const,

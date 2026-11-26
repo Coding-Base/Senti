@@ -3,6 +3,7 @@
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { queryKeys } from '@/lib/queryKeys';
 import { api } from '@/lib/api';
+import { useAuthStore } from '@/stores/authStore';
 import {
   Campaign,
   CampaignComment,
@@ -26,6 +27,8 @@ export interface CampaignListFilters {
  */
 export function useCampaigns(filters: CampaignListFilters = {}) {
   const { workspaceId, status, search, start_date, end_date, page = 1, page_size = 10 } = filters;
+  const token = useAuthStore((s) => s.token);
+  const isHydrated = useAuthStore((s) => s.isHydrated);
 
   return useQuery<PaginatedResponse<Campaign> | Campaign[]>({
     queryKey: queryKeys.campaigns.list(workspaceId || undefined, {
@@ -52,7 +55,7 @@ export function useCampaigns(filters: CampaignListFilters = {}) {
         signal,
       });
     },
-    enabled: Boolean(workspaceId),
+    enabled: isHydrated && Boolean(token) && Boolean(workspaceId),
     placeholderData: keepPreviousData,
     staleTime: 1000 * 60 * 1, // 1 minute
   });
@@ -63,12 +66,15 @@ export function useCampaigns(filters: CampaignListFilters = {}) {
  * Endpoint: GET /api/v1/campaigns/${id}/
  */
 export function useCampaign(id: string | number | undefined) {
+  const token = useAuthStore((s) => s.token);
+  const isHydrated = useAuthStore((s) => s.isHydrated);
+
   return useQuery<Campaign>({
     queryKey: queryKeys.campaigns.detail(id!),
     queryFn: async ({ signal }) => {
       return api.get<Campaign>(`/campaigns/${id}/`, { signal });
     },
-    enabled: Boolean(id),
+    enabled: isHydrated && Boolean(token) && Boolean(id),
     staleTime: 1000 * 60 * 2, // 2 minutes
   });
 }
@@ -78,12 +84,15 @@ export function useCampaign(id: string | number | undefined) {
  * Endpoint: GET /api/v1/campaigns/${id}/analytics/
  */
 export function useCampaignAnalytics(id: string | number | undefined, enabled = true) {
+  const token = useAuthStore((s) => s.token);
+  const isHydrated = useAuthStore((s) => s.isHydrated);
+
   return useQuery<CampaignAnalyticsData>({
     queryKey: queryKeys.campaigns.analytics(id!),
     queryFn: async ({ signal }) => {
       return api.get<CampaignAnalyticsData>(`/campaigns/${id}/analytics/`, { signal });
     },
-    enabled: Boolean(id) && enabled,
+    enabled: isHydrated && Boolean(token) && Boolean(id) && enabled,
     staleTime: 1000 * 30, // 30 seconds
   });
 }
@@ -97,15 +106,18 @@ export function useCampaignComments(
   filters?: Record<string, unknown>,
   enabled = true
 ) {
+  const token = useAuthStore((s) => s.token);
+  const isHydrated = useAuthStore((s) => s.isHydrated);
+
   return useQuery<CampaignComment[]>({
-    queryKey: queryKeys.campaigns.comments(id!),
+    queryKey: queryKeys.campaigns.comments(id!, filters),
     queryFn: async ({ signal }) => {
       return api.get<CampaignComment[]>(`/campaigns/${id}/recent_comments/`, {
         params: filters as Record<string, string | number | boolean | undefined | null>,
         signal,
       });
     },
-    enabled: Boolean(id) && enabled,
+    enabled: isHydrated && Boolean(token) && Boolean(id) && enabled,
     staleTime: 1000 * 60, // 1 minute
   });
 }
@@ -115,12 +127,15 @@ export function useCampaignComments(
  * Endpoint: GET /api/v1/campaigns/${id}/proposal_summary/
  */
 export function useCampaignProposal(id: string | number | undefined, enabled = true) {
+  const token = useAuthStore((s) => s.token);
+  const isHydrated = useAuthStore((s) => s.isHydrated);
+
   return useQuery<any>({
     queryKey: queryKeys.campaigns.proposalSummary(id!),
     queryFn: async ({ signal }) => {
       return api.get<any>(`/campaigns/${id}/proposal_summary/`, { signal });
     },
-    enabled: Boolean(id) && enabled,
+    enabled: isHydrated && Boolean(token) && Boolean(id) && enabled,
     staleTime: 1000 * 60 * 2,
   });
 }
@@ -130,12 +145,15 @@ export function useCampaignProposal(id: string | number | undefined, enabled = t
  * Endpoint: GET /api/v1/reports/preview/${id}/
  */
 export function useCampaignReport(id: string | number | undefined, enabled = true) {
+  const token = useAuthStore((s) => s.token);
+  const isHydrated = useAuthStore((s) => s.isHydrated);
+
   return useQuery<any>({
     queryKey: queryKeys.campaigns.report(id!),
     queryFn: async ({ signal }) => {
       return api.get<any>(`/reports/preview/${id}/`, { signal });
     },
-    enabled: Boolean(id) && enabled,
+    enabled: isHydrated && Boolean(token) && Boolean(id) && enabled,
     staleTime: 1000 * 60 * 2,
   });
 }
@@ -145,12 +163,15 @@ export function useCampaignReport(id: string | number | undefined, enabled = tru
  * Endpoint: GET /api/v1/campaigns/compare-post/${postId}/
  */
 export function useCampaignPostComparison(postId: string | number | null | undefined) {
+  const token = useAuthStore((s) => s.token);
+  const isHydrated = useAuthStore((s) => s.isHydrated);
+
   return useQuery<any>({
     queryKey: queryKeys.campaigns.comparePost(postId!),
     queryFn: async ({ signal }) => {
       return api.get<any>(`/campaigns/compare-post/${postId}/`, { signal });
     },
-    enabled: Boolean(postId),
+    enabled: isHydrated && Boolean(token) && Boolean(postId),
     staleTime: 1000 * 60 * 5,
   });
 }
@@ -165,6 +186,9 @@ export function useSentimentModalComments(
   sentiment: 'POS' | 'NEG',
   enabled = false
 ) {
+  const token = useAuthStore((s) => s.token);
+  const isHydrated = useAuthStore((s) => s.isHydrated);
+
   return useQuery<Record<string, any[]>>({
     queryKey: queryKeys.campaigns.sentimentComments(campaignId!, influencerId, sentiment),
     queryFn: async ({ signal }) => {
@@ -176,7 +200,7 @@ export function useSentimentModalComments(
         }
       );
     },
-    enabled: Boolean(campaignId) && enabled,
+    enabled: isHydrated && Boolean(token) && Boolean(campaignId) && enabled,
     staleTime: 1000 * 60 * 2,
   });
 }

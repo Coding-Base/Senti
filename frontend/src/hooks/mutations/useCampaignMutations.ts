@@ -5,6 +5,12 @@ import { queryKeys } from '@/lib/queryKeys';
 import { api } from '@/lib/api';
 import { Campaign, CampaignInfluencer } from '@/lib/types';
 
+export interface CampaignActionResponse {
+  status: string;
+  message: string;
+  campaign: Campaign;
+}
+
 export interface CreateCampaignPayload {
   workspace: number;
   name: string;
@@ -48,19 +54,24 @@ export function useCreateCampaign() {
  * Mutation for approving a campaign proposal to launch execution.
  * Endpoint: POST /api/v1/campaigns/${id}/approve/
  */
-export function useApproveCampaign(campaignId: string | number) {
+export function useApproveCampaign(campaignId?: string | number) {
   const queryClient = useQueryClient();
-  const idStr = String(campaignId);
 
   return useMutation({
-    mutationFn: async () => {
-      return api.post<Campaign>(`/campaigns/${idStr}/approve/`, {});
+    mutationFn: async (overrideId?: string | number) => {
+      const targetId = String(overrideId || campaignId);
+      if (!targetId || targetId === 'undefined') throw new Error('Campaign ID is required for approval.');
+      const res = await api.post<CampaignActionResponse>(`/campaigns/${targetId}/approve/`, {});
+      return res?.campaign || (res as unknown as Campaign);
     },
-    onSuccess: (updatedCampaign) => {
-      queryClient.setQueryData(queryKeys.campaigns.detail(idStr), updatedCampaign);
-      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.detail(idStr) });
+    onSuccess: (updatedCampaign, variables) => {
+      const targetId = String(variables || campaignId);
+      if (updatedCampaign && updatedCampaign.id) {
+        queryClient.setQueryData(queryKeys.campaigns.detail(targetId), updatedCampaign);
+      }
+      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.detail(targetId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.lists() });
-      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.proposalSummary(idStr) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.proposalSummary(targetId) });
     },
   });
 }
@@ -75,7 +86,9 @@ export function useRestartCampaign(campaignId?: string | number) {
   return useMutation({
     mutationFn: async (overrideId?: string | number) => {
       const targetId = String(overrideId || campaignId);
-      return api.post<Campaign>(`/campaigns/${targetId}/restart/`, {});
+      if (!targetId || targetId === 'undefined') throw new Error('Campaign ID is required.');
+      const res = await api.post<CampaignActionResponse>(`/campaigns/${targetId}/restart/`, {});
+      return res?.campaign || (res as unknown as Campaign);
     },
     onSuccess: (updatedCampaign, variables) => {
       const targetId = String(variables || campaignId);
@@ -99,7 +112,9 @@ export function useStopCampaign(campaignId?: string | number) {
   return useMutation({
     mutationFn: async (overrideId?: string | number) => {
       const targetId = String(overrideId || campaignId);
-      return api.post<Campaign>(`/campaigns/${targetId}/stop/`, {});
+      if (!targetId || targetId === 'undefined') throw new Error('Campaign ID is required.');
+      const res = await api.post<CampaignActionResponse>(`/campaigns/${targetId}/stop/`, {});
+      return res?.campaign || (res as unknown as Campaign);
     },
     onSuccess: (updatedCampaign, variables) => {
       const targetId = String(variables || campaignId);
@@ -117,17 +132,22 @@ export function useStopCampaign(campaignId?: string | number) {
  * Mutation for capturing a sponsored social post link.
  * Endpoint: POST /api/v1/campaigns/${id}/capture_link/
  */
-export function useCaptureLink(campaignId: string | number) {
+export function useCaptureLink(campaignId?: string | number) {
   const queryClient = useQueryClient();
-  const idStr = String(campaignId);
 
   return useMutation({
-    mutationFn: async (payload: { campaign_influencer_id: number; post_url: string }) => {
-      return api.post<{ status: string }>(`/campaigns/${idStr}/capture_link/`, payload);
+    mutationFn: async (payload: { campaign_influencer_id: number; post_url: string; campaignId?: string | number }) => {
+      const targetId = String(payload.campaignId || campaignId);
+      if (!targetId || targetId === 'undefined') throw new Error('Campaign ID is required.');
+      return api.post<{ status: string }>(`/campaigns/${targetId}/capture_link/`, {
+        campaign_influencer_id: payload.campaign_influencer_id,
+        post_url: payload.post_url,
+      });
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.detail(idStr) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.comments(idStr) });
+    onSuccess: (_data, variables) => {
+      const targetId = String(variables.campaignId || campaignId);
+      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.detail(targetId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.comments(targetId) });
     },
   });
 }
@@ -136,16 +156,22 @@ export function useCaptureLink(campaignId: string | number) {
  * Mutation for adding an influencer to a campaign.
  * Endpoint: POST /api/v1/campaigns/${id}/add_influencer/
  */
-export function useAddInfluencer(campaignId: string | number) {
+export function useAddInfluencer(campaignId?: string | number) {
   const queryClient = useQueryClient();
-  const idStr = String(campaignId);
 
   return useMutation({
-    mutationFn: async (payload: { influencer_id: number; fee: number }) => {
-      return api.post<CampaignInfluencer>(`/campaigns/${idStr}/add_influencer/`, payload);
+    mutationFn: async (payload: { influencer_id: number; fee: number; campaignId?: string | number }) => {
+      const targetId = String(payload.campaignId || campaignId);
+      if (!targetId || targetId === 'undefined') throw new Error('Campaign ID is required.');
+      return api.post<CampaignInfluencer>(`/campaigns/${targetId}/add_influencer/`, {
+        influencer_id: payload.influencer_id,
+        fee: payload.fee,
+      });
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.detail(idStr) });
+    onSuccess: (_data, variables) => {
+      const targetId = String(variables.campaignId || campaignId);
+      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.detail(targetId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.lists() });
     },
   });
 }
@@ -154,16 +180,20 @@ export function useAddInfluencer(campaignId: string | number) {
  * Mutation for removing an influencer from a campaign.
  * Endpoint: POST /api/v1/campaigns/${id}/remove_influencer/
  */
-export function useRemoveInfluencer(campaignId: string | number) {
+export function useRemoveInfluencer(campaignId?: string | number) {
   const queryClient = useQueryClient();
-  const idStr = String(campaignId);
 
   return useMutation({
-    mutationFn: async (campaign_influencer_id: number) => {
-      return api.post(`/campaigns/${idStr}/remove_influencer/`, { campaign_influencer_id });
+    mutationFn: async (payload: { campaign_influencer_id: number; campaignId?: string | number } | number) => {
+      const infId = typeof payload === 'number' ? payload : payload.campaign_influencer_id;
+      const targetId = typeof payload === 'object' && payload.campaignId ? String(payload.campaignId) : String(campaignId);
+      if (!targetId || targetId === 'undefined') throw new Error('Campaign ID is required.');
+      return api.post(`/campaigns/${targetId}/remove_influencer/`, { campaign_influencer_id: infId });
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.detail(idStr) });
+    onSuccess: (_data, variables) => {
+      const targetId = typeof variables === 'object' && variables.campaignId ? String(variables.campaignId) : String(campaignId);
+      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.detail(targetId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.lists() });
     },
   });
 }
@@ -172,17 +202,21 @@ export function useRemoveInfluencer(campaignId: string | number) {
  * Mutation for generating AI qualitative insights.
  * Endpoint: POST /api/v1/campaigns/${id}/generate_insights/
  */
-export function useGenerateInsights(campaignId: string | number) {
+export function useGenerateInsights(campaignId?: string | number) {
   const queryClient = useQueryClient();
-  const idStr = String(campaignId);
 
   return useMutation({
-    mutationFn: async () => {
-      return api.post<Campaign>(`/campaigns/${idStr}/generate_insights/`, {});
+    mutationFn: async (overrideId?: string | number) => {
+      const targetId = String(overrideId || campaignId);
+      if (!targetId || targetId === 'undefined') throw new Error('Campaign ID is required.');
+      return api.post<Campaign>(`/campaigns/${targetId}/generate_insights/`, {});
     },
-    onSuccess: (updatedCampaign) => {
-      queryClient.setQueryData(queryKeys.campaigns.detail(idStr), updatedCampaign);
-      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.detail(idStr) });
+    onSuccess: (updatedCampaign, variables) => {
+      const targetId = String(variables || campaignId);
+      if (updatedCampaign && updatedCampaign.id) {
+        queryClient.setQueryData(queryKeys.campaigns.detail(targetId), updatedCampaign);
+      }
+      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.detail(targetId) });
     },
   });
 }
@@ -196,19 +230,21 @@ export interface SaveInsightsPayload {
   llmTopNegative: { author: string; text: string }[];
   positiveKeywords: string[];
   negativeKeywords: string[];
+  campaignId?: string | number;
 }
 
 /**
  * Mutation for saving qualitative proposal insights.
  */
-export function useSaveInsights(campaignId: string | number) {
+export function useSaveInsights(campaignId?: string | number) {
   const queryClient = useQueryClient();
-  const idStr = String(campaignId);
 
   return useMutation({
     mutationFn: async (payload: SaveInsightsPayload) => {
+      const targetId = String(payload.campaignId || campaignId);
+      if (!targetId || targetId === 'undefined') throw new Error('Campaign ID is required.');
       if (payload.selectedInfluencerId === null) {
-        return api.patch<Campaign>(`/campaigns/${idStr}/`, {
+        return api.patch<Campaign>(`/campaigns/${targetId}/`, {
           llm_summary: payload.llmSummary,
           llm_public_opinion: payload.llmPublicOpinion,
           llm_prediction: payload.llmPrediction,
@@ -218,7 +254,7 @@ export function useSaveInsights(campaignId: string | number) {
           llm_negative_keywords: payload.negativeKeywords,
         });
       } else {
-        return api.post<Campaign>(`/campaigns/${idStr}/update_influencer_insights/`, {
+        return api.post<Campaign>(`/campaigns/${targetId}/update_influencer_insights/`, {
           campaign_influencer_id: payload.selectedInfluencerId,
           llm_summary: payload.llmSummary,
           llm_public_opinion: payload.llmPublicOpinion,
@@ -230,9 +266,12 @@ export function useSaveInsights(campaignId: string | number) {
         });
       }
     },
-    onSuccess: (updatedCampaign) => {
-      queryClient.setQueryData(queryKeys.campaigns.detail(idStr), updatedCampaign);
-      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.detail(idStr) });
+    onSuccess: (updatedCampaign, variables) => {
+      const targetId = String(variables.campaignId || campaignId);
+      if (updatedCampaign && updatedCampaign.id) {
+        queryClient.setQueryData(queryKeys.campaigns.detail(targetId), updatedCampaign);
+      }
+      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.detail(targetId) });
     },
   });
 }
@@ -241,17 +280,21 @@ export function useSaveInsights(campaignId: string | number) {
  * Mutation for generating execution stage AI insights.
  * Endpoint: POST /api/v1/campaigns/${id}/generate_execution_insights/
  */
-export function useGenerateExecInsights(campaignId: string | number) {
+export function useGenerateExecInsights(campaignId?: string | number) {
   const queryClient = useQueryClient();
-  const idStr = String(campaignId);
 
   return useMutation({
-    mutationFn: async () => {
-      return api.post<Campaign>(`/campaigns/${idStr}/generate_execution_insights/`, {});
+    mutationFn: async (overrideId?: string | number) => {
+      const targetId = String(overrideId || campaignId);
+      if (!targetId || targetId === 'undefined') throw new Error('Campaign ID is required.');
+      return api.post<Campaign>(`/campaigns/${targetId}/generate_execution_insights/`, {});
     },
-    onSuccess: (updatedCampaign) => {
-      queryClient.setQueryData(queryKeys.campaigns.detail(idStr), updatedCampaign);
-      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.detail(idStr) });
+    onSuccess: (updatedCampaign, variables) => {
+      const targetId = String(variables || campaignId);
+      if (updatedCampaign && updatedCampaign.id) {
+        queryClient.setQueryData(queryKeys.campaigns.detail(targetId), updatedCampaign);
+      }
+      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.detail(targetId) });
     },
   });
 }
@@ -263,19 +306,21 @@ export interface SaveExecInsightsPayload {
   execLlmNextSteps: string;
   positiveKeywords: string[];
   negativeKeywords: string[];
+  campaignId?: string | number;
 }
 
 /**
  * Mutation for saving execution stage AI insights.
  */
-export function useSaveExecInsights(campaignId: string | number) {
+export function useSaveExecInsights(campaignId?: string | number) {
   const queryClient = useQueryClient();
-  const idStr = String(campaignId);
 
   return useMutation({
     mutationFn: async (payload: SaveExecInsightsPayload) => {
+      const targetId = String(payload.campaignId || campaignId);
+      if (!targetId || targetId === 'undefined') throw new Error('Campaign ID is required.');
       if (payload.selectedInfluencerId === null) {
-        return api.patch<Campaign>(`/campaigns/${idStr}/`, {
+        return api.patch<Campaign>(`/campaigns/${targetId}/`, {
           execution_llm_summary: payload.execLlmSummary,
           execution_llm_public_opinion: payload.execLlmPublicOpinion,
           execution_llm_next_steps: payload.execLlmNextSteps,
@@ -283,7 +328,7 @@ export function useSaveExecInsights(campaignId: string | number) {
           execution_llm_negative_keywords: payload.negativeKeywords,
         });
       } else {
-        return api.post<Campaign>(`/campaigns/${idStr}/update_influencer_execution_insights/`, {
+        return api.post<Campaign>(`/campaigns/${targetId}/update_influencer_execution_insights/`, {
           campaign_influencer_id: payload.selectedInfluencerId,
           execution_llm_summary: payload.execLlmSummary,
           execution_llm_public_opinion: payload.execLlmPublicOpinion,
@@ -293,9 +338,12 @@ export function useSaveExecInsights(campaignId: string | number) {
         });
       }
     },
-    onSuccess: (updatedCampaign) => {
-      queryClient.setQueryData(queryKeys.campaigns.detail(idStr), updatedCampaign);
-      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.detail(idStr) });
+    onSuccess: (updatedCampaign, variables) => {
+      const targetId = String(variables.campaignId || campaignId);
+      if (updatedCampaign && updatedCampaign.id) {
+        queryClient.setQueryData(queryKeys.campaigns.detail(targetId), updatedCampaign);
+      }
+      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.detail(targetId) });
     },
   });
 }
@@ -304,16 +352,19 @@ export function useSaveExecInsights(campaignId: string | number) {
  * Mutation for updating report preview draft.
  * Endpoint: PATCH /api/v1/reports/preview/${id}/
  */
-export function useUpdateReportPreview(campaignId: string | number) {
+export function useUpdateReportPreview(campaignId?: string | number) {
   const queryClient = useQueryClient();
-  const idStr = String(campaignId);
 
   return useMutation({
-    mutationFn: async (payload: any) => {
-      return api.patch(`/reports/preview/${idStr}/`, payload);
+    mutationFn: async (payload: { data: any; campaignId?: string | number } | any) => {
+      const targetId = String(payload?.campaignId || campaignId);
+      if (!targetId || targetId === 'undefined') throw new Error('Campaign ID is required.');
+      const body = payload?.data !== undefined ? payload.data : payload;
+      return api.patch(`/reports/preview/${targetId}/`, body);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.report(idStr) });
+    onSuccess: (_data, variables) => {
+      const targetId = String(variables?.campaignId || campaignId);
+      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.report(targetId) });
     },
   });
 }
@@ -329,7 +380,8 @@ export function useDeleteCampaign() {
     mutationFn: async (campaignId: string | number) => {
       return api.delete(`/campaigns/${campaignId}/`);
     },
-    onSuccess: () => {
+    onSuccess: (_data, campaignId) => {
+      queryClient.removeQueries({ queryKey: queryKeys.campaigns.detail(String(campaignId)) });
       queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.lists() });
     },
   });

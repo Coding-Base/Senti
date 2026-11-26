@@ -12,13 +12,30 @@ import { UnderlineTabs } from './_components/shared';
 
 export default function CampaignDetailPage() {
   const ctx = useCampaignDetail();
-  const { campaign, isLoading, activeTab, setActiveTab } = ctx;
+  const { campaign, isLoading, isError, error, loadCampaign, activeTab, setActiveTab } = ctx;
 
   if (isLoading && !campaign) {
     return (
       <div className="flex flex-col items-center justify-center py-24 text-[var(--muted)] gap-3">
         <RefreshCw className="animate-spin text-[var(--accent)]" size={26} />
         <span className="text-sm font-medium text-[var(--text)]">Loading campaign portfolio...</span>
+      </div>
+    );
+  }
+
+  if (isError && !campaign) {
+    return (
+      <div className="flex flex-col items-center justify-center py-24 text-[var(--muted)] gap-3">
+        <span className="text-sm font-medium text-[var(--neg)]">
+          {error?.message || 'Failed to load campaign'}
+        </span>
+        <button
+          type="button"
+          onClick={() => loadCampaign()}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] px-3 py-1.5 text-xs text-[var(--text)] hover:bg-[var(--surface-hover)]"
+        >
+          <RefreshCw size={14} /> Retry
+        </button>
       </div>
     );
   }

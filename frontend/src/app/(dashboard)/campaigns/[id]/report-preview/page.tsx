@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { 
   ChevronLeft, Save, Download, AlertTriangle, Sparkles, 
@@ -50,6 +50,15 @@ export default function ReportPreviewPage() {
   const [isCompiling, setIsCompiling] = useState(false);
   const [isExitModalOpen, setIsExitModalOpen] = useState(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+
+  // Interval cleanup reference to prevent leaks on unmount
+  const activeIntervalsRef = useRef<NodeJS.Timeout[]>([]);
+  useEffect(() => {
+    const intervals = activeIntervalsRef.current;
+    return () => {
+      intervals.forEach(clearInterval);
+    };
+  }, []);
 
   // Report Download Progress Modal State
   const [downloadModalOpen, setDownloadModalOpen] = useState(false);
@@ -234,6 +243,7 @@ export default function ReportPreviewPage() {
         setDownloadProgress((prev) => Math.min(95, prev + 1));
       }
     }, 1000);
+    activeIntervalsRef.current.push(timerInterval);
 
     try {
       const reportResp = await api.post<any>('/reports/', {
@@ -255,9 +265,11 @@ export default function ReportPreviewPage() {
               consecutiveErrors = 0;
               if (statusData.status === 'COMPLETED' || statusData.status === 'READY') {
                 clearInterval(interval);
+                activeIntervalsRef.current = activeIntervalsRef.current.filter((i) => i !== interval);
                 resolve(statusData.file_path || '');
               } else if (statusData.status === 'FAILED' || attempts >= maxAttempts) {
                 clearInterval(interval);
+                activeIntervalsRef.current = activeIntervalsRef.current.filter((i) => i !== interval);
                 reject(new Error('Compilation failed or timed out.'));
               }
             } catch (err) {
@@ -265,15 +277,18 @@ export default function ReportPreviewPage() {
               console.warn(`Transient polling hiccup (${consecutiveErrors}/5):`, err);
               if (consecutiveErrors >= 5) {
                 clearInterval(interval);
+                activeIntervalsRef.current = activeIntervalsRef.current.filter((i) => i !== interval);
                 reject(err);
               }
             }
           }, 1200);
+          activeIntervalsRef.current.push(interval);
         });
       };
 
       await checkStatus();
       clearInterval(timerInterval);
+      activeIntervalsRef.current = activeIntervalsRef.current.filter((i) => i !== timerInterval);
       setDownloadProgress(100);
       setDownloadStage('PDF compiled successfully! Downloading file...');
       setDownloadStatus('ready');
@@ -318,6 +333,8 @@ export default function ReportPreviewPage() {
     } catch (err: any) {
       console.error(err);
       clearInterval(timerInterval);
+      activeIntervalsRef.current.forEach(clearInterval);
+      activeIntervalsRef.current = [];
       setDownloadStatus('failed');
       setDownloadErrorMessage(err.message || 'Report compilation failed.');
       addToast(err.message || 'Report compilation failed.', 'error');
