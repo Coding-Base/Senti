@@ -1,5 +1,5 @@
 import logging
-from django.db.models import Avg, Sum
+from django.db.models import Avg, Sum, Q
 from apps.influencers.models import OrganicBenchmark, PlatformMetrics
 
 logger = logging.getLogger(__name__)
@@ -12,7 +12,12 @@ class BenchmarkEngine:
         Calculates and returns the baseline average metrics (views, likes, comments, engagement)
         for an influencer's organic posts.
         """
-        posts = OrganicBenchmark.objects.filter(influencer=influencer, platform=platform)
+        from django.db.models import Q
+        posts = OrganicBenchmark.objects.filter(
+            Q(influencer=influencer) |
+            (Q(global_influencer=influencer.global_influencer) if getattr(influencer, 'global_influencer', None) else Q()),
+            platform=platform
+        )
         count = posts.count()
 
         if count == 0:
@@ -85,7 +90,11 @@ class BenchmarkEngine:
 
         # 2. Extract organic comments from recent benchmark posts raw API response
         organic_data = []
-        platform_metrics = PlatformMetrics.objects.filter(influencer=influencer, platform=platform).first()
+        platform_metrics = PlatformMetrics.objects.filter(
+            Q(influencer=influencer) |
+            (Q(global_influencer=influencer.global_influencer) if getattr(influencer, 'global_influencer', None) else Q()),
+            platform=platform
+        ).first()
         if platform_metrics and platform_metrics.raw_api_response:
             raw_posts = platform_metrics.raw_api_response
             if isinstance(raw_posts, list):

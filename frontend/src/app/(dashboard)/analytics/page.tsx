@@ -1,17 +1,9 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { AlertTriangle, CheckCircle, Clock, Cpu, RefreshCw, XCircle } from 'lucide-react';
 import { api } from '@/lib/api';
-import { Card } from '@/components/ui/Card';
-import { 
-  Activity, 
-  Cpu, 
-  CheckCircle, 
-  XCircle, 
-  Clock, 
-  RefreshCw,
-  AlertTriangle
-} from 'lucide-react';
+import { Panel, PanelHeader, Pill, Select, buttonClass, cx, type Tone } from '@/components/ui/kit';
 
 interface JobLog {
   id: number;
@@ -49,12 +41,28 @@ interface AnalyticsData {
   active_schedules: ActiveSchedule[];
 }
 
+const PROVIDERS = [
+  { value: 'ALL', label: 'All providers' },
+  { value: 'APIFY', label: 'Apify' },
+  { value: 'SOCIALDATA', label: 'SocialData' },
+];
+const STATUSES = [
+  { value: 'ALL', label: 'All statuses' },
+  { value: 'DONE', label: 'Done' },
+  { value: 'FAIL', label: 'Failed' },
+  { value: 'RUNNING', label: 'Running' },
+];
+
+const BAR: Record<string, string> = { pos: 'bg-[var(--pos)]', warn: 'bg-[var(--warn)]', neg: 'bg-[var(--neg)]' };
+const time = (iso: string | null, fallback: string) =>
+  iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : fallback;
+
 export default function AnalyticsPage() {
   const [data, setData] = useState<AnalyticsData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [filterProvider, setFilterProvider] = useState<string>('ALL');
-  const [filterStatus, setFilterStatus] = useState<string>('ALL');
+  const [filterProvider, setFilterProvider] = useState('ALL');
+  const [filterStatus, setFilterStatus] = useState('ALL');
 
   const fetchAnalytics = async () => {
     try {
@@ -70,269 +78,158 @@ export default function AnalyticsPage() {
     }
   };
 
-  useEffect(() => {
-    fetchAnalytics();
-  }, []);
+  useEffect(() => { fetchAnalytics(); }, []);
 
   if (isLoading && !data) {
     return (
-      <div className="flex items-center justify-center py-20 text-brand-muted gap-2">
-        <RefreshCw className="animate-spin text-brand-primary" size={18} />
-        <span>Loading system performance metrics...</span>
+      <div className="flex items-center justify-center gap-2 py-20 text-sm text-[var(--muted)]">
+        <RefreshCw className="animate-spin text-[var(--accent)]" size={18} />
+        <span>Loading system metrics…</span>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="p-8 text-center bg-brand-card border border-brand-border rounded-2xl max-w-xl mx-auto space-y-4">
-        <AlertTriangle className="mx-auto text-sentiment-neg" size={32} />
-        <h3 className="font-bold text-brand-text">Failed to Synchronize Metrics</h3>
-        <p className="text-sm text-brand-muted">{error}</p>
-        <button 
-          onClick={fetchAnalytics}
-          className="px-4 py-2 bg-brand-primary text-black font-bold rounded-lg text-xs hover:bg-opacity-95 transition-all inline-flex items-center gap-1.5"
-        >
-          <RefreshCw size={13} /> Try Again
+      <Panel className="mx-auto max-w-xl space-y-4 p-8 text-center">
+        <AlertTriangle className="mx-auto text-[var(--neg)]" size={32} />
+        <h3 className="font-medium">Could not load metrics</h3>
+        <p className="text-sm text-[var(--muted)]">{error}</p>
+        <button type="button" onClick={fetchAnalytics} className={buttonClass({ variant: 'primary', size: 'sm' })}>
+          <RefreshCw size={13} /> Try again
         </button>
-      </div>
+      </Panel>
     );
   }
 
   if (!data) return null;
 
-  // Filter logs
-  const filteredJobs = data.jobs_logs.filter(job => {
+  const filteredJobs = data.jobs_logs.filter((job) => {
     if (filterProvider !== 'ALL' && job.provider !== filterProvider) return false;
     if (filterStatus !== 'ALL' && job.status !== filterStatus) return false;
     return true;
   });
 
-  return (
-    <div className="space-y-8">
-      {/* Header */}
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-2xl font-bold text-brand-text flex items-center gap-2">
-            <Activity className="text-brand-primary" /> System Performance & Budgets
-          </h1>
-          <p className="text-sm text-brand-muted mt-1">
-            Real-time tracking of scraping tasks, next schedules, and credit spend efficiency.
-          </p>
-        </div>
-        <button
-          onClick={fetchAnalytics}
-          disabled={isLoading}
-          className="p-2.5 bg-brand-card hover:bg-brand-border border border-brand-border rounded-xl text-brand-text transition-all hover:scale-105"
-          title="Refresh Data"
-        >
-          <RefreshCw size={16} className={isLoading ? 'animate-spin text-brand-primary' : ''} />
-        </button>
-      </div>
+  const budgetTone: Tone = data.budget_pct > 80 ? 'neg' : data.budget_pct > 50 ? 'warn' : 'pos';
 
-      {/* Top Credit & Stats Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-        {/* Credit Consumption Tracker */}
-        <Card className="lg:col-span-2 space-y-4">
-          <div className="flex justify-between items-start">
+  return (
+    <div className="mx-auto max-w-[1240px] space-y-6 pb-16">
+      {/* Header */}
+      <header className="flex items-end justify-between gap-4">
+        <div>
+          <h1 className="text-[28px] font-medium leading-[34px] tracking-[-0.02em]">System analytics</h1>
+          <p className="mt-1 text-sm text-[var(--muted)]">Data sync tasks, upcoming schedules and credit spend.</p>
+        </div>
+        <button type="button" onClick={fetchAnalytics} disabled={isLoading} title="Refresh data" aria-label="Refresh data" className={cx(buttonClass(), 'w-10 px-0')}>
+          <RefreshCw size={16} className={cx(isLoading && 'animate-spin text-[var(--accent)]')} />
+        </button>
+      </header>
+
+      {/* Budget and stats */}
+      <div className="grid gap-3.5 lg:grid-cols-4">
+        <Panel className="space-y-4 lg:col-span-2">
+          <div className="flex items-start justify-between gap-3">
             <div>
-              <h3 className="text-sm font-semibold text-brand-muted uppercase tracking-wider">
-                API Budget Consumption (Last 24h)
-              </h3>
-              <p className="text-3xl font-black text-brand-text mt-2">
-                ${data.budget_used_24h.toFixed(4)} <span className="text-base font-medium text-brand-muted">/ ${data.budget_cap.toFixed(2)}</span>
+              <p className="text-sm text-[var(--muted)]">API budget used (last 24h)</p>
+              <p className="mt-2 text-4xl font-medium tracking-[-0.03em] tabular-nums">
+                ${data.budget_used_24h.toFixed(4)}{' '}
+                <span className="text-base font-normal text-[var(--muted)]">/ ${data.budget_cap.toFixed(2)}</span>
               </p>
             </div>
-            <div className={`px-3 py-1 rounded-md text-xs font-bold uppercase ${
-              data.budget_pct > 80 ? 'bg-sentiment-neg/20 text-sentiment-neg' : 
-              data.budget_pct > 50 ? 'bg-yellow-500/20 text-yellow-500' : 'bg-brand-primary/20 text-brand-primary'
-            }`}>
-              {data.budget_pct}% Cap Used
-            </div>
+            <Pill tone={budgetTone}>{data.budget_pct}% of cap</Pill>
           </div>
-          
-          {/* Progress bar */}
-          <div className="w-full bg-brand-bg rounded-full h-3.5 border border-brand-border overflow-hidden p-0.5">
-            <div 
-              style={{ width: `${Math.min(data.budget_pct, 100)}%` }}
-              className={`h-full rounded-full transition-all duration-500 ${
-                data.budget_pct > 80 ? 'bg-sentiment-neg' : 
-                data.budget_pct > 50 ? 'bg-yellow-500' : 'bg-brand-primary'
-              }`}
-            />
+          <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--surface-hover)]" role="progressbar" aria-valuenow={Math.min(data.budget_pct, 100)} aria-valuemin={0} aria-valuemax={100}>
+            <div style={{ width: `${Math.min(data.budget_pct, 100)}%` }} className={cx('h-full rounded-full transition-all duration-500', BAR[budgetTone])} />
           </div>
-          <p className="text-xs text-brand-muted mt-2">
-            Daily Budget Cap protects against run-away Celery retries or scraper loops.
-          </p>
-        </Card>
+          <p className="text-[13px] text-[var(--muted)]">The daily cap protects against runaway Celery retries or polling loops.</p>
+        </Panel>
 
-        {/* Total Monitoring Posts */}
-        <Card className="space-y-3">
-          <div className="text-sm uppercase tracking-wider text-brand-muted font-semibold flex items-center gap-2">
-            <Cpu size={16} className="text-brand-primary" /> Active Post Pollers
-          </div>
-          <div className="text-4xl font-black text-brand-text pt-2">
-            {data.overall_stats.total_monitoring_posts}
-          </div>
-          <p className="text-xs text-brand-muted">
-            Posts currently scheduled for decaying sentiment checks.
-          </p>
-        </Card>
+        <Panel>
+          <div className="flex items-center gap-2 text-sm text-[var(--muted)]"><Cpu size={16} /> Active post pollers</div>
+          <div className="mt-3.5 text-4xl font-medium tracking-[-0.03em] tabular-nums">{data.overall_stats.total_monitoring_posts}</div>
+          <p className="mt-1.5 text-[13px] text-[var(--muted)]">Posts scheduled for decaying sentiment checks.</p>
+        </Panel>
 
-        {/* Scraper Jobs Stats */}
-        <Card className="space-y-4">
-          <h3 className="text-sm uppercase tracking-wider text-brand-muted font-semibold">
-            Scraper Run Success Ratio
-          </h3>
-          <div className="grid grid-cols-2 gap-3 pt-2">
-            <div className="p-3 bg-brand-bg rounded-xl border border-brand-border flex flex-col justify-center gap-1">
-              <div className="flex items-center gap-2 text-brand-muted uppercase font-bold text-xs">
-                <CheckCircle className="text-brand-primary" size={16} /> Success
-              </div>
-              <div className="text-2xl font-bold text-brand-text">{data.overall_stats.total_completed_jobs}</div>
+        <Panel>
+          <p className="text-sm text-[var(--muted)]">Sync runs</p>
+          <div className="mt-3.5 grid grid-cols-2 gap-3">
+            <div>
+              <div className="flex items-center gap-1.5 text-[13px] text-[var(--muted)]"><CheckCircle size={14} className="text-[var(--pos)]" /> Success</div>
+              <div className="mt-1 text-3xl font-medium tabular-nums">{data.overall_stats.total_completed_jobs}</div>
             </div>
-            <div className="p-3 bg-brand-bg rounded-xl border border-brand-border flex flex-col justify-center gap-1">
-              <div className="flex items-center gap-2 text-brand-muted uppercase font-bold text-xs">
-                <XCircle className="text-sentiment-neg" size={16} /> Failed
-              </div>
-              <div className="text-2xl font-bold text-brand-text">{data.overall_stats.total_failed_jobs}</div>
+            <div>
+              <div className="flex items-center gap-1.5 text-[13px] text-[var(--muted)]"><XCircle size={14} className="text-[var(--neg)]" /> Failed</div>
+              <div className="mt-1 text-3xl font-medium tabular-nums">{data.overall_stats.total_failed_jobs}</div>
             </div>
           </div>
-        </Card>
+        </Panel>
       </div>
 
-      {/* Main Grid: Active Schedules vs Scraper Logs */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        
-        {/* Active Schedules (1/3 width) */}
-        <Card className="lg:col-span-1 space-y-4 flex flex-col max-h-[600px]">
-          <div>
-            <h3 className="text-base font-bold text-brand-text uppercase tracking-wider flex items-center gap-2">
-              <Clock size={18} className="text-brand-primary" /> Active Schedules
-            </h3>
-            <p className="text-xs text-brand-muted mt-1">
-              Monitored posts next automated scraper query schedules.
-            </p>
-          </div>
-
-          <div className="flex-1 overflow-y-auto space-y-3 pr-1 divide-y divide-brand-border/40">
+      {/* Schedules + logs */}
+      <div className="grid gap-3.5 lg:grid-cols-3">
+        <Panel className="flex max-h-[600px] flex-col lg:col-span-1">
+          <PanelHeader title="Active schedules" subtitle="Next automated polling queries" />
+          <div className="-mr-1 flex-1 divide-y divide-[var(--line)] overflow-y-auto pr-1">
             {data.active_schedules.length === 0 ? (
-              <div className="text-sm text-brand-muted text-center py-10">
-                No posts are currently being monitored.
-              </div>
+              <p className="py-10 text-center text-sm text-[var(--muted)]">No posts are being monitored.</p>
             ) : (
-              data.active_schedules.map((sched, idx) => (
-                <div key={sched.id} className={`pt-4 ${idx === 0 ? 'pt-0' : ''} space-y-2`}>
-                  <div className="flex justify-between items-center text-sm font-bold text-brand-text">
-                    <span className="truncate max-w-[200px]">{sched.creator}</span>
-                    <span className="bg-brand-border px-2 py-1 rounded text-xs">
-                      {sched.platform}
-                    </span>
+              data.active_schedules.map((s, i) => (
+                <div key={s.id} className={cx('space-y-1.5 py-3.5', i === 0 && 'pt-0')}>
+                  <div className="flex items-center justify-between gap-2 text-sm font-medium">
+                    <span className="truncate">{s.creator}</span>
+                    <Pill>{s.platform}</Pill>
                   </div>
-                  <a 
-                    href={sched.post_url}
-                    target="_blank" 
-                    rel="noreferrer"
-                    className="text-xs text-brand-primary hover:underline truncate block"
-                  >
-                    {sched.post_url}
-                  </a>
-                  <div className="flex justify-between text-xs text-brand-muted pt-1">
-                    <span>
-                      Last: {sched.last_fetched_at ? new Date(sched.last_fetched_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : 'Never'}
-                    </span>
-                    <span className="text-brand-text font-semibold flex items-center gap-1.5">
-                      <Clock size={12} /> Next: {sched.next_poll_at ? new Date(sched.next_poll_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : 'Pending'}
-                    </span>
+                  <a href={s.post_url} target="_blank" rel="noreferrer" className="block truncate text-xs text-[var(--accent-text)] hover:underline">{s.post_url}</a>
+                  <div className="flex justify-between text-xs text-[var(--muted)]">
+                    <span>Last: {time(s.last_fetched_at, 'Never')}</span>
+                    <span className="flex items-center gap-1.5 font-medium text-[var(--text)]"><Clock size={12} /> Next: {time(s.next_poll_at, 'Pending')}</span>
                   </div>
                 </div>
               ))
             )}
           </div>
-        </Card>
+        </Panel>
 
-        {/* Scraper Logs List (2/3 width) */}
-        <Card className="lg:col-span-2 space-y-4 flex flex-col max-h-[600px]">
-          <div className="flex flex-wrap justify-between items-center gap-4">
-            <div>
-              <h3 className="text-sm font-bold text-brand-text uppercase tracking-wider text-brand-muted">
-                Scraper Run Logs
-              </h3>
-              <p className="text-[11px] text-brand-muted mt-0.5">
-                Audit trail of recent API scraper requests.
-              </p>
-            </div>
-            
-            {/* Filters */}
-            <div className="flex items-center gap-3">
-              <select
-                value={filterProvider}
-                onChange={(e) => setFilterProvider(e.target.value)}
-                className="bg-brand-bg border border-brand-border rounded-lg text-xxs px-2 py-1 text-brand-text font-bold"
-              >
-                <option value="ALL">All Providers</option>
-                <option value="APIFY">Apify</option>
-                <option value="SOCIALDATA">SocialData</option>
-              </select>
-              <select
-                value={filterStatus}
-                onChange={(e) => setFilterStatus(e.target.value)}
-                className="bg-brand-bg border border-brand-border rounded-lg text-xxs px-2 py-1 text-brand-text font-bold"
-              >
-                <option value="ALL">All Status</option>
-                <option value="DONE">Done</option>
-                <option value="FAIL">Failed</option>
-                <option value="RUNNING">Running</option>
-              </select>
-            </div>
-          </div>
-
-          {/* Logs table */}
-          <div className="flex-1 overflow-auto border border-brand-border/40 rounded-xl">
-            <table className="w-full text-left border-collapse text-xs">
+        <Panel className="flex max-h-[600px] flex-col lg:col-span-2">
+          <PanelHeader
+            title="Sync run logs"
+            subtitle="Recent API fetch requests"
+            action={
+              <div className="flex items-center gap-2">
+                <Select value={filterProvider} onChange={setFilterProvider} options={PROVIDERS} size="sm" align="right" />
+                <Select value={filterStatus} onChange={setFilterStatus} options={STATUSES} size="sm" align="right" />
+              </div>
+            }
+          />
+          <div className="flex-1 overflow-auto rounded-xl border border-[var(--line)]">
+            <table className="w-full border-collapse text-left text-[13px]">
               <thead>
-                <tr className="bg-brand-bg/50 border-b border-brand-border text-brand-muted font-bold">
-                  <th className="py-2.5 px-3">Time</th>
-                  <th className="py-2.5 px-3">Target</th>
-                  <th className="py-2.5 px-3">Provider</th>
-                  <th className="py-2.5 px-3 text-right">Cost</th>
-                  <th className="py-2.5 px-3 text-center">Status</th>
+                <tr className="bg-[var(--surface-hover)] text-[var(--muted)]">
+                  <th className="px-3 py-2.5 font-normal">Time</th>
+                  <th className="px-3 py-2.5 font-normal">Target</th>
+                  <th className="px-3 py-2.5 font-normal">Provider</th>
+                  <th className="px-3 py-2.5 text-right font-normal">Cost</th>
+                  <th className="px-3 py-2.5 text-center font-normal">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-brand-border/20">
+              <tbody>
                 {filteredJobs.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="py-8 text-center text-brand-muted">
-                      No matching scraper jobs logs found.
-                    </td>
-                  </tr>
+                  <tr><td colSpan={5} className="py-8 text-center text-[var(--muted)]">No matching sync logs.</td></tr>
                 ) : (
                   filteredJobs.map((job) => (
-                    <tr key={job.id} className="hover:bg-white/[0.01] transition-colors">
-                      <td className="py-2.5 px-3 text-brand-muted text-xxs whitespace-nowrap">
-                        {new Date(job.created_at).toLocaleString([], {month: 'short', day: 'numeric', hour: '2-digit', minute:'2-digit'})}
+                    <tr key={job.id} className="border-t border-[var(--line)] transition-colors hover:bg-[var(--surface-hover)]">
+                      <td className="whitespace-nowrap px-3 py-2.5 text-[var(--muted)]">
+                        {new Date(job.created_at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
                       </td>
-                      <td className="py-2.5 px-3 font-semibold text-brand-text max-w-[160px] truncate" title={job.entity_name}>
-                        {job.entity_name}
-                      </td>
-                      <td className="py-2.5 px-3 text-brand-muted text-xxs">
-                        {job.provider}
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-mono text-brand-muted text-xxs">
-                        ${job.cost_credits.toFixed(4)}
-                      </td>
-                      <td className="py-2.5 px-3 text-center">
-                        <span className={`inline-flex px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider ${
-                          job.status === 'DONE' ? 'bg-brand-primary/10 text-brand-primary' :
-                          job.status === 'FAIL' ? 'bg-sentiment-neg/10 text-sentiment-neg' :
-                          'bg-brand-border/20 text-brand-muted animate-pulse'
-                        }`}>
-                          {job.status}
-                        </span>
+                      <td className="max-w-[160px] truncate px-3 py-2.5 font-medium" title={job.entity_name}>{job.entity_name}</td>
+                      <td className="px-3 py-2.5 text-[var(--muted)]">{job.provider}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums text-[var(--muted)]">${job.cost_credits.toFixed(4)}</td>
+                      <td className="px-3 py-2.5 text-center">
+                        <Pill tone={job.status === 'DONE' ? 'pos' : job.status === 'FAIL' ? 'neg' : 'muted'} className={cx(job.status !== 'DONE' && job.status !== 'FAIL' && 'animate-pulse')}>
+                          {job.status === 'DONE' ? 'Done' : job.status === 'FAIL' ? 'Failed' : job.status === 'RUNNING' ? 'Running' : job.status}
+                        </Pill>
                         {job.error_message && (
-                          <div className="text-[9px] text-sentiment-neg text-left mt-0.5 truncate max-w-[120px] mx-auto" title={job.error_message}>
-                            {job.error_message}
-                          </div>
+                          <div className="mx-auto mt-1 max-w-[140px] truncate text-left text-[11px] text-[var(--neg)]" title={job.error_message}>{job.error_message}</div>
                         )}
                       </td>
                     </tr>
@@ -341,8 +238,7 @@ export default function AnalyticsPage() {
               </tbody>
             </table>
           </div>
-        </Card>
-
+        </Panel>
       </div>
     </div>
   );

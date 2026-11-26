@@ -1,0 +1,123 @@
+'use client';
+
+import React from 'react';
+import Link from 'next/link';
+import { Calendar, ChevronLeft, Copy, Download, Eye, Pause, Play, Plus, MoreHorizontal, CheckCircle2 } from 'lucide-react';
+import { Button } from '@/components/ui/Button';
+import { Dropdown, MenuItem, Panel, StatusPill } from '@/components/ui/kit';
+import type { CampaignCtx } from './shared';
+
+export function CampaignHeader({ c }: { c: CampaignCtx }) {
+  const {
+    campaign, currencySymbol, router, addToast, isTogglingStatus, isApproving, isCompilingReport,
+    handleToggleCampaignStatus, handleApproveProposal, handleDownloadPDF, setIsModalOpen,
+  } = c;
+  const isProposal = campaign.status === 'PROPOSAL';
+  const isActive = campaign.status === 'ACTIVE';
+
+  return (
+    <header className="space-y-4">
+      <Link href="/campaigns" className="inline-flex items-center gap-1 text-sm text-[var(--muted)] transition-colors hover:text-[var(--text)]">
+        <ChevronLeft size={16} /> Campaigns
+      </Link>
+
+      <Panel className="flex flex-wrap items-center justify-between gap-5">
+        <div className="min-w-0 space-y-2">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="truncate text-[28px] font-medium leading-[34px] tracking-[-0.02em]">{campaign.name}</h1>
+            <StatusPill status={campaign.status} />
+          </div>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-[var(--muted)]">
+            <span className="flex items-center gap-1.5">
+              <Calendar size={14} />
+              {campaign.start_date && campaign.end_date ? `${campaign.start_date} to ${campaign.end_date}` : 'Rolling execution'}
+            </span>
+            <span>Budget <b className="font-medium text-[var(--text)]">{currencySymbol}{Number(campaign.budget).toLocaleString()}</b></span>
+            <span>Brand <b className="font-medium text-[var(--text)]">{campaign.brand_name || 'Internal workspace'}</b></span>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          {isActive && (
+            <Button variant="secondary" onClick={handleToggleCampaignStatus} disabled={isTogglingStatus} title="Pause automatic monitoring for this campaign">
+              <Pause size={14} className="fill-current" /> {isTogglingStatus ? 'Pausing…' : 'Pause'}
+            </Button>
+          )}
+          {!isActive && !isProposal && (
+            <Button variant="secondary" onClick={handleToggleCampaignStatus} disabled={isTogglingStatus} title="Resume automatic deliverable polling">
+              <Play size={14} className="fill-current" /> {isTogglingStatus ? 'Resuming…' : 'Resume'}
+            </Button>
+          )}
+
+          {/* Secondary Action: Preview Report (outside in execution mode) */}
+          {!isProposal && (
+            <Button
+              variant="secondary"
+              onClick={() => router.push(`/campaigns/${campaign.id}/report-preview`)}
+              title="Preview executive report presentation"
+            >
+              <Eye size={15} className="text-amber-500" /> Preview report
+            </Button>
+          )}
+
+          {isProposal ? (
+            <Button onClick={handleApproveProposal} isLoading={isApproving}>
+              <CheckCircle2 size={16} /> Approve and launch
+            </Button>
+          ) : (
+            <Button onClick={() => setIsModalOpen(true)}>
+              <Plus size={16} strokeWidth={2} /> Add post link
+            </Button>
+          )}
+
+          <Dropdown
+            align="right"
+            menuClassName="w-64"
+            trigger={({ open, toggle }) => (
+              <button
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={open}
+                aria-label="More actions"
+                onClick={toggle}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
+              >
+                <MoreHorizontal size={17} />
+              </button>
+            )}
+          >
+            {(close) => (
+              <>
+                {isProposal ? (
+                  <MenuItem 
+                    icon={<Download size={16} className="text-amber-500" />} 
+                    onClick={() => { if (!isCompilingReport) { close(); handleDownloadPDF('CAMPAIGN_PROPOSAL'); } }}
+                  >
+                    {isCompilingReport ? 'Compiling Proposal PDF…' : 'Download Proposal Report (PDF)'}
+                  </MenuItem>
+                ) : (
+                  <MenuItem 
+                    icon={<Download size={16} className="text-amber-500" />} 
+                    onClick={() => { if (!isCompilingReport) { close(); handleDownloadPDF('CAMPAIGN_PERFORMANCE'); } }}
+                  >
+                    {isCompilingReport ? 'Compiling Executive PDF…' : 'Download Executive Report (PDF)'}
+                  </MenuItem>
+                )}
+
+                {isProposal && (
+                  <MenuItem icon={<Plus size={16} />} onClick={() => { close(); setIsModalOpen(true); }}>Add post link</MenuItem>
+                )}
+                <MenuItem
+                  icon={<Copy size={16} />}
+                  onClick={() => { navigator.clipboard.writeText(window.location.href); addToast('Campaign URL copied to clipboard!', 'success'); close(); }}
+                >
+                  Copy campaign link
+                </MenuItem>
+              </>
+            )}
+          </Dropdown>
+        </div>
+      </Panel>
+    </header>
+  );
+}

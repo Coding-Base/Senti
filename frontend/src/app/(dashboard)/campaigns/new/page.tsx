@@ -3,13 +3,15 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight, Check, Sparkles, User, BarChart3, ShieldAlert, Zap } from 'lucide-react';
-import { Card } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
+import { ChevronLeft, ChevronRight, Check, Sparkles, User, BarChart3, ShieldAlert, Zap, Plus } from 'lucide-react';
+import { Panel, PanelHeader, Pill, buttonClass, cx, scoreTier } from '@/components/ui/kit';
 import { useAuthStore } from '@/stores/authStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { api } from '@/lib/api';
 import { Influencer, Brand } from '@/lib/types';
+
+const INPUT = 'h-10 w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] outline-none transition-colors placeholder:text-[var(--muted)] focus:border-[var(--accent)]';
+const LABEL = 'mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[var(--muted)]';
 
 export default function CreateCampaignWizard() {
   const router = useRouter();
@@ -67,10 +69,9 @@ export default function CreateCampaignWizard() {
           params: { workspace_id: activeWorkspace.id }
         });
         setRoster(data);
-        // Initialize default suggested fee inputs
         const initialFees: { [key: number]: string } = {};
         data.forEach(inf => {
-          initialFees[inf.id] = '50000'; // Default benchmark fee projection in Naira
+          initialFees[inf.id] = '50000';
         });
         setTempFeeInputs(initialFees);
       } catch (err) {
@@ -135,7 +136,6 @@ export default function CreateCampaignWizard() {
     };
   }, [selectedCreators, budget]);
 
-  // Helper to extract aggregated metrics from an Influencer record
   const getCreatorMetrics = (inf: Influencer) => {
     let reach = 0;
     let views = 0;
@@ -268,114 +268,100 @@ export default function CreateCampaignWizard() {
     }
   };
 
-  const getBadgeColor = (label?: string) => {
-    switch(label) {
-      case 'ELITE': return 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30';
-      case 'STRONG': return 'bg-blue-500/20 text-blue-400 border-blue-500/30';
-      case 'AVERAGE': return 'bg-amber-500/20 text-amber-400 border-amber-500/30';
-      default: return 'bg-rose-500/20 text-rose-400 border-rose-500/30';
-    }
-  };
-
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-12">
+    <div className="mx-auto max-w-7xl space-y-6 pb-16">
       {/* Header & Breadcrumbs */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-brand-border pb-4">
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-[var(--line)] pb-4">
         <div>
           <Link 
             href="/campaigns" 
-            className="text-xs font-bold text-brand-muted hover:text-brand-text inline-flex items-center gap-1 mb-2 transition-colors"
+            className="text-xs font-medium text-[var(--muted)] hover:text-[var(--text)] inline-flex items-center gap-1 mb-2 transition-colors"
           >
-            <ChevronLeft size={16} /> Exit to Campaigns
+            <ChevronLeft size={15} /> Exit to Campaigns
           </Link>
           <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-extrabold text-brand-text tracking-tight">Campaign Planning Studio</h1>
-            <span className="bg-brand-primary/20 text-brand-primary border border-brand-primary/40 text-xxs font-extrabold uppercase px-2.5 py-0.5 rounded-full flex items-center gap-1">
-              <Sparkles size={11} className="animate-pulse" /> Stage 1: Predictive Proposal
-            </span>
+            <h1 className="text-2xl font-bold tracking-tight text-[var(--text)]">Campaign Planning Studio</h1>
+            <Pill tone="accent">
+              <Sparkles size={12} className="animate-pulse" /> Stage 1: Proposal
+            </Pill>
           </div>
         </div>
 
         {/* Wizard Steps Indicator Bar */}
-        <div className="flex items-center bg-brand-bg border border-brand-border p-1.5 rounded-xl shadow-sm">
+        <div className="inline-flex rounded-xl bg-[var(--surface-hover)] p-1 border border-[var(--line)]">
           <button 
             type="button" 
             onClick={() => step > 1 && setStep(1)}
-            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-              step === 1 ? 'bg-brand-primary text-white shadow-md' : 'text-brand-muted hover:text-brand-text'
-            }`}
+            className={cx(
+              'flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors',
+              step === 1 ? 'bg-[var(--surface)] text-[var(--text)] shadow-sm' : 'text-[var(--muted)] hover:text-[var(--text)]'
+            )}
           >
-            <span className="w-5 h-5 rounded-full bg-black/20 flex items-center justify-center text-xxs">1</span>
+            <span className="w-4 h-4 rounded-full bg-[var(--accent)] text-[var(--on-accent)] flex items-center justify-center text-[10px] font-bold">1</span>
             Requirements
           </button>
-          <ChevronRight size={14} className="text-brand-muted mx-1" />
+          <div className="flex items-center px-1 text-[var(--muted)]"><ChevronRight size={13} /></div>
           <button 
             type="button" 
             onClick={() => step > 2 && setStep(2)}
             disabled={step < 2}
-            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-              step === 2 ? 'bg-brand-primary text-white shadow-md' : 'text-brand-muted disabled:opacity-40'
-            }`}
+            className={cx(
+              'flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors',
+              step === 2 ? 'bg-[var(--surface)] text-[var(--text)] shadow-sm' : 'text-[var(--muted)] disabled:opacity-40'
+            )}
           >
-            <span className="w-5 h-5 rounded-full bg-black/20 flex items-center justify-center text-xxs">2</span>
+            <span className="w-4 h-4 rounded-full bg-[var(--surface-hover)] text-[var(--text)] border border-[var(--line)] flex items-center justify-center text-[10px] font-bold">2</span>
             Creator Lineup
           </button>
-          <ChevronRight size={14} className="text-brand-muted mx-1" />
+          <div className="flex items-center px-1 text-[var(--muted)]"><ChevronRight size={13} /></div>
           <button 
             type="button" 
             disabled={step < 3}
-            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-              step === 3 ? 'bg-brand-primary text-white shadow-md' : 'text-brand-muted disabled:opacity-40'
-            }`}
+            className={cx(
+              'flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors',
+              step === 3 ? 'bg-[var(--surface)] text-[var(--text)] shadow-sm' : 'text-[var(--muted)] disabled:opacity-40'
+            )}
           >
-            <span className="w-5 h-5 rounded-full bg-black/20 flex items-center justify-center text-xxs">3</span>
+            <span className="w-4 h-4 rounded-full bg-[var(--surface-hover)] text-[var(--text)] border border-[var(--line)] flex items-center justify-center text-[10px] font-bold">3</span>
             Proposal Review
           </button>
         </div>
       </div>
 
       {errorMsg && (
-        <div className="bg-sentiment-neg/10 border border-sentiment-neg/40 text-sentiment-neg text-xs font-bold px-4 py-3 rounded-xl flex items-center gap-2 shadow-sm">
+        <div className="bg-[var(--neg-soft)] text-[var(--neg)] text-xs font-medium px-4 py-3 rounded-xl flex items-center gap-2 border border-[color-mix(in_srgb,var(--neg)_30%,transparent)]">
           <ShieldAlert size={16} /> {errorMsg}
         </div>
       )}
 
       {/* Grid Content */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
-        
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         {/* LEFT TWO COLUMNS: Active Wizard Step */}
         <div className="lg:col-span-2 space-y-6">
-          
           {/* STEP 1: CAMPAIGN FUNDAMENTALS */}
           {step === 1 && (
-            <Card className="p-6 space-y-6 border-brand-border/80 bg-brand-card shadow-lg animate-fade-in">
-              <div className="border-b border-brand-border pb-4">
-                <h3 className="text-lg font-bold text-brand-text">Campaign Fundamentals</h3>
-                <p className="text-xs text-brand-muted mt-1">
-                  Define the core objectives, target timelines, and financial constraints for your campaign proposal.
-                </p>
-              </div>
+            <Panel className="space-y-6">
+              <PanelHeader
+                title="Campaign Fundamentals"
+                subtitle="Define the core objectives, target timelines, and financial constraints for your campaign proposal."
+              />
 
-              <div className="space-y-5">
+              <div className="space-y-4 pt-1">
                 <div>
-                  <label className="text-xs font-extrabold text-brand-text uppercase block mb-1.5">
-                    Campaign Title *
-                  </label>
+                  <label className={LABEL}>Campaign Title *</label>
                   <input
                     type="text"
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="e.g. Q3 Premium Lifestyle & Taste Campaign"
-                    className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-xl px-4 py-2.5 focus:outline-none focus:border-brand-primary transition-colors"
+                    className={INPUT}
                   />
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
                   <div>
-                    <label className="text-xs font-extrabold text-brand-text uppercase block mb-1.5">
-                      Brand / Client *
-                    </label>
+                    <label className={LABEL}>Brand / Client *</label>
                     <select
                       required
                       value={selectedBrandOption}
@@ -385,24 +371,22 @@ export default function CreateCampaignWizard() {
                         if (val !== '__NEW__') setBrandName(val);
                         else setBrandName('');
                       }}
-                      className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-xl px-4 py-2.5 focus:outline-none focus:border-brand-primary transition-colors"
+                      className={INPUT}
                     >
-                      <option value="">Select client portfolio...</option>
+                      <option value="">Select client...</option>
                       {brands.map(b => (
                         <option key={b.id} value={b.name}>{b.name}</option>
                       ))}
-                      <option value="__NEW__" className="font-bold text-brand-primary">+ Create New Client Profile...</option>
+                      <option value="__NEW__">+ Create New Client Profile...</option>
                     </select>
                   </div>
 
                   <div>
-                    <label className="text-xs font-extrabold text-brand-text uppercase block mb-1.5">
-                      Currency *
-                    </label>
+                    <label className={LABEL}>Currency *</label>
                     <select
                       value={currency}
                       onChange={(e) => setCurrency(e.target.value)}
-                      className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-xl px-4 py-2.5 focus:outline-none focus:border-brand-primary transition-colors"
+                      className={INPUT}
                     >
                       <option value="NGN">Nigerian Naira (₦)</option>
                       <option value="USD">US Dollar ($)</option>
@@ -413,115 +397,107 @@ export default function CreateCampaignWizard() {
                   </div>
 
                   <div>
-                    <label className="text-xs font-extrabold text-brand-text uppercase block mb-1.5">
-                      Target Budget *
-                    </label>
+                    <label className={LABEL}>Target Budget *</label>
                     <div className="relative">
-                      <span className="absolute left-3 top-2.5 text-brand-muted font-bold">{currencySymbol}</span>
+                      <span className="absolute left-3 top-2.5 text-[var(--muted)] font-medium text-sm">{currencySymbol}</span>
                       <input
                         type="number"
                         required
                         value={budget}
                         onChange={(e) => setBudget(e.target.value)}
                         placeholder={currency === 'NGN' ? '1000000' : '10000'}
-                        className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-xl pl-8 pr-4 py-2.5 focus:outline-none focus:border-brand-primary transition-colors font-mono"
+                        className={cx(INPUT, 'pl-8 font-mono')}
                       />
                     </div>
                   </div>
                 </div>
 
                 {selectedBrandOption === '__NEW__' && (
-                  <div className="animate-fade-in p-4 rounded-xl bg-brand-primary/5 border border-brand-primary/20 space-y-2">
-                    <label className="text-xs font-extrabold text-brand-primary uppercase block">
-                      New Client Name
-                    </label>
+                  <div className="p-3.5 rounded-xl bg-[var(--surface-hover)] border border-[var(--line)] space-y-1.5">
+                    <label className={LABEL}>New Client Name</label>
                     <input
                       type="text"
                       required
                       value={brandName}
                       onChange={(e) => setBrandName(e.target.value)}
                       placeholder="e.g. Unilever Nigeria, Coca-Cola Africa, etc."
-                      className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-xl px-4 py-2 focus:outline-none focus:border-brand-primary"
+                      className={INPUT}
                     />
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                   <div>
-                    <label className="text-xs font-extrabold text-brand-text uppercase block mb-1.5">
-                      Start Date <span className="text-brand-muted lowercase font-normal">(Optional)</span>
-                    </label>
+                    <label className={LABEL}>Start Date <span className="text-[var(--muted)] normal-case font-normal">(Optional)</span></label>
                     <input
                       type="date"
                       value={startDate}
                       onChange={(e) => setStartDate(e.target.value)}
-                      className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-xl px-4 py-2.5 focus:outline-none focus:border-brand-primary transition-colors"
+                      className={INPUT}
                     />
                   </div>
 
                   <div>
-                    <label className="text-xs font-extrabold text-brand-text uppercase block mb-1.5">
-                      End Date <span className="text-brand-muted lowercase font-normal">(Optional)</span>
-                    </label>
+                    <label className={LABEL}>End Date <span className="text-[var(--muted)] normal-case font-normal">(Optional)</span></label>
                     <input
                       type="date"
                       value={endDate}
                       onChange={(e) => setEndDate(e.target.value)}
-                      className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-xl px-4 py-2.5 focus:outline-none focus:border-brand-primary transition-colors"
+                      className={INPUT}
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="text-xs font-extrabold text-brand-text uppercase block mb-1.5">
-                    Strategic Campaign Goal & Deliverables
-                  </label>
+                  <label className={LABEL}>Strategic Campaign Goal & Deliverables</label>
                   <textarea
                     value={goal}
                     onChange={(e) => setGoal(e.target.value)}
                     placeholder="Describe specific campaign targets, hashtag requirements, expected resonance efficiency (RE), and content formats..."
                     rows={4}
-                    className="w-full bg-brand-bg border border-brand-border text-brand-text text-sm rounded-xl px-4 py-2.5 focus:outline-none focus:border-brand-primary resize-none transition-colors"
+                    className="w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3 text-sm text-[var(--text)] outline-none transition-colors placeholder:text-[var(--muted)] focus:border-[var(--accent)] resize-none"
                   />
                 </div>
               </div>
 
-              <div className="pt-4 border-t border-brand-border flex justify-end">
-                <Button
+              <div className="pt-4 border-t border-[var(--line)] flex justify-end">
+                <button
                   type="button"
                   onClick={handleNext}
-                  className="px-6 py-2.5 text-sm font-bold flex items-center gap-2"
+                  className={buttonClass({ variant: 'primary', size: 'md' })}
                 >
-                  Continue to Creator Lineup <ChevronRight size={16} />
-                </Button>
+                  Continue to Creator Lineup <ChevronRight size={15} />
+                </button>
               </div>
-            </Card>
+            </Panel>
           )}
 
           {/* STEP 2: CREATOR ROSTER SELECTION */}
           {step === 2 && (
-            <Card className="p-6 space-y-6 border-brand-border/80 bg-brand-card shadow-lg animate-fade-in">
-              <div className="border-b border-brand-border pb-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+            <Panel className="space-y-6">
+              <div className="border-b border-[var(--line)] pb-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
                 <div>
-                  <h3 className="text-lg font-bold text-brand-text">Creator Lineup Selection</h3>
-                  <p className="text-xs text-brand-muted mt-1">
+                  <h3 className="text-base font-semibold text-[var(--text)]">Creator Lineup Selection</h3>
+                  <p className="text-xs text-[var(--muted)] mt-0.5">
                     Select verified creators from your workspace. Senti Scores reflect real-time trust and sentiment resonance.
                   </p>
                 </div>
-                <div className="text-xs font-extrabold text-brand-primary px-3 py-1.5 bg-brand-primary/10 rounded-lg border border-brand-primary/20">
-                  {selectedCreators.length} Creators Selected
+                <div>
+                  <Pill tone="accent">
+                    {selectedCreators.length} Selected
+                  </Pill>
                 </div>
               </div>
 
               {/* Search and Badge Filters */}
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3.5">
                 <div className="w-full sm:w-64">
                   <input
                     type="text"
                     placeholder="Search creator or niche..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full bg-brand-bg border border-brand-border text-brand-text text-xs rounded-xl px-3.5 py-2 focus:outline-none focus:border-brand-primary"
+                    className={INPUT}
                   />
                 </div>
 
@@ -531,81 +507,79 @@ export default function CreateCampaignWizard() {
                       key={badge}
                       type="button"
                       onClick={() => setSelectedBadgeFilter(badge)}
-                      className={`text-xxs font-extrabold px-3 py-1 rounded-full border transition-all ${
-                        selectedBadgeFilter === badge 
-                          ? 'bg-brand-primary text-white border-brand-primary shadow' 
-                          : 'bg-brand-bg text-brand-muted border-brand-border hover:text-brand-text'
-                      }`}
+                      className={cx(
+                        'text-xs font-medium px-3 py-1 rounded-full border transition-colors',
+                        selectedBadgeFilter === badge
+                          ? 'bg-[var(--accent)] text-[var(--on-accent)] border-[var(--accent)]'
+                          : 'bg-[var(--surface)] text-[var(--muted)] border-[var(--line)] hover:text-[var(--text)]'
+                      )}
                     >
-                      {badge === 'ALL' ? 'All Tiers' : `${badge}`}
+                      {badge === 'ALL' ? 'All Tiers' : badge}
                     </button>
                   ))}
                 </div>
               </div>
 
               {/* Creator Roster Grid */}
-              <div className="space-y-3 max-h-[480px] overflow-y-auto pr-1">
+              <div className="space-y-2.5 max-h-[480px] overflow-y-auto pr-1">
                 {filteredRoster.length === 0 ? (
-                  <div className="text-center py-12 border border-dashed border-brand-border rounded-xl">
-                    <User className="mx-auto text-brand-muted mb-2 opacity-40" size={32} />
-                    <p className="text-sm font-bold text-brand-text">No matching creators found in roster</p>
-                    <p className="text-xs text-brand-muted mt-1">Try adjusting your tier filters or search keywords.</p>
+                  <div className="text-center py-10 border border-dashed border-[var(--line)] rounded-xl">
+                    <User className="mx-auto text-[var(--muted)] mb-2 opacity-40" size={28} />
+                    <p className="text-sm font-medium text-[var(--text)]">No matching creators found</p>
+                    <p className="text-xs text-[var(--muted)] mt-0.5">Try adjusting your filters or search keywords.</p>
                   </div>
                 ) : (
                   filteredRoster.map((inf) => {
                     const isSelected = selectedCreators.some(c => c.influencer_id === inf.id);
                     const score = inf.senti_score ?? inf.centi_score ?? 0;
-                    let label = inf.senti_label || 'AVERAGE';
-                    if (score >= 90) label = 'ELITE';
-                    else if (score >= 75) label = 'STRONG';
-                    else if (score >= 60) label = 'AVERAGE';
-
+                    const tier = scoreTier(score);
                     const metrics = getCreatorMetrics(inf);
 
                     return (
                       <div 
                         key={inf.id}
                         onClick={() => handleToggleCreator(inf)}
-                        className={`cursor-pointer border rounded-xl p-4 transition-all flex items-center justify-between gap-4 ${
-                          isSelected 
-                            ? 'bg-brand-primary/10 border-brand-primary/80 shadow-md ring-1 ring-brand-primary' 
-                            : 'bg-brand-bg border-brand-border hover:border-brand-border/80 hover:bg-brand-card'
-                        }`}
+                        className={cx(
+                          'cursor-pointer border rounded-xl p-3.5 transition-all flex items-center justify-between gap-3.5',
+                          isSelected
+                            ? 'bg-[var(--surface-hover)] border-[var(--accent)] shadow-sm'
+                            : 'bg-[var(--surface)] border-[var(--line)] hover:border-[var(--line-strong)]'
+                        )}
                       >
-                        <div className="flex items-center gap-3.5 min-w-0">
-                          {/* Avatar Image */}
-                          <div className="relative w-11 h-11 rounded-full overflow-hidden flex-shrink-0 bg-brand-border/60 border border-brand-border flex items-center justify-center">
+                        <div className="flex items-center gap-3 min-w-0">
+                          {/* Avatar */}
+                          <div className="relative w-10 h-10 rounded-full overflow-hidden shrink-0 bg-[var(--surface-hover)] border border-[var(--line)] flex items-center justify-center">
                             {inf.avatar_url ? (
                               <img src={inf.avatar_url} alt={inf.display_name} className="w-full h-full object-cover" />
                             ) : (
-                              <User size={20} className="text-brand-muted" />
+                              <User size={18} className="text-[var(--muted)]" />
                             )}
                             {isSelected && (
-                              <div className="absolute inset-0 bg-brand-primary/80 flex items-center justify-center text-white">
-                                <Check size={18} className="stroke-[3]" />
+                              <div className="absolute inset-0 bg-[var(--accent)]/80 flex items-center justify-center text-white">
+                                <Check size={16} strokeWidth={3} />
                               </div>
                             )}
                           </div>
 
                           <div className="min-w-0">
                             <div className="flex items-center gap-2">
-                              <span className="font-bold text-brand-text text-sm truncate">{inf.display_name}</span>
-                              <span className={`text-xxs font-black px-2 py-0.5 rounded border ${getBadgeColor(label)}`}>
-                                {score} • {label}
-                              </span>
+                              <span className="font-medium text-[var(--text)] text-sm truncate">{inf.display_name}</span>
+                              <Pill tone={tier.tone}>
+                                {score} · {tier.label}
+                              </Pill>
                             </div>
-                            <p className="text-xxs text-brand-muted mt-0.5 truncate">
-                              {inf.niche || 'General Content'} &nbsp;•&nbsp; 
-                              Reach: <strong className="text-brand-text">{(metrics.reach / 1000).toFixed(1)}k</strong> &nbsp;•&nbsp; 
-                              Est. Eng: <strong className="text-brand-text">{(metrics.engagement / 1000).toFixed(1)}k</strong>
+                            <p className="text-xs text-[var(--muted)] mt-0.5 truncate">
+                              {inf.niche || 'General'} · 
+                              Reach: <strong className="text-[var(--text)] font-medium">{(metrics.reach / 1000).toFixed(1)}k</strong> · 
+                              Est. Eng: <strong className="text-[var(--text)] font-medium">{(metrics.engagement / 1000).toFixed(1)}k</strong>
                             </p>
                           </div>
                         </div>
 
                         {/* Fee Input & Action */}
-                        <div className="flex items-center gap-3 flex-shrink-0" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center gap-3 shrink-0" onClick={(e) => e.stopPropagation()}>
                           <div className="w-24">
-                            <label className="text-[10px] uppercase text-brand-muted font-extrabold block text-right mb-0.5">
+                            <label className="text-[10px] uppercase text-[var(--muted)] font-semibold block text-right mb-0.5">
                               Fee ({currencySymbol})
                             </label>
                             <input
@@ -613,18 +587,21 @@ export default function CreateCampaignWizard() {
                               value={tempFeeInputs[inf.id] || ''}
                               onChange={(e) => handleFeeChange(inf.id, e.target.value)}
                               placeholder={currency === 'NGN' ? '50000' : '500'}
-                              className="w-full bg-brand-card border border-brand-border text-brand-text text-xs text-right rounded-lg px-2.5 py-1 font-mono focus:outline-none focus:border-brand-primary"
+                              className={cx(INPUT, 'h-8 text-right font-mono text-xs px-2')}
                             />
                           </div>
-                          <Button
+                          <button
                             type="button"
                             onClick={() => handleToggleCreator(inf)}
-                            className={`px-3 py-1.5 text-xs font-bold rounded-lg mt-4 ${
-                              isSelected ? 'bg-rose-600 hover:bg-rose-700 text-white' : 'bg-brand-primary text-white'
-                            }`}
+                            className={cx(
+                              'px-3 py-1.5 text-xs font-medium rounded-lg mt-3 transition-colors',
+                              isSelected
+                                ? 'bg-[var(--neg-soft)] text-[var(--neg)] hover:bg-[var(--neg)] hover:text-white'
+                                : 'bg-[var(--accent)] text-[var(--on-accent)] hover:bg-[var(--accent-hover)]'
+                            )}
                           >
                             {isSelected ? 'Remove' : 'Select'}
-                          </Button>
+                          </button>
                         </div>
                       </div>
                     );
@@ -632,244 +609,240 @@ export default function CreateCampaignWizard() {
                 )}
               </div>
 
-              <div className="pt-4 border-t border-brand-border flex items-center justify-between">
-                <Button
+              <div className="pt-4 border-t border-[var(--line)] flex items-center justify-between">
+                <button
                   type="button"
-                  variant="secondary"
                   onClick={handleBack}
-                  className="px-5 py-2.5 text-sm font-bold flex items-center gap-1.5"
+                  className={buttonClass({ variant: 'secondary', size: 'md' })}
                 >
-                  <ChevronLeft size={16} /> Back
-                </Button>
+                  <ChevronLeft size={15} /> Back
+                </button>
 
-                <Button
+                <button
                   type="button"
                   onClick={handleNext}
                   disabled={selectedCreators.length === 0}
-                  className="px-6 py-2.5 text-sm font-bold flex items-center gap-2"
+                  className={buttonClass({ variant: 'primary', size: 'md' })}
                 >
-                  Review Proposal <ChevronRight size={16} />
-                </Button>
+                  Review Proposal <ChevronRight size={15} />
+                </button>
               </div>
-            </Card>
+            </Panel>
           )}
 
           {/* STEP 3: PROPOSAL REVIEW & SUBMISSION */}
           {step === 3 && (
-            <Card className="p-6 space-y-6 border-brand-border/80 bg-brand-card shadow-lg animate-fade-in">
-              <div className="border-b border-brand-border pb-4 flex items-center justify-between">
+            <Panel className="space-y-6">
+              <div className="border-b border-[var(--line)] pb-4 flex items-center justify-between">
                 <div>
-                  <h3 className="text-lg font-bold text-brand-text">Executive Proposal Summary</h3>
-                  <p className="text-xs text-brand-muted mt-1">
+                  <h3 className="text-base font-semibold text-[var(--text)]">Executive Proposal Summary</h3>
+                  <p className="text-xs text-[var(--muted)] mt-0.5">
                     Review predictive KPI estimations before generating the client sign-off proposal document.
                   </p>
                 </div>
                 <div className="text-right">
-                  <span className="text-xxs uppercase tracking-wider font-bold text-brand-muted block">Stage 1 Approval</span>
-                  <span className="text-sm font-extrabold text-emerald-400">Ready for Sign-off</span>
+                  <span className="text-[10px] uppercase tracking-wider font-semibold text-[var(--muted)] block">Stage 1</span>
+                  <span className="text-xs font-semibold text-[var(--pos)]">Ready for Proposal</span>
                 </div>
               </div>
 
               {/* Campaign Meta Overview */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-4 bg-brand-bg rounded-xl border border-brand-border text-xs">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 p-3.5 bg-[var(--surface-hover)] rounded-xl border border-[var(--line)] text-xs">
                 <div>
-                  <span className="text-brand-muted uppercase font-bold text-xxs block">Campaign Title</span>
-                  <strong className="text-brand-text font-bold text-sm truncate block mt-0.5">{name}</strong>
+                  <span className="text-[var(--muted)] uppercase font-semibold text-[10px] block">Title</span>
+                  <strong className="text-[var(--text)] font-semibold text-xs truncate block mt-0.5">{name}</strong>
                 </div>
                 <div>
-                  <span className="text-brand-muted uppercase font-bold text-xxs block">Client Brand</span>
-                  <strong className="text-brand-text font-bold text-sm block mt-0.5">{brandName}</strong>
+                  <span className="text-[var(--muted)] uppercase font-semibold text-[10px] block">Client</span>
+                  <strong className="text-[var(--text)] font-semibold text-xs block mt-0.5">{brandName}</strong>
                 </div>
                 <div>
-                  <span className="text-brand-muted uppercase font-bold text-xxs block">Timeline</span>
-                  <strong className="text-brand-text font-bold block mt-0.5">
+                  <span className="text-[var(--muted)] uppercase font-semibold text-[10px] block">Timeline</span>
+                  <strong className="text-[var(--text)] font-semibold text-xs block mt-0.5">
                     {startDate && endDate ? `${startDate} to ${endDate}` : 'Undetermined'}
                   </strong>
                 </div>
                 <div>
-                  <span className="text-brand-muted uppercase font-bold text-xxs block">Total Budget</span>
-                  <strong className="text-emerald-400 font-mono text-sm block mt-0.5">{currencySymbol}{Number(budget).toLocaleString()}</strong>
+                  <span className="text-[var(--muted)] uppercase font-semibold text-[10px] block">Budget</span>
+                  <strong className="text-[var(--pos)] font-mono text-xs block mt-0.5">{currencySymbol}{Number(budget).toLocaleString()}</strong>
                 </div>
               </div>
 
               {/* Selected Creators Table */}
               <div className="space-y-2">
-                <h4 className="text-xs font-bold text-brand-muted uppercase tracking-wider">Lineup & Fee Breakdown</h4>
-                <div className="overflow-x-auto border border-brand-border rounded-xl">
+                <h4 className="text-xs font-semibold text-[var(--muted)] uppercase tracking-wider">Lineup & Fee Breakdown</h4>
+                <div className="overflow-x-auto border border-[var(--line)] rounded-xl">
                   <table className="w-full text-left border-collapse text-xs">
-                     <thead>
-                       <tr className="bg-brand-bg text-brand-muted font-extrabold uppercase text-[10px] border-b border-brand-border">
-                        <th className="py-3 px-4">Creator</th>
-                        <th className="py-3 px-3">Senti Score</th>
-                        <th className="py-3 px-3 text-right">Est. Reach</th>
-                        <th className="py-3 px-3 text-right">Est. Views</th>
-                        <th className="py-3 px-3 text-right">Est. Eng.</th>
-                        <th className="py-3 px-3 text-right">Proposed Fee</th>
+                    <thead>
+                      <tr className="bg-[var(--surface-hover)] text-[var(--muted)] font-semibold uppercase text-[10px] border-b border-[var(--line)]">
+                        <th className="py-2.5 px-3">Creator</th>
+                        <th className="py-2.5 px-3">Senti Score</th>
+                        <th className="py-2.5 px-3 text-right">Est. Reach</th>
+                        <th className="py-2.5 px-3 text-right">Est. Views</th>
+                        <th className="py-2.5 px-3 text-right">Est. Eng.</th>
+                        <th className="py-2.5 px-3 text-right">Proposed Fee</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-brand-border">
-                      {selectedCreators.map((c) => (
-                        <tr key={c.influencer_id} className="hover:bg-brand-bg/50 transition-colors">
-                          <td className="py-3 px-4 flex items-center gap-2.5 font-bold text-brand-text">
-                            <div className="w-7 h-7 rounded-full overflow-hidden bg-brand-border flex-shrink-0 flex items-center justify-center">
-                              {c.avatar_url ? (
-                                <img src={c.avatar_url} alt={c.name} className="w-full h-full object-cover" />
-                              ) : (
-                                <User size={14} className="text-brand-muted" />
-                              )}
-                            </div>
-                            <span>{c.name}</span>
-                          </td>
-                          <td className="py-3 px-3">
-                            <span className={`text-[10px] font-black px-2 py-0.5 rounded border ${getBadgeColor(c.senti_label)}`}>
-                              {c.senti_score} • {c.senti_label}
-                            </span>
-                          </td>
-                          <td className="py-3 px-3 text-right font-mono text-brand-text">{c.metrics.reach.toLocaleString()}</td>
-                          <td className="py-3 px-3 text-right font-mono text-brand-text">{c.metrics.views.toLocaleString()}</td>
-                          <td className="py-3 px-3 text-right font-mono text-brand-primary font-bold">{c.metrics.engagement.toLocaleString()}</td>
-                          <td className="py-3 px-3 text-right font-mono font-bold text-emerald-400">{currencySymbol}{Number(c.fee).toLocaleString()}</td>
-                        </tr>
-                      ))}
+                    <tbody className="divide-y divide-[var(--line)]">
+                      {selectedCreators.map((c) => {
+                        const tier = scoreTier(c.senti_score);
+                        return (
+                          <tr key={c.influencer_id} className="hover:bg-[var(--surface-hover)] transition-colors">
+                            <td className="py-2.5 px-3 flex items-center gap-2 font-medium text-[var(--text)]">
+                              <div className="w-6 h-6 rounded-full overflow-hidden bg-[var(--surface-hover)] shrink-0 flex items-center justify-center">
+                                {c.avatar_url ? (
+                                  <img src={c.avatar_url} alt={c.name} className="w-full h-full object-cover" />
+                                ) : (
+                                  <User size={12} className="text-[var(--muted)]" />
+                                )}
+                              </div>
+                              <span>{c.name}</span>
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <Pill tone={tier.tone}>
+                                {c.senti_score} · {tier.label}
+                              </Pill>
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-mono text-[var(--text)]">{c.metrics.reach.toLocaleString()}</td>
+                            <td className="py-2.5 px-3 text-right font-mono text-[var(--text)]">{c.metrics.views.toLocaleString()}</td>
+                            <td className="py-2.5 px-3 text-right font-mono text-[var(--accent-text)] font-semibold">{c.metrics.engagement.toLocaleString()}</td>
+                            <td className="py-2.5 px-3 text-right font-mono font-semibold text-[var(--pos)]">{currencySymbol}{Number(c.fee).toLocaleString()}</td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
               </div>
 
-              <div className="p-4 rounded-xl bg-brand-primary/5 border border-brand-primary/20 text-xs text-brand-text flex items-start gap-3">
-                <Sparkles className="text-brand-primary flex-shrink-0 mt-0.5" size={18} />
-                <div>
-                  <strong className="font-extrabold text-brand-primary block">Ready for Stage 1 Proposal Generation</strong>
-                  Upon confirming, this campaign will enter <strong className="text-brand-text">PROPOSAL Stage</strong>. You can immediately generate and present the interactive WeasyPrint PDF report to the client. Once accepted, one-click sign-off transitions it to Stage 2 (Live Execution).
+              <div className="p-3.5 rounded-xl bg-[var(--surface-hover)] border border-[var(--line)] text-xs text-[var(--text)] flex items-start gap-2.5">
+                <Sparkles className="text-[var(--accent-text)] shrink-0 mt-0.5" size={16} />
+                <div className="leading-relaxed">
+                  <strong className="font-semibold text-[var(--text)] block">Ready for Stage 1 Proposal Generation</strong>
+                  Upon confirming, this campaign will enter <strong className="text-[var(--accent-text)]">PROPOSAL Stage</strong>. You can immediately generate and present the interactive WeasyPrint PDF report to the client. Once accepted, one-click sign-off transitions it to Stage 2 (Live Execution).
                 </div>
               </div>
 
-              <div className="pt-4 border-t border-brand-border flex items-center justify-between">
-                <Button
+              <div className="pt-4 border-t border-[var(--line)] flex items-center justify-between">
+                <button
                   type="button"
-                  variant="secondary"
                   onClick={handleBack}
-                  className="px-5 py-2.5 text-sm font-bold flex items-center gap-1.5"
+                  className={buttonClass({ variant: 'secondary', size: 'md' })}
                 >
-                  <ChevronLeft size={16} /> Edit Lineup
-                </Button>
+                  <ChevronLeft size={15} /> Edit Lineup
+                </button>
 
-                <Button
+                <button
                   type="button"
                   onClick={handleSubmitProposal}
-                  isLoading={isLoading}
-                  className="px-7 py-2.5 text-sm font-extrabold bg-gradient-to-r from-brand-primary to-blue-600 hover:from-brand-primary/90 hover:to-blue-600/90 text-white shadow-lg flex items-center gap-2"
+                  disabled={isLoading}
+                  className={buttonClass({ variant: 'primary', size: 'md' })}
                 >
-                  <Zap size={16} /> Generate Client Proposal (Stage 1)
-                </Button>
+                  <Zap size={15} /> {isLoading ? 'Generating Proposal...' : 'Generate Client Proposal (Stage 1)'}
+                </button>
               </div>
-            </Card>
+            </Panel>
           )}
-
         </div>
 
         {/* RIGHT COLUMN: Sticky Live Proposal Impact Engine */}
-        <div className="lg:col-span-1 sticky top-6 space-y-6">
-          <Card className="p-5 border-brand-primary/30 bg-gradient-to-br from-brand-card via-brand-card to-brand-primary/10 shadow-xl space-y-5">
-            <div className="flex items-center justify-between border-b border-brand-border pb-3.5">
+        <div className="lg:col-span-1 sticky top-20 space-y-4">
+          <Panel className="space-y-4">
+            <div className="flex items-center justify-between border-b border-[var(--line)] pb-3">
               <div className="flex items-center gap-2">
-                <BarChart3 className="text-brand-primary" size={20} />
-                <h3 className="font-extrabold text-brand-text text-base">Live Impact Engine</h3>
+                <BarChart3 className="text-[var(--accent-text)]" size={18} />
+                <h3 className="font-semibold text-[var(--text)] text-sm">Live Impact Engine</h3>
               </div>
-              <span className="text-xxs uppercase tracking-wider font-extrabold text-emerald-400 px-2 py-0.5 bg-emerald-500/10 border border-emerald-500/20 rounded-full">
-                Real Time 
-              </span>
+              <Pill tone="pos">Real Time</Pill>
             </div>
 
             {/* Total Proposed Investment vs Budget */}
             <div className="space-y-2">
-              <div className="flex justify-between text-xs font-extrabold">
-                <span className="text-brand-muted uppercase">Proposed Investment</span>
-                <span className={liveProjections.isOverBudget ? 'text-rose-400' : 'text-emerald-400 font-mono'}>
+              <div className="flex justify-between text-xs font-medium">
+                <span className="text-[var(--muted)]">Investment</span>
+                <span className={liveProjections.isOverBudget ? 'text-[var(--neg)] font-mono' : 'text-[var(--pos)] font-mono'}>
                   {currencySymbol}{liveProjections.totalCost.toLocaleString()} / {currencySymbol}{Number(budget || 0).toLocaleString()}
                 </span>
               </div>
               
-              <div className="w-full h-2 bg-brand-bg rounded-full overflow-hidden border border-brand-border">
+              <div className="w-full h-2 bg-[var(--surface-hover)] rounded-full overflow-hidden border border-[var(--line)]">
                 <div 
-                  className={`h-full transition-all duration-500 ${
-                    liveProjections.isOverBudget ? 'bg-rose-500' : 'bg-gradient-to-r from-blue-500 to-emerald-400'
-                  }`}
+                  className={cx(
+                    'h-full transition-all duration-300',
+                    liveProjections.isOverBudget ? 'bg-[var(--neg)]' : 'bg-[var(--accent)]'
+                  )}
                   style={{ width: `${Math.min(100, liveProjections.budgetPct)}%` }}
                 />
               </div>
-              <p className="text-[11px] text-brand-muted text-right font-medium">
-                {liveProjections.budgetPct}% of designated budget allocated
+              <p className="text-[11px] text-[var(--muted)] text-right">
+                {liveProjections.budgetPct}% of budget allocated
               </p>
             </div>
 
             {/* Primary Impact Grid */}
-            <div className="grid grid-cols-2 gap-3 pt-2">
-              <div className="p-3.5 rounded-xl bg-brand-bg/90 border border-brand-border text-center space-y-1">
-                <span className="text-xxs font-bold text-brand-muted uppercase tracking-wider block">Est. Total Reach</span>
-                <span className="text-lg font-black text-brand-text font-mono block">
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <div className="p-3 rounded-xl bg-[var(--surface-hover)] border border-[var(--line)] text-center space-y-0.5">
+                <span className="text-[10px] font-semibold text-[var(--muted)] uppercase tracking-wider block">Est. Reach</span>
+                <span className="text-base font-bold text-[var(--text)] font-mono block">
                   {liveProjections.totalReach >= 1000000 
                     ? `${(liveProjections.totalReach / 1000000).toFixed(1)}M` 
                     : (liveProjections.totalReach / 1000 >= 1 ? `${(liveProjections.totalReach / 1000).toFixed(1)}k` : liveProjections.totalReach)}
                 </span>
-                <span className="text-[10px] font-bold text-brand-primary block">Followers Pool</span>
+                <span className="text-[10px] text-[var(--muted)] block">Followers Pool</span>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-brand-bg/90 border border-brand-border text-center space-y-1">
-                <span className="text-xxs font-bold text-brand-muted uppercase tracking-wider block">Est. Video Views</span>
-                <span className="text-lg font-black text-brand-text font-mono block">
+              <div className="p-3 rounded-xl bg-[var(--surface-hover)] border border-[var(--line)] text-center space-y-0.5">
+                <span className="text-[10px] font-semibold text-[var(--muted)] uppercase tracking-wider block">Est. Views</span>
+                <span className="text-base font-bold text-[var(--text)] font-mono block">
                   {liveProjections.totalViews >= 1000000 
                     ? `${(liveProjections.totalViews / 1000000).toFixed(1)}M` 
                     : (liveProjections.totalViews / 1000 >= 1 ? `${(liveProjections.totalViews / 1000).toFixed(1)}k` : liveProjections.totalViews)}
                 </span>
-                <span className="text-[10px] font-bold text-blue-400 block">AAR: {liveProjections.estimatedAAR}%</span>
+                <span className="text-[10px] text-[var(--neu)] block">AAR: {liveProjections.estimatedAAR}%</span>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-brand-bg/90 border border-brand-border text-center space-y-1">
-                <span className="text-xxs font-bold text-brand-muted uppercase tracking-wider block">Est. Engagement</span>
-                <span className="text-lg font-black text-emerald-400 font-mono block">
+              <div className="p-3 rounded-xl bg-[var(--surface-hover)] border border-[var(--line)] text-center space-y-0.5">
+                <span className="text-[10px] font-semibold text-[var(--muted)] uppercase tracking-wider block">Est. Eng.</span>
+                <span className="text-base font-bold text-[var(--pos)] font-mono block">
                   {liveProjections.totalEngagement >= 1000000 
                     ? `${(liveProjections.totalEngagement / 1000000).toFixed(1)}M` 
                     : (liveProjections.totalEngagement / 1000 >= 1 ? `${(liveProjections.totalEngagement / 1000).toFixed(1)}k` : liveProjections.totalEngagement)}
                 </span>
-                <span className="text-[10px] font-bold text-emerald-400 block">CR: {liveProjections.estimatedCR}%</span>
+                <span className="text-[10px] text-[var(--pos)] block">CR: {liveProjections.estimatedCR}%</span>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-brand-bg/90 border border-brand-border text-center space-y-1">
-                <span className="text-xxs font-bold text-brand-muted uppercase tracking-wider block">Resonance (RE)</span>
-                <span className="text-lg font-black text-purple-400 font-mono block">
+              <div className="p-3 rounded-xl bg-[var(--surface-hover)] border border-[var(--line)] text-center space-y-0.5">
+                <span className="text-[10px] font-semibold text-[var(--muted)] uppercase tracking-wider block">Resonance</span>
+                <span className="text-base font-bold text-[var(--accent-text)] font-mono block">
                   {liveProjections.avgSentiScore}/100
                 </span>
-                <span className="text-[10px] font-bold text-purple-400 block">Avg Senti Score</span>
+                <span className="text-[10px] text-[var(--accent-text)] block">Avg Senti Score</span>
               </div>
             </div>
 
             {/* Unit Efficiency Benchmarks */}
-            <div className="p-3 rounded-xl bg-brand-bg/60 border border-brand-border space-y-2">
-              <span className="text-xxs font-black text-brand-muted uppercase tracking-wider block text-center">
-                Projected Unit Efficiency & ROI
+            <div className="p-2.5 rounded-xl bg-[var(--surface-hover)] border border-[var(--line)] space-y-1.5">
+              <span className="text-[10px] font-semibold text-[var(--muted)] uppercase tracking-wider block text-center">
+                Unit Efficiency
               </span>
-              <div className="flex items-center justify-around text-xs pt-1">
+              <div className="flex items-center justify-around text-xs pt-0.5">
                 <div className="text-center">
-                  <span className="text-brand-muted text-[10px] uppercase block">Cost / Engagement</span>
-                  <strong className="text-brand-text font-mono font-bold">{currencySymbol}{liveProjections.cpe} CPE</strong>
+                  <span className="text-[var(--muted)] text-[10px] block">Cost / Engagement</span>
+                  <strong className="text-[var(--text)] font-mono font-medium">{currencySymbol}{liveProjections.cpe} CPE</strong>
                 </div>
-                <div className="h-6 w-[1px] bg-brand-border" />
+                <div className="h-5 w-[1px] bg-[var(--line)]" />
                 <div className="text-center">
-                  <span className="text-brand-muted text-[10px] uppercase block">Cost / 1k Views</span>
-                  <strong className="text-brand-text font-mono font-bold">{currencySymbol}{liveProjections.cpm} CPM</strong>
+                  <span className="text-[var(--muted)] text-[10px] block">Cost / 1k Views</span>
+                  <strong className="text-[var(--text)] font-mono font-medium">{currencySymbol}{liveProjections.cpm} CPM</strong>
                 </div>
               </div>
             </div>
 
-            <div className="text-center">
-              <p className="text-[11px] text-brand-muted">
-                Projections are driven by Sentimentri&apos;s proprietary algorithm using historical creator data and audience resonance weighting.
-              </p>
-            </div>
-          </Card>
+            <p className="text-[11px] text-[var(--muted)] leading-relaxed text-center">
+              Projections driven by Senti&apos;s algorithm using historical creator data and audience resonance weighting.
+            </p>
+          </Panel>
         </div>
-
       </div>
     </div>
   );

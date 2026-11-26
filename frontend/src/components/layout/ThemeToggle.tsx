@@ -2,94 +2,79 @@
 
 import React, { useEffect, useState } from 'react';
 import { Sun, Moon, Monitor } from 'lucide-react';
+import { cx } from '@/components/ui/kit';
+
+type Theme = 'light' | 'dark' | 'system';
+
+const OPTIONS: { value: Theme; label: string; icon: React.ReactNode }[] = [
+  { value: 'light', label: 'Light mode', icon: <Sun size={14} /> },
+  { value: 'dark', label: 'Dark mode', icon: <Moon size={14} /> },
+  { value: 'system', label: 'System theme', icon: <Monitor size={14} /> },
+];
 
 export const ThemeToggle: React.FC = () => {
-  const [theme, setTheme] = useState<'light' | 'dark' | 'system'>('dark');
+  const [theme, setTheme] = useState<Theme>('system');
 
-  useEffect(() => {
-    // Initial theme load
-    const stored = localStorage.getItem('theme') as 'light' | 'dark' | 'system' | null;
-    if (stored) {
-      setTheme(stored);
-      applyTheme(stored);
-    } else {
-      setTheme('system');
-      applyTheme('system');
-    }
-  }, []);
-
-  const applyTheme = (t: 'light' | 'dark' | 'system') => {
+  const applyTheme = (t: Theme) => {
     const root = window.document.documentElement;
     if (t === 'light') {
       root.classList.add('light');
+      root.classList.remove('dark');
+      root.setAttribute('data-mode', 'light');
     } else if (t === 'dark') {
+      root.classList.add('dark');
       root.classList.remove('light');
+      root.setAttribute('data-mode', 'dark');
     } else {
-      // System mode
+      root.removeAttribute('data-mode');
       const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      if (isDark) {
-        root.classList.remove('light');
-      } else {
-        root.classList.add('light');
-      }
+      root.classList.toggle('dark', isDark);
+      root.classList.toggle('light', !isDark);
     }
   };
 
-  const handleSelect = (t: 'light' | 'dark' | 'system') => {
+  // Initial load
+  useEffect(() => {
+    const stored = localStorage.getItem('theme') as Theme | null;
+    const initial = stored ?? 'system';
+    setTheme(initial);
+    applyTheme(initial);
+  }, []);
+
+  const handleSelect = (t: Theme) => {
     setTheme(t);
     localStorage.setItem('theme', t);
+    localStorage.setItem('senti-theme', t);
     applyTheme(t);
   };
 
-  // Watch system preferences in system mode
+  // Follow the system setting while in system mode
   useEffect(() => {
     if (theme !== 'system') return;
-    
     const media = window.matchMedia('(prefers-color-scheme: dark)');
     const listener = () => applyTheme('system');
-    
     media.addEventListener('change', listener);
     return () => media.removeEventListener('change', listener);
   }, [theme]);
 
   return (
-    <div className="flex items-center bg-brand-bg border border-brand-border rounded-full p-0.5 shadow-sm">
-      <button
-        onClick={() => handleSelect('light')}
-        className={`p-1.5 rounded-full transition-all ${
-          theme === 'light' 
-            ? 'bg-brand-primary text-brand-bg shadow-md scale-105' 
-            : 'text-brand-muted hover:text-brand-text'
-        }`}
-        title="Light Mode"
-        type="button"
-      >
-        <Sun size={14} />
-      </button>
-      <button
-        onClick={() => handleSelect('dark')}
-        className={`p-1.5 rounded-full transition-all ${
-          theme === 'dark' 
-            ? 'bg-brand-primary text-brand-bg shadow-md scale-105' 
-            : 'text-brand-muted hover:text-brand-text'
-        }`}
-        title="Dark Mode"
-        type="button"
-      >
-        <Moon size={14} />
-      </button>
-      <button
-        onClick={() => handleSelect('system')}
-        className={`p-1.5 rounded-full transition-all ${
-          theme === 'system' 
-            ? 'bg-brand-primary text-brand-bg shadow-md scale-105' 
-            : 'text-brand-muted hover:text-brand-text'
-        }`}
-        title="System Default"
-        type="button"
-      >
-        <Monitor size={14} />
-      </button>
+    <div role="group" aria-label="Color theme" className="inline-flex rounded-[10px] bg-[var(--surface-hover)] p-[3px]">
+      {OPTIONS.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          title={o.label}
+          aria-label={o.label}
+          aria-pressed={theme === o.value}
+          onClick={() => handleSelect(o.value)}
+          className={cx(
+            'flex h-7 w-7 items-center justify-center rounded-lg transition-colors',
+            theme === o.value ? 'bg-[var(--surface)] text-[var(--text)] shadow-sm' : 'text-[var(--muted)] hover:text-[var(--text)]'
+          )}
+        >
+          {o.icon}
+        </button>
+      ))}
     </div>
   );
 };

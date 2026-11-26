@@ -59,7 +59,49 @@ class Comment(models.Model):
         indexes = [
             models.Index(fields=['sentiment'], name='idx_comment_sentiment'),
             models.Index(fields=['brand_mentioned'], name='idx_comment_brand_ment'),
+            models.Index(fields=['tracked_post', '-created_at']),
+            models.Index(fields=['platform_comment_id']),
         ]
 
     def __str__(self):
         return f"{self.author_handle or 'Anon'}: {self.text[:30]}"
+
+
+class OrganicComment(models.Model):
+    """Sentiment-analyzed comments from organic (non-campaign) posts."""
+    organic_post = models.ForeignKey(
+        'influencers.OrganicBenchmark',
+        on_delete=models.CASCADE,
+        related_name='organic_comments'
+    )
+    platform_comment_id = models.CharField(max_length=255)
+    author_handle = models.CharField(max_length=255, blank=True, null=True)
+    text = models.TextField()
+    
+    sentiment = models.CharField(
+        max_length=3,
+        choices=Comment.Sentiments.choices,
+        default=Comment.Sentiments.NEUTRAL
+    )
+    emotion_category = models.CharField(
+        max_length=15,
+        choices=Comment.Emotions.choices,
+        default=Comment.Emotions.NEUTRAL
+    )
+    
+    is_substantive = models.BooleanField(default=True)
+    is_pod_flagged = models.BooleanField(default=False)
+    
+    processed_at = models.DateTimeField(auto_now=True)
+    created_at = models.DateTimeField()
+
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['sentiment'], name='idx_orgcomment_sentiment'),
+            models.Index(fields=['organic_post', '-created_at']),
+            models.Index(fields=['platform_comment_id']),
+        ]
+
+    def __str__(self):
+        return f"Organic: {self.author_handle or 'Anon'}: {self.text[:30]}"

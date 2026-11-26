@@ -42,6 +42,26 @@ class Campaign(models.Model):
     estimated_cr = models.FloatField(default=0.0)
     estimated_re = models.FloatField(default=0.0)
     proposal_approved_at = models.DateTimeField(blank=True, null=True)
+    
+    # LLM Qualitative Analysis Fields
+    llm_summary = models.TextField(blank=True, null=True)
+    llm_public_opinion = models.TextField(blank=True, null=True)
+    llm_prediction = models.TextField(blank=True, null=True)
+    llm_top_positive_comments = models.JSONField(blank=True, null=True, default=list)
+    llm_top_negative_comments = models.JSONField(blank=True, null=True, default=list)
+    
+    # Rich CreatorIQ-style proposal fields
+    llm_positive_keywords = models.JSONField(blank=True, null=True, default=list)
+    llm_negative_keywords = models.JSONField(blank=True, null=True, default=list)
+    llm_creators_analysis = models.JSONField(blank=True, null=True, default=list)
+    
+    # LLM Execution Analysis Fields
+    execution_llm_summary = models.TextField(blank=True, null=True)
+    execution_llm_public_opinion = models.TextField(blank=True, null=True)
+    execution_llm_next_steps = models.TextField(blank=True, null=True)
+    execution_llm_positive_keywords = models.JSONField(blank=True, null=True, default=list)
+    execution_llm_negative_keywords = models.JSONField(blank=True, null=True, default=list)
+    
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
@@ -67,6 +87,22 @@ class CampaignInfluencer(models.Model):
     estimated_aar = models.FloatField(default=0.0)
     estimated_cr = models.FloatField(default=0.0)
     estimated_re = models.FloatField(default=0.0)
+
+    # LLM Qualitative Analysis Fields
+    llm_summary = models.TextField(blank=True, null=True)
+    llm_public_opinion = models.TextField(blank=True, null=True)
+    llm_prediction = models.TextField(blank=True, null=True)
+    llm_top_positive_comments = models.JSONField(blank=True, null=True, default=list)
+    llm_top_negative_comments = models.JSONField(blank=True, null=True, default=list)
+    llm_positive_keywords = models.JSONField(blank=True, null=True, default=list)
+    llm_negative_keywords = models.JSONField(blank=True, null=True, default=list)
+
+    # LLM Execution Analysis Fields
+    execution_llm_summary = models.TextField(blank=True, null=True)
+    execution_llm_public_opinion = models.TextField(blank=True, null=True)
+    execution_llm_next_steps = models.TextField(blank=True, null=True)
+    execution_llm_positive_keywords = models.JSONField(blank=True, null=True, default=list)
+    execution_llm_negative_keywords = models.JSONField(blank=True, null=True, default=list)
 
     class Meta:
         unique_together = ('campaign', 'influencer')
@@ -141,7 +177,11 @@ class TrackedPost(models.Model):
 
     class Meta:
         indexes = [
-            models.Index(fields=['status'], name='idx_trackedpost_status_mon', condition=models.Q(status='MONITORING'))
+            models.Index(fields=['status'], name='idx_trackedpost_status_mon', condition=models.Q(status='MONITORING')),
+            models.Index(fields=['status']),
+            models.Index(fields=['polling_tier']),
+            models.Index(fields=['campaign_inf', 'status']),
+            models.Index(fields=['next_poll_at']),
         ]
 
     def __str__(self):

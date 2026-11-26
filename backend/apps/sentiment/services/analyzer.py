@@ -1,7 +1,10 @@
+import os
 import logging
 import re
 import nltk
 from django.conf import settings
+
+logger = logging.getLogger(__name__)
 
 try:
     import emoji
@@ -9,18 +12,24 @@ try:
 except ImportError:
     emoji_available = False
 
-# Preemptively download vader lexicon
+# Register local bundled nltk_data if present
+local_nltk_dir = os.path.join(settings.BASE_DIR, 'nltk_data')
+if os.path.exists(local_nltk_dir) and local_nltk_dir not in nltk.data.path:
+    nltk.data.path.insert(0, local_nltk_dir)
+
+vader_available = False
+vader_error = None
 try:
-    nltk.download('vader_lexicon', quiet=True)
     from nltk.sentiment.vader import SentimentIntensityAnalyzer
+    _test_sia = SentimentIntensityAnalyzer()
     vader_available = True
+    logger.info("VADER Lexicon loaded successfully from local data.")
 except Exception as e:
     vader_available = False
     vader_error = str(e)
+    logger.warning(f"VADER Lexicon unavailable ({vader_error}). Sentiment analysis running in Pidgin + rule-based mode.")
 
-logger = logging.getLogger(__name__)
 from apps.sentiment.services.pidgin_lexicon import PidginSentimentAnalyzer
-
 
 
 class SocialSentimentClassifier:
@@ -30,12 +39,21 @@ class SocialSentimentClassifier:
     def __init__(self):
         self.pipeline = None
         self.initialized = False
+        self.load_attempted = False
 
     def initialize_model(self):
         """Method to initialize the actual Hugging Face pipeline when needed."""
+        if self.load_attempted:
+            return
+        self.load_attempted = True
+        
+        # Guard: Do not attempt Hugging Face download in standard web/worker threads unless explicitly enabled
+        if not getattr(settings, 'ENABLE_ROBERTA_SENTIMENT', False):
+            self.initialized = False
+            return
+
         try:
             from transformers import pipeline
-            # Load fine-tuned RoBERTa for sentiment analysis
             self.pipeline = pipeline(
                 "sentiment-analysis", 
                 model="cardiffnlp/twitter-roberta-base-sentiment-latest",
@@ -45,19 +63,17 @@ class SocialSentimentClassifier:
             self.initialized = True
             logger.info("RoBERTa model loaded successfully.")
         except Exception as e:
-            logger.warning(f"Could not load Hugging Face transformers: {str(e)}. Running in Mock mode.")
+            logger.info(f"Hugging Face transformers not loaded ({str(e)}). Running in high-precision Lexicon mode.")
             self.initialized = False
 
-    def predict(self, text):
-        """Runs prediction. Falls back to keyword rules if model is not loaded."""
-        if not self.initialized:
-            # Re-try initialization once
+    def predict(self, text, fallback_sentiment='NEU', fallback_confidence=0.5):
+        """Runs prediction with RoBERTa if available, otherwise returns primary lexicon classification."""
+        if not self.load_attempted:
             self.initialize_model()
 
         if self.initialized and self.pipeline:
             try:
                 results = self.pipeline(text)
-                # Format: [{'label': 'positive', 'score': 0.99}]
                 label = results[0]['label'].lower()
                 score = results[0]['score']
                 
@@ -71,21 +87,7 @@ class SocialSentimentClassifier:
             except Exception as e:
                 logger.error(f"RoBERTa prediction failed: {str(e)}")
 
-        # Fallback Mock / Rule logic for ambiguous comments
-        # Looking for ambiguous patterns
-        text_lower = text.lower()
-        pos_words = ['love', 'good', 'great', 'awesome', 'nice', 'yes', 'amazing', 'happy', 'excited']
-        neg_words = ['bad', 'hate', 'worse', 'sad', 'angry', 'no', 'disappointed', 'terrible', 'worst']
-
-        pos_count = sum(1 for w in pos_words if w in text_lower)
-        neg_count = sum(1 for w in neg_words if w in text_lower)
-
-        if pos_count > neg_count:
-            return 'POS', 0.72
-        elif neg_count > pos_count:
-            return 'NEG', 0.75
-        else:
-            return 'NEU', 0.65
+        return fallback_sentiment, fallback_confidence
 
 
 class SentimentAnalyzer:
@@ -119,10 +121,10 @@ class SentimentAnalyzer:
     def analyze_comment(self, text):
         """
         Runs the full sentiment analysis pipeline:
-        1. Preprocessing
-        2. VADER prediction
-        3. Confidence check (threshold = 0.60)
-        4. DistilBERT routing if confidence is low
+        1. Preprocessing & emoji conversion
+        2. Nigerian Pidgin Lexicon evaluation
+        3. VADER Lexicon scoring
+        4. RoBERTa enhancement if model is initialized
         """
         cleaned = self.clean_text(text)
         if not cleaned:
@@ -136,13 +138,11 @@ class SentimentAnalyzer:
 
         # Fallback if VADER fails to load
         if not self.sia:
-            return self.social_model.predict(cleaned)
+            return self.social_model.predict(cleaned, fallback_sentiment='NEU', fallback_confidence=0.5)
 
         # 1. Run VADER
         scores = self.sia.polarity_scores(cleaned)
         compound = scores['compound']
-        
-        # Absolute compound represents VADER's rule confidence
         confidence = abs(compound)
 
         # Classify based on compound
@@ -153,12 +153,9 @@ class SentimentAnalyzer:
         else:
             vader_sentiment = 'NEU'
 
-        # 2. Confidence check (threshold = 0.6)
-        if confidence >= 0.60:
-            logger.debug(f"High VADER confidence ({confidence:.2f}) for: '{cleaned}'")
-            return vader_sentiment, confidence
-        else:
-            # 3. Route to RoBERTa if VADER confidence is low
-            logger.debug(f"Low VADER confidence ({confidence:.2f}) for: '{cleaned}'. Routing to RoBERTa.")
-            db_sentiment, db_confidence = self.social_model.predict(cleaned)
+        # If RoBERTa is initialized and VADER confidence is low, attempt RoBERTa refinement
+        if self.social_model.initialized and confidence < 0.60:
+            db_sentiment, db_confidence = self.social_model.predict(cleaned, fallback_sentiment=vader_sentiment, fallback_confidence=confidence)
             return db_sentiment, db_confidence
+
+        return vader_sentiment, max(0.5, confidence)

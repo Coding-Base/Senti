@@ -43,7 +43,7 @@ class CampaignViewSet(viewsets.ModelViewSet):
         return CampaignSerializer
 
     def get_queryset(self):
-        workspace_id = self.request.query_params.get('workspace_id')
+        workspace_id = self.request.query_params.get('workspace_id') or self.request.headers.get('X-Workspace-ID')
         search = self.request.query_params.get('search') or self.request.query_params.get('q')
         status_param = self.request.query_params.get('status')
         start_date = self.request.query_params.get('start_date')
@@ -87,16 +87,18 @@ class CampaignViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'])
     def stop(self, request, pk=None):
         """Stops/Pauses a campaign and revokes active monitoring on its tracked posts."""
-        campaign = self.get_object()
-        campaign.status = Campaign.Statuses.STOPPED
-        campaign.save()
-
-        # Pause all associated tracked posts and clear next_poll_at to stop Celery tasks
-        posts = TrackedPost.objects.filter(campaign_inf__campaign=campaign)
-        posts.update(
-            status=TrackedPost.Statuses.PAUSED,
-            next_poll_at=None
-        )
+        from django.db import transaction
+        with transaction.atomic():
+            campaign = self.get_object()
+            campaign.status = Campaign.Statuses.STOPPED
+            campaign.save()
+    
+            # Pause all associated tracked posts and clear next_poll_at to stop Celery tasks
+            posts = TrackedPost.objects.filter(campaign_inf__campaign=campaign)
+            posts.update(
+                status=TrackedPost.Statuses.PAUSED,
+                next_poll_at=None
+            )
 
         return Response({
             'status': campaign.status,
@@ -114,16 +116,18 @@ class CampaignViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'])
     def approve(self, request, pk=None):
         """Transitions campaign from Stage 1 (Proposal) to Stage 2 (Execution / Active)."""
-        campaign = self.get_object()
-        campaign.status = Campaign.Statuses.ACTIVE
-        campaign.proposal_approved_at = timezone.now()
-        campaign.save()
-
-        # Switch any pre-captured posts to active monitoring
-        now = timezone.now()
-        posts = TrackedPost.objects.filter(campaign_inf__campaign=campaign, status=TrackedPost.Statuses.PAUSED)
-        posts.update(status=TrackedPost.Statuses.MONITORING, next_poll_at=now)
-
+        from django.db import transaction
+        with transaction.atomic():
+            campaign = self.get_object()
+            campaign.status = Campaign.Statuses.ACTIVE
+            campaign.proposal_approved_at = timezone.now()
+            campaign.save()
+    
+            # Switch any pre-captured posts to active monitoring
+            now = timezone.now()
+            posts = TrackedPost.objects.filter(campaign_inf__campaign=campaign, status=TrackedPost.Statuses.PAUSED)
+            posts.update(status=TrackedPost.Statuses.MONITORING, next_poll_at=now)
+    
         from tasks.fetch_tasks import fetch_tracked_post_metrics_task
         for post in posts:
             fetch_tracked_post_metrics_task.delay(post.id)
@@ -142,20 +146,123 @@ class CampaignViewSet(viewsets.ModelViewSet):
         return Response(payload, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['post'])
+    def generate_insights(self, request, pk=None):
+        """Triggers the DeepSeek LLM service to generate qualitative insights for this proposal."""
+        campaign = self.get_object()
+        from apps.sentiment.services.llm_service import LLMService
+        
+        # 1. Generate overall campaign summary insights
+        insights = LLMService.generate_proposal_insights(campaign)
+        campaign.llm_summary = insights.get('summary', '')
+        campaign.llm_public_opinion = insights.get('public_opinion', '')
+        campaign.llm_prediction = insights.get('prediction', '')
+        campaign.llm_top_positive_comments = insights.get('top_positive_comments', [])
+        campaign.llm_top_negative_comments = insights.get('top_negative_comments', [])
+        campaign.llm_positive_keywords = insights.get('positive_keywords', [])
+        campaign.llm_negative_keywords = insights.get('negative_keywords', [])
+        campaign.llm_creators_analysis = insights.get('creators_analysis', [])
+        campaign.save()
+        
+        # 2. Generate creator-specific insights for each influencer in the lineup
+        for ci in campaign.campaign_influencers.all():
+            inf_insights = LLMService.generate_influencer_proposal_insights(ci)
+            ci.llm_summary = inf_insights.get('summary', '')
+            ci.llm_public_opinion = inf_insights.get('public_opinion', '')
+            ci.llm_prediction = inf_insights.get('prediction', '')
+            ci.llm_top_positive_comments = inf_insights.get('top_positive_comments', [])
+            ci.llm_top_negative_comments = inf_insights.get('top_negative_comments', [])
+            ci.llm_positive_keywords = inf_insights.get('positive_keywords', [])
+            ci.llm_negative_keywords = inf_insights.get('negative_keywords', [])
+            ci.save()
+            
+        return Response(CampaignSerializer(campaign).data, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['post'])
+    def update_influencer_insights(self, request, pk=None):
+        """Updates LLM insights and qualitative adjustments for a specific CampaignInfluencer in this campaign."""
+        campaign = self.get_object()
+        campaign_influencer_id = request.data.get('campaign_influencer_id')
+        
+        try:
+            ci = CampaignInfluencer.objects.get(id=campaign_influencer_id, campaign=campaign)
+        except CampaignInfluencer.DoesNotExist:
+            return Response({"detail": "Campaign influencer not found."}, status=status.HTTP_404_NOT_FOUND)
+            
+        ci.llm_summary = request.data.get('llm_summary', ci.llm_summary)
+        ci.llm_public_opinion = request.data.get('llm_public_opinion', ci.llm_public_opinion)
+        ci.llm_prediction = request.data.get('llm_prediction', ci.llm_prediction)
+        ci.llm_top_positive_comments = request.data.get('llm_top_positive_comments', ci.llm_top_positive_comments)
+        ci.llm_top_negative_comments = request.data.get('llm_top_negative_comments', ci.llm_top_negative_comments)
+        ci.llm_positive_keywords = request.data.get('llm_positive_keywords', ci.llm_positive_keywords)
+        ci.llm_negative_keywords = request.data.get('llm_negative_keywords', ci.llm_negative_keywords)
+        ci.save()
+        
+        return Response(CampaignSerializer(campaign).data, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['post'])
+    def generate_execution_insights(self, request, pk=None):
+        """Triggers the DeepSeek LLM service to generate qualitative execution insights for this campaign."""
+        campaign = self.get_object()
+        from apps.sentiment.services.llm_service import LLMService
+        
+        # 1. Generate overall campaign execution insights
+        insights = LLMService.generate_execution_insights(campaign)
+        campaign.execution_llm_summary = insights.get('summary', '')
+        campaign.execution_llm_public_opinion = insights.get('public_opinion', '')
+        campaign.execution_llm_next_steps = insights.get('next_steps', '')
+        campaign.execution_llm_positive_keywords = insights.get('positive_keywords', [])
+        campaign.execution_llm_negative_keywords = insights.get('negative_keywords', [])
+        campaign.save()
+        
+        # 2. Generate creator-specific execution insights
+        for ci in campaign.campaign_influencers.all():
+            inf_insights = LLMService.generate_influencer_execution_insights(ci)
+            ci.execution_llm_summary = inf_insights.get('summary', '')
+            ci.execution_llm_public_opinion = inf_insights.get('public_opinion', '')
+            ci.execution_llm_next_steps = inf_insights.get('next_steps', '')
+            ci.execution_llm_positive_keywords = inf_insights.get('positive_keywords', [])
+            ci.execution_llm_negative_keywords = inf_insights.get('negative_keywords', [])
+            ci.save()
+            
+        return Response(CampaignSerializer(campaign).data, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['post'])
+    def update_influencer_execution_insights(self, request, pk=None):
+        """Updates execution insights and qualitative adjustments for a specific CampaignInfluencer in this campaign."""
+        campaign = self.get_object()
+        campaign_influencer_id = request.data.get('campaign_influencer_id')
+        
+        try:
+            ci = CampaignInfluencer.objects.get(id=campaign_influencer_id, campaign=campaign)
+        except CampaignInfluencer.DoesNotExist:
+            return Response({"detail": "Campaign influencer not found."}, status=status.HTTP_404_NOT_FOUND)
+            
+        ci.execution_llm_summary = request.data.get('execution_llm_summary', ci.execution_llm_summary)
+        ci.execution_llm_public_opinion = request.data.get('execution_llm_public_opinion', ci.execution_llm_public_opinion)
+        ci.execution_llm_next_steps = request.data.get('execution_llm_next_steps', ci.execution_llm_next_steps)
+        ci.execution_llm_positive_keywords = request.data.get('execution_llm_positive_keywords', ci.execution_llm_positive_keywords)
+        ci.execution_llm_negative_keywords = request.data.get('execution_llm_negative_keywords', ci.execution_llm_negative_keywords)
+        ci.save()
+        
+        return Response(CampaignSerializer(campaign).data, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['post'])
     def restart(self, request, pk=None):
         """Restarts a campaign, setting posts back to MONITORING and triggering polling."""
-        campaign = self.get_object()
-        campaign.status = Campaign.Statuses.ACTIVE
-        campaign.save()
-
-        # Resume tracked posts and schedule immediate polling
-        now = timezone.now()
-        posts = TrackedPost.objects.filter(campaign_inf__campaign=campaign)
-        posts.update(
-            status=TrackedPost.Statuses.MONITORING,
-            next_poll_at=now
-        )
-
+        from django.db import transaction
+        with transaction.atomic():
+            campaign = self.get_object()
+            campaign.status = Campaign.Statuses.ACTIVE
+            campaign.save()
+    
+            # Resume tracked posts and schedule immediate polling
+            now = timezone.now()
+            posts = TrackedPost.objects.filter(campaign_inf__campaign=campaign)
+            posts.update(
+                status=TrackedPost.Statuses.MONITORING,
+                next_poll_at=now
+            )
+    
         from tasks.fetch_tasks import fetch_tracked_post_metrics_task
         for post in posts:
             fetch_tracked_post_metrics_task.delay(post.id)
@@ -213,9 +320,13 @@ class CampaignViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['get'], url_path='compare-post/(?P<post_id>[^/.]+)')
     def post_comparison(self, request, post_id=None):
         """Compares a specific post metrics against organic benchmarks."""
-        try:
-            post = TrackedPost.objects.get(pk=post_id, campaign_inf__campaign__workspace__owner=request.user)
-        except TrackedPost.DoesNotExist:
+        post = TrackedPost.objects.filter(
+            Q(pk=post_id) & (
+                Q(campaign_inf__campaign__workspace__owner=request.user) |
+                Q(campaign_inf__campaign__workspace__memberships__user=request.user)
+            )
+        ).distinct().first()
+        if not post:
             return Response({'error': 'Tracked post not found'}, status=status.HTTP_404_NOT_FOUND)
 
         comparison = BenchmarkEngine.compare_post_to_benchmark(post)
@@ -226,12 +337,20 @@ class CampaignViewSet(viewsets.ModelViewSet):
         campaign = self.get_object()
         posts = TrackedPost.objects.filter(campaign_inf__campaign=campaign)
         
-        pos = sum(p.sentiment_positive for p in posts)
-        neu = sum(p.sentiment_neutral for p in posts)
-        neg = sum(p.sentiment_negative for p in posts)
+        from django.db.models import Sum
+        aggregates = posts.aggregate(
+            total_positive=Sum('sentiment_positive', default=0),
+            total_neutral=Sum('sentiment_neutral', default=0),
+            total_negative=Sum('sentiment_negative', default=0),
+            total_brand_pos=Sum('brand_sentiment_pos', default=0),
+            total_brand_neg=Sum('brand_sentiment_neg', default=0),
+        )
+        pos = aggregates['total_positive']
+        neu = aggregates['total_neutral']
+        neg = aggregates['total_negative']
         
-        brand_pos = sum(p.brand_sentiment_pos for p in posts)
-        brand_neg = sum(p.brand_sentiment_neg for p in posts)
+        brand_pos = aggregates['total_brand_pos']
+        brand_neg = aggregates['total_brand_neg']
 
         return Response({
             'overall_sentiment': {
@@ -278,12 +397,76 @@ class CampaignViewSet(viewsets.ModelViewSet):
         return Response(data, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['get'])
+    def influencer_sentiment_comments(self, request, pk=None):
+        """Returns top 20 comments per platform (IG, X, TT) for a specific influencer/sentiment in this campaign."""
+        try:
+            campaign = self.get_object()
+            influencer_id = request.query_params.get('influencer_id')
+            sentiment_param = request.query_params.get('sentiment', 'POS').upper()
+            
+            # map sentiment input
+            sentiment = 'POS' if 'POS' in sentiment_param or sentiment_param == 'POSITIVE' else 'NEG'
+            
+            from apps.sentiment.models import Comment
+            
+            qs = Comment.objects.filter(
+                tracked_post__campaign_inf__campaign=campaign,
+                sentiment=sentiment
+            )
+            
+            if influencer_id and influencer_id != 'all' and influencer_id != '':
+                try:
+                    qs = qs.filter(tracked_post__campaign_inf__influencer_id=int(influencer_id))
+                except ValueError:
+                    pass
+                
+            qs = qs.select_related('tracked_post__campaign_inf__influencer').order_by('-created_at')
+            
+            # Group by platform with robust alias support (IG, TT, X)
+            platform_map = {
+                'IG': ['IG', 'INSTAGRAM', 'Instagram'],
+                'TT': ['TT', 'TIKTOK', 'TikTok'],
+                'X': ['X', 'TWITTER', 'Twitter']
+            }
+            result = {'IG': [], 'TT': [], 'X': []}
+            
+            for p, aliases in platform_map.items():
+                p_comments = qs.filter(tracked_post__platform__in=aliases)[:20]
+                for c in p_comments:
+                    post = getattr(c, 'tracked_post', None)
+                    camp_inf = getattr(post, 'campaign_inf', None) if post else None
+                    inf = getattr(camp_inf, 'influencer', None) if camp_inf else None
+                    result[p].append({
+                        'id': c.id,
+                        'author_handle': c.author_handle or 'Anonymous',
+                        'text': c.text,
+                        'sentiment': c.sentiment,
+                        'emotion_category': c.emotion_category,
+                        'brand_mentioned': c.brand_mentioned,
+                        'brand_sentiment': c.brand_sentiment,
+                        'created_at': c.created_at.isoformat() if c.created_at else None,
+                        'post_id': getattr(post, 'id', None),
+                        'post_url': getattr(post, 'post_url', ''),
+                        'platform': getattr(post, 'platform', p),
+                        'influencer_name': getattr(inf, 'display_name', 'Creator') if inf else 'Creator',
+                        'influencer_id': getattr(inf, 'id', None) if inf else None,
+                    })
+                    
+            return Response(result, status=status.HTTP_200_OK)
+        except Exception as e:
+            logger.error(f"Error in influencer_sentiment_comments: {str(e)}", exc_info=True)
+            return Response({'IG': [], 'TT': [], 'X': [], 'error': str(e)}, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['get'])
     def analytics(self, request, pk=None):
         """Returns campaign-specific performance, scraper logs, budget, and active schedules."""
         from django.conf import settings
         from apps.influencers.models import FetchJob
 
-        campaign = self.get_object()
+        campaign = self.get_queryset().prefetch_related(
+            'campaign_influencers__tracked_posts',
+            'campaign_influencers__influencer'
+        ).get(pk=pk)
         posts = TrackedPost.objects.filter(campaign_inf__campaign=campaign)
         post_ids = list(posts.values_list('id', flat=True))
 
@@ -297,15 +480,27 @@ class CampaignViewSet(viewsets.ModelViewSet):
             entity_id__in=post_ids
         ).order_by('-created_at')
 
-        total_used = float(jobs.aggregate(total=Sum('cost_credits'))['total'] or 0.0)
+        from apps.influencers.models import ApiCostLog
+        cost_logs = ApiCostLog.objects.filter(campaign=campaign)
+        api_credits = float(cost_logs.aggregate(total=Sum('credits_used'))['total'] or 0.0)
+        jobs_credits = float(jobs.aggregate(total=Sum('cost_credits'))['total'] or 0.0)
+        completed_jobs_count = jobs.filter(status='DONE').count()
+
+        total_used = api_credits if api_credits > 0 else (jobs_credits if jobs_credits > 0 else float(completed_jobs_count * 1.0))
         budget_pct = round((total_used / campaign_budget) * 100, 2) if campaign_budget > 0 else 0.0
 
         # 2. Scraper logs
         recent_jobs = jobs[:50]
+        entity_ids = [job.entity_id for job in recent_jobs]
+        posts_dict = {p.id: p for p in posts.filter(id__in=entity_ids).select_related('campaign_inf__influencer')}
+        
         jobs_list = []
         for job in recent_jobs:
-            post = posts.filter(pk=job.entity_id).first()
+            post = posts_dict.get(job.entity_id)
             entity_name = f"Post: {post.campaign_inf.influencer.display_name}" if post else "Unknown Post"
+            cost_c = float(job.cost_credits)
+            if cost_c <= 0 and job.status == 'DONE':
+                cost_c = 1.0
 
             jobs_list.append({
                 'id': job.id,
@@ -313,7 +508,7 @@ class CampaignViewSet(viewsets.ModelViewSet):
                 'entity_name': entity_name,
                 'provider': job.provider,
                 'status': job.status,
-                'cost_credits': float(job.cost_credits),
+                'cost_credits': cost_c,
                 'error_message': job.error_message,
                 'created_at': job.created_at.isoformat() if job.created_at else None,
                 'completed_at': job.completed_at.isoformat() if job.completed_at else None,
@@ -412,3 +607,4 @@ class CampaignViewSet(viewsets.ModelViewSet):
             'active_schedules': schedules_list,
             'creators_stats': creators_stats
         }, status=status.HTTP_200_OK)
+

@@ -13,7 +13,8 @@ class PidginSentimentAnalyzer:
         "dey make sense", "too much", "chop pass", "no carry second", 
         "badder", "e enter", "gbai", "odogwu", "correct", "enjoyment", 
         "blessings", "chilling", "flexing", "shey you know", "no capping",
-        "more oil", "grace", "doings", "balling", "e dey give"
+        "more oil", "grace", "doings", "balling", "e dey give", "no lele",
+        "no wahala", "too sweet", "e go sweet", "baba wiz", "fire", "burst"
     ]
     
     # Negative Pidgin phrases and words
@@ -21,7 +22,7 @@ class PidginSentimentAnalyzer:
         "wahala", "yeye", "nonsense", "no make sense", "na lie", "stop lie", 
         "no go work", "rubbish", "scam", "thief", "jagajaga", "mugu", 
         "mumu", "no like am", "wack", "eye service", "419", "ole", 
-        "head no correct", "crass", "suffer", "no progress"
+        "head no correct", "crass", "suffer", "no progress", "don tire"
     ]
     
     # Pidgin indicator words (used to identify if a statement contains Pidgin syntax)

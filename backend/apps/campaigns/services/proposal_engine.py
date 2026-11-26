@@ -2,10 +2,50 @@ import logging
 
 from typing import List, Dict, Any
 from decimal import Decimal
+from django.db.models import Q
 from apps.influencers.models import Influencer, PlatformMetrics
 from apps.scoring.services.metrics_engine import MetricsEngine
 
 logger = logging.getLogger(__name__)
+
+
+def get_creator_tier(followers: int) -> str:
+    if followers >= 1_000_000:
+        return "Mega Creator"
+    elif followers >= 500_000:
+        return "Macro Creator"
+    elif followers >= 100_000:
+        return "Mid-tier Creator"
+    elif followers >= 10_000:
+        return "Micro Creator"
+    else:
+        return "Nano Creator"
+
+
+def format_followers_short(followers: int) -> str:
+    if followers >= 1_000_000:
+        val = followers / 1_000_000
+        val_str = f"{val:.1f}".rstrip('0').rstrip('.')
+        return f"{val_str}M+ Followers"
+    elif followers >= 1_000:
+        val = followers / 1_000
+        val_str = f"{val:.1f}".rstrip('0').rstrip('.')
+        return f"{val_str}K+ Followers"
+    else:
+        return f"{followers} Followers"
+
+
+def get_senti_rating(score: int) -> str:
+    if score >= 90:
+        return "Elite"
+    elif score >= 75:
+        return "Strong"
+    elif score >= 60:
+        return "Average"
+    elif score >= 40:
+        return "Below average"
+    else:
+        return "Poor"
 
 
 class ProposalEngine:
@@ -42,7 +82,12 @@ class ProposalEngine:
             except Influencer.DoesNotExist:
                 continue
 
-            metrics = PlatformMetrics.objects.filter(influencer=inf)
+            if inf.global_influencer:
+                metrics = PlatformMetrics.objects.filter(
+                    Q(influencer=inf) | Q(global_influencer=inf.global_influencer)
+                )
+            else:
+                metrics = PlatformMetrics.objects.filter(influencer=inf)
             inf_followers = sum(m.followers for m in metrics)
             inf_views = sum(m.avg_views for m in metrics)
             inf_eng = sum(
@@ -58,19 +103,28 @@ class ProposalEngine:
             cpe = float(fee) / inf_eng if inf_eng > 0 else 0.0
             cpm = (float(fee) / inf_views) * 1000.0 if inf_views > 0 else 0.0
 
+            creator_tier = get_creator_tier(inf_followers)
+            followers_formatted = format_followers_short(inf_followers)
+            senti_rating = get_senti_rating(inf.senti_score)
+
             influencers_breakdown.append({
                 "influencer_id": inf.id,
                 "display_name": inf.display_name,
                 "avatar_url": inf.avatar_url,
                 "niche": inf.niche or "General",
                 "senti_score": inf.senti_score,
-                "senti_label": inf.senti_label or "AVERAGE",
+                "senti_label": inf.senti_label or senti_rating.upper(),
+                "senti_rating": senti_rating,
+                "creator_tier": creator_tier,
+                "followers_formatted": followers_formatted,
+                "creator_classification": f"{creator_tier} | {followers_formatted}",
                 "fee": float(fee),
                 "estimated_reach": inf_followers,
                 "estimated_views": inf_views,
                 "estimated_engagement": inf_eng,
                 "estimated_aar": inf_aar,
                 "estimated_cr": inf_cr,
+                "estimated_er": inf_cr,
                 "estimated_re": inf_re,
                 "cpe": round(cpe, 4),
                 "cpm": round(cpm, 2),
@@ -104,6 +158,7 @@ class ProposalEngine:
                 "estimated_engagement": total_eng,
                 "estimated_aar": macro_aar,
                 "estimated_cr": macro_cr,
+                "estimated_er": macro_cr,
                 "estimated_re": macro_re,
                 "avg_senti_score": int(avg_senti_score),
                 "cost_per_engagement": round(macro_cpe, 4),
@@ -154,6 +209,20 @@ class ProposalEngine:
             })
             
         projections = cls.estimate_campaign_kpis(ci_items)
+
+        # Map qualitative fields from CampaignInfluencer into projections list
+        ci_map = {ci.influencer_id: ci for ci in campaign.campaign_influencers.all()}
+        for inf_data in projections["influencers"]:
+            inf_id = inf_data["influencer_id"]
+            if inf_id in ci_map:
+                ci = ci_map[inf_id]
+                inf_data["llm_summary"] = ci.llm_summary
+                inf_data["llm_public_opinion"] = ci.llm_public_opinion
+                inf_data["llm_prediction"] = ci.llm_prediction
+                inf_data["llm_top_positive_comments"] = ci.llm_top_positive_comments
+                inf_data["llm_top_negative_comments"] = ci.llm_top_negative_comments
+                inf_data["llm_positive_keywords"] = ci.llm_positive_keywords
+                inf_data["llm_negative_keywords"] = ci.llm_negative_keywords
         
         currency_code = getattr(campaign, 'currency', 'NGN') or 'NGN'
         currency_symbol = {

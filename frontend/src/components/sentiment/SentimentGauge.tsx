@@ -23,9 +23,9 @@ export const SentimentGauge: React.FC<SentimentGaugeProps> = ({
   const signedNetSentiment = netSentiment > 0 ? `+${netSentiment}%` : `${netSentiment}%`;
   const netColor = netSentiment > 0 ? 'text-emerald-400' : netSentiment < 0 ? 'text-rose-400' : 'text-slate-400';
 
-  // Arc math
-  const radius = 50;
-  const strokeWidth = 10;
+  // Arc math with thinner, elegant stroke and larger inner clearance
+  const radius = 52;
+  const strokeWidth = 8;
   const circumference = 2 * Math.PI * radius;
   
   // Calculate stroke-dasharray offsets
@@ -47,8 +47,9 @@ export const SentimentGauge: React.FC<SentimentGaugeProps> = ({
             cy="60"
             r={radius}
             fill="transparent"
-            stroke="#1e293b"
+            stroke="var(--line)"
             strokeWidth={strokeWidth}
+            opacity={0.7}
           />
           
           {/* Positive segment */}
@@ -67,15 +68,15 @@ export const SentimentGauge: React.FC<SentimentGaugeProps> = ({
             />
           )}
 
-          {/* Neutral segment (dashed overlay offset) */}
+          {/* Neutral segment */}
           {neuPct > 0 && (
             <circle
               cx="60"
               cy="60"
               r={radius}
               fill="transparent"
-              stroke="#64748b"
-              strokeWidth={strokeWidth - 0.5}
+              stroke="#94a3b8"
+              strokeWidth={strokeWidth}
               strokeDasharray={circumference}
               strokeDashoffset={neuOffset}
               className="transition-all duration-1000 ease-out"
@@ -86,7 +87,7 @@ export const SentimentGauge: React.FC<SentimentGaugeProps> = ({
             />
           )}
 
-          {/* Negative segment (dashed overlay offset) */}
+          {/* Negative segment */}
           {negPct > 0 && (
             <circle
               cx="60"
@@ -94,7 +95,7 @@ export const SentimentGauge: React.FC<SentimentGaugeProps> = ({
               r={radius}
               fill="transparent"
               stroke="#ef4444"
-              strokeWidth={strokeWidth - 0.5}
+              strokeWidth={strokeWidth}
               strokeDasharray={circumference}
               strokeDashoffset={negOffset}
               className="transition-all duration-1000 ease-out"
@@ -106,12 +107,12 @@ export const SentimentGauge: React.FC<SentimentGaugeProps> = ({
           )}
         </svg>
         
-        {/* Inner Centered Label */}
-        <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className={`text-3xl font-extrabold ${netColor}`}>
+        {/* Inner Centered Label (Clean clearance without stroke collision) */}
+        <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-2">
+          <span className={`text-2xl sm:text-3xl font-extrabold tracking-tight font-heading leading-none ${netColor}`}>
             {total > 0 ? signedNetSentiment : '0%'}
           </span>
-          <span className="text-xxs uppercase tracking-wider font-semibold text-brand-muted">
+          <span className="text-[10px] uppercase font-bold tracking-normal text-[var(--muted)] mt-1 text-center whitespace-nowrap">
             Net Sentiment
           </span>
         </div>

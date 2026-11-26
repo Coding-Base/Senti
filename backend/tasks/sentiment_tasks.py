@@ -14,6 +14,144 @@ from apps.integrations.router import IntegrationRouter
 logger = logging.getLogger(__name__)
 
 
+def parse_sociavault_comments(resp_payload, platform=None, original_url=None):
+    """
+    Normalizes SociaVault comments response across Instagram, TikTok, and Twitter/X into
+    a uniform list of comment dicts: [{'id': ..., 'author': ..., 'text': ..., 'created_at': ...}].
+    Handles:
+      - Twitter/X GraphQL instructions (conversationthreads, timeline entries, items)
+      - Instagram dict of comments ('0', '1', ...) and list of comments
+      - TikTok comments lists
+    """
+    if not resp_payload:
+        return []
+    
+    d = resp_payload.get('data') if isinstance(resp_payload, dict) else resp_payload
+    if not d:
+        return []
+
+    # 1. Check for Twitter/X GraphQL timeline structure
+    result = d.get('result') if isinstance(d, dict) else None
+    if isinstance(result, dict) and 'instructions' in result:
+        extracted = []
+        instructions = result.get('instructions', [])
+        # Extract target tweet id from url if possible to avoid duplicating the main tweet
+        target_tweet_id = None
+        if original_url and '/status/' in str(original_url):
+            target_tweet_id = str(original_url).split('/status/')[-1].split('?')[0].strip('/')
+
+        for inst in instructions:
+            entries = inst.get('entries', [])
+            for entry in entries:
+                eid = str(entry.get('entryId', ''))
+                content = entry.get('content', {})
+
+                # If entry contains sub-items (conversationthread with replies)
+                items = content.get('items', [])
+                if items:
+                    for sub in items:
+                        sub_item = sub.get('item', {})
+                        sub_tc = sub_item.get('itemContent', {}).get('tweet_results', {}).get('result', {})
+                        if sub_tc:
+                            leg = sub_tc.get('legacy', {})
+                            core = sub_tc.get('core', {})
+                            user_leg = core.get('user_results', {}).get('result', {}).get('legacy', {})
+                            txt = leg.get('full_text') or leg.get('text') or ''
+                            author = user_leg.get('screen_name') or user_leg.get('name') or ''
+                            c_id = sub_tc.get('rest_id') or leg.get('id_str')
+                            created = leg.get('created_at')
+                            if txt:
+                                extracted.append({
+                                    'id': c_id,
+                                    'author': author,
+                                    'text': txt,
+                                    'timestamp': created,
+                                })
+                else:
+                    # Direct timeline item
+                    item_content = content.get('itemContent', {})
+                    tc = item_content.get('tweet_results', {}).get('result', {})
+                    if tc:
+                        leg = tc.get('legacy', {})
+                        core = tc.get('core', {})
+                        user_leg = core.get('user_results', {}).get('result', {}).get('legacy', {})
+                        c_id = tc.get('rest_id') or leg.get('id_str')
+                        # Skip if this is the root post itself
+                        if target_tweet_id and str(c_id) == str(target_tweet_id):
+                            continue
+                        txt = leg.get('full_text') or leg.get('text') or ''
+                        author = user_leg.get('screen_name') or user_leg.get('name') or ''
+                        created = leg.get('created_at')
+                        if txt:
+                            extracted.append({
+                                'id': c_id,
+                                'author': author,
+                                'text': txt,
+                                'timestamp': created,
+                            })
+        if extracted:
+            return extracted
+
+    # 2. Instagram, TikTok, or flattened list/dict
+    raw = None
+    if isinstance(d, dict):
+        raw = d.get('comments') or d.get('itemList') or d.get('replies') or d.get('items') or d.get('edge_media_to_comment')
+        if raw is None:
+            raw = d
+    else:
+        raw = d
+
+    if isinstance(raw, list):
+        return [c for c in raw if isinstance(c, dict)]
+    elif isinstance(raw, dict):
+        return [c for c in raw.values() if isinstance(c, dict)]
+    return []
+
+
+def extract_comment_author_and_text(comment_data, default_id=None):
+    """
+    Extracts author username and comment text across Instagram, TikTok, and Twitter/X
+    from diverse API response payload schemas (SociaVault, Apify, SocialData).
+    """
+    comment_id = comment_data.get('id') or comment_data.get('id_str') or comment_data.get('cid') or default_id
+    
+    author = None
+    # 1. Instagram & general nested user dicts
+    if isinstance(comment_data.get('user'), dict):
+        u = comment_data['user']
+        author = u.get('username') or u.get('screen_name') or u.get('unique_id') or u.get('uniqueId') or u.get('nickname')
+    elif isinstance(comment_data.get('owner'), dict):
+        o = comment_data['owner']
+        author = o.get('username') or o.get('screen_name')
+    elif isinstance(comment_data.get('author'), dict):
+        a = comment_data['author']
+        author = a.get('uniqueId') or a.get('unique_id') or a.get('username') or a.get('nickname') or a.get('screen_name')
+    elif isinstance(comment_data.get('author'), str):
+        author = comment_data['author']
+
+    # 2. Direct top-level fields
+    if not author:
+        author = (comment_data.get('ownerUsername') or 
+                  comment_data.get('author_handle') or 
+                  comment_data.get('username') or 
+                  comment_data.get('screen_name') or 
+                  comment_data.get('user_name'))
+
+    if author:
+        author = str(author).lstrip('@').strip()
+    if not author or author.lower() in ['anonymous', 'unknown', 'none', '', 'null']:
+        suffix = str(comment_id)[-4:] if comment_id else 'user'
+        author = f"user_{suffix}"
+
+    text = (comment_data.get('text') or 
+            comment_data.get('full_text') or 
+            comment_data.get('comment_text') or 
+            comment_data.get('content') or 
+            '')
+
+    return str(comment_id) if comment_id else None, author, str(text).strip()
+
+
 @shared_task(queue='sentiment')
 def analyze_post_comments_task(tracked_post_id):
     """
@@ -37,16 +175,31 @@ def analyze_post_comments_task(tracked_post_id):
     platform = parsed['platform']
     raw_comments = []
 
-    apify = ApifyClient()
-    socialdata = SocialDataClient()
+    try:
+        from apps.integrations.sociavault.client import sociavault_client
+        from apps.influencers.models import ApiCostLog
 
-    if platform == 'IG' and post.raw_api_response:
-        raw_comments = post.raw_api_response.get('latestComments', [])
-    elif platform == 'TT' and post.raw_api_response:
-        raw_comments = post.raw_api_response.get('latestComments', [])
-    elif platform == 'X':
-        tweet_id = parsed['id']
-        raw_comments = socialdata.get_tweet_comments(tweet_id)
+        if platform == 'IG':
+            resp = sociavault_client.get_instagram_comments(
+                post.post_url,
+                cost_category=ApiCostLog.CostCategories.SOCIAVAULT_COMMENTS
+            )
+            raw_comments = parse_sociavault_comments(resp, platform='IG', original_url=post.post_url)
+        elif platform == 'TT':
+            resp = sociavault_client.get_tiktok_comments(
+                post.post_url,
+                cost_category=ApiCostLog.CostCategories.SOCIAVAULT_COMMENTS
+            )
+            raw_comments = parse_sociavault_comments(resp, platform='TT', original_url=post.post_url)
+        elif platform == 'X':
+            resp = sociavault_client.get_twitter_comments(
+                post.post_url,
+                cost_category=ApiCostLog.CostCategories.SOCIAVAULT_COMMENTS
+            )
+            raw_comments = parse_sociavault_comments(resp, platform='X', original_url=post.post_url)
+    except Exception as e:
+        logger.error(f"Error fetching tracked comments via SociaVault for {post.post_url}: {e}")
+        raw_comments = []
 
     # If no comments returned, do not generate mock fallback data
     if not raw_comments:
@@ -63,17 +216,26 @@ def analyze_post_comments_task(tracked_post_id):
     emotion_classifier = EmotionClassifier()
     quality_classifier = CommentQualityClassifier()
 
+    # Batch LLM sentiment analysis if enabled on workspace
+    workspace = post.campaign_inf.campaign.workspace if post.campaign_inf and post.campaign_inf.campaign else None
+    from apps.sentiment.services.llm_service import LLMService
+    llm_classifications = {}
+    if workspace and workspace.use_llm_sentiment_analysis:
+        comments_payload = [{'id': idx, 'text': c.get('text') or c.get('full_text') or ''} for idx, c in enumerate(raw_comments)]
+        llm_classifications = LLMService.classify_comments_batch(comments_payload, workspace=workspace, brand_name=brand_name)
+
     pos_count = 0
     neu_count = 0
     neg_count = 0
     brand_pos_count = 0
     brand_neg_count = 0
 
-    for comment_data in raw_comments:
+    existing_ids = set(Comment.objects.filter(tracked_post=post).values_list('platform_comment_id', flat=True))
+    new_comments = []
+
+    for idx, comment_data in enumerate(raw_comments):
         # Normalize fields across platforms
-        comment_id = comment_data.get('id') or comment_data.get('id_str')
-        author = comment_data.get('ownerUsername') or comment_data.get('author', {}).get('uniqueId') or comment_data.get('user', {}).get('screen_name') or 'anonymous'
-        text = comment_data.get('text') or comment_data.get('full_text') or ''
+        comment_id, author, text = extract_comment_author_and_text(comment_data, default_id=f"c_{post.id}_{idx}")
         
         # Parse timestamp
         timestamp_str = comment_data.get('timestamp') or comment_data.get('created_at')
@@ -92,9 +254,15 @@ def analyze_post_comments_task(tracked_post_id):
                 except (ValueError, TypeError):
                     created_date = timezone.now()
 
-        # Run NLP Pipelines
-        sentiment, _ = analyzer.analyze_comment(text)
-        emotion = emotion_classifier.classify_emotion(text)
+        # Run NLP Pipelines: LLM if available, otherwise high-precision Lexicon + Pidgin
+        llm_item = llm_classifications.get(idx)
+        if llm_item:
+            sentiment = llm_item['sentiment']
+            emotion = llm_item['emotion']
+        else:
+            sentiment, _ = analyzer.analyze_comment(text)
+            emotion = emotion_classifier.classify_emotion(text)
+
         brand_mentioned, brand_sent = brand_extractor.extract_brand_sentiment(text, brand_name)
         is_substantive = quality_classifier.is_substantive(text)
         is_pod = quality_classifier.is_pod_signature(text, author)
@@ -114,30 +282,34 @@ def analyze_post_comments_task(tracked_post_id):
                 brand_neg_count += 1
 
         # Save Comment
-        Comment.objects.update_or_create(
-            tracked_post=post,
-            platform_comment_id=comment_id,
-            defaults={
-                'author_handle': author,
-                'text': text,
-                'sentiment': sentiment,
-                'emotion_category': emotion,
-                'brand_mentioned': brand_mentioned,
-                'brand_sentiment': brand_sent,
-                'is_substantive': is_substantive,
-                'is_pod_flagged': is_pod,
-                'processed_at': timezone.now(),
-                'created_at': created_date
-            }
-        )
+        if comment_id and comment_id not in existing_ids:
+            new_comments.append(Comment(
+                tracked_post=post,
+                platform_comment_id=comment_id,
+                author_handle=author,
+                text=text,
+                sentiment=sentiment,
+                emotion_category=emotion,
+                brand_mentioned=brand_mentioned,
+                brand_sentiment=brand_sent,
+                is_substantive=is_substantive,
+                is_pod_flagged=is_pod,
+                processed_at=timezone.now(),
+                created_at=created_date
+            ))
+            existing_ids.add(comment_id)
+            
+    if new_comments:
+        Comment.objects.bulk_create(new_comments, ignore_conflicts=True)
 
     # 3. Update tracked post counts
-    post.sentiment_positive = pos_count
-    post.sentiment_neutral = neu_count
-    post.sentiment_negative = neg_count
-    post.brand_sentiment_pos = brand_pos_count
-    post.brand_sentiment_neg = brand_neg_count
-    post.save()
+    TrackedPost.objects.filter(pk=post.pk).update(
+        sentiment_positive=pos_count,
+        sentiment_neutral=neu_count,
+        sentiment_negative=neg_count,
+        brand_sentiment_pos=brand_pos_count,
+        brand_sentiment_neg=brand_neg_count
+    )
 
     logger.info(f"Analyzed {len(raw_comments)} comments for post {post.id}. POS: {pos_count}, NEG: {neg_count}")
 
@@ -146,3 +318,155 @@ def analyze_post_comments_task(tracked_post_id):
     calculate_centi_score_task.delay(influencer.id)
     
     return True
+
+
+@shared_task(queue='sentiment')
+def analyze_organic_post_comments_task(organic_post_id):
+    """
+    Fetches comments for an organic benchmark post, runs VADER-first sentiment pipeline,
+    extracts emotion categories, and saves comments as OrganicComment.
+    """
+    from apps.influencers.models import OrganicBenchmark
+    from apps.sentiment.models import OrganicComment
+    
+    try:
+        post = OrganicBenchmark.objects.get(pk=organic_post_id)
+    except OrganicBenchmark.DoesNotExist:
+        logger.error(f"OrganicBenchmark {organic_post_id} not found for comments analysis.")
+        return False
+
+    influencer = post.influencer
+    
+    # 1. Fetch comments from platform API
+    parsed = IntegrationRouter.parse_url(post.post_url)
+    if not parsed:
+        return False
+
+    platform = parsed['platform']
+    raw_comments = []
+
+    try:
+        from apps.integrations.sociavault.client import sociavault_client
+        from apps.influencers.models import ApiCostLog
+
+        if platform == 'IG':
+            resp = sociavault_client.get_instagram_comments(
+                post.post_url,
+                cost_category=ApiCostLog.CostCategories.SOCIAVAULT_COMMENTS
+            )
+            raw_comments = parse_sociavault_comments(resp, platform='IG', original_url=post.post_url)
+        elif platform == 'TT':
+            resp = sociavault_client.get_tiktok_comments(
+                post.post_url,
+                cost_category=ApiCostLog.CostCategories.SOCIAVAULT_COMMENTS
+            )
+            raw_comments = parse_sociavault_comments(resp, platform='TT', original_url=post.post_url)
+        elif platform == 'X':
+            resp = sociavault_client.get_twitter_comments(
+                post.post_url,
+                cost_category=ApiCostLog.CostCategories.SOCIAVAULT_COMMENTS
+            )
+            raw_comments = parse_sociavault_comments(resp, platform='X', original_url=post.post_url)
+    except Exception as e:
+        logger.error(f"Error fetching organic comments via SociaVault for {post.post_url}: {str(e)}")
+        raw_comments = []
+
+    if not raw_comments:
+        logger.info(f"No organic comments fetched for benchmark post {post.id}.")
+        return True
+        
+    # Limit to max 50 comments per post
+    if len(raw_comments) > 50:
+        raw_comments = raw_comments[:50]
+
+    # Initialize analyzer services
+    analyzer = SentimentAnalyzer()
+    emotion_classifier = EmotionClassifier()
+    quality_classifier = CommentQualityClassifier()
+
+    workspace = influencer.workspace if influencer else None
+    from apps.sentiment.services.llm_service import LLMService
+    llm_classifications = {}
+    if workspace and workspace.use_llm_sentiment_analysis:
+        comments_payload = [{'id': idx, 'text': c.get('text') or c.get('full_text') or ''} for idx, c in enumerate(raw_comments)]
+        llm_classifications = LLMService.classify_comments_batch(comments_payload, workspace=workspace)
+
+    pos_count = 0
+    neu_count = 0
+    neg_count = 0
+
+    for idx, comment_data in enumerate(raw_comments):
+        comment_id, author, text = extract_comment_author_and_text(comment_data, default_id=f"org_{post.id}_{idx}")
+        if not text:
+            continue
+        
+        # Parse timestamp
+        timestamp_str = comment_data.get('timestamp') or comment_data.get('created_at')
+        created_date = timezone.now()
+        if timestamp_str:
+            try:
+                from dateutil.parser import parse as dateutil_parse
+                created_date = dateutil_parse(timestamp_str)
+                if timezone.is_naive(created_date):
+                    created_date = timezone.make_aware(created_date, timezone=timezone.utc)
+            except (ValueError, TypeError, ImportError):
+                try:
+                    from datetime import datetime as dt
+                    created_date = dt.fromisoformat(timestamp_str.replace('Z', '+00:00'))
+                except (ValueError, TypeError):
+                    created_date = timezone.now()
+
+        # Run NLP Pipelines: LLM if available, otherwise high-precision Lexicon + Pidgin
+        llm_item = llm_classifications.get(idx)
+        if llm_item:
+            sentiment = llm_item['sentiment']
+            emotion = llm_item['emotion']
+        else:
+            sentiment, _ = analyzer.analyze_comment(text)
+            emotion = emotion_classifier.classify_emotion(text)
+
+        if sentiment == 'POS':
+            pos_count += 1
+        elif sentiment == 'NEG':
+            neg_count += 1
+        else:
+            neu_count += 1
+
+        is_substantive = quality_classifier.is_substantive(text)
+        is_pod = quality_classifier.is_pod_signature(text, author)
+
+        # Save Comment
+        OrganicComment.objects.update_or_create(
+            organic_post=post,
+            platform_comment_id=comment_id,
+            defaults={
+                'author_handle': author,
+                'text': text,
+                'sentiment': sentiment,
+                'emotion_category': emotion,
+                'is_substantive': is_substantive,
+                'is_pod_flagged': is_pod,
+                'processed_at': timezone.now(),
+                'created_at': created_date
+            }
+        )
+
+    post.sentiment_positive = pos_count
+    post.sentiment_neutral = neu_count
+    post.sentiment_negative = neg_count
+    post.save(update_fields=['sentiment_positive', 'sentiment_neutral', 'sentiment_negative'])
+
+    # Recalculate Senti Score
+    if post.global_influencer_id:
+        from apps.scoring.services.calculator import SentiScoreCalculator
+        SentiScoreCalculator.calculate_global_influencer_senti_score(post.global_influencer_id)
+    elif post.influencer_id:
+        from tasks.scoring_tasks import calculate_centi_score_task
+        calculate_centi_score_task.delay(post.influencer_id)
+
+    logger.info(f"Analyzed {len(raw_comments)} organic comments for benchmark post {post.id}. POS: {pos_count}, NEG: {neg_count}")
+    return True
+
+
+
+

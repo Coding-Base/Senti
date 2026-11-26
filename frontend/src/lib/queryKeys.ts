@@ -1,0 +1,85 @@
+// sentimetri/frontend/src/lib/queryKeys.ts
+
+export const queryKeys = {
+  // Session & Auth
+  auth: {
+    me: ['auth', 'me'] as const,
+    invite: (token: string) => ['auth', 'invite', token] as const,
+  },
+
+  // Multi-Tenant Workspaces & Brands
+  workspaces: {
+    all: ['workspaces'] as const,
+    list: () => ['workspaces', 'list'] as const,
+    detail: (id: number) => ['workspaces', 'detail', id] as const,
+    brands: (workspaceId: number) => ['workspaces', workspaceId, 'brands'] as const,
+    members: (workspaceId: number) => ['workspaces', workspaceId, 'members'] as const,
+  },
+
+  // Campaigns Domain
+  campaigns: {
+    all: ['campaigns'] as const,
+    lists: () => ['campaigns', 'list'] as const,
+    list: (workspaceId?: number, filters?: Record<string, unknown>) =>
+      ['campaigns', 'list', { workspaceId, ...filters }] as const,
+    details: () => ['campaigns', 'detail'] as const,
+    detail: (id: number | string) => ['campaigns', 'detail', String(id)] as const,
+    analytics: (id: number | string) => ['campaigns', 'detail', String(id), 'analytics'] as const,
+    comments: (id: number | string) => ['campaigns', 'detail', String(id), 'comments'] as const,
+    proposalSummary: (id: number | string) => ['campaigns', 'detail', String(id), 'proposal-summary'] as const,
+    sentimentComments: (id: number | string, influencerId: string, sentiment: string) =>
+      ['campaigns', 'detail', String(id), 'sentiment-comments', { influencerId, sentiment }] as const,
+    comparePost: (postId: number | string) => ['campaigns', 'compare-post', String(postId)] as const,
+    report: (id: number | string) => ['campaigns', 'detail', String(id), 'report'] as const,
+  },
+
+  // Influencers Domain
+  influencers: {
+    all: ['influencers'] as const,
+    lists: () => ['influencers', 'list'] as const,
+    list: (workspaceId?: number, filters?: Record<string, unknown>) =>
+      ['influencers', 'list', { workspaceId, ...filters }] as const,
+    detail: (id: number | string) => ['influencers', 'detail', String(id)] as const,
+    systemAnalytics: ['influencers', 'system-analytics'] as const,
+  },
+
+  // Notifications
+  notifications: {
+    all: ['notifications'] as const,
+    list: (workspaceId?: number) => ['notifications', { workspaceId }] as const,
+  },
+
+  // Reports
+  reports: {
+    all: ['reports'] as const,
+    list: (workspaceId?: number) => ['reports', 'list', { workspaceId }] as const,
+    status: (reportId: number | string) => ['reports', 'status', String(reportId)] as const,
+  },
+
+  // Admin Portal Domain
+  admin: {
+    all: ['admin'] as const,
+    me: ['admin', 'me'] as const,
+    overview: ['admin', 'overview'] as const,
+    notifications: ['admin', 'notifications'] as const,
+    auditLogs: (filters?: Record<string, unknown>) => ['admin', 'audit-logs', filters] as const,
+    campaigns: (filters?: Record<string, unknown>) => ['admin', 'campaigns', filters] as const,
+    pipelineCostsOverview: ['admin', 'campaigns', 'pipeline-costs'] as const,
+    campaignCosts: (id: string | number) => ['admin', 'campaigns', String(id), 'pipeline-costs'] as const,
+    configs: ['admin', 'configs'] as const,
+    influencers: (filters?: Record<string, unknown>) => ['admin', 'influencers', filters] as const,
+    reports: ['admin', 'reports'] as const,
+    systemHealth: ['admin', 'system-health'] as const,
+    apiSpend: ['admin', 'api-spend'] as const,
+    dbStats: ['admin', 'db-stats'] as const,
+    errorQueue: (filters?: Record<string, unknown>) => ['admin', 'error-queue', filters] as const,
+    metrics: ['admin', 'metrics'] as const,
+    polling: ['admin', 'polling'] as const,
+    scraperJobs: ['admin', 'scraper-jobs'] as const,
+    users: (filters?: Record<string, unknown>) => ['admin', 'users', filters] as const,
+    workspaces: ['admin', 'workspaces'] as const,
+    invite: (token: string) => ['admin', 'invite', token] as const,
+  },
+} as const;
+
+export type QueryKeys = typeof queryKeys;

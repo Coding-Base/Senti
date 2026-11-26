@@ -1,7 +1,7 @@
 import os
 from django.conf import settings
 from django.db.models import Q
-from django.http import HttpResponse, Http404
+from django.http import HttpResponse, Http404, FileResponse
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -17,6 +17,11 @@ class GeneratedReportViewSet(viewsets.ModelViewSet):
     permission_classes = (permissions.IsAuthenticated, IsWorkspaceAdmin)
 
     def get_permissions(self):
+        # The preview action does its own Campaign-level access check internally,
+        # so we only require IsAuthenticated (not IsWorkspaceAdmin) for it.
+        if self.action == 'preview':
+            return [permissions.IsAuthenticated()]
+
         # Allow token query parameter authentication for download and export_csv actions
         if self.action in ['download', 'export_csv']:
             token = self.request.query_params.get('token')
@@ -95,13 +100,58 @@ class GeneratedReportViewSet(viewsets.ModelViewSet):
         if not os.path.exists(filepath) or os.path.isdir(filepath):
             raise Http404("Report file does not exist")
 
-        with open(filepath, 'rb') as f:
-            response = HttpResponse(f.read(), content_type='application/pdf')
-            # Check if it was HTML fallback
-            if filepath.endswith('.html'):
-                response['Content-Type'] = 'text/html'
-            response['Content-Disposition'] = f'attachment; filename="{os.path.basename(filepath)}"'
-            return response
+        content_type = 'text/html' if filepath.endswith('.html') else 'application/pdf'
+        return FileResponse(open(filepath, 'rb'), content_type=content_type, as_attachment=True, filename=os.path.basename(filepath))
+
+    @action(detail=False, methods=['get', 'patch'], url_path='preview/(?P<campaign_id>[^/.]+)')
+    def preview(self, request, campaign_id=None):
+        try:
+            campaign = Campaign.objects.filter(
+                Q(workspace__owner=request.user) | Q(workspace__memberships__user=request.user)
+            ).distinct().get(pk=campaign_id)
+        except Campaign.DoesNotExist:
+            return Response({'error': 'Campaign not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        if request.method == 'GET':
+            try:
+                from apps.reports.services.pdf_generator import PDFReportGenerator
+                context = PDFReportGenerator.generate_campaign_report_context(campaign, include_charts=False)
+                
+                # Serialize model instances
+                context['campaign'] = {
+                    'id': campaign.id,
+                    'name': campaign.name,
+                    'goal': campaign.goal,
+                    'budget': float(campaign.budget or 0.0),
+                    'currency': campaign.currency,
+                    'start_date': campaign.start_date.strftime('%Y-%m-%d') if campaign.start_date else None,
+                    'end_date': campaign.end_date.strftime('%Y-%m-%d') if campaign.end_date else None,
+                    'brand': {
+                        'id': campaign.brand.id if campaign.brand else None,
+                        'name': campaign.brand.name if campaign.brand else None
+                    }
+                }
+                
+                from apps.reports.models import ReportDraft
+                from apps.reports.serializers import ReportDraftSerializer
+                draft = ReportDraft.objects.filter(campaign=campaign).first()
+                context['draft'] = ReportDraftSerializer(draft).data if draft else None
+                
+                return Response(context)
+            except Exception as e:
+                logger.error(f"Error generating campaign report preview: {str(e)}", exc_info=True)
+                return Response({'error': f"Failed to generate report preview: {str(e)}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+        elif request.method == 'PATCH':
+            from apps.reports.models import ReportDraft
+            from apps.reports.serializers import ReportDraftSerializer
+            
+            draft, created = ReportDraft.objects.get_or_create(campaign=campaign)
+            serializer = ReportDraftSerializer(draft, data=request.data, partial=True)
+            if serializer.is_valid():
+                serializer.save()
+                return Response(serializer.data)
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
     @action(detail=False, methods=['get'], url_path='export-csv/(?P<campaign_id>[^/.]+)')
     def export_csv(self, request, campaign_id=None):

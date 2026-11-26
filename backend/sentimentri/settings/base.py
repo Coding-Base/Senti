@@ -8,7 +8,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent
 # Initialize environment variables
 env = environ.Env(
     DEBUG=(bool, False),
-    SECRET_KEY=(str, 'django-insecure-sentimentri-mvp-secret-key-2026'),
+    SECRET_KEY=(str),
     ALLOWED_HOSTS=(list, ['localhost', '127.0.0.1']),
     DATABASE_URL=(str, 'postgres://sentimentri:sentimentri_pass@db:5432/sentimentri_db'),
     REDIS_URL=(str, 'redis://redis:6379/0'),
@@ -32,12 +32,14 @@ ALLOWED_HOSTS = env('ALLOWED_HOSTS')
 
 # Application definition
 INSTALLED_APPS = [
+    'django_prometheus',
     'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'django.contrib.humanize',
     
     # Third party apps
     'rest_framework',
@@ -51,9 +53,11 @@ INSTALLED_APPS = [
     'apps.sentiment.apps.SentimentConfig',
     'apps.scoring.apps.ScoringConfig',
     'apps.reports.apps.ReportsConfig',
+    'apps.admin_panel.apps.AdminPanelConfig',
 ]
 
 MIDDLEWARE = [
+    'django_prometheus.middleware.PrometheusBeforeMiddleware',
     'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
@@ -62,6 +66,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'django_prometheus.middleware.PrometheusAfterMiddleware',
 ]
 
 ROOT_URLCONF = 'sentimentri.urls'
@@ -87,8 +92,10 @@ ASGI_APPLICATION = 'sentimentri.asgi.application'
 
 # Database
 # https://docs.djangoproject.com/en/5.0/ref/settings/#databases
+_db_config = env.db('DATABASE_URL')
+_db_config['ENGINE'] = 'django_prometheus.db.backends.postgresql'
 DATABASES = {
-    'default': env.db('DATABASE_URL')
+    'default': _db_config
 }
 
 # Password validation
@@ -141,7 +148,16 @@ REST_FRAMEWORK = {
 }
 
 # CORS settings
-CORS_ALLOW_ALL_ORIGINS = True  # For MVP, customize for production
+CORS_ALLOW_ALL_ORIGINS = False
+CORS_ALLOWED_ORIGINS = env.list('CORS_ALLOWED_ORIGINS', default=[
+    'http://localhost:3000',
+    'http://127.0.0.1:3000',
+])
+CORS_ALLOW_CREDENTIALS = True
+CSRF_TRUSTED_ORIGINS = env.list('CSRF_TRUSTED_ORIGINS', default=[
+    'http://localhost:3000',
+    'http://127.0.0.1:3000',
+])
 
 # JWT Configuration
 from datetime import timedelta
@@ -156,16 +172,56 @@ SIMPLE_JWT = {
 }
 
 # Celery Configuration
-CELERY_BROKER_URL = env('REDIS_URL')
-CELERY_RESULT_BACKEND = env('REDIS_URL')
+from celery.schedules import crontab
+
+REDIS_URL = env('REDIS_URL')
+CELERY_BROKER_URL = REDIS_URL
+CELERY_RESULT_BACKEND = REDIS_URL
 CELERY_ACCEPT_CONTENT = ['json']
 CELERY_TASK_SERIALIZER = 'json'
 CELERY_RESULT_SERIALIZER = 'json'
 CELERY_TIMEZONE = TIME_ZONE
+CELERY_IMPORTS = (
+    'tasks.fetch_tasks',
+    'tasks.scoring_tasks',
+    'tasks.sentiment_tasks',
+    'tasks.report_tasks',
+    'tasks.influencer_tasks',
+)
+
+CELERY_BEAT_SCHEDULE = {
+    # Post monitoring: Hourly check that ONLY polls posts whose user-configured interval
+    # (set in Workspace Settings: T1, T2, T3 interval hours) has elapsed (next_poll_at <= now).
+    'poll-active-posts-by-user-schedule': {
+        'task': 'tasks.fetch_tasks.poll_active_posts_scheduled',
+        'schedule': timedelta(hours=1),
+    },
+    # Note: Influencer freshness checks and Centi score recalculations are strictly
+    # manual to conserve API credits, triggered ONLY when the user clicks 'Recalculate'.
+}
 
 # Third Party API Integration Keys
-APIFY_API_TOKEN = env('APIFY_API_TOKEN')
-SOCIALDATA_API_KEY = env('SOCIALDATA_API_KEY')
+APIFY_API_TOKEN = env('APIFY_API_TOKEN', default='')
+SOCIALDATA_API_KEY = env('SOCIALDATA_API_KEY', default='')
+DEEP_SEEK_SECRET = env('DEEP_SEEK_SECRET', default='')
+
+# SociaVault — unified social media data API (replaces Apify + SocialData)
+SOCIAL_VAULT_API_KEY = env('SOCIAL_VAULT_API_KEY', default='')
 
 # Budget Caps
 DAILY_CREDIT_BUDGET_CAP = env('DAILY_CREDIT_BUDGET_CAP')
+
+# Role-Specific Admin Registration Keys (Legacy — will be deprecated after invite system ships)
+SUPER_ADMIN_ACCESS_KEY = env('SUPER_ADMIN_ACCESS_KEY', default='')
+DEVELOPER_ACCESS_KEY = env('DEVELOPER_ACCESS_KEY', default='')
+SUPPORT_ACCESS_KEY = env('SUPPORT_ACCESS_KEY', default='')
+
+# Frontend URL — used in invitation email links
+FRONTEND_URL = env('FRONTEND_URL', default='http://localhost:3000')
+
+# ─── Email Configuration (Mailgun) ───────────────────────────────────────────────
+EMAIL_BACKEND = env('EMAIL_BACKEND', default='django.core.mail.backends.console.EmailBackend')
+DEFAULT_FROM_EMAIL = env('DEFAULT_FROM_EMAIL', default='Sentimentri <noreply@sentimentri.com>')
+MAILGUN_API_KEY = env('MAILGUN_API_KEY', default='')
+MAILGUN_DOMAIN = env('MAILGUN_DOMAIN', default='')
+MAILGUN_BASE_URL = env('MAILGUN_BASE_URL', default='https://api.mailgun.net')

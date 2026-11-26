@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type ToastType = 'success' | 'error' | 'info' | 'loading';
+export type ToastType = 'success' | 'error' | 'info' | 'loading' | 'warning';
 
 export interface Toast {
   id: string;

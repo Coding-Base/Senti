@@ -1,26 +1,51 @@
-from django.db.models import Q
+import uuid
+from django.db import IntegrityError, transaction
+from django.db.models import Q, Sum
+from django.utils import timezone
 from rest_framework import generics, viewsets, permissions, status
+from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework_simplejwt.tokens import RefreshToken
 from django.contrib.auth import get_user_model
-from apps.accounts.models import Workspace, Brand, WorkspaceMembership
-from apps.accounts.permissions import IsWorkspaceAdmin
+
+from apps.accounts.models import (
+    Workspace,
+    Brand,
+    WorkspaceMembership,
+    AICreditUsage,
+    WorkspaceInvitation,
+)
+from apps.accounts.permissions import IsWorkspaceAdmin, IsWorkspaceOwner
 from apps.accounts.serializers import (
     UserSerializer,
     RegisterSerializer,
     WorkspaceSerializer,
     BrandSerializer,
+    AICreditUsageSerializer,
+    WorkspaceMemberSerializer,
+    WorkspaceInvitationSerializer,
+    SendWorkspaceInvitationSerializer,
+    AcceptWorkspaceInvitationSerializer,
 )
+from apps.core.services.email import send_workspace_invitation
 
 User = get_user_model()
 
 
 class RegisterView(generics.CreateAPIView):
+    """
+    Standard user registration:
+    Creates a User account, their initial default Workspace, and ADMIN membership.
+    """
     queryset = User.objects.all()
     permission_classes = (permissions.AllowAny,)
     serializer_class = RegisterSerializer
 
 
-class UserMeView(generics.RetrieveAPIView):
+class UserMeView(generics.RetrieveUpdateAPIView):
+    """
+    Returns current authenticated user profile and allows updating user details (username, email, first_name, last_name).
+    """
     serializer_class = UserSerializer
     permission_classes = (permissions.IsAuthenticated,)
 
@@ -28,48 +53,468 @@ class UserMeView(generics.RetrieveAPIView):
         return self.request.user
 
 
+class ChangePasswordView(generics.GenericAPIView):
+    """
+    Allows authenticated users to change their account password.
+    """
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def post(self, request, *args, **kwargs):
+        user = request.user
+        current_password = request.data.get('current_password')
+        new_password = request.data.get('new_password')
+
+        if not current_password or not new_password:
+            return Response(
+                {'error': 'Both current and new password are required.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if not user.check_password(current_password):
+            return Response(
+                {'error': 'Current password does not match.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if len(new_password) < 6:
+            return Response(
+                {'error': 'New password must be at least 6 characters long.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        user.set_password(new_password)
+        user.save()
+        return Response({'message': 'Password updated successfully.'}, status=status.HTTP_200_OK)
+
+
 class WorkspaceViewSet(viewsets.ModelViewSet):
+    """
+    Workspaces management:
+    - Lists all workspaces the user owns OR has been invited to (as ADMIN or VIEWER).
+    - Allows creating additional workspaces (like Paystack).
+    - Exposes member management & invitations.
+    """
     serializer_class = WorkspaceSerializer
     permission_classes = (permissions.IsAuthenticated, IsWorkspaceAdmin)
 
     def get_queryset(self):
-        # Users can manage workspaces they own or belong to as members
+        user = self.request.user
+        if not user.is_authenticated:
+            return Workspace.objects.none()
+
+        # Platform superusers / internal operators with superadmin access can view all
+        if user.is_superuser or (getattr(user, 'is_platform_admin', False) and getattr(user, 'admin_role', None) == 'SUPER_ADMIN'):
+            return Workspace.objects.all()
+
+        # Users only see workspaces they own or belong to as members
         qs = Workspace.objects.filter(
-            Q(owner=self.request.user) | Q(memberships__user=self.request.user)
+            Q(owner=user) | Q(memberships__user=user)
         ).distinct()
-        
+
+        # Fallback: if user somehow has no workspace, provision a personal one
         if not qs.exists():
-            # Auto-create a default workspace
-            default_ws = Workspace.objects.create(
-                name=f"{self.request.user.username.capitalize()}'s Workspace",
-                type='BRAND',
-                owner=self.request.user
+            new_ws = Workspace.objects.create(
+                name=f"{user.email.split('@')[0]}'s Workspace",
+                type=Workspace.Types.BRAND,
+                owner=user
             )
-            # Create a membership record
             WorkspaceMembership.objects.create(
-                workspace=default_ws,
-                user=self.request.user,
+                workspace=new_ws,
+                user=user,
                 role=WorkspaceMembership.Roles.ADMIN
             )
-            # Create a default brand client for this workspace too so they can create campaigns!
-            Brand.objects.create(
-                workspace=default_ws,
-                name=f"{self.request.user.username.capitalize()} Brand"
-            )
-            qs = Workspace.objects.filter(
-                Q(owner=self.request.user) | Q(memberships__user=self.request.user)
-            ).distinct()
+            qs = Workspace.objects.filter(id=new_ws.id)
+
         return qs
 
     def perform_create(self, serializer):
         workspace = serializer.save(owner=self.request.user)
-        # Create membership
-        WorkspaceMembership.objects.create(
+        # Owner is automatically given ADMIN membership
+        WorkspaceMembership.objects.get_or_create(
             workspace=workspace,
             user=self.request.user,
-            role=WorkspaceMembership.Roles.ADMIN
+            defaults={'role': WorkspaceMembership.Roles.ADMIN}
         )
 
+    def perform_update(self, serializer):
+        workspace = serializer.save()
+        try:
+            from apps.campaigns.services.polling_scheduler import recalculate_workspace_polling_schedules
+            recalculate_workspace_polling_schedules(workspace)
+        except Exception as e:
+            logger.warning(f"Failed to recalculate workspace polling schedules: {e}")
+
+
+    # ─── Members Sub-Endpoints ───────────────────────────────────────────────
+
+    @action(detail=True, methods=['get'], url_path='members')
+    def list_members(self, request, pk=None):
+        workspace = self.get_object()
+        memberships = workspace.memberships.select_related('user').all()
+        serializer = WorkspaceMemberSerializer(memberships, many=True)
+        return Response(serializer.data)
+
+    @action(detail=True, methods=['patch'], url_path=r'members/(?P<member_id>\d+)')
+    def update_member_role(self, request, pk=None, member_id=None):
+        """
+        Change role of a workspace member (ADMIN or VIEWER).
+        Owner protection rule: The workspace owner's role cannot be demoted or changed.
+        """
+        workspace = self.get_object()
+
+        # Only workspace owner or workspace admin can change roles
+        is_owner = workspace.owner_id == request.user.id
+        is_admin = is_owner or workspace.memberships.filter(user=request.user, role=WorkspaceMembership.Roles.ADMIN).exists()
+        if not is_admin and not request.user.is_superuser:
+            return Response(
+                {"detail": "You do not have permission to manage roles in this workspace."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        membership = workspace.memberships.filter(id=member_id).first()
+        if not membership:
+            return Response({"detail": "Member not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        # OWNER PROTECTION: Workspace owner cannot have their role modified
+        if membership.user_id == workspace.owner_id:
+            return Response(
+                {"detail": "The workspace owner's role cannot be modified."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        new_role = request.data.get('role')
+        if new_role not in [WorkspaceMembership.Roles.ADMIN, WorkspaceMembership.Roles.VIEWER]:
+            return Response(
+                {"detail": f"Invalid role. Must be one of: {WorkspaceMembership.Roles.ADMIN}, {WorkspaceMembership.Roles.VIEWER}"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        membership.role = new_role
+        membership.save(update_fields=['role'])
+        serializer = WorkspaceMemberSerializer(membership)
+        return Response(serializer.data)
+
+    @action(detail=True, methods=['delete'], url_path=r'members/(?P<member_id>\d+)/remove')
+    def remove_member(self, request, pk=None, member_id=None):
+        """
+        Remove a user from the workspace.
+        OWNER PROTECTION:
+        - Nobody can remove the owner of the workspace!
+        - The owner can remove any user.
+        - An ADMIN member can remove VIEWERS or themselves, but cannot remove the owner.
+        """
+        workspace = self.get_object()
+        membership = workspace.memberships.filter(id=member_id).first()
+        if not membership:
+            return Response({"detail": "Member not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        # OWNER PROTECTION: The workspace owner CANNOT be removed!
+        if membership.user_id == workspace.owner_id:
+            return Response(
+                {"detail": "The workspace owner cannot be removed from their workspace."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Permission check: must be owner, or admin removing non-owner, or user leaving
+        is_owner = workspace.owner_id == request.user.id
+        is_admin = workspace.memberships.filter(user=request.user, role=WorkspaceMembership.Roles.ADMIN).exists()
+        is_self = membership.user_id == request.user.id
+
+        if not (is_owner or is_admin or is_self or request.user.is_superuser):
+            return Response(
+                {"detail": "You do not have permission to remove this member."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        membership.delete()
+        return Response({"detail": "Member successfully removed from workspace."}, status=status.HTTP_200_OK)
+
+    # ─── Invitations Sub-Endpoints ───────────────────────────────────────────
+
+    @action(detail=True, methods=['get', 'post'], url_path='invitations')
+    def invitations(self, request, pk=None):
+        workspace = self.get_object()
+
+        # Check write permissions for POST
+        is_owner = workspace.owner_id == request.user.id
+        is_admin = is_owner or workspace.memberships.filter(user=request.user, role=WorkspaceMembership.Roles.ADMIN).exists()
+
+        if request.method == 'GET':
+            invites = workspace.invitations.filter(status=WorkspaceInvitation.Statuses.PENDING)
+            serializer = WorkspaceInvitationSerializer(invites, many=True)
+            return Response(serializer.data)
+
+        # POST: Send new invite
+        if not is_admin and not request.user.is_superuser:
+            return Response(
+                {"detail": "You do not have permission to invite users to this workspace."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        serializer = SendWorkspaceInvitationSerializer(data=request.data, context={'workspace': workspace})
+        serializer.is_valid(raise_exception=True)
+
+        email = serializer.validated_data['email']
+        role = serializer.validated_data['role']
+
+        # If a pending invite already exists for this email, revoke old or reuse
+        existing_invite = workspace.invitations.filter(
+            email__iexact=email,
+            status=WorkspaceInvitation.Statuses.PENDING
+        ).first()
+
+        if existing_invite and not existing_invite.is_expired:
+            # Resend existing
+            send_workspace_invitation(existing_invite)
+            return Response(
+                WorkspaceInvitationSerializer(existing_invite).data,
+                status=status.HTTP_200_OK
+            )
+
+        # Create new invitation
+        invitation = WorkspaceInvitation.objects.create(
+            workspace=workspace,
+            invited_by=request.user,
+            email=email,
+            role=role
+        )
+
+        # Send email (console in dev, Mailjet in prod)
+        send_workspace_invitation(invitation)
+
+        return Response(
+            WorkspaceInvitationSerializer(invitation).data,
+            status=status.HTTP_201_CREATED
+        )
+
+    @action(detail=True, methods=['delete'], url_path=r'invitations/(?P<invitation_id>\d+)/revoke')
+    def revoke_invitation(self, request, pk=None, invitation_id=None):
+        workspace = self.get_object()
+        invitation = workspace.invitations.filter(id=invitation_id).first()
+        if not invitation:
+            return Response({"detail": "Invitation not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        invitation.status = WorkspaceInvitation.Statuses.REVOKED
+        invitation.save(update_fields=['status'])
+        return Response({"detail": "Invitation revoked."}, status=status.HTTP_200_OK)
+
+    # ─── AI Credit Usage ─────────────────────────────────────────────────────
+
+    @action(detail=True, methods=['get'], url_path='ai-credit-usage')
+    def ai_credit_usage(self, request, pk=None):
+        workspace = self.get_object()
+        usages = workspace.ai_credit_usages.all()
+        serializer = AICreditUsageSerializer(usages, many=True)
+
+        totals = usages.aggregate(
+            total_tokens_sum=Sum('total_tokens', default=0),
+            prompt_tokens_sum=Sum('prompt_tokens', default=0),
+            completion_tokens_sum=Sum('completion_tokens', default=0),
+            total_cost_sum=Sum('cost', default=0),
+        )
+        total_tokens = totals['total_tokens_sum']
+        prompt_tokens = totals['prompt_tokens_sum']
+        completion_tokens = totals['completion_tokens_sum']
+        total_cost = float(totals['total_cost_sum'])
+
+        feature_breakdown = {}
+        for u in usages:
+            feature_breakdown[u.feature] = feature_breakdown.get(u.feature, 0) + u.total_tokens
+
+        return Response({
+            'summary': {
+                'total_tokens': total_tokens,
+                'prompt_tokens': prompt_tokens,
+                'completion_tokens': completion_tokens,
+                'total_cost': total_cost,
+                'calls_count': usages.count(),
+            },
+            'feature_breakdown': feature_breakdown,
+            'logs': serializer.data
+        })
+
+
+def _resolve_workspace_invitation(raw_token):
+    """
+    Robustly resolves a WorkspaceInvitation token.
+    Cleans quoted-printable artifacts (e.g. leading '=3D' or '3D', trailing '=')
+    and supports unique prefix matching if email clients truncated the token at a soft line-break.
+    """
+    if not raw_token:
+        return None
+    token = str(raw_token).strip().strip("'\"")
+    if token.startswith('=3D') or token.startswith('=3d'):
+        token = token[3:]
+    elif token.startswith('3D') or token.startswith('3d'):
+        token = token[2:]
+    token = token.rstrip('=')
+
+    # 1. Exact match
+    invitation = WorkspaceInvitation.objects.select_related('workspace', 'invited_by').filter(token=token).first()
+    if invitation:
+        return invitation
+
+    # 2. Prefix match fallback (if truncated at RFC 2045 soft line-break)
+    if len(token) >= 12:
+        candidates = list(WorkspaceInvitation.objects.select_related('workspace', 'invited_by').filter(
+            token__startswith=token,
+            status=WorkspaceInvitation.Statuses.PENDING
+        )[:2])
+        if len(candidates) == 1:
+            return candidates[0]
+
+    return None
+
+
+class AcceptWorkspaceInvitationView(generics.GenericAPIView):
+    """
+    Inspects (GET) and accepts (POST) a workspace invitation:
+    - GET: Returns invitation details, workspace info, and whether the invitee email
+      already has an existing account on Sentrimetri.
+    - POST:
+      - If user already exists: adds user directly to the workspace with the designated role,
+        marks invitation ACCEPTED, and issues JWT tokens (no password required).
+      - If user is new: creates user account with provided password, personal agency workspace,
+        and adds membership to the inviting workspace.
+    """
+    permission_classes = (permissions.AllowAny,)
+    serializer_class = AcceptWorkspaceInvitationSerializer
+
+    def get(self, request):
+        raw_token = request.query_params.get('token', '')
+        invitation = _resolve_workspace_invitation(raw_token)
+        if not invitation:
+            return Response(
+                {"detail": "Invitation token is invalid."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        if not invitation.is_valid:
+            return Response(
+                {"detail": "This invitation has expired or has already been used.", "status": invitation.status},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        email = invitation.email.strip().lower()
+        user = User.objects.filter(email__iexact=email).first()
+        is_current_user = bool(
+            request.user.is_authenticated and request.user.email.strip().lower() == email
+        )
+        already_member = bool(
+            user and WorkspaceMembership.objects.filter(workspace=invitation.workspace, user=user).exists()
+        )
+
+        return Response({
+            "valid": True,
+            "token": invitation.token,
+            "email": invitation.email,
+            "workspace_id": invitation.workspace.id,
+            "workspace_name": invitation.workspace.name,
+            "workspace_type": invitation.workspace.type,
+            "role": invitation.role,
+            "inviter_name": invitation.invited_by.get_full_name() or invitation.invited_by.email,
+            "user_exists": bool(user),
+            "is_current_user": is_current_user,
+            "already_member": already_member,
+        }, status=status.HTTP_200_OK)
+
+    @transaction.atomic
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        raw_token = serializer.validated_data['token']
+        password = serializer.validated_data.get('password')
+        full_name = serializer.validated_data.get('full_name', '')
+
+        invitation = _resolve_workspace_invitation(raw_token)
+        if not invitation:
+            return Response(
+                {"detail": "Invitation token is invalid."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        if not invitation.is_valid:
+            return Response(
+                {"detail": "This invitation has expired or has already been used."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        email = invitation.email.strip().lower()
+        user = User.objects.filter(email__iexact=email).first()
+
+        if user:
+            # Existing user: directly join this workspace with designated role (no password required)
+            membership, _ = WorkspaceMembership.objects.get_or_create(
+                workspace=invitation.workspace,
+                user=user,
+                defaults={'role': invitation.role}
+            )
+            # If user was already a member, ensure role matches
+            if membership.role != invitation.role:
+                membership.role = invitation.role
+                membership.save(update_fields=['role'])
+        else:
+            # New user: requires a password
+            if not password:
+                return Response(
+                    {"detail": "A password is required to create your account."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            base_username = email.split('@')[0]
+            username = f"{base_username}_{uuid.uuid4().hex[:6]}"
+            user = User.objects.create_user(
+                username=username,
+                email=email,
+                password=password,
+                first_name=full_name.split(' ')[0] if full_name else '',
+                last_name=' '.join(full_name.split(' ')[1:]) if (full_name and len(full_name.split(' ')) > 1) else '',
+                role=User.Roles.ADMIN
+            )
+
+            # Every new user gets their own personal agency workspace
+            personal_ws = Workspace.objects.create(
+                name=f"{base_username.capitalize()}'s Workspace",
+                type=Workspace.Types.AGENCY,
+                owner=user
+            )
+            WorkspaceMembership.objects.create(
+                workspace=personal_ws,
+                user=user,
+                role=WorkspaceMembership.Roles.ADMIN
+            )
+
+            # Add to invited workspace with designated role
+            WorkspaceMembership.objects.create(
+                workspace=invitation.workspace,
+                user=user,
+                role=invitation.role
+            )
+
+        # Mark invitation as accepted
+        invitation.status = WorkspaceInvitation.Statuses.ACCEPTED
+        invitation.accepted_at = timezone.now()
+        invitation.save(update_fields=['status', 'accepted_at'])
+
+        # Generate JWT tokens for direct login
+        refresh = RefreshToken.for_user(user)
+
+        # Return accessible workspaces
+        accessible_workspaces = Workspace.objects.filter(
+            Q(owner=user) | Q(memberships__user=user)
+        ).distinct()
+
+        return Response({
+            "message": f"Successfully joined {invitation.workspace.name} as {invitation.role}.",
+            "tokens": {
+                "refresh": str(refresh),
+                "access": str(refresh.access_token),
+            },
+            "user": UserSerializer(user).data,
+            "active_workspace_id": invitation.workspace.id,
+            "workspaces": WorkspaceSerializer(accessible_workspaces, many=True, context={'request': request}).data,
+        }, status=status.HTTP_200_OK)
 
 
 class BrandViewSet(viewsets.ModelViewSet):
@@ -77,7 +522,6 @@ class BrandViewSet(viewsets.ModelViewSet):
     permission_classes = (permissions.IsAuthenticated, IsWorkspaceAdmin)
 
     def get_queryset(self):
-        # Filter brands by workspaces owned or membershiped by the user
         workspace_id = self.request.query_params.get('workspace_id')
         qs = Brand.objects.filter(
             Q(workspace__owner=self.request.user) | Q(workspace__memberships__user=self.request.user)
@@ -87,3 +531,148 @@ class BrandViewSet(viewsets.ModelViewSet):
         return qs
 
 
+from rest_framework.views import APIView
+
+class UserNotificationView(APIView):
+    """
+    Returns real dynamic in-app notifications aggregated from real workspace events:
+    - Generated reports (completed/failed)
+    - Live deliverable polling and comment ingestion (FetchJob)
+    - Campaign status transitions
+    - Creator Senti score recalculations
+    """
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def get(self, request):
+        from apps.reports.models import GeneratedReport
+        from apps.campaigns.models import Campaign, TrackedPost
+        from apps.influencers.models import FetchJob, WorkspaceInfluencer
+
+        user = request.user
+        workspace_ids = list(
+            Workspace.objects.filter(
+                Q(owner=user) | Q(memberships__user=user)
+            ).values_list('id', flat=True)
+        )
+
+        read_ids = set(request.session.get('read_notifications', []))
+        notifications = []
+
+        # 1. Real Reports
+        reports = GeneratedReport.objects.filter(
+            campaign__workspace_id__in=workspace_ids
+        ).select_related('campaign').order_by('-generated_at')[:10]
+
+        for r in reports:
+            campaign_name = r.campaign.name if r.campaign else 'Campaign'
+            notif_id = f"report-{r.id}-{r.status}"
+            is_completed = r.status == GeneratedReport.ReportStatus.COMPLETED
+            notifications.append({
+                'id': notif_id,
+                'title': f"{r.get_report_type_display()} {'Ready' if is_completed else r.status.capitalize()}",
+                'message': f"PDF report for '{campaign_name}' is compiled and available for client presentation." if is_completed else f"Report generation {r.status.lower()} for '{campaign_name}'.",
+                'created_at': r.generated_at.isoformat(),
+                'read': notif_id in read_ids,
+                'type': 'success' if is_completed else 'alert',
+                'url': f"/campaigns/{r.campaign_id}" if r.campaign_id else "/reports",
+            })
+
+        # 2. Real Deliverable Ingestions (FetchJob for tracked posts)
+        tracked_posts = TrackedPost.objects.filter(
+            campaign_inf__campaign__workspace_id__in=workspace_ids
+        ).values_list('id', flat=True)
+
+        if tracked_posts:
+            jobs = FetchJob.objects.filter(
+                entity_type='POST',
+                entity_id__in=list(tracked_posts[:50])
+            ).order_by('-created_at')[:10]
+
+            for job in jobs:
+                notif_id = f"fetch-{job.id}-{job.status}"
+                is_done = job.status == 'DONE'
+                notifications.append({
+                    'id': notif_id,
+                    'title': "Deliverable Comments Synced" if is_done else "Deliverable Sync Alert",
+                    'message': "Latest comments and sentiment metrics updated for tracked campaign post." if is_done else f"Failed to poll post comments ({job.error_message[:60] if job.error_message else 'Timeout'}).",
+                    'created_at': job.created_at.isoformat(),
+                    'read': notif_id in read_ids,
+                    'type': 'success' if is_done else 'alert',
+                    'url': "/campaigns",
+                })
+
+        # 3. Real Campaign Status Changes
+        campaigns = Campaign.objects.filter(
+            workspace_id__in=workspace_ids
+        ).order_by('-created_at')[:5]
+
+        for camp in campaigns:
+            notif_id = f"camp-{camp.id}-{camp.status}"
+            status_text = 'Active Monitoring' if camp.status == 'ACTIVE' else 'Paused' if camp.status in ('STOPPED', 'PAUSED') else 'Proposal Mode'
+            notifications.append({
+                'id': notif_id,
+                'title': f"Campaign {status_text}",
+                'message': f"'{camp.name}' is currently in {status_text.lower()} state.",
+                'created_at': camp.created_at.isoformat(),
+                'read': notif_id in read_ids,
+                'type': 'info',
+                'url': f"/campaigns/{camp.id}",
+            })
+
+        # 4. Real Influencer Senti Scores
+        ws_influencers = WorkspaceInfluencer.objects.filter(
+            workspace_id__in=workspace_ids
+        ).select_related('global_influencer').order_by('-added_at')[:5]
+
+        for wi in ws_influencers:
+            inf = wi.global_influencer
+            if inf and inf.senti_score:
+                notif_id = f"inf-{inf.id}-{inf.senti_score}"
+                notifications.append({
+                    'id': notif_id,
+                    'title': f"Senti Score: {inf.display_name}",
+                    'message': f"Resonance authenticity score calculated at {inf.senti_score}/100 across platforms.",
+                    'created_at': inf.updated_at.isoformat() if inf.updated_at else wi.added_at.isoformat(),
+                    'read': notif_id in read_ids,
+                    'type': 'info',
+                    'url': f"/influencers/{inf.id}",
+                })
+
+        # Sort all notifications by created_at descending
+        notifications.sort(key=lambda x: x['created_at'], reverse=True)
+        notifications = notifications[:20]
+
+        # Calculate relative time string
+        now = timezone.now()
+        for n in notifications:
+            dt = timezone.datetime.fromisoformat(n['created_at'])
+            diff = now - dt
+            seconds = int(diff.total_seconds())
+            if seconds < 60:
+                n['time'] = 'Just now'
+            elif seconds < 3600:
+                n['time'] = f"{seconds // 60}m ago"
+            elif seconds < 86400:
+                n['time'] = f"{seconds // 3600}h ago"
+            else:
+                n['time'] = f"{seconds // 86400}d ago"
+
+        unread_count = sum(1 for n in notifications if not n['read'])
+        return Response({
+            'unread_count': unread_count,
+            'results': notifications
+        })
+
+    def post(self, request):
+        """Mark notification(s) as read."""
+        notif_id = request.data.get('id')
+        read_ids = set(request.session.get('read_notifications', []))
+        if notif_id:
+            read_ids.add(str(notif_id))
+        else:
+            all_ids = request.data.get('all_ids', [])
+            for aid in all_ids:
+                read_ids.add(str(aid))
+        request.session['read_notifications'] = list(read_ids)
+        request.session.modified = True
+        return Response({'message': 'Notifications marked as read.', 'read_count': len(read_ids)})

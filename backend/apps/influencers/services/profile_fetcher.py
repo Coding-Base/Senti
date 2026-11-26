@@ -1,190 +1,385 @@
 import logging
 from django.utils import timezone
-from apps.influencers.models import Influencer, PlatformMetrics, OrganicBenchmark, FetchJob
-from apps.integrations.apify.client import ApifyClient
-from apps.integrations.socialdata.client import SocialDataClient
-from apps.integrations.router import IntegrationRouter
+from dateutil import parser as date_parser
+
+from apps.influencers.models import (
+    GlobalInfluencer,
+    Influencer,
+    PlatformMetrics,
+    OrganicBenchmark,
+    FetchJob,
+    ApiCostLog,
+)
+from apps.integrations.sociavault.client import sociavault_client
+from apps.scoring.services.calculator import SentiScoreCalculator
+from apps.sentiment.services.llm_service import LLMService
 
 logger = logging.getLogger(__name__)
 
 
+def _safe_int(val, default=0):
+    """Safely coerces any value (int, float, string with commas/whitespace) to integer."""
+    if val is None or val == '':
+        return default
+    try:
+        if isinstance(val, (int, float)):
+            return int(val)
+        if isinstance(val, str):
+            cleaned = val.replace(',', '').strip()
+            return int(float(cleaned))
+    except (ValueError, TypeError):
+        pass
+    return default
+
+
+def _extract_items(container):
+    """Safely extracts a list of dictionary items from either a dict of string indices or a list."""
+    if isinstance(container, dict):
+        return [v for v in container.values() if isinstance(v, dict)]
+    if isinstance(container, list):
+        return [v for v in container if isinstance(v, dict)]
+    return []
+
+
 class ProfileFetcher:
-    def __init__(self):
-        self.apify_client = ApifyClient()
-        self.socialdata_client = SocialDataClient()
+    """
+    Unified creator data ingestion service powered by SociaVault.
+    Replaces Apify (Instagram, TikTok) and SocialData (X/Twitter).
 
-    def fetch_and_benchmark_influencer(self, influencer_id):
+    Flow:
+      1. Fetches profiles and benchmark posts from SociaVault across IG, TikTok, and X.
+      2. Computes audience reach, engagement rate, average views/likes/comments.
+      3. Saves PlatformMetrics and OrganicBenchmark rows on GlobalInfluencer.
+      4. Calculates the 4-component proprietary Senti Score.
+      5. Runs DeepSeek creator intelligence analysis directly in Django and caches it.
+      6. Resets 24-hour freshness tracking via mark_scraped().
+    """
+
+    def fetch_and_benchmark_global_influencer(self, global_influencer_id: int) -> bool:
         """
-        Main orchestration service. Ingests handles for IG, TT, and X,
-        saves platform metrics, fetches organic benchmarks (top 10 posts),
-        and updates the influencer model with basic aggregates.
+        Primary entry point for fetching and benchmarking a GlobalInfluencer.
         """
         try:
-            influencer = Influencer.objects.get(pk=influencer_id)
-        except Influencer.DoesNotExist:
-            logger.error(f"Influencer with ID {influencer_id} not found.")
+            global_inf = GlobalInfluencer.objects.get(pk=global_influencer_id)
+        except GlobalInfluencer.DoesNotExist:
+            logger.error(f"GlobalInfluencer {global_influencer_id} not found.")
             return False
 
-        logger.info(f"Starting profile fetch & benchmark for influencer: {influencer.display_name}")
+        logger.info(f"Starting SociaVault fetch for GlobalInfluencer: {global_inf.display_name}")
+        global_inf.last_fetch_attempt_at = timezone.now()
+        global_inf.scrape_in_progress = True
+        global_inf.save(update_fields=['last_fetch_attempt_at', 'scrape_in_progress'])
 
-        influencer.last_fetch_attempt_at = timezone.now()
-        influencer.save()
-
-        try:
-            # 1. Fetch Instagram Metrics if handle exists
-            if influencer.ig_handle:
-                self._fetch_instagram_profile(influencer)
-
-            # 2. Fetch TikTok Metrics if handle exists
-            if influencer.tiktok_handle:
-                self._fetch_tiktok_profile(influencer)
-
-            # 3. Fetch Twitter/X Metrics if handle exists
-            if influencer.x_handle:
-                self._fetch_twitter_profile(influencer)
-
-            # Recalculate Senti Score and per-platform RE/AAR/CR metrics
-            from apps.scoring.services.calculator import SentiScoreCalculator
-            SentiScoreCalculator.calculate_senti_score(influencer.id)
-
-            influencer.consecutive_fetch_failures = 0
-            influencer.last_fetch_error = None
-            influencer.save()
-            return True
-        except Exception as e:
-            err_msg = str(e)
-            logger.error(f"Failed fetching influencer metrics: {err_msg}")
-            influencer.last_fetch_error = err_msg
-            influencer.consecutive_fetch_failures = (influencer.consecutive_fetch_failures or 0) + 1
-            influencer.save()
-            return False
-
-    def _fetch_instagram_profile(self, influencer):
-        if FetchJob.is_daily_cap_exceeded(0.0500):
-            FetchJob.objects.create(
-                entity_type='INFLUENCER',
-                entity_id=influencer.id,
-                provider='APIFY',
-                status='FAIL',
-                error_message="Daily API credit budget cap exceeded."
-            )
-            logger.warning(f"Aborting Instagram profile fetch for {influencer.display_name} due to credit cap.")
-            return
-
-        job = FetchJob.objects.create(
-            entity_type='INFLUENCER',
-            entity_id=influencer.id,
-            provider='APIFY',
-            status='RUNNING'
+        fetch_job = FetchJob.objects.create(
+            entity_type='GLOBAL_INFLUENCER',
+            entity_id=global_inf.id,
+            provider=FetchJob.Providers.SOCIAVAULT,
+            status=FetchJob.Statuses.RUNNING,
+            cost_credits=0.0,
         )
 
         try:
-            input_data = {
-                "usernames": [influencer.ig_handle],
-                "resultsLimit": 15
+            # 1. Instagram
+            if global_inf.ig_handle:
+                self._fetch_instagram(global_inf)
+
+            # 2. TikTok
+            if global_inf.tiktok_handle:
+                self._fetch_tiktok(global_inf)
+
+            # 3. Twitter / X
+            if global_inf.x_handle:
+                self._fetch_twitter(global_inf)
+
+            # 4. Calculate Senti Score
+            SentiScoreCalculator.calculate_global_influencer_senti_score(global_inf.id)
+
+            # 4.5. Run Audience Authenticity Audit
+            try:
+                from apps.scoring.services.fake_follower import FakeFollowerDetector
+                FakeFollowerDetector.analyze_authenticity_for_global(global_inf.id)
+            except Exception as auth_err:
+                logger.warning(f"Authenticity audit error for GlobalInfluencer {global_inf.id}: {auth_err}")
+
+            # 5. DeepSeek Creator Analysis & Cache
+            try:
+                LLMService.generate_global_influencer_analysis(global_inf)
+            except Exception as llm_err:
+                logger.warning(f"DeepSeek analysis error for GlobalInfluencer {global_inf.id}: {llm_err}")
+
+            # 6. Mark data fresh (expires in 24h)
+            global_inf.mark_scraped()
+
+            # 7. Mirror scores to linked legacy records if any exist
+            Influencer.objects.filter(global_influencer=global_inf).update(
+                senti_score=global_inf.senti_score,
+                senti_label=global_inf.senti_label,
+                centi_score=global_inf.senti_score,
+                fake_follower_score=global_inf.fake_follower_score,
+                avatar_url=global_inf.avatar_url or '',
+                last_successful_fetch_at=timezone.now(),
+                consecutive_fetch_failures=0,
+                last_fetch_error=None,
+            )
+
+            # Finalize FetchJob
+            try:
+                from django.db.models import Sum
+                recent_cost = ApiCostLog.objects.filter(
+                    global_influencer=global_inf,
+                    created_at__gte=fetch_job.created_at
+                ).aggregate(total=Sum('cost_usd'))['total'] or 0.0
+                fetch_job.cost_credits = recent_cost
+            except Exception:
+                pass
+            fetch_job.status = FetchJob.Statuses.DONE
+            fetch_job.completed_at = timezone.now()
+            fetch_job.save(update_fields=['status', 'cost_credits', 'completed_at'])
+
+            logger.info(f"Successfully scraped & benchmarked GlobalInfluencer {global_inf.display_name}")
+            return True
+
+        except Exception as exc:
+            err_msg = str(exc)
+            logger.error(f"Error fetching GlobalInfluencer {global_inf.id}: {err_msg}")
+            global_inf.last_fetch_error = err_msg
+            global_inf.scrape_in_progress = False
+            global_inf.consecutive_fetch_failures = (global_inf.consecutive_fetch_failures or 0) + 1
+            global_inf.save(update_fields=['last_fetch_error', 'scrape_in_progress', 'consecutive_fetch_failures'])
+
+            if 'fetch_job' in locals():
+                fetch_job.status = FetchJob.Statuses.FAIL
+                fetch_job.error_message = err_msg
+                fetch_job.completed_at = timezone.now()
+                fetch_job.save(update_fields=['status', 'error_message', 'completed_at'])
+            return False
+
+    def fetch_and_benchmark_influencer(self, influencer_id: int) -> bool:
+        """
+        Backwards-compatibility wrapper for legacy Influencer model calls.
+        Routes to GlobalInfluencer.
+        """
+        try:
+            inf = Influencer.objects.select_related('global_influencer').get(pk=influencer_id)
+        except Influencer.DoesNotExist:
+            logger.error(f"Legacy Influencer {influencer_id} not found.")
+            return False
+
+        if inf.global_influencer:
+            success = self.fetch_and_benchmark_global_influencer(inf.global_influencer_id)
+            inf.refresh_from_db()
+            return success
+
+        # Bridge if not linked to global influencer yet
+        global_inf, _ = GlobalInfluencer.objects.get_or_create(
+            ig_handle=inf.ig_handle if inf.ig_handle else None,
+            tiktok_handle=inf.tiktok_handle if inf.tiktok_handle else None,
+            x_handle=inf.x_handle if inf.x_handle else None,
+            defaults={
+                'display_name': inf.display_name,
+                'niche': inf.niche,
+                'avatar_url': inf.avatar_url,
             }
-            # instagram scraper actor ID
-            actor_id = "apify/instagram-profile-scraper"
-            
-            results = self.apify_client.run_actor_and_get_dataset(actor_id, input_data)
+        )
+        inf.global_influencer = global_inf
+        inf.save(update_fields=['global_influencer'])
 
+        return self.fetch_and_benchmark_global_influencer(global_inf.id)
 
-            
-            if not results:
-                raise Exception("No data returned from Instagram scraper")
+    # ─────────────────────────────────────────────────────────────────────────
+    # INSTAGRAM (SociaVault)
+    # ─────────────────────────────────────────────────────────────────────────
 
-            # Extract real followers dynamically from Apify Instagram Scraper output keys
-            followers = 0
-            for p in results:
-                f_count = (
-                    p.get('ownerProfile', {}).get('followersCount') or
-                    p.get('owner', {}).get('followersCount') or
-                    p.get('followersCount') or
-                    p.get('followers_count')
+    def _fetch_instagram(self, global_inf: GlobalInfluencer):
+        from apps.influencers.utils import sanitize_social_handle
+        raw_handle = global_inf.ig_handle or ''
+        handle = sanitize_social_handle(raw_handle)
+        if not handle:
+            logger.warning(f"Skipping Instagram fetch: Invalid or empty handle '{raw_handle}'")
+            return
+        try:
+            profile_data = None
+            try:
+                profile_data = sociavault_client.get_instagram_profile(
+                    handle,
+                    global_influencer=global_inf,
+                    cost_category=ApiCostLog.CostCategories.SOCIAVAULT_PROFILE
                 )
-                if f_count:
-                    try:
-                        followers = int(f_count)
-                        break
-                    except (ValueError, TypeError):
-                        pass
+            except Exception as api_err:
+                err_text = str(api_err)
+                logger.warning(f"SociaVault IG live fetch failed for @{handle}: {api_err}")
+                global_inf.last_fetch_error = f"Instagram (@{handle}): {err_text}"
+                global_inf.save(update_fields=['last_fetch_error'])
+                Influencer.objects.filter(global_influencer=global_inf).update(last_fetch_error=f"Instagram (@{handle}): {err_text}")
+                existing_pm = PlatformMetrics.objects.filter(global_influencer=global_inf, platform='IG').first()
+                if existing_pm and existing_pm.raw_api_response:
+                    logger.info(f"Using stored raw_api_response for @{handle} Instagram")
+                    profile_data = existing_pm.raw_api_response
 
-            # Dynamically update creator avatar if it is currently a default placeholder image
-            avatar = None
-            for p in results:
-                avatar = (
-                    p.get('profilePicUrl') or
-                    p.get('profilePicUrlHD') or
-                    p.get('authorMeta', {}).get('avatar') or
-                    p.get('authorMeta', {}).get('profilePicUrl') or
-                    p.get('ownerProfile', {}).get('profilePicUrl')
-                )
-                if avatar:
-                    break
-            if avatar and (not influencer.avatar_url or 'default_profile' in influencer.avatar_url):
-                influencer.avatar_url = avatar
-                influencer.save()
+            if not profile_data:
+                logger.warning(f"No Instagram profile returned for @{handle}")
+                return
 
-            # Extract posts: loop over nested latestPosts if present, otherwise treat results as posts list
+            # Robust extraction of user dictionary
+            user = profile_data
+            if isinstance(profile_data.get('data'), dict):
+                sub = profile_data['data']
+                if isinstance(sub.get('data'), dict) and 'user' in sub['data']:
+                    user = sub['data']['user']
+                elif 'user' in sub and isinstance(sub['user'], dict):
+                    user = sub['user']
+                else:
+                    user = sub
+            elif 'user' in profile_data and isinstance(profile_data['user'], dict):
+                user = profile_data['user']
+
+            # Extract followers count
+            followers = (
+                user.get('edge_followed_by', {}).get('count') or
+                user.get('follower_count') or
+                user.get('followers_count') or
+                user.get('followers') or
+                user.get('edge_follow', {}).get('count') or 0
+            )
+
+            # Extract avatar if not set
+            avatar = (
+                user.get('profile_pic_url_hd') or
+                user.get('profile_pic_url') or
+                user.get('avatar')
+            )
+            if avatar and (not global_inf.avatar_url or 'default_profile' in global_inf.avatar_url):
+                global_inf.avatar_url = avatar
+                global_inf.save(update_fields=['avatar_url'])
+
+            # Extract posts from profile response
             posts = []
-            if results and isinstance(results[0], dict) and 'latestPosts' in results[0]:
-                posts = results[0].get('latestPosts', [])
-            else:
-                posts = results
+            timeline_media = user.get('edge_owner_to_timeline_media') or {}
+            edges = timeline_media.get('edges') if isinstance(timeline_media, dict) else None
+            if edges:
+                for item in _extract_items(edges):
+                    posts.append(item.get('node', item))
 
-            likes_total = sum((p.get('likesCount') or p.get('like_count') or p.get('likes') or 0) for p in posts)
-            comments_total = sum((p.get('commentsCount') or p.get('comment_count') or p.get('comments') or 0) for p in posts)
-            shares_total = sum((p.get('sharesCount') or p.get('share_count') or p.get('shares') or 0) for p in posts)
-            saves_total = sum((p.get('savesCount') or p.get('save_count') or p.get('saves') or p.get('saved_count') or 0) for p in posts)
-            views_total = sum((p.get('videoViewCount') or p.get('view_count') or p.get('views') or p.get('playCount') or 0) for p in posts)
+            if not posts:
+                for item in _extract_items(user.get('posts') or user.get('recent_posts') or profile_data.get('posts')):
+                    posts.append(item.get('node', item))
+
+            # If still no posts, try calling get_instagram_posts
+            if not posts:
+                try:
+                    posts_resp = sociavault_client.get_instagram_posts(
+                        handle,
+                        global_influencer=global_inf,
+                        cost_category=ApiCostLog.CostCategories.SOCIAVAULT_POSTS
+                    )
+                    if posts_resp:
+                        resp_data = posts_resp.get('data') if isinstance(posts_resp, dict) else posts_resp
+                        raw_edges = (resp_data.get('edges') or resp_data.get('posts') or resp_data) if isinstance(resp_data, dict) else resp_data
+                        for item in _extract_items(raw_edges):
+                            posts.append(item.get('node', item))
+                except Exception as p_err:
+                    logger.warning(f"Could not fetch separate IG posts for @{handle}: {p_err}")
+
             posts_count = len(posts)
-            
-            avg_likes = likes_total / posts_count if posts_count > 0 else 0
-            avg_comments = comments_total / posts_count if posts_count > 0 else 0
-            avg_shares = shares_total / posts_count if posts_count > 0 else 0
-            avg_saves = saves_total / posts_count if posts_count > 0 else 0
-            avg_views = views_total / posts_count if posts_count > 0 else 0
-            
-            # If IG organic photo posts lack view count, approximate views as at least interactions * 5
+            likes_total = 0
+            comments_total = 0
+            shares_total = 0
+            saves_total = 0
+            views_total = 0
+
+            for p in posts:
+                likes_total += _safe_int(p.get('edge_media_preview_like', {}).get('count') or p.get('like_count') or p.get('likes'))
+                comments_total += _safe_int(p.get('edge_media_to_comment', {}).get('count') or p.get('comment_count') or p.get('comments'))
+                shares_total += _safe_int(p.get('shares') or p.get('share_count'))
+                saves_total += _safe_int(p.get('saves') or p.get('saved_count'))
+                p_views = _safe_int(p.get('video_play_count') or p.get('video_view_count') or p.get('views') or p.get('play_count'))
+                if p_views == 0 and (likes_total + comments_total) > 0:
+                    p_views = int((_safe_int(p.get('edge_media_preview_like', {}).get('count')) + _safe_int(p.get('edge_media_to_comment', {}).get('count'))) * 5)
+                views_total += p_views
+
+            avg_likes = int(likes_total / posts_count) if posts_count > 0 else 0
+            avg_comments = int(comments_total / posts_count) if posts_count > 0 else 0
+            avg_shares = int(shares_total / posts_count) if posts_count > 0 else 0
+            avg_saves = int(saves_total / posts_count) if posts_count > 0 else 0
+            avg_views = int(views_total / posts_count) if posts_count > 0 else 0
+
             total_avg_interactions = avg_likes + avg_comments + avg_shares + avg_saves
             if avg_views == 0 and total_avg_interactions > 0:
                 avg_views = int(total_avg_interactions * 5)
 
-            engagement_rate = (total_avg_interactions / followers) * 100 if followers > 0 else 0.0
+            engagement_rate = (total_avg_interactions / followers * 100) if followers > 0 else 0.0
 
-            # Update or create platform metrics
+            # Calculate AAR, CR, RE using MetricsEngine
+            from apps.scoring.services.metrics_engine import MetricsEngine
+            c2_metrics = MetricsEngine.c2_resonance_efficiency(avg_views, followers, total_avg_interactions)
+
+            # Save PlatformMetrics
             PlatformMetrics.objects.update_or_create(
-                influencer=influencer,
+                global_influencer=global_inf,
                 platform='IG',
                 defaults={
                     'followers': followers,
                     'engagement_rate': round(engagement_rate, 4),
-                    'avg_views': int(avg_views),
-                    'avg_likes': int(avg_likes),
-                    'avg_comments': int(avg_comments),
-                    'avg_shares': int(avg_shares),
-                    'avg_saves': int(avg_saves),
+                    'avg_views': avg_views,
+                    'avg_likes': avg_likes,
+                    'avg_comments': avg_comments,
+                    'avg_shares': avg_shares,
+                    'avg_saves': avg_saves,
                     'avg_reposts': 0,
-                    'raw_api_response': results,
+                    'aar': c2_metrics['aar'],
+                    'cr': c2_metrics['cr'],
+                    'resonance_efficiency': c2_metrics['re'],
+                    'raw_api_response': profile_data,
                     'fetched_at': timezone.now()
                 }
             )
 
-            # Store organic benchmarks (top 10 posts)
-            OrganicBenchmark.objects.filter(influencer=influencer, platform='IG').delete()
-            for post in posts[:10]:
-                likes = post.get('likesCount') or post.get('like_count') or post.get('likes') or 0
-                comments = post.get('commentsCount') or post.get('comment_count') or post.get('comments') or 0
-                shares = post.get('sharesCount') or post.get('share_count') or post.get('shares') or 0
-                saves = post.get('savesCount') or post.get('save_count') or post.get('saves') or 0
-                views = post.get('videoViewCount') or post.get('view_count') or post.get('views') or 0
+            # Store OrganicBenchmark (top 10 posts)
+            OrganicBenchmark.objects.filter(global_influencer=global_inf, platform='IG').delete()
+            created_benchmarks = []
+            for p in posts[:10]:
+                likes = p.get('edge_media_preview_like', {}).get('count') or p.get('like_count') or p.get('likes') or 0
+                comments = p.get('edge_media_to_comment', {}).get('count') or p.get('comment_count') or p.get('comments') or 0
+                shares = p.get('shares') or p.get('share_count') or 0
+                saves = p.get('saves') or p.get('saved_count') or 0
+                views = p.get('video_play_count') or p.get('video_view_count') or p.get('views') or 0
                 if views == 0 and (likes + comments) > 0:
                     views = int((likes + comments) * 5)
-                post_url = post.get('url') or post.get('post_url') or post.get('link') or ''
-                OrganicBenchmark.objects.create(
-                    influencer=influencer,
+
+                shortcode = p.get('shortcode')
+                p_url = f"https://www.instagram.com/p/{shortcode}/" if shortcode else (p.get('url') or p.get('post_url') or f"https://www.instagram.com/{handle}/")
+                p_date = None
+                ts = p.get('taken_at_timestamp')
+                if ts:
+                    try:
+                        from datetime import datetime
+                        p_date = datetime.fromtimestamp(int(ts), tz=timezone.utc)
+                    except Exception:
+                        pass
+                if not p_date:
+                    date_val = p.get('taken_at') or p.get('timestamp') or p.get('created_at')
+                    if date_val:
+                        try:
+                            p_date = date_parser.parse(str(date_val))
+                        except Exception:
+                            pass
+
+                # Extract caption text
+                caption_edges = p.get('edge_media_to_caption')
+                caption_text = ''
+                if isinstance(caption_edges, dict):
+                    edges_list = _extract_items(caption_edges.get('edges') or caption_edges)
+                    if edges_list:
+                        caption_text = edges_list[0].get('node', {}).get('text') or ''
+                elif isinstance(caption_edges, list) and caption_edges:
+                    caption_text = caption_edges[0].get('node', {}).get('text') or ''
+                if not caption_text:
+                    caption_text = p.get('caption') or p.get('text') or ''
+
+                bench = OrganicBenchmark.objects.create(
+                    global_influencer=global_inf,
                     platform='IG',
-                    post_url=post_url,
+                    post_url=p_url,
                     views=views,
                     likes=likes,
                     comments_count=comments,
@@ -192,265 +387,395 @@ class ProfileFetcher:
                     saves=saves,
                     reposts=0,
                     engagement_total=likes + comments + shares + saves,
-                    post_text=post.get('caption') or post.get('text') or '',
-                    post_created_at=post.get('timestamp') or post.get('datetime') or None
+                    post_text=caption_text,
+                    post_created_at=p_date
                 )
+                created_benchmarks.append(bench)
 
-            # Mark job successful
-            job.status = 'DONE'
-            job.cost_credits = 0.0500  # standard charge mock
-            job.raw_response = results
-            job.completed_at = timezone.now()
-            job.save()
+            if created_benchmarks:
+                latest_with_comments = next((b for b in created_benchmarks if b.comments_count > 0), created_benchmarks[0])
+                from tasks.sentiment_tasks import analyze_organic_post_comments_task
+                analyze_organic_post_comments_task.delay(latest_with_comments.id)
 
         except Exception as e:
-            logger.error(f"Error fetching Instagram profile: {str(e)}")
-            job.status = 'FAIL'
-            job.error_message = str(e)
-            job.completed_at = timezone.now()
-            job.save()
+            logger.error(f"SociaVault IG error for @{handle}: {e}")
 
-    def _fetch_tiktok_profile(self, influencer):
-        if FetchJob.is_daily_cap_exceeded(0.0800):
-            FetchJob.objects.create(
-                entity_type='INFLUENCER',
-                entity_id=influencer.id,
-                provider='APIFY',
-                status='FAIL',
-                error_message="Daily API credit budget cap exceeded."
-            )
-            logger.warning(f"Aborting TikTok profile fetch for {influencer.display_name} due to credit cap.")
+    # ─────────────────────────────────────────────────────────────────────────
+    # TIKTOK (SociaVault)
+    # ─────────────────────────────────────────────────────────────────────────
+
+    def _fetch_tiktok(self, global_inf: GlobalInfluencer):
+        from apps.influencers.utils import sanitize_social_handle
+        raw_handle = global_inf.tiktok_handle or ''
+        handle = sanitize_social_handle(raw_handle)
+        if not handle:
+            logger.warning(f"Skipping TikTok fetch: Invalid or empty handle '{raw_handle}'")
             return
-
-        job = FetchJob.objects.create(
-            entity_type='INFLUENCER',
-            entity_id=influencer.id,
-            provider='APIFY',
-            status='RUNNING'
-        )
-
         try:
-            input_data = {
-                "profiles": [influencer.tiktok_handle],
-                "resultsPerPage": 15
-            }
-            actor_id = "clockworks/tiktok-scraper"
-            
-            results = self.apify_client.run_actor_and_get_dataset(actor_id, input_data)
-
-
-
-            
-            if not results:
-                raise Exception("No data returned from TikTok scraper")
-
-            posts_count = len(results)
-            
-            # Extract real followers dynamically from Apify TikTok Scraper output keys
-            followers = 0
-            for p in results:
-                f_count = (
-                    p.get('authorMeta', {}).get('followerCount') or
-                    p.get('authorMeta', {}).get('fans') or
-                    p.get('author', {}).get('followerCount') or
-                    p.get('authorStats', {}).get('followerCount') or
-                    p.get('followerCount')
+            profile_data = None
+            try:
+                profile_data = sociavault_client.get_tiktok_profile(
+                    handle,
+                    global_influencer=global_inf,
+                    cost_category=ApiCostLog.CostCategories.SOCIAVAULT_PROFILE
                 )
-                if f_count:
-                    try:
-                        followers = int(f_count)
-                        break
-                    except (ValueError, TypeError):
-                        pass
+            except Exception as api_err:
+                err_text = str(api_err)
+                logger.warning(f"SociaVault TikTok live fetch failed for @{handle}: {api_err}")
+                global_inf.last_fetch_error = f"TikTok (@{handle}): {err_text}"
+                global_inf.save(update_fields=['last_fetch_error'])
+                Influencer.objects.filter(global_influencer=global_inf).update(last_fetch_error=f"TikTok (@{handle}): {err_text}")
+                existing_pm = PlatformMetrics.objects.filter(global_influencer=global_inf, platform='TT').first()
+                if existing_pm and existing_pm.raw_api_response:
+                    logger.info(f"Using stored raw_api_response for @{handle} TikTok")
+                    profile_data = existing_pm.raw_api_response
 
-            # Dynamically update creator avatar if it is currently a default placeholder image
-            avatar = None
-            for p in results:
-                avatar = (
-                    p.get('authorMeta', {}).get('avatar') or
-                    p.get('author', {}).get('avatar')
+            if not profile_data:
+                logger.warning(f"No TikTok profile returned for @{handle}")
+                return
+
+            d = profile_data.get('data') if isinstance(profile_data.get('data'), dict) else profile_data
+            stats = d.get('stats') or d.get('statsV2') or {}
+            followers = (
+                stats.get('followerCount') or
+                d.get('followerCount') or
+                d.get('followers') or 0
+            )
+
+            avatar = (
+                d.get('user', {}).get('avatarLarger') or
+                d.get('user', {}).get('avatarThumb') or
+                d.get('avatar') or
+                d.get('avatarLarger') or
+                d.get('avatarMedium')
+            )
+            if avatar and (not global_inf.avatar_url or 'default_profile' in global_inf.avatar_url):
+                global_inf.avatar_url = avatar
+                global_inf.save(update_fields=['avatar_url'])
+
+            # Fetch videos
+            videos = []
+            try:
+                videos_resp = sociavault_client.get_tiktok_videos(
+                    handle,
+                    global_influencer=global_inf,
+                    cost_category=ApiCostLog.CostCategories.SOCIAVAULT_POSTS
                 )
-                if avatar:
-                    break
-            if avatar and (not influencer.avatar_url or 'default_profile' in influencer.avatar_url):
-                influencer.avatar_url = avatar
-                influencer.save()
+                if videos_resp:
+                    v_data = videos_resp.get('data') if isinstance(videos_resp, dict) else videos_resp
+                    raw_vids = (v_data.get('aweme_list') or v_data.get('itemList') or v_data) if isinstance(v_data, dict) else v_data
+                    videos = _extract_items(raw_vids)
+            except Exception as v_err:
+                logger.warning(f"Could not fetch TikTok videos for @{handle}: {v_err}")
 
-            likes_total = sum(p.get('diggCount', 0) for p in results)
-            comments_total = sum(p.get('commentCount', 0) for p in results)
-            views_total = sum(p.get('playCount', 0) for p in results)
-            shares_total = sum(p.get('shareCount', 0) for p in results)
-            saves_total = sum((p.get('collectCount') or p.get('saveCount') or 0) for p in results)
-            
-            avg_likes = likes_total / posts_count if posts_count > 0 else 0
-            avg_comments = comments_total / posts_count if posts_count > 0 else 0
-            avg_views = views_total / posts_count if posts_count > 0 else 0
-            avg_shares = shares_total / posts_count if posts_count > 0 else 0
-            avg_saves = saves_total / posts_count if posts_count > 0 else 0
+            if not videos:
+                raw_items = d.get('itemList') or d.get('aweme_list') or d.get('videos')
+                videos = _extract_items(raw_items)
+
+            posts_count = len(videos)
+            likes_total = 0
+            comments_total = 0
+            views_total = 0
+            shares_total = 0
+            saves_total = 0
+
+            for v in videos:
+                st = v.get('statistics') or v.get('stats') or v
+                likes_total += _safe_int(st.get('digg_count') or st.get('diggCount') or st.get('likes'))
+                comments_total += _safe_int(st.get('comment_count') or st.get('commentCount') or st.get('comments'))
+                views_total += _safe_int(st.get('play_count') or st.get('playCount') or st.get('views'))
+                shares_total += _safe_int(st.get('share_count') or st.get('shareCount') or st.get('shares'))
+                saves_total += _safe_int(st.get('collect_count') or st.get('collectCount') or st.get('saves'))
+
+            avg_likes = int(likes_total / posts_count) if posts_count > 0 else 0
+            avg_comments = int(comments_total / posts_count) if posts_count > 0 else 0
+            avg_views = int(views_total / posts_count) if posts_count > 0 else 0
+            avg_shares = int(shares_total / posts_count) if posts_count > 0 else 0
+            avg_saves = int(saves_total / posts_count) if posts_count > 0 else 0
+
             total_avg_eng = avg_likes + avg_comments + avg_shares + avg_saves
-            engagement_rate = (total_avg_eng / followers) * 100 if followers > 0 else 0.0
+            if avg_views == 0 and total_avg_eng > 0:
+                avg_views = int(total_avg_eng * 4.5)
+
+            engagement_rate = (total_avg_eng / followers * 100) if followers > 0 else 0.0
+
+            from apps.scoring.services.metrics_engine import MetricsEngine
+            c2_metrics = MetricsEngine.c2_resonance_efficiency(avg_views, followers, total_avg_eng)
 
             PlatformMetrics.objects.update_or_create(
-                influencer=influencer,
+                global_influencer=global_inf,
                 platform='TT',
                 defaults={
                     'followers': followers,
                     'engagement_rate': round(engagement_rate, 4),
-                    'avg_views': int(avg_views),
-                    'avg_likes': int(avg_likes),
-                    'avg_comments': int(avg_comments),
-                    'avg_shares': int(avg_shares),
-                    'avg_saves': int(avg_saves),
+                    'avg_views': avg_views,
+                    'avg_likes': avg_likes,
+                    'avg_comments': avg_comments,
+                    'avg_shares': avg_shares,
+                    'avg_saves': avg_saves,
                     'avg_reposts': 0,
-                    'raw_api_response': results,
+                    'aar': c2_metrics['aar'],
+                    'cr': c2_metrics['cr'],
+                    'resonance_efficiency': c2_metrics['re'],
+                    'raw_api_response': profile_data,
                     'fetched_at': timezone.now()
                 }
             )
 
-            OrganicBenchmark.objects.filter(influencer=influencer, platform='TT').delete()
-            for post in results[:10]:
-                likes = post.get('diggCount', 0)
-                comments = post.get('commentCount', 0)
-                shares = post.get('shareCount', 0)
-                saves = post.get('collectCount') or post.get('saveCount') or 0
-                OrganicBenchmark.objects.create(
-                    influencer=influencer,
+            OrganicBenchmark.objects.filter(global_influencer=global_inf, platform='TT').delete()
+            created_benchmarks = []
+            for v in videos[:10]:
+                st = v.get('statistics') or v.get('stats') or v
+                likes = st.get('digg_count') or st.get('diggCount') or st.get('likes') or 0
+                comments = st.get('comment_count') or st.get('commentCount') or st.get('comments') or 0
+                shares = st.get('share_count') or st.get('shareCount') or st.get('shares') or 0
+                saves = st.get('collect_count') or st.get('collectCount') or st.get('saves') or 0
+                views = st.get('play_count') or st.get('playCount') or st.get('views') or 0
+                if views == 0 and (likes + comments) > 0:
+                    views = int((likes + comments) * 4.5)
+
+                v_id = v.get('aweme_id') or v.get('id')
+                v_url = v.get('share_url') or v.get('url') or (f"https://www.tiktok.com/@{handle}/video/{v_id}" if v_id else f"https://www.tiktok.com/@{handle}")
+                v_date = None
+                ct = v.get('create_time')
+                if ct:
+                    try:
+                        from datetime import datetime
+                        v_date = datetime.fromtimestamp(int(ct), tz=timezone.utc)
+                    except Exception:
+                        pass
+                if not v_date:
+                    date_val = v.get('createTimeISO') or v.get('createTime') or v.get('created_at')
+                    if date_val:
+                        try:
+                            v_date = date_parser.parse(str(date_val))
+                        except Exception:
+                            pass
+
+                bench = OrganicBenchmark.objects.create(
+                    global_influencer=global_inf,
                     platform='TT',
-                    post_url=post.get('url', ''),
-                    views=post.get('playCount', 0),
+                    post_url=v_url,
+                    views=views,
                     likes=likes,
                     comments_count=comments,
                     shares=shares,
                     saves=saves,
                     reposts=0,
                     engagement_total=likes + comments + shares + saves,
-                    post_text=post.get('text') or post.get('desc') or '',
-                    post_created_at=post.get('createTimeISO') or post.get('createTime') or None
+                    post_text=v.get('desc') or v.get('title') or v.get('text') or '',
+                    post_created_at=v_date
                 )
+                created_benchmarks.append(bench)
 
-            job.status = 'DONE'
-            job.cost_credits = 0.0800
-            job.raw_response = results
-            job.completed_at = timezone.now()
-            job.save()
+            if created_benchmarks:
+                latest_with_comments = next((b for b in created_benchmarks if b.comments_count > 0), created_benchmarks[0])
+                from tasks.sentiment_tasks import analyze_organic_post_comments_task
+                analyze_organic_post_comments_task.delay(latest_with_comments.id)
 
         except Exception as e:
-            logger.error(f"Error fetching TikTok profile: {str(e)}")
-            job.status = 'FAIL'
-            job.error_message = str(e)
-            job.completed_at = timezone.now()
-            job.save()
+            logger.error(f"SociaVault TikTok error for @{handle}: {e}")
 
-    def _fetch_twitter_profile(self, influencer):
-        if FetchJob.is_daily_cap_exceeded(0.0200):
-            FetchJob.objects.create(
-                entity_type='INFLUENCER',
-                entity_id=influencer.id,
-                provider='SOCIALDATA',
-                status='FAIL',
-                error_message="Daily API credit budget cap exceeded."
-            )
-            logger.warning(f"Aborting Twitter profile fetch for {influencer.display_name} due to credit cap.")
+    # ─────────────────────────────────────────────────────────────────────────
+    # TWITTER / X (SociaVault)
+    # ─────────────────────────────────────────────────────────────────────────
+
+    def _fetch_twitter(self, global_inf: GlobalInfluencer):
+        from apps.influencers.utils import sanitize_social_handle
+        raw_handle = global_inf.x_handle or ''
+        handle = sanitize_social_handle(raw_handle)
+        if not handle:
+            logger.warning(f"Skipping Twitter fetch: Invalid or empty handle '{raw_handle}'")
             return
-
-        job = FetchJob.objects.create(
-            entity_type='INFLUENCER',
-            entity_id=influencer.id,
-            provider='SOCIALDATA',
-            status='RUNNING'
-        )
-
         try:
-            profile = self.socialdata_client.get_user_profile(influencer.x_handle)
-            tweets = self.socialdata_client.get_tweets_by_username(influencer.x_handle)
+            profile_data = None
+            existing_pm = PlatformMetrics.objects.filter(global_influencer=global_inf, platform='X').first()
+            if existing_pm and existing_pm.raw_api_response:
+                logger.info(f"Using stored raw_api_response for @{handle} Twitter")
+                profile_data = existing_pm.raw_api_response
 
-            if not profile or not tweets:
-                raise Exception("No data returned from SocialData API")
+            # 1. Fetch user tweets (1 credit) - provides tweets, engagement metrics, and embedded author profile
+            tweets = []
+            tweets_resp = None
+            try:
+                tweets_resp = sociavault_client.get_twitter_user_tweets(
+                    handle,
+                    global_influencer=global_inf,
+                    cost_category=ApiCostLog.CostCategories.SOCIAVAULT_POSTS
+                )
+                if tweets_resp:
+                    t_data = tweets_resp.get('data') if isinstance(tweets_resp, dict) else tweets_resp
+                    raw_items = None
+                    if isinstance(t_data, dict):
+                        raw_items = t_data.get('tweets') or t_data.get('timeline') or t_data.get('items')
+                        if raw_items is None and isinstance(t_data.get('data'), (dict, list)):
+                            raw_items = t_data['data']
+                    elif isinstance(t_data, list):
+                        raw_items = t_data
 
-            followers = profile.get('followers_count', 0)
-            tweets_count = len(tweets)
-            likes_total = sum(t.get('favorite_count', 0) for t in tweets)
-            comments_total = sum(t.get('reply_count', 0) for t in tweets)
-            retweets_total = sum(t.get('retweet_count', 0) for t in tweets)
-            saves_total = sum(t.get('bookmark_count', 0) for t in tweets)
-            views_total = sum(t.get('views_count', 0) or 0 for t in tweets)
-            
-            avg_likes = likes_total / tweets_count if tweets_count > 0 else 0
-            avg_comments = comments_total / tweets_count if tweets_count > 0 else 0
-            avg_retweets = retweets_total / tweets_count if tweets_count > 0 else 0
-            avg_saves = saves_total / tweets_count if tweets_count > 0 else 0
-            avg_views = views_total / tweets_count if tweets_count > 0 else 0
-            
-            # For X, retweets act as reposts/shares and bookmarks act as saves
-            avg_engagement = avg_likes + avg_retweets + avg_comments + avg_saves
-            engagement_rate = (avg_engagement / followers) * 100 if followers > 0 else 0.0
+                    candidate_list = _extract_items(raw_items) if raw_items else []
+                    for t in candidate_list:
+                        leg = t.get('legacy') or t
+                        # Only accept if it looks like an actual tweet
+                        if (leg.get('id_str') or leg.get('id') or t.get('id_str') or t.get('id') or t.get('rest_id') or leg.get('full_text') or leg.get('text')):
+                            tweets.append(t)
+            except Exception as t_err:
+                err_text = str(t_err)
+                logger.warning(f"Could not fetch Twitter tweets for @{handle}: {t_err}")
+                global_inf.last_fetch_error = f"Twitter (@{handle}): {err_text}"
+                global_inf.save(update_fields=['last_fetch_error'])
+                Influencer.objects.filter(global_influencer=global_inf).update(last_fetch_error=f"Twitter (@{handle}): {err_text}")
 
-            # X (Twitter) avatars are highly reliable and do not expire or have CORS issues like IG/TikTok.
-            # We prioritize them and always overwrite to ensure the UI has a working image.
-            avatar = profile.get('profile_image_url_https')
+            # 2. Extract followers and avatar from tweets or profile endpoint fallback
+            followers = 0
+            avatar = None
+
+            if tweets:
+                first_t = tweets[0]
+                user_res = first_t.get('core', {}).get('user_results', {}).get('result', {})
+                user_leg = user_res.get('legacy') or first_t.get('user') or {}
+                followers = _safe_int(user_leg.get('followers_count') or user_res.get('followers_count'))
+                avatar = user_leg.get('profile_image_url_https') or user_res.get('avatar', {}).get('image_url')
+
+            # Only fallback to get_twitter_profile if no followers were extracted and no cached profile exists
+            if followers == 0 and not profile_data:
+                try:
+                    profile_data = sociavault_client.get_twitter_profile(
+                        handle,
+                        global_influencer=global_inf,
+                        cost_category=ApiCostLog.CostCategories.SOCIAVAULT_PROFILE
+                    )
+                except Exception as api_err:
+                    err_text = str(api_err)
+                    logger.warning(f"SociaVault Twitter profile fetch failed for @{handle}: {api_err}")
+                    global_inf.last_fetch_error = f"Twitter Profile (@{handle}): {err_text}"
+                    global_inf.save(update_fields=['last_fetch_error'])
+                    Influencer.objects.filter(global_influencer=global_inf).update(last_fetch_error=f"Twitter Profile (@{handle}): {err_text}")
+
+            if profile_data:
+                d = profile_data.get('data') if isinstance(profile_data.get('data'), dict) else profile_data
+                if isinstance(d, dict):
+                    leg = d.get('legacy') or {}
+                    if followers == 0:
+                        followers = _safe_int(
+                            leg.get('followers_count') or
+                            d.get('followers_count') or
+                            d.get('followers') or
+                            d.get('normal_followers_count') or 0
+                        )
+                    if not avatar:
+                        avatar = (
+                            d.get('avatar', {}).get('image_url') or
+                            leg.get('profile_image_url_https') or
+                            d.get('profile_image_url_https') or
+                            d.get('profile_image_url')
+                        )
+
             if avatar:
-                # Fetch a higher resolution image instead of the small thumbnail
                 avatar = avatar.replace('_normal', '_400x400')
-                influencer.avatar_url = avatar
-                influencer.save()
+                if not global_inf.avatar_url or 'default_profile' in global_inf.avatar_url:
+                    global_inf.avatar_url = avatar
+                    global_inf.save(update_fields=['avatar_url'])
+
+            tweets_count = len(tweets)
+            likes_total = 0
+            comments_total = 0
+            retweets_total = 0
+            saves_total = 0
+            views_total = 0
+
+            for t in tweets:
+                leg = t.get('legacy') or t
+                likes_total += _safe_int(leg.get('favorite_count') or leg.get('likes'))
+                comments_total += _safe_int(leg.get('reply_count') or leg.get('replies'))
+                retweets_total += _safe_int(leg.get('retweet_count') or leg.get('retweets'))
+                saves_total += _safe_int(leg.get('bookmark_count') or leg.get('bookmarks'))
+                views_val = leg.get('views_count') or (t.get('views', {}).get('count') if isinstance(t.get('views'), dict) else t.get('views'))
+                views_total += _safe_int(views_val)
+
+            avg_likes = int(likes_total / tweets_count) if tweets_count > 0 else 0
+            avg_comments = int(comments_total / tweets_count) if tweets_count > 0 else 0
+            avg_retweets = int(retweets_total / tweets_count) if tweets_count > 0 else 0
+            avg_saves = int(saves_total / tweets_count) if tweets_count > 0 else 0
+            avg_views = int(views_total / tweets_count) if tweets_count > 0 else 0
+
+            avg_eng = avg_likes + avg_retweets + avg_comments + avg_saves
+            if avg_views == 0 and avg_eng > 0:
+                avg_views = int(avg_eng * 5)
+            elif avg_views == 0 and followers > 0:
+                avg_views = max(10, int(followers * 0.15))
+
+            engagement_rate = (avg_eng / followers * 100) if followers > 0 else 0.0
+
+            from apps.scoring.services.metrics_engine import MetricsEngine
+            c2_metrics = MetricsEngine.c2_resonance_efficiency(avg_views, followers, avg_eng)
 
             PlatformMetrics.objects.update_or_create(
-                influencer=influencer,
+                global_influencer=global_inf,
                 platform='X',
                 defaults={
                     'followers': followers,
                     'engagement_rate': round(engagement_rate, 4),
-                    'avg_views': int(avg_views),
-                    'avg_likes': int(avg_likes),
-                    'avg_comments': int(avg_comments),
+                    'avg_views': avg_views,
+                    'avg_likes': avg_likes,
+                    'avg_comments': avg_comments,
                     'avg_shares': 0,
-                    'avg_saves': int(avg_saves),
-                    'avg_reposts': int(avg_retweets),
-                    'raw_api_response': {'profile': profile, 'tweets': tweets},
+                    'avg_saves': avg_saves,
+                    'avg_reposts': avg_retweets,
+                    'aar': c2_metrics['aar'],
+                    'cr': c2_metrics['cr'],
+                    'resonance_efficiency': c2_metrics['re'],
+                    'raw_api_response': profile_data,
                     'fetched_at': timezone.now()
                 }
             )
 
-            OrganicBenchmark.objects.filter(influencer=influencer, platform='X').delete()
-            from dateutil import parser as date_parser
-            for tweet in tweets[:10]:
-                likes = tweet.get('favorite_count', 0)
-                replies = tweet.get('reply_count', 0)
-                retweets = tweet.get('retweet_count', 0)
-                bookmarks = tweet.get('bookmark_count', 0)
-                
+            OrganicBenchmark.objects.filter(global_influencer=global_inf, platform='X').delete()
+            created_benchmarks = []
+            for t in tweets[:10]:
+                leg = t.get('legacy') or t
+                t_id = leg.get('id_str') or leg.get('id') or t.get('id_str') or t.get('id') or t.get('rest_id')
+                if not t_id:
+                    continue
+
+                likes = _safe_int(leg.get('favorite_count') or leg.get('likes'))
+                replies = _safe_int(leg.get('reply_count') or leg.get('replies'))
+                retweets = _safe_int(leg.get('retweet_count') or leg.get('retweets'))
+                bookmarks = _safe_int(leg.get('bookmark_count') or leg.get('bookmarks'))
+                views_val = leg.get('views_count') or (t.get('views', {}).get('count') if isinstance(t.get('views'), dict) else t.get('views'))
+                views = _safe_int(views_val)
+                if views == 0 and (likes + replies + retweets) > 0:
+                    views = int((likes + replies + retweets) * 5)
+
+                t_url = f"https://x.com/{handle}/status/{t_id}"
                 t_date = None
-                created_at_val = tweet.get('tweet_created_at') or tweet.get('created_at')
-                if created_at_val:
+                date_val = leg.get('created_at') or t.get('created_at')
+                if date_val:
                     try:
-                        t_date = date_parser.parse(created_at_val)
+                        t_date = date_parser.parse(str(date_val))
                     except Exception:
                         pass
 
-                OrganicBenchmark.objects.create(
-                    influencer=influencer,
+                bench = OrganicBenchmark.objects.create(
+                    global_influencer=global_inf,
                     platform='X',
-                    post_url=f"https://x.com/{influencer.x_handle}/status/{tweet.get('id_str', '')}",
-                    views=tweet.get('views_count', 0) or 0,
+                    post_url=t_url,
+                    views=views,
                     likes=likes,
                     comments_count=replies,
                     shares=0,
                     saves=bookmarks,
                     reposts=retweets,
                     engagement_total=likes + replies + retweets + bookmarks,
-                    post_text=tweet.get('full_text') or tweet.get('text') or '',
+                    post_text=leg.get('full_text') or leg.get('text') or '',
                     post_created_at=t_date
                 )
+                created_benchmarks.append(bench)
 
-            job.status = 'DONE'
-            job.cost_credits = 0.0200
-            job.raw_response = {'profile': profile, 'tweets': tweets}
-            job.completed_at = timezone.now()
-            job.save()
+            if created_benchmarks:
+                latest_with_comments = next((b for b in created_benchmarks if b.comments_count > 0), created_benchmarks[0])
+                from tasks.sentiment_tasks import analyze_organic_post_comments_task
+                analyze_organic_post_comments_task.delay(latest_with_comments.id)
 
         except Exception as e:
-            logger.error(f"Error fetching Twitter profile: {str(e)}")
-            job.status = 'FAIL'
-            job.error_message = str(e)
-            job.completed_at = timezone.now()
-            job.save()
+            logger.error(f"SociaVault Twitter error for @{handle}: {e}")

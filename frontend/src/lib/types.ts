@@ -2,6 +2,9 @@ export interface User {
   id: number;
   username: string;
   email: string;
+  first_name?: string;
+  last_name?: string;
+  avatar_url?: string;
   role: 'ADMIN' | 'VIEWER';
   created_at: string;
 }
@@ -12,7 +15,75 @@ export interface Workspace {
   type: 'AGENCY' | 'BRAND';
   owner: number;
   created_at: string;
+  is_owner?: boolean;
+  user_role?: 'OWNER' | 'ADMIN' | 'VIEWER';
+  members_count?: number;
+  use_llm_sentiment_analysis?: boolean;
+  t1_max_age_hours?: number;
+  t1_interval_hours?: number;
+  t2_max_age_hours?: number;
+  t2_interval_hours?: number;
+  t3_max_age_hours?: number;
+  t3_interval_hours?: number;
+  proposal_theme?: string;
+  proposal_primary_color?: string;
+  proposal_font_style?: string;
+  proposal_show_watermark?: boolean;
+  report_theme?: string;
+  report_primary_color?: string;
+  report_font_style?: string;
+  report_show_watermark?: boolean;
 }
+
+export interface WorkspaceMember {
+  id: number;
+  user_id: number;
+  email: string;
+  username: string;
+  role: 'ADMIN' | 'VIEWER';
+  is_owner: boolean;
+  joined_at: string;
+}
+
+export interface WorkspaceInvitation {
+  id: number;
+  workspace: number;
+  workspace_name: string;
+  email: string;
+  role: 'ADMIN' | 'VIEWER';
+  status: 'PENDING' | 'ACCEPTED' | 'EXPIRED' | 'REVOKED';
+  invited_by_email: string;
+  created_at: string;
+  expires_at: string;
+  accepted_at?: string;
+}
+
+export interface AdminInvitation {
+  id: number;
+  email: string;
+  admin_role: 'SUPER_ADMIN' | 'DEVELOPER' | 'SUPPORT';
+  status: 'PENDING' | 'ACCEPTED' | 'EXPIRED' | 'REVOKED';
+  invited_by_email: string;
+  created_at: string;
+  expires_at: string;
+  accepted_at?: string;
+}
+
+export interface GlobalInfluencerSearchResult {
+  id: number;
+  display_name: string;
+  niche?: string;
+  avatar_url?: string;
+  ig_handle?: string;
+  tiktok_handle?: string;
+  x_handle?: string;
+  senti_score: number;
+  senti_label: string;
+  total_followers: number;
+  data_freshness: 'fresh' | 'stale' | 'never_scraped';
+  is_in_workspace: boolean;
+}
+
 
 export interface Brand {
   id: number;
@@ -24,7 +95,7 @@ export interface Brand {
 
 export interface PlatformMetrics {
   id: number;
-  platform: 'IG' | 'TT' | 'X';
+  platform: 'IG' | 'TT' | 'X' | 'INSTAGRAM' | 'TIKTOK' | 'TWITTER' | string;
   platform_display: string;
   followers: number;
   engagement_rate: number;
@@ -41,30 +112,6 @@ export interface PlatformMetrics {
   fetched_at: string;
 }
 
-
-export interface AuthenticitySignalBreakdown {
-  score: number;
-  weight: number;
-  label: string;
-  detail: string;
-  grade: string;
-}
-
-export interface AuthenticityRiskFlag {
-  severity: 'CRITICAL' | 'WARNING' | 'INFO';
-  code: string;
-  message: string;
-  platform?: string;
-}
-
-export interface AuthenticityBreakdown {
-  overall_score: number;
-  confidence: 'LOW' | 'MEDIUM' | 'HIGH';
-  platform_scores: Record<string, number>;
-  signal_breakdown: Record<string, AuthenticitySignalBreakdown>;
-  risk_flags: AuthenticityRiskFlag[];
-  calculated_at: string;
-}
 
 export interface AuthenticitySignalBreakdown {
   score: number;
@@ -120,6 +167,10 @@ export interface Influencer {
   last_fetch_run_at?: string;
   last_fetch_attempt_at?: string;
   last_fetch_error?: string;
+  refresh_queued?: boolean;
+  is_stale?: boolean;
+  stale_message?: string;
+  age_display?: string;
 }
 
 export interface TrackedPost {
@@ -142,6 +193,7 @@ export interface TrackedPost {
   status: 'MONITORING' | 'ARCHIVED';
   polling_tier: 'T1' | 'T2' | 'T3' | 'T4';
   next_poll_at?: string;
+  published_at?: string;
   created_at: string;
   last_fetched_at?: string;
   consecutive_fetch_failures?: number;
@@ -163,6 +215,18 @@ export interface CampaignInfluencer {
   estimated_re?: number;
   assigned_at: string;
   tracked_posts: TrackedPost[];
+  llm_summary?: string;
+  llm_public_opinion?: string;
+  llm_prediction?: string;
+  llm_top_positive_comments?: { author: string; text: string }[];
+  llm_top_negative_comments?: { author: string; text: string }[];
+  llm_positive_keywords?: string[];
+  llm_negative_keywords?: string[];
+  execution_llm_summary?: string;
+  execution_llm_public_opinion?: string;
+  execution_llm_next_steps?: string;
+  execution_llm_positive_keywords?: string[];
+  execution_llm_negative_keywords?: string[];
 }
 
 export interface PaginatedResponse<T> {
@@ -197,6 +261,19 @@ export interface Campaign {
   proposal_data?: any;
   status: 'DRAFT' | 'PROPOSAL' | 'APPROVED' | 'ACTIVE' | 'STOPPED' | 'COMPLETED' | 'ARCHIVED';
   campaign_influencers: CampaignInfluencer[];
+  llm_summary?: string;
+  llm_public_opinion?: string;
+  llm_prediction?: string;
+  llm_top_positive_comments?: { author: string; text: string }[];
+  llm_top_negative_comments?: { author: string; text: string }[];
+  llm_positive_keywords?: string[];
+  llm_negative_keywords?: string[];
+  llm_creators_analysis?: { name: string; qualitative_sentiment: string }[];
+  execution_llm_summary?: string;
+  execution_llm_public_opinion?: string;
+  execution_llm_next_steps?: string;
+  execution_llm_positive_keywords?: string[];
+  execution_llm_negative_keywords?: string[];
   created_at: string;
 }
 
@@ -285,3 +362,123 @@ export interface GeneratedReport {
   generated_at: string;
   generated_by?: number;
 }
+
+export type AdminRole = 'SUPER_ADMIN' | 'DEVELOPER' | 'SUPPORT';
+
+export interface AdminUser {
+  id: number;
+  username: string;
+  email: string;
+  role: 'ADMIN' | 'VIEWER';
+  is_platform_admin: boolean;
+  admin_role: AdminRole;
+  is_active: boolean;
+  is_staff: boolean;
+  is_superuser: boolean;
+  date_joined: string;
+  last_login: string | null;
+  owned_workspaces_count: number;
+  memberships_count: number;
+}
+
+export interface AdminDashboardKPIs {
+  total_users: number;
+  new_users_week: number;
+  total_workspaces: number;
+  total_campaigns: number;
+  active_campaigns: number;
+  proposal_campaigns: number;
+  stopped_campaigns: number;
+  completed_campaigns: number;
+  total_influencers: number;
+  monitoring_posts: number;
+  error_posts: number;
+  total_reports: number;
+  total_comments: number;
+  budget: {
+    used_24h: number;
+    cap: number;
+    pct: number;
+  };
+  jobs_24h: {
+    total: number;
+    done: number;
+    fail: number;
+    running: number;
+  };
+}
+
+export interface AdminDashboardData {
+  kpis: AdminDashboardKPIs;
+  scraper_trend_7d: {
+    date: string;
+    success: number;
+    failed: number;
+    cost: number;
+  }[];
+  recent_failed_jobs: any[];
+  recent_audits: AdminAuditLog[];
+  unread_notifications: AdminNotification[];
+}
+
+export interface AdminNotification {
+  id: number;
+  title: string;
+  message: string;
+  category: 'DEV_ALERT' | 'SUPPORT_ALERT' | 'FINANCIAL_ALERT';
+  severity: 'INFO' | 'WARNING' | 'CRITICAL';
+  is_read: boolean;
+  created_at: string;
+  link?: string;
+}
+
+export interface AdminAuditLog {
+  id: number;
+  admin_email: string;
+  admin_username: string;
+  action: 'CREATE' | 'UPDATE' | 'DELETE' | 'RETRY' | 'CONFIG_CHANGE' | 'LOGIN' | 'EXPORT';
+  entity_type: string;
+  entity_id: number | null;
+  description: string;
+  metadata: any;
+  ip_address: string | null;
+  created_at: string;
+}
+
+export interface SystemConfig {
+  id: number;
+  key: string;
+  value: string;
+  value_type: 'string' | 'int' | 'float' | 'bool' | 'json';
+  description: string;
+  is_sensitive: boolean;
+  updated_at: string;
+  updated_by_email?: string;
+}
+
+export interface AdminSystemHealth {
+  overall: 'HEALTHY' | 'DEGRADED' | 'CRITICAL';
+  timestamp: string;
+  database: {
+    status: 'HEALTHY' | 'UNHEALTHY' | 'UNKNOWN';
+    vendor?: string;
+    host?: string;
+    name?: string;
+    error?: string;
+  };
+  redis: {
+    status: 'HEALTHY' | 'UNHEALTHY' | 'UNKNOWN';
+    url?: string;
+    used_memory_human?: string;
+    error?: string;
+  };
+  celery: {
+    status: 'HEALTHY' | 'WARNING' | 'UNHEALTHY' | 'UNKNOWN';
+    worker_count?: number;
+    workers?: { name: string; queues: string[] }[];
+    error?: string;
+    message?: string;
+  };
+}
+
+

@@ -1,10 +1,28 @@
 import math
-from django.db.models import Avg, Sum
+from django.db.models import Avg, Sum, Q
 from apps.influencers.models import Influencer, PlatformMetrics, OrganicBenchmark
-from apps.sentiment.models import Comment
+from apps.sentiment.models import Comment, OrganicComment
 from apps.scoring.models import AuthenticityScoreHistory
 
+
 class FakeFollowerDetector:
+    @classmethod
+    def analyze_authenticity_for_global(cls, global_influencer_id):
+        """
+        Runs authenticity audit for all workspace instances of a GlobalInfluencer.
+        """
+        from apps.influencers.models import GlobalInfluencer, Influencer
+        try:
+            gi = GlobalInfluencer.objects.get(id=global_influencer_id)
+        except GlobalInfluencer.DoesNotExist:
+            return None
+
+        infs = list(Influencer.objects.filter(global_influencer=gi))
+        res = None
+        for inf in infs:
+            res = cls.analyze_authenticity(inf.id)
+        return res
+
     @classmethod
     def analyze_authenticity(cls, influencer_id):
         try:
@@ -12,9 +30,13 @@ class FakeFollowerDetector:
         except Influencer.DoesNotExist:
             return None
 
-        metrics = PlatformMetrics.objects.filter(influencer=influencer)
-        
-        # We need overall scores for each signal to calculate the final weighted average
+        if influencer.global_influencer:
+            metrics = list(PlatformMetrics.objects.filter(
+                Q(influencer=influencer) | Q(global_influencer=influencer.global_influencer)
+            ).distinct())
+        else:
+            metrics = list(PlatformMetrics.objects.filter(influencer=influencer))
+
         signal_scores = {
             'S1': {'score': 50, 'weight': 0.25, 'label': 'Engagement Rate Anomaly', 'detail': 'No Data', 'grade': 'N/A'},
             'S2': {'score': 50, 'weight': 0.20, 'label': 'Likes-to-Comments Ratio', 'detail': 'No Data', 'grade': 'N/A'},
@@ -26,31 +48,31 @@ class FakeFollowerDetector:
         s1_scores = []
         s2_scores = []
         s4_scores = []
-        
+
         platform_scores_dict = {}
         risk_flags = []
-        
+
         # Process S1, S2, S4 per platform
         for m in metrics:
             plat = m.platform
-            
+
             # S1: Engagement Rate Anomaly
             er = m.engagement_rate
             followers = m.followers
             s1_score = 50
-            if plat == 'IG':
+            if plat in ['IG', 'INSTAGRAM']:
                 healthy = (1.0, 5.0)
                 susp_low = 0.5
                 susp_high = 12.0
-            elif plat == 'TT':
+            elif plat in ['TT', 'TIKTOK']:
                 healthy = (3.0, 10.0)
                 susp_low = 1.0
                 susp_high = 20.0
-            else: # X
+            else:  # X
                 healthy = (0.3, 2.0)
                 susp_low = 0.1
                 susp_high = 8.0
-            
+
             if healthy[0] <= er <= healthy[1]:
                 s1_score = 95
             elif (susp_low <= er < healthy[0]) or (healthy[1] < er <= susp_high):
@@ -63,7 +85,6 @@ class FakeFollowerDetector:
                     if followers > 10000 or er > susp_high:
                         s1_score = 25
                     else:
-                        # low followers naturally have varied ER
                         s1_score = 70
             s1_scores.append(s1_score)
 
@@ -74,7 +95,7 @@ class FakeFollowerDetector:
             lcr = 9999
             if comments > 0:
                 lcr = likes / comments
-            
+
             if 5 <= lcr <= 100:
                 s2_score = 95
             elif 100 < lcr <= 200:
@@ -97,7 +118,7 @@ class FakeFollowerDetector:
             vfr = 0
             if followers > 0:
                 vfr = (views / followers) * 100
-            
+
             if vfr > 20:
                 s4_score = 95
             elif 10 < vfr <= 20:
@@ -114,28 +135,34 @@ class FakeFollowerDetector:
             signal_scores['S1']['score'] = sum(s1_scores) // len(s1_scores)
             signal_scores['S1']['detail'] = 'Analyzed across platforms'
             signal_scores['S1']['grade'] = 'Good' if signal_scores['S1']['score'] >= 80 else ('Average' if signal_scores['S1']['score'] >= 50 else 'Poor')
-        
+
         if s2_scores:
             signal_scores['S2']['score'] = sum(s2_scores) // len(s2_scores)
             signal_scores['S2']['detail'] = 'Analyzed across platforms'
             signal_scores['S2']['grade'] = 'Good' if signal_scores['S2']['score'] >= 80 else ('Average' if signal_scores['S2']['score'] >= 50 else 'Poor')
-        
+
         if s4_scores:
             signal_scores['S4']['score'] = sum(s4_scores) // len(s4_scores)
             signal_scores['S4']['detail'] = 'Analyzed across platforms'
             signal_scores['S4']['grade'] = 'Good' if signal_scores['S4']['score'] >= 80 else ('Average' if signal_scores['S4']['score'] >= 50 else 'Poor')
 
-        # S3: Comment Quality Signal
-        comments_qs = Comment.objects.filter(tracked_post__campaign_inf__influencer=influencer)
-        total_comments = comments_qs.count()
+        # S3: Comment Quality Signal (checks both OrganicComment and Campaign Comment)
+        if influencer.global_influencer:
+            organic_comments = OrganicComment.objects.filter(organic_post__global_influencer=influencer.global_influencer)
+        else:
+            organic_comments = OrganicComment.objects.filter(organic_post__influencer=influencer)
+
+        campaign_comments = Comment.objects.filter(tracked_post__campaign_inf__influencer=influencer)
+
+        total_comments = organic_comments.count() + campaign_comments.count()
         has_comments = False
         if total_comments > 0:
             has_comments = True
-            substantive = comments_qs.filter(is_substantive=True).count()
-            pod_flagged = comments_qs.filter(is_pod_flagged=True).count()
+            substantive = organic_comments.filter(is_substantive=True).count() + campaign_comments.filter(is_substantive=True).count()
+            pod_flagged = organic_comments.filter(is_pod_flagged=True).count() + campaign_comments.filter(is_pod_flagged=True).count()
             sub_ratio = (substantive / total_comments) * 100
             pod_ratio = (pod_flagged / total_comments) * 100
-            
+
             s3_score = 50
             if sub_ratio > 60:
                 s3_score = 95
@@ -145,23 +172,36 @@ class FakeFollowerDetector:
                 s3_score = 55
             else:
                 s3_score = 20
-                
+
             if pod_ratio > 30:
                 s3_score = max(0, s3_score - 20)
                 risk_flags.append({'severity': 'WARNING', 'code': 'POD_ACTIVITY_HIGH', 'message': 'High engagement pod activity', 'platform': None})
             elif pod_ratio > 20:
                 risk_flags.append({'severity': 'WARNING', 'code': 'POD_ACTIVITY', 'message': 'Noticeable engagement pod activity', 'platform': None})
-                
+
             signal_scores['S3']['score'] = s3_score
-            signal_scores['S3']['detail'] = f'{sub_ratio:.1f}% substantive comments'
+            signal_scores['S3']['detail'] = f'{sub_ratio:.1f}% substantive comments ({total_comments} analyzed)'
             signal_scores['S3']['grade'] = 'Good' if s3_score >= 80 else ('Average' if s3_score >= 50 else 'Poor')
         else:
-            signal_scores['S3']['score'] = 50
-            signal_scores['S3']['detail'] = 'No Data'
-            signal_scores['S3']['grade'] = 'N/A'
+            valid_cr = [m.cr for m in metrics if m.cr and m.cr > 0]
+            if valid_cr:
+                mean_cr = sum(valid_cr) / len(valid_cr)
+                s3_score = 80 if mean_cr >= 8.0 else (60 if mean_cr >= 3.0 else 40)
+                signal_scores['S3']['score'] = s3_score
+                signal_scores['S3']['detail'] = f'Estimated from comment ratio ({mean_cr:.1f}%)'
+                signal_scores['S3']['grade'] = 'Good' if s3_score >= 80 else ('Average' if s3_score >= 60 else 'Poor')
+            else:
+                signal_scores['S3']['score'] = 50
+                signal_scores['S3']['detail'] = 'Pending Comment Extraction'
+                signal_scores['S3']['grade'] = 'Average'
 
         # S5: Engagement Consistency
-        benchmarks = OrganicBenchmark.objects.filter(influencer=influencer)
+        if influencer.global_influencer:
+            benchmarks = OrganicBenchmark.objects.filter(
+                Q(influencer=influencer) | Q(global_influencer=influencer.global_influencer)
+            )
+        else:
+            benchmarks = OrganicBenchmark.objects.filter(influencer=influencer)
         has_benchmarks = False
         if benchmarks.count() >= 3:
             has_benchmarks = benchmarks.count() >= 5
@@ -171,7 +211,7 @@ class FakeFollowerDetector:
                 variance = sum((e - mean_eng) ** 2 for e in engagements) / len(engagements)
                 std_dev = math.sqrt(variance)
                 cv = std_dev / mean_eng
-                
+
                 s5_score = 50
                 if cv < 0.3:
                     s5_score = 95
@@ -179,11 +219,13 @@ class FakeFollowerDetector:
                     s5_score = 80
                 elif 0.6 < cv <= 1.0:
                     s5_score = 55
+                elif 1.0 < cv <= 2.0:
+                    s5_score = 40
                 else:
-                    s5_score = 20
-                    
+                    s5_score = 30
+
                 signal_scores['S5']['score'] = s5_score
-                signal_scores['S5']['detail'] = f'CV: {cv:.2f}'
+                signal_scores['S5']['detail'] = f'CV: {cv:.2f} across {len(engagements)} posts'
                 signal_scores['S5']['grade'] = 'Good' if s5_score >= 80 else ('Average' if s5_score >= 50 else 'Poor')
         else:
             signal_scores['S5']['score'] = 50
@@ -208,7 +250,7 @@ class FakeFollowerDetector:
         for s_key, s_data in signal_scores.items():
             overall_score += s_data['score'] * s_data['weight']
             total_weight += s_data['weight']
-            
+
         final_score = int(overall_score / total_weight) if total_weight > 0 else 50
 
         # Confidence
@@ -219,7 +261,7 @@ class FakeFollowerDetector:
         else:
             confidence = 'LOW'
 
-        # Update History
+        # Update History for this influencer
         history = AuthenticityScoreHistory.objects.create(
             influencer=influencer,
             overall_score=final_score,
@@ -234,6 +276,28 @@ class FakeFollowerDetector:
         influencer.authenticity_confidence = confidence
         influencer.authenticity_risk_flags = risk_flags
         influencer.save(update_fields=['fake_follower_score', 'authenticity_confidence', 'authenticity_risk_flags'])
+
+        if influencer.global_influencer:
+            influencer.global_influencer.fake_follower_score = final_score
+            influencer.global_influencer.save(update_fields=['fake_follower_score'])
+
+            # Mirror to all other workspace Influencer records linked to this GlobalInfluencer
+            other_infs = Influencer.objects.filter(
+                global_influencer=influencer.global_influencer
+            ).exclude(id=influencer.id)
+            for o_inf in other_infs:
+                o_inf.fake_follower_score = final_score
+                o_inf.authenticity_confidence = confidence
+                o_inf.authenticity_risk_flags = risk_flags
+                o_inf.save(update_fields=['fake_follower_score', 'authenticity_confidence', 'authenticity_risk_flags'])
+                AuthenticityScoreHistory.objects.create(
+                    influencer=o_inf,
+                    overall_score=final_score,
+                    confidence=confidence,
+                    platform_scores=platform_scores_dict,
+                    signal_breakdown=signal_scores,
+                    risk_flags=risk_flags
+                )
 
         return {
             'overall_score': final_score,

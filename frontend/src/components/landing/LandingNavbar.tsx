@@ -1,0 +1,153 @@
+'use client';
+
+import React, { useEffect } from 'react';
+import Link from 'next/link';
+import { SentiMark } from '@/components/brand/SentiLogo';
+
+interface LandingNavbarProps {
+  theme: 'light' | 'dark';
+  toggleTheme: () => void;
+  mobileMenuOpen: boolean;
+  setMobileMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
+}
+
+export const LandingNavbar: React.FC<LandingNavbarProps> = ({
+  theme,
+  toggleTheme,
+  mobileMenuOpen,
+  setMobileMenuOpen,
+}) => {
+  // Nav scroll style and active section spy
+  useEffect(() => {
+    const nav = document.getElementById('nav');
+    const links = document.querySelectorAll('#navLinks a');
+    const sections = ['platform', 'journey', 'intelligence', 'authenticity', 'workflow', 'audience', 'faq']
+      .map((id) => document.getElementById(id))
+      .filter(Boolean);
+
+    const onScroll = () => {
+      if (nav) nav.classList.toggle('scrolled', window.scrollY > 20);
+      const scrollPos = window.scrollY + 140;
+      let current = '';
+      sections.forEach((sec) => {
+        if (sec && (sec as HTMLElement).offsetTop <= scrollPos) {
+          current = sec.id;
+        }
+      });
+      links.forEach((l) => {
+        l.classList.toggle('active', (l as HTMLElement).dataset.section === current);
+      });
+    };
+
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  return (
+    <header className="nav" id="nav">
+      <div className="nav-inner">
+        <Link href="/" className="brand" onClick={() => setMobileMenuOpen(false)}>
+          <SentiMark size={36} />
+          <div className="brand-text">
+            <strong>Senti</strong>
+            <small>Influencer Intelligence</small>
+          </div>
+        </Link>
+
+        <nav className="nav-links" id="navLinks" aria-label="Main navigation">
+          <a href="#platform" data-section="platform">Platform</a>
+          <a href="#journey" data-section="journey">Product tour</a>
+          <a href="#workflow" data-section="workflow">How it works</a>
+          <a href="#audience" data-section="audience">For your team</a>
+          <a href="#faq" data-section="faq">FAQ</a>
+        </nav>
+
+        <div className="nav-actions">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="theme-switch-btn"
+            title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            aria-label="Toggle dark/light theme"
+          >
+            {theme === 'dark' ? (
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="5" />
+                <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
+              </svg>
+            ) : (
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+              </svg>
+            )}
+          </button>
+          <Link href="/login" className="btn btn-ghost">Sign In</Link>
+          <Link href="/register" className="btn btn-primary">
+            <span>Start Free</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M5 12h14M13 5l7 7-7 7" />
+            </svg>
+          </Link>
+        </div>
+
+        {/* Mobile menu hamburger toggle with fixed React handler */}
+        <button
+          type="button"
+          className="mobile-toggle"
+          id="mobileToggle"
+          aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
+          aria-expanded={mobileMenuOpen}
+          aria-controls="mobileMenu"
+          onClick={() => setMobileMenuOpen((prev) => !prev)}
+        >
+          {mobileMenuOpen ? (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M18 6L6 18M6 6l12 12" />
+            </svg>
+          ) : (
+            <svg id="mobileIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <path d="M3 6h18M3 12h18M3 18h18" />
+            </svg>
+          )}
+        </button>
+      </div>
+
+      {/* Mobile Drawer Menu */}
+      <nav className={`mobile-menu ${mobileMenuOpen ? 'open' : ''}`} id="mobileMenu" aria-label="Mobile navigation">
+        <a href="#platform" onClick={() => setMobileMenuOpen(false)}>Platform</a>
+        <a href="#journey" onClick={() => setMobileMenuOpen(false)}>Product tour</a>
+        <a href="#workflow" onClick={() => setMobileMenuOpen(false)}>How it works</a>
+        <a href="#audience" onClick={() => setMobileMenuOpen(false)}>For your team</a>
+        <a href="#faq" onClick={() => setMobileMenuOpen(false)}>FAQ</a>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 16px', marginTop: '4px' }}>
+          <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--body)' }}>Theme</span>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="theme-switch-btn"
+            style={{ width: '34px', height: '34px' }}
+            aria-label="Toggle dark/light theme"
+          >
+            {theme === 'dark' ? (
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="5" />
+                <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
+              </svg>
+            ) : (
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+              </svg>
+            )}
+          </button>
+        </div>
+        <Link href="/login" onClick={() => setMobileMenuOpen(false)} className="btn btn-ghost" style={{ marginTop: '10px' }}>
+          Sign In
+        </Link>
+        <Link href="/register" onClick={() => setMobileMenuOpen(false)} className="btn btn-primary" style={{ marginTop: '8px' }}>
+          Start Free
+        </Link>
+      </nav>
+    </header>
+  );
+};
