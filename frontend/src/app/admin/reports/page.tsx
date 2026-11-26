@@ -11,7 +11,9 @@ import {
   XCircle,
   Clock,
 } from 'lucide-react';
-import { adminApi, BASE_API_URL } from '@/lib/adminApi';
+import { BASE_API_URL } from '@/lib/adminApi';
+import { useAdminReports } from '@/hooks/queries/useAdmin';
+import { useAdminRetryReport, useAdminDeleteReport } from '@/hooks/mutations/useAdminMutations';
 import { useAdminAuthStore } from '@/stores/adminAuthStore';
 import { useAdminThemeStore } from '@/stores/adminThemeStore';
 import { DataTable, Column } from '@/components/admin/DataTable';
@@ -33,70 +35,47 @@ export default function AdminReportsPage() {
   const { theme } = useAdminThemeStore();
   const isDark = theme === 'dark';
 
-  const [reports, setReports] = useState<AdminReportItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [totalCount, setTotalCount] = useState(0);
   const [typeFilter, setTypeFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const [reportToDelete, setReportToDelete] = useState<AdminReportItem | null>(null);
 
-  const loadReports = async (targetPage = 1) => {
-    try {
-      setIsLoading(true);
-      setErrorMsg('');
-      const params: any = { page: targetPage };
-      if (typeFilter) params.report_type = typeFilter;
-      if (statusFilter) params.status = statusFilter;
+  const retryMutation = useAdminRetryReport();
+  const deleteMutation = useAdminDeleteReport();
 
-      const data = await adminApi.get<any>('/reports/', { params });
-      if (data && data.results) {
-        setReports(data.results);
-        setTotalPages(data.total_pages || 1);
-        setTotalCount(data.count || 0);
-        setPage(data.current_page || targetPage);
-      } else {
-        setReports(Array.isArray(data) ? data : []);
-      }
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to load report archive.');
-    } finally {
-      setIsLoading(false);
-    }
+  const queryParams = {
+    page,
+    ...(typeFilter ? { report_type: typeFilter } : {}),
+    ...(statusFilter ? { status: statusFilter } : {}),
   };
 
-  useEffect(() => {
-    loadReports(1);
-  }, [typeFilter, statusFilter]);
+  const { data, isLoading, error, refetch, isFetching } = useAdminReports(queryParams);
+  const reports: AdminReportItem[] = (data && (data as any).results)
+    ? (data as any).results
+    : (Array.isArray(data) ? (data as AdminReportItem[]) : []);
+  const totalPages = (data && (data as any).total_pages) || 1;
+  const totalCount = (data && (data as any).count) || reports.length;
 
   const handleRetry = async (report: AdminReportItem) => {
     try {
-      await adminApi.post(`/reports/${report.id}/retry/`);
+      await retryMutation.mutateAsync(report.id);
       setSuccessMsg(`PDF compilation task re-queued for report #${report.id}.`);
-      loadReports();
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to retry report compilation.');
     }
   };
 
-  const [reportToDelete, setReportToDelete] = useState<AdminReportItem | null>(null);
-  const [isDeletingReport, setIsDeletingReport] = useState(false);
-
   const handleDeleteReportConfirm = async () => {
     if (!reportToDelete) return;
     try {
-      setIsDeletingReport(true);
       setErrorMsg('');
-      await adminApi.delete(`/reports/${reportToDelete.id}/`);
+      await deleteMutation.mutateAsync(reportToDelete.id);
       setSuccessMsg(`Report #${reportToDelete.id} deleted.`);
       setReportToDelete(null);
-      loadReports(page);
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to delete report.');
-    } finally {
-      setIsDeletingReport(false);
     }
   };
 
@@ -207,14 +186,15 @@ export default function AdminReportsPage() {
         </div>
 
         <button
-          onClick={() => loadReports(page)}
+          onClick={() => refetch()}
+          disabled={isLoading || isFetching}
           className={`p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 cursor-pointer ${
             isDark
               ? 'bg-white/[0.03] border-white/[0.08] text-slate-300 hover:bg-white/[0.08]'
               : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
           }`}
         >
-          <RefreshCw size={13} className={isLoading ? 'animate-spin text-amber-500' : ''} />
+          <RefreshCw size={13} className={(isLoading || isFetching) ? 'animate-spin text-amber-500' : ''} />
           <span>Refresh Archive</span>
         </button>
       </div>
@@ -240,13 +220,15 @@ export default function AdminReportsPage() {
         totalCount={totalCount}
         onPageChange={(p) => {
           setPage(p);
-          loadReports(p);
         }}
         filterComponent={
           <div className="flex items-center gap-2">
             <select
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setPage(1);
+              }}
               className={`text-xs rounded-xl px-2.5 py-1.5 border font-bold ${
                 isDark ? 'bg-white dark:bg-[#141722] border-slate-200 dark:border-white/[0.08] text-slate-800 dark:text-slate-300' : 'bg-white border-slate-200 text-slate-700'
               }`}
@@ -285,10 +267,10 @@ export default function AdminReportsPage() {
               </Button>
               <button
                 onClick={handleDeleteReportConfirm}
-                disabled={isDeletingReport}
+                disabled={deleteMutation.isPending}
                 className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center gap-2 cursor-pointer transition-colors"
               >
-                {isDeletingReport ? <RefreshCw size={12} className="animate-spin" /> : <Trash2 size={12} />}
+                {deleteMutation.isPending ? <RefreshCw size={12} className="animate-spin" /> : <Trash2 size={12} />}
                 <span>Confirm Delete</span>
               </button>
             </div>

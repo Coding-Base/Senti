@@ -16,36 +16,16 @@ import {
   Database,
   Cpu,
 } from 'lucide-react';
-import { adminApi } from '@/lib/adminApi';
+import { useAdminCampaignCosts } from '@/hooks/queries/useAdmin';
 import { Button } from '@/components/ui/Button';
 
 export default function CampaignPipelineCostPage() {
   const params = useParams();
   const router = useRouter();
-  const campaignId = params.id;
+  const campaignId = params?.id as string | undefined;
 
-  const [costData, setCostData] = useState<any>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [errorMsg, setErrorMsg] = useState('');
-
-  const fetchCosts = async () => {
-    try {
-      setIsLoading(true);
-      setErrorMsg('');
-      const data = await adminApi.get<any>(`/campaigns/${campaignId}/pipeline-costs/`);
-      setCostData(data);
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to load campaign pipeline costs.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    if (campaignId) {
-      fetchCosts();
-    }
-  }, [campaignId]);
+  const { data: costData, isLoading, error, refetch } = useAdminCampaignCosts(campaignId);
+  const errorMsg = error ? (error as any).message || 'Failed to load campaign pipeline costs.' : '';
 
   if (isLoading) {
     return (

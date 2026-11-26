@@ -69,6 +69,40 @@ class InfluencerViewSet(viewsets.ModelViewSet):
         data['refresh_queued'] = refresh_queued
         return Response(data)
 
+    def list(self, request, *args, **kwargs):
+        workspace_id = request.query_params.get('workspace_id') or request.headers.get('X-Workspace-ID')
+        if workspace_id:
+            from apps.influencers.models import GlobalInfluencer, WorkspaceInfluencer
+            # Sync global database catalog creators to this workspace so the user sees all creators
+            global_infs = GlobalInfluencer.objects.all()
+            existing_global_ids = set(
+                Influencer.objects.filter(workspace_id=workspace_id, global_influencer__isnull=False)
+                .values_list('global_influencer_id', flat=True)
+            )
+            for gi in global_infs:
+                if gi.id not in existing_global_ids:
+                    Influencer.objects.get_or_create(
+                        workspace_id=workspace_id,
+                        global_influencer=gi,
+                        defaults={
+                            'display_name': gi.display_name,
+                            'niche': gi.niche,
+                            'ig_handle': gi.ig_handle,
+                            'tiktok_handle': gi.tiktok_handle,
+                            'x_handle': gi.x_handle,
+                            'avatar_url': gi.avatar_url,
+                            'senti_score': gi.senti_score,
+                            'senti_label': gi.senti_label,
+                            'fake_follower_score': gi.fake_follower_score,
+                            'consistency_score': gi.consistency_score,
+                            'reach_score': gi.reach_score,
+                        }
+                    )
+                    WorkspaceInfluencer.objects.get_or_create(
+                        workspace_id=workspace_id,
+                        global_influencer=gi
+                    )
+        return super().list(request, *args, **kwargs)
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)

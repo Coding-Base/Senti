@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   Building,
   RefreshCw,
@@ -12,9 +12,10 @@ import {
 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
-import { adminApi } from '@/lib/adminApi';
 import { useAdminThemeStore } from '@/stores/adminThemeStore';
 import { DataTable, Column } from '@/components/admin/DataTable';
+import { useAdminWorkspaces } from '@/hooks/queries/useAdmin';
+import { useAdminDeleteWorkspace } from '@/hooks/mutations/useAdminMutations';
 
 interface AdminWorkspaceItem {
   id: number;
@@ -33,61 +34,39 @@ export default function AdminWorkspacesPage() {
   const { theme } = useAdminThemeStore();
   const isDark = theme === 'dark';
 
-  const [workspaces, setWorkspaces] = useState<AdminWorkspaceItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [totalCount, setTotalCount] = useState(0);
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [workspaceToDelete, setWorkspaceToDelete] = useState<AdminWorkspaceItem | null>(null);
-  const [isDeletingWs, setIsDeletingWs] = useState(false);
+
+  const queryParams = {
+    page,
+    ...(search ? { search } : {}),
+    ...(typeFilter ? { type: typeFilter } : {}),
+  };
+
+  const { data, isLoading, isFetching, error, refetch } = useAdminWorkspaces(queryParams);
+  const deleteWorkspaceMutation = useAdminDeleteWorkspace();
+
+  const workspaces: AdminWorkspaceItem[] = (data && (data as any).results)
+    ? (data as any).results
+    : (Array.isArray(data) ? (data as AdminWorkspaceItem[]) : []);
+  const totalPages = (data && (data as any).total_pages) || 1;
+  const totalCount = (data && (data as any).count) || workspaces.length;
 
   const handleDeleteWorkspaceConfirm = async () => {
     if (!workspaceToDelete) return;
     try {
-      setIsDeletingWs(true);
       setErrorMsg('');
-      await adminApi.delete(`/workspaces/${workspaceToDelete.id}/`);
+      await deleteWorkspaceMutation.mutateAsync(workspaceToDelete.id);
       setSuccessMsg(`Workspace "${workspaceToDelete.name}" permanently deleted.`);
       setWorkspaceToDelete(null);
-      loadWorkspaces(page);
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to delete workspace.');
-    } finally {
-      setIsDeletingWs(false);
     }
   };
-
-  const loadWorkspaces = async (targetPage = 1) => {
-    try {
-      setIsLoading(true);
-      setErrorMsg('');
-      const params: any = { page: targetPage };
-      if (search) params.search = search;
-      if (typeFilter) params.type = typeFilter;
-
-      const data = await adminApi.get<any>('/workspaces/', { params });
-      if (data && data.results) {
-        setWorkspaces(data.results);
-        setTotalPages(data.total_pages || 1);
-        setTotalCount(data.count || 0);
-        setPage(data.current_page || targetPage);
-      } else {
-        setWorkspaces(Array.isArray(data) ? data : []);
-      }
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to load workspaces.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadWorkspaces(1);
-  }, [typeFilter]);
 
   const columns: Column<AdminWorkspaceItem>[] = [
     {
@@ -194,21 +173,21 @@ export default function AdminWorkspacesPage() {
         </div>
 
         <button
-          onClick={() => loadWorkspaces(page)}
+          onClick={() => refetch()}
           className={`p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 cursor-pointer ${
             isDark
               ? 'bg-white/[0.03] border-white/[0.08] text-slate-300 hover:bg-white/[0.08]'
               : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
           }`}
         >
-          <RefreshCw size={13} className={isLoading ? 'animate-spin text-amber-500' : ''} />
+          <RefreshCw size={13} className={isFetching ? 'animate-spin text-amber-500' : ''} />
           <span>Refresh List</span>
         </button>
       </div>
 
-      {errorMsg && (
+      {(errorMsg || error?.message) && (
         <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold">
-          {errorMsg}
+          {errorMsg || error?.message}
         </div>
       )}
 
@@ -226,19 +205,19 @@ export default function AdminWorkspacesPage() {
         searchValue={search}
         onSearchChange={(v) => {
           setSearch(v);
-          loadWorkspaces(1);
+          setPage(1);
         }}
         page={page}
         totalPages={totalPages}
         totalCount={totalCount}
-        onPageChange={(p) => {
-          setPage(p);
-          loadWorkspaces(p);
-        }}
+        onPageChange={(p) => setPage(p)}
         filterComponent={
           <select
             value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value)}
+            onChange={(e) => {
+              setTypeFilter(e.target.value);
+              setPage(1);
+            }}
             className={`text-xs rounded-xl px-2.5 py-1.5 border font-bold ${
               isDark ? 'bg-white dark:bg-[#141722] border-slate-200 dark:border-white/[0.08] text-slate-800 dark:text-slate-300' : 'bg-white border-slate-200 text-slate-700'
             }`}
@@ -274,10 +253,10 @@ export default function AdminWorkspacesPage() {
               </Button>
               <button
                 onClick={handleDeleteWorkspaceConfirm}
-                disabled={isDeletingWs}
+                disabled={deleteWorkspaceMutation.isPending}
                 className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center gap-2 cursor-pointer transition-colors"
               >
-                {isDeletingWs ? <RefreshCw size={12} className="animate-spin" /> : <Trash2 size={12} />}
+                {deleteWorkspaceMutation.isPending ? <RefreshCw size={12} className="animate-spin" /> : <Trash2 size={12} />}
                 <span>Confirm Delete</span>
               </button>
             </div>

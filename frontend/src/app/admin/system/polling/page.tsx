@@ -8,7 +8,7 @@ import {
   Layers,
   Sparkles,
 } from 'lucide-react';
-import { adminApi } from '@/lib/adminApi';
+import { useAdminPollingQueue } from '@/hooks/queries/useAdmin';
 import { useAdminThemeStore } from '@/stores/adminThemeStore';
 import { DataTable, Column } from '@/components/admin/DataTable';
 
@@ -28,44 +28,25 @@ export default function AdminPollingQueuePage() {
   const { theme } = useAdminThemeStore();
   const isDark = theme === 'dark';
 
-  const [posts, setPosts] = useState<PollingQueueItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [totalCount, setTotalCount] = useState(0);
   const [search, setSearch] = useState('');
   const [platformFilter, setPlatformFilter] = useState('ALL');
   const [tierFilter, setTierFilter] = useState('ALL');
-  const [errorMsg, setErrorMsg] = useState('');
 
-  const loadPollingQueue = async (targetPage = 1) => {
-    try {
-      setIsLoading(true);
-      setErrorMsg('');
-      const params: any = { page: targetPage };
-      if (search) params.search = search;
-      if (platformFilter !== 'ALL') params.platform = platformFilter;
-      if (tierFilter !== 'ALL') params.tier = tierFilter;
-
-      const data = await adminApi.get<any>('/system/polling-queue/', { params });
-      if (data && data.results) {
-        setPosts(data.results);
-        setTotalPages(data.total_pages || 1);
-        setTotalCount(data.count || 0);
-        setPage(data.current_page || targetPage);
-      } else {
-        setPosts(Array.isArray(data) ? data : []);
-      }
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to load polling queue.');
-    } finally {
-      setIsLoading(false);
-    }
+  const queryParams = {
+    page,
+    ...(search ? { search } : {}),
+    ...(platformFilter !== 'ALL' ? { platform: platformFilter } : {}),
+    ...(tierFilter !== 'ALL' ? { tier: tierFilter } : {}),
   };
 
-  useEffect(() => {
-    loadPollingQueue(1);
-  }, [platformFilter, tierFilter]);
+  const { data, isLoading, error, refetch, isFetching } = useAdminPollingQueue(queryParams);
+  const posts: PollingQueueItem[] = (data && (data as any).results)
+    ? (data as any).results
+    : (Array.isArray(data) ? (data as PollingQueueItem[]) : []);
+  const totalPages = (data && (data as any).total_pages) || 1;
+  const totalCount = (data && (data as any).count) || posts.length;
+  const errorMsg = error ? (error as any).message || 'Failed to load polling queue.' : '';
 
   const getTierBadge = (tier: string) => {
     switch (tier) {
@@ -158,14 +139,15 @@ export default function AdminPollingQueuePage() {
         </div>
 
         <button
-          onClick={() => loadPollingQueue(page)}
+          onClick={() => refetch()}
+          disabled={isLoading || isFetching}
           className={`p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 cursor-pointer ${
             isDark
               ? 'bg-white/[0.03] border-white/[0.08] text-slate-300 hover:bg-white/[0.08]'
               : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
           }`}
         >
-          <RefreshCw size={13} className={isLoading ? 'animate-spin text-amber-500' : ''} />
+          <RefreshCw size={13} className={(isLoading || isFetching) ? 'animate-spin text-amber-500' : ''} />
           <span>Refresh Schedules</span>
         </button>
       </div>
@@ -184,20 +166,22 @@ export default function AdminPollingQueuePage() {
         searchValue={search}
         onSearchChange={(v) => {
           setSearch(v);
-          loadPollingQueue(1);
+          setPage(1);
         }}
         page={page}
         totalPages={totalPages}
         totalCount={totalCount}
         onPageChange={(p) => {
           setPage(p);
-          loadPollingQueue(p);
         }}
         filterComponent={
           <div className="flex items-center gap-2">
             <select
               value={platformFilter}
-              onChange={(e) => setPlatformFilter(e.target.value)}
+              onChange={(e) => {
+                setPlatformFilter(e.target.value);
+                setPage(1);
+              }}
               className="text-xs rounded-xl px-2.5 py-1.5 border font-bold bg-white dark:bg-[#141722] border-slate-200 dark:border-white/[0.08] text-slate-800 dark:text-slate-300"
             >
               <option value="ALL">All Platforms</option>
@@ -208,7 +192,10 @@ export default function AdminPollingQueuePage() {
 
             <select
               value={tierFilter}
-              onChange={(e) => setTierFilter(e.target.value)}
+              onChange={(e) => {
+                setTierFilter(e.target.value);
+                setPage(1);
+              }}
               className="text-xs rounded-xl px-2.5 py-1.5 border font-bold bg-white dark:bg-[#141722] border-slate-200 dark:border-white/[0.08] text-slate-800 dark:text-slate-300"
             >
               <option value="ALL">All Tiers</option>

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   Sliders,
   RefreshCw,
@@ -11,7 +11,8 @@ import {
   Shield,
   Save,
 } from 'lucide-react';
-import { adminApi } from '@/lib/adminApi';
+import { useAdminConfigs, useAdminEnvironment } from '@/hooks/queries/useAdmin';
+import { useAdminCreateConfig, useAdminUpdateConfig } from '@/hooks/mutations/useAdminMutations';
 import { useAdminAuthStore } from '@/stores/adminAuthStore';
 import { useAdminThemeStore } from '@/stores/adminThemeStore';
 import { SystemConfig } from '@/lib/types';
@@ -21,9 +22,15 @@ export default function AdminConfigPage() {
   const { theme } = useAdminThemeStore();
   const isDark = theme === 'dark';
 
-  const [configs, setConfigs] = useState<SystemConfig[]>([]);
-  const [envInfo, setEnvInfo] = useState<any>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const { data: configsData, isLoading: isLoadingConfigs, refetch: refetchConfigs, isFetching: isFetchingConfigs } = useAdminConfigs();
+  const { data: envInfo, isLoading: isLoadingEnv, refetch: refetchEnv, isFetching: isFetchingEnv } = useAdminEnvironment();
+
+  const createConfigMutation = useAdminCreateConfig();
+  const updateConfigMutation = useAdminUpdateConfig();
+
+  const configs = configsData || [];
+  const isLoading = isLoadingConfigs || isLoadingEnv;
+  const isFetching = isFetchingConfigs || isFetchingEnv;
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
@@ -36,33 +43,12 @@ export default function AdminConfigPage() {
 
   const isSuperAdmin = adminUser?.admin_role === 'SUPER_ADMIN';
 
-  const loadData = async () => {
-    try {
-      setIsLoading(true);
-      setErrorMsg('');
-      const [configsData, envData] = await Promise.all([
-        adminApi.get<SystemConfig[]>('/configs/'),
-        adminApi.get<any>('/system/environment/'),
-      ]);
-      setConfigs(Array.isArray(configsData) ? configsData : (configsData as any).results || []);
-      setEnvInfo(envData);
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to load system settings.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadData();
-  }, []);
-
   const handleCreateConfig = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newKey.trim()) return;
 
     try {
-      await adminApi.post('/configs/', {
+      await createConfigMutation.mutateAsync({
         key: newKey.trim(),
         value: newValue,
         value_type: newType,
@@ -73,7 +59,6 @@ export default function AdminConfigPage() {
       setNewValue('');
       setNewDesc('');
       setIsAdding(false);
-      loadData();
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to create system config.');
     }
@@ -81,9 +66,8 @@ export default function AdminConfigPage() {
 
   const handleUpdateConfig = async (id: number, val: string) => {
     try {
-      await adminApi.patch(`/configs/${id}/`, { value: val });
+      await updateConfigMutation.mutateAsync({ id, value: val });
       setSuccessMsg('Setting updated successfully.');
-      loadData();
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to update setting.');
     }
@@ -112,14 +96,15 @@ export default function AdminConfigPage() {
           )}
 
           <button
-            onClick={loadData}
+            onClick={() => { refetchConfigs(); refetchEnv(); }}
+            disabled={isLoading || isFetching}
             className={`p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 cursor-pointer ${
               isDark
                 ? 'bg-white/[0.03] border-white/[0.08] text-slate-300 hover:bg-white/[0.08]'
                 : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
             }`}
           >
-            <RefreshCw size={13} className={isLoading ? 'animate-spin text-amber-500' : ''} />
+            <RefreshCw size={13} className={(isLoading || isFetching) ? 'animate-spin text-amber-500' : ''} />
             <span>Refresh</span>
           </button>
         </div>

@@ -13,7 +13,8 @@ import {
   ShieldAlert,
   ArrowUpRight,
 } from 'lucide-react';
-import { adminApi } from '@/lib/adminApi';
+import { useAdminErrorQueue } from '@/hooks/queries/useAdmin';
+import { useAdminDeleteErrorPost, useAdminRetryErrorPost } from '@/hooks/mutations/useAdminMutations';
 import { useAdminThemeStore } from '@/stores/adminThemeStore';
 import { DataTable, Column } from '@/components/admin/DataTable';
 import { Modal } from '@/components/ui/Modal';
@@ -54,67 +55,46 @@ export default function AdminErrorQueuePage() {
   const { theme } = useAdminThemeStore();
   const isDark = theme === 'dark';
 
-  const [posts, setPosts] = useState<ErrorPostItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [totalCount, setTotalCount] = useState(0);
   const [search, setSearch] = useState('');
   const [platformFilter, setPlatformFilter] = useState('ALL');
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [postToDelete, setPostToDelete] = useState<ErrorPostItem | null>(null);
-  const [isDeletingPost, setIsDeletingPost] = useState(false);
+
+  const deletePostMutation = useAdminDeleteErrorPost();
+  const retryPostMutation = useAdminRetryErrorPost();
+
+  const queryParams = {
+    page,
+    ...(search ? { search } : {}),
+    ...(platformFilter !== 'ALL' ? { platform: platformFilter } : {}),
+  };
+
+  const { data, isLoading, error, refetch, isFetching } = useAdminErrorQueue(queryParams);
+  const posts: ErrorPostItem[] = (data && (data as any).results)
+    ? (data as any).results
+    : (Array.isArray(data) ? (data as ErrorPostItem[]) : []);
+  const totalPages = (data && (data as any).total_pages) || 1;
+  const totalCount = (data && (data as any).count) || posts.length;
 
   const handleDeletePostConfirm = async () => {
     if (!postToDelete) return;
     try {
-      setIsDeletingPost(true);
       setErrorMsg('');
-      await adminApi.delete(`/system/error-posts/${postToDelete.id}/`);
+      await deletePostMutation.mutateAsync(postToDelete.id);
       setSuccessMsg(`Post #${postToDelete.id} removed from platform tracking.`);
       setPostToDelete(null);
-      loadErrorPosts(page);
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to remove post.');
-    } finally {
-      setIsDeletingPost(false);
     }
   };
-
-  const loadErrorPosts = async (targetPage = 1) => {
-    try {
-      setIsLoading(true);
-      setErrorMsg('');
-      const params: any = { page: targetPage };
-      if (search) params.search = search;
-      if (platformFilter !== 'ALL') params.platform = platformFilter;
-
-      const data = await adminApi.get<any>('/system/error-posts/', { params });
-      if (data && data.results) {
-        setPosts(data.results);
-        setTotalPages(data.total_pages || 1);
-        setTotalCount(data.count || 0);
-        setPage(data.current_page || targetPage);
-      } else {
-        setPosts(Array.isArray(data) ? data : []);
-      }
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to load error queue.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadErrorPosts(1);
-  }, [platformFilter]);
 
   const handleRetryPost = async (post: ErrorPostItem) => {
     try {
-      await adminApi.post(`/system/retry-post/${post.id}/`);
+      setErrorMsg('');
+      await retryPostMutation.mutateAsync(post.id);
       setSuccessMsg(`Post #${post.id} reset and immediate scrape poll dispatched.`);
-      loadErrorPosts(page);
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to retry post.');
     }
@@ -257,14 +237,15 @@ export default function AdminErrorQueuePage() {
         </div>
 
         <button
-          onClick={() => loadErrorPosts(page)}
+          onClick={() => refetch()}
+          disabled={isLoading || isFetching}
           className={`p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 cursor-pointer ${
             isDark
               ? 'bg-white/[0.03] border-white/[0.08] text-slate-300 hover:bg-white/[0.08]'
               : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
           }`}
         >
-          <RefreshCw size={13} className={isLoading ? 'animate-spin text-amber-500' : ''} />
+          <RefreshCw size={13} className={(isLoading || isFetching) ? 'animate-spin text-amber-500' : ''} />
           <span>Refresh Queue</span>
         </button>
       </div>
@@ -289,19 +270,21 @@ export default function AdminErrorQueuePage() {
         searchValue={search}
         onSearchChange={(v) => {
           setSearch(v);
-          loadErrorPosts(1);
+          setPage(1);
         }}
         page={page}
         totalPages={totalPages}
         totalCount={totalCount}
         onPageChange={(p) => {
           setPage(p);
-          loadErrorPosts(p);
         }}
         filterComponent={
           <select
             value={platformFilter}
-            onChange={(e) => setPlatformFilter(e.target.value)}
+            onChange={(e) => {
+              setPlatformFilter(e.target.value);
+              setPage(1);
+            }}
             className="text-xs rounded-xl px-2.5 py-1.5 border font-bold bg-white dark:bg-[#141722] border-slate-200 dark:border-white/[0.08] text-slate-800 dark:text-slate-300"
           >
             <option value="ALL">All Platforms</option>
@@ -340,10 +323,10 @@ export default function AdminErrorQueuePage() {
               </Button>
               <button
                 onClick={handleDeletePostConfirm}
-                disabled={isDeletingPost}
+                disabled={deletePostMutation.isPending}
                 className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center gap-2 cursor-pointer transition-colors"
               >
-                {isDeletingPost ? <RefreshCw size={12} className="animate-spin" /> : <Trash2 size={12} />}
+                {deletePostMutation.isPending ? <RefreshCw size={12} className="animate-spin" /> : <Trash2 size={12} />}
                 <span>Confirm Dismiss</span>
               </button>
             </div>

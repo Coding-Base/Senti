@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import {
   Database,
   RefreshCw,
@@ -8,33 +8,15 @@ import {
   HardDrive,
   Layers,
 } from 'lucide-react';
-import { adminApi } from '@/lib/adminApi';
+import { useAdminDbStats } from '@/hooks/queries/useAdmin';
 import { useAdminThemeStore } from '@/stores/adminThemeStore';
 
 export default function AdminDatabaseStatsPage() {
   const { theme } = useAdminThemeStore();
   const isDark = theme === 'dark';
 
-  const [stats, setStats] = useState<any>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [errorMsg, setErrorMsg] = useState('');
-
-  const loadStats = async () => {
-    try {
-      setIsLoading(true);
-      setErrorMsg('');
-      const data = await adminApi.get('/system/db-stats/');
-      setStats(data);
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to fetch database statistics.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadStats();
-  }, []);
+  const { data: stats, isLoading, error, refetch, isFetching } = useAdminDbStats();
+  const errorMsg = error ? (error as any).message || 'Failed to fetch database statistics.' : '';
 
   const domains = [
     { key: 'accounts', title: 'Accounts & Tenants', icon: HardDrive },
@@ -59,14 +41,15 @@ export default function AdminDatabaseStatsPage() {
         </div>
 
         <button
-          onClick={loadStats}
+          onClick={() => refetch()}
+          disabled={isLoading || isFetching}
           className={`p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 cursor-pointer ${
             isDark
               ? 'bg-white/[0.03] border-white/[0.08] text-slate-300 hover:bg-white/[0.08]'
               : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
           }`}
         >
-          <RefreshCw size={13} className={isLoading ? 'animate-spin text-amber-500' : ''} />
+          <RefreshCw size={13} className={(isLoading || isFetching) ? 'animate-spin text-amber-500' : ''} />
           <span>Recalculate Table Rows</span>
         </button>
       </div>

@@ -18,7 +18,8 @@ import {
 } from 'lucide-react';
 import { useAdminAuthStore } from '@/stores/adminAuthStore';
 import { useAdminThemeStore } from '@/stores/adminThemeStore';
-import { adminApi } from '@/lib/adminApi';
+import { useAdminNotifications } from '@/hooks/queries/useAdmin';
+import { useMarkAdminNotificationsRead } from '@/hooks/mutations/useAdminMutations';
 import { AdminNotification } from '@/lib/types';
 
 export const AdminHeader: React.FC<{ onMenuClick?: () => void }> = ({ onMenuClick }) => {
@@ -27,33 +28,17 @@ export const AdminHeader: React.FC<{ onMenuClick?: () => void }> = ({ onMenuClic
   const { theme, toggleTheme } = useAdminThemeStore();
   const isDark = theme === 'dark';
 
-  const [notifications, setNotifications] = useState<AdminNotification[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const { data: notifData } = useAdminNotifications({ refetchInterval: 30000 });
+  const markReadMutation = useMarkAdminNotificationsRead();
+
+  const notifications = notifData?.results || [];
+  const unreadCount = notifData?.unread_count || 0;
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Fetch notifications
-  const loadNotifications = async () => {
-    try {
-      const res = await adminApi.get<{ unread_count: number; results: AdminNotification[] }>('/notifications/');
-      setNotifications(res.results || []);
-      setUnreadCount(res.unread_count || 0);
-    } catch (e) {
-      // Ignore background notification poll errors
-    }
-  };
-
-  useEffect(() => {
-    loadNotifications();
-    const interval = setInterval(loadNotifications, 30000); // 30s poll
-    return () => clearInterval(interval);
-  }, []);
-
   const handleMarkAllRead = async () => {
     try {
-      await adminApi.post('/notifications/', {});
-      setUnreadCount(0);
-      setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+      await markReadMutation.mutateAsync();
     } catch (e) {
       console.error(e);
     }

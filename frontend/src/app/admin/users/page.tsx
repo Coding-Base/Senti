@@ -15,7 +15,14 @@ import {
   Clock,
   Trash2,
 } from 'lucide-react';
-import { adminApi } from '@/lib/adminApi';
+import { useAdminUsers, useAdminInvitations } from '@/hooks/queries/useAdmin';
+import {
+  useAdminDeleteUser,
+  useAdminToggleUserActive,
+  useAdminSetUserRole,
+  useAdminSendInvitation,
+  useAdminRevokeInvitation,
+} from '@/hooks/mutations/useAdminMutations';
 import { useAdminAuthStore } from '@/stores/adminAuthStore';
 import { useAdminThemeStore } from '@/stores/adminThemeStore';
 import { DataTable, Column } from '@/components/admin/DataTable';
@@ -28,12 +35,9 @@ export default function AdminUsersPage() {
   const { theme } = useAdminThemeStore();
   const isDark = theme === 'dark';
 
-  const [users, setUsers] = useState<AdminUser[]>([]);
-  const [invitations, setInvitations] = useState<AdminInvitation[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const isSuperAdmin = adminUser?.admin_role === 'SUPER_ADMIN';
+
   const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [totalCount, setTotalCount] = useState(0);
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
   const [adminRoleFilter, setAdminRoleFilter] = useState('');
@@ -44,70 +48,43 @@ export default function AdminUsersPage() {
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<'SUPER_ADMIN' | 'DEVELOPER' | 'SUPPORT'>('SUPPORT');
-  const [isSendingInvite, setIsSendingInvite] = useState(false);
   const [userToDelete, setUserToDelete] = useState<AdminUser | null>(null);
-  const [isDeletingUser, setIsDeletingUser] = useState(false);
+
+  const queryParams = {
+    page,
+    ...(search ? { search } : {}),
+    ...(roleFilter ? { role: roleFilter } : {}),
+    ...(adminRoleFilter ? { admin_role: adminRoleFilter } : {}),
+  };
+
+  const { data: usersData, isLoading: isLoadingUsers, error: usersError, refetch: refetchUsers, isFetching: isFetchingUsers } = useAdminUsers(queryParams);
+  const { data: invitationsData, refetch: refetchInvites } = useAdminInvitations(isSuperAdmin);
+
+  const deleteUserMutation = useAdminDeleteUser();
+  const toggleActiveMutation = useAdminToggleUserActive();
+  const setRoleMutation = useAdminSetUserRole();
+  const sendInviteMutation = useAdminSendInvitation();
+  const revokeInviteMutation = useAdminRevokeInvitation();
+
+  const users: AdminUser[] = (usersData && (usersData as any).results)
+    ? (usersData as any).results
+    : (Array.isArray(usersData) ? (usersData as AdminUser[]) : []);
+  const invitations: AdminInvitation[] = (invitationsData as AdminInvitation[]) || [];
+  const totalPages = (usersData && (usersData as any).total_pages) || 1;
+  const totalCount = (usersData && (usersData as any).count) || users.length;
+  const isLoading = isLoadingUsers;
 
   const handleDeleteUserConfirm = async () => {
     if (!userToDelete) return;
     try {
-      setIsDeletingUser(true);
       setErrorMsg('');
-      await adminApi.delete(`/users/${userToDelete.id}/`);
+      await deleteUserMutation.mutateAsync(userToDelete.id);
       setSuccessMsg(`User ${userToDelete.email} has been permanently deleted.`);
       setUserToDelete(null);
-      loadUsers(page);
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to delete user.');
-    } finally {
-      setIsDeletingUser(false);
     }
   };
-
-  const isSuperAdmin = adminUser?.admin_role === 'SUPER_ADMIN';
-
-  const loadUsers = async (targetPage = 1) => {
-    try {
-      setIsLoading(true);
-      setErrorMsg('');
-      const params: any = { page: targetPage };
-      if (search) params.search = search;
-      if (roleFilter) params.role = roleFilter;
-      if (adminRoleFilter) params.admin_role = adminRoleFilter;
-
-      const data = await adminApi.get<any>('/users/', { params });
-      if (data && data.results) {
-        setUsers(data.results);
-        setTotalPages(data.total_pages || 1);
-        setTotalCount(data.count || 0);
-        setPage(data.current_page || targetPage);
-      } else {
-        setUsers(Array.isArray(data) ? data : []);
-      }
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to fetch user accounts.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const loadInvitations = async () => {
-    if (!isSuperAdmin) return;
-    try {
-      const data = await adminApi.get<any>('/invitations/');
-      const list = data?.results || (Array.isArray(data) ? data : []);
-      setInvitations(list);
-    } catch (err) {
-      console.warn('Could not load admin invitations:', err);
-    }
-  };
-
-  useEffect(() => {
-    loadUsers(1);
-    if (isSuperAdmin) {
-      loadInvitations();
-    }
-  }, [roleFilter, adminRoleFilter, isSuperAdmin]);
 
   const handleToggleActive = async (user: AdminUser) => {
     if (user.admin_role === 'SUPER_ADMIN') {
@@ -115,9 +92,8 @@ export default function AdminUsersPage() {
       return;
     }
     try {
-      await adminApi.post(`/users/${user.id}/toggle-active/`);
+      await toggleActiveMutation.mutateAsync(user.id);
       setSuccessMsg(`User ${user.email} status toggled.`);
-      loadUsers();
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to toggle status.');
     }
@@ -129,9 +105,8 @@ export default function AdminUsersPage() {
       return;
     }
     try {
-      await adminApi.post(`/users/${user.id}/set-admin-role/`, { admin_role: newRole });
+      await setRoleMutation.mutateAsync({ userId: user.id, admin_role: newRole });
       setSuccessMsg(`Assigned role [${newRole}] to ${user.email}.`);
-      loadUsers();
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to update admin role.');
     }
@@ -142,28 +117,23 @@ export default function AdminUsersPage() {
     if (!inviteEmail) return;
 
     try {
-      setIsSendingInvite(true);
       setErrorMsg('');
-      await adminApi.post('/invitations/', {
+      await sendInviteMutation.mutateAsync({
         email: inviteEmail,
         admin_role: inviteRole,
       });
       setSuccessMsg(`Admin invitation sent to ${inviteEmail} with role [${inviteRole}].`);
       setInviteEmail('');
       setIsInviteModalOpen(false);
-      loadInvitations();
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to send admin invitation.');
-    } finally {
-      setIsSendingInvite(false);
     }
   };
 
   const handleRevokeAdminInvite = async (inviteId: number) => {
     try {
-      await adminApi.delete(`/invitations/${inviteId}/`);
+      await revokeInviteMutation.mutateAsync(inviteId);
       setSuccessMsg('Admin invitation revoked.');
-      loadInvitations();
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to revoke invitation.');
     }
@@ -329,16 +299,17 @@ export default function AdminUsersPage() {
 
           <button
             onClick={() => {
-              loadUsers(page);
-              loadInvitations();
+              refetchUsers();
+              if (isSuperAdmin) refetchInvites();
             }}
+            disabled={isLoading || isFetchingUsers}
             className={`p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 cursor-pointer ${
               isDark
                 ? 'bg-white/[0.03] border-white/[0.08] text-slate-300 hover:bg-white/[0.08]'
                 : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
             }`}
           >
-            <RefreshCw size={13} className={isLoading ? 'animate-spin text-amber-500' : ''} />
+            <RefreshCw size={13} className={(isLoading || isFetchingUsers) ? 'animate-spin text-amber-500' : ''} />
             <span>Refresh</span>
           </button>
         </div>
@@ -449,10 +420,10 @@ export default function AdminUsersPage() {
             </Button>
             <Button
               type="submit"
-              disabled={isSendingInvite || !inviteEmail}
+              disabled={sendInviteMutation.isPending || !inviteEmail}
               className="bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-100 text-xs font-semibold px-4 py-2 rounded-lg"
             >
-              {isSendingInvite ? 'Sending...' : 'Send Admin Invitation'}
+              {sendInviteMutation.isPending ? 'Sending...' : 'Send Admin Invitation'}
             </Button>
           </div>
         </form>
@@ -482,10 +453,10 @@ export default function AdminUsersPage() {
               </Button>
               <button
                 onClick={handleDeleteUserConfirm}
-                disabled={isDeletingUser}
+                disabled={deleteUserMutation.isPending}
                 className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center gap-2 cursor-pointer transition-colors"
               >
-                {isDeletingUser ? <RefreshCw size={12} className="animate-spin" /> : <Trash2 size={12} />}
+                {deleteUserMutation.isPending ? <RefreshCw size={12} className="animate-spin" /> : <Trash2 size={12} />}
                 <span>Confirm Delete</span>
               </button>
             </div>

@@ -20,7 +20,8 @@ import {
   Brain,
   Globe,
 } from 'lucide-react';
-import { adminApi } from '@/lib/adminApi';
+import { useAdminApiSpend } from '@/hooks/queries/useAdmin';
+import { useAdminTestApiKeys } from '@/hooks/mutations/useAdminMutations';
 import { useAdminThemeStore } from '@/stores/adminThemeStore';
 import { DataTable, Column } from '@/components/admin/DataTable';
 
@@ -70,62 +71,39 @@ export default function ApiSpendPage() {
   const { theme } = useAdminThemeStore();
   const isDark = theme === 'dark';
 
-  const [isLoading, setIsLoading] = useState(true);
-  const [isProbing, setIsProbing] = useState(false);
-  const [summary, setSummary] = useState<SpendSummary | null>(null);
-  const [byEntity, setByEntity] = useState<Record<string, { cost: number; count: number }>>({});
-  const [timeseries, setTimeseries] = useState<TimeseriesPoint[]>([]);
-  const [topCampaigns, setTopCampaigns] = useState<any[]>([]);
-  const [topInfluencers, setTopInfluencers] = useState<any[]>([]);
-  const [ledgerData, setLedgerData] = useState<any[]>([]);
   const [ledgerPage, setLedgerPage] = useState(1);
-  const [ledgerTotalPages, setLedgerTotalPages] = useState(1);
-  const [ledgerTotalCount, setLedgerTotalCount] = useState(0);
   const [providerFilter, setProviderFilter] = useState('ALL');
   const [keyResults, setKeyResults] = useState<Record<string, KeyProbeResult> | null>(null);
-  const [errorMessage, setErrorMessage] = useState('');
 
-  const loadSpendData = async (page = 1) => {
-    try {
-      setIsLoading(true);
-      setErrorMessage('');
-      const params: any = { page };
-      if (providerFilter !== 'ALL') params.provider = providerFilter;
-
-      const data = await adminApi.get<any>('/system/api-spend/', { params });
-      setSummary(data.summary);
-      setByEntity(data.by_entity_type || {});
-      setTimeseries(data.timeseries_30d || []);
-      setTopCampaigns(data.top_campaigns || []);
-      setTopInfluencers(data.top_influencers || []);
-
-      if (data.ledger) {
-        setLedgerData(data.ledger.results || []);
-        setLedgerTotalPages(data.ledger.total_pages || 1);
-        setLedgerTotalCount(data.ledger.count || 0);
-        setLedgerPage(data.ledger.current_page || page);
-      }
-    } catch (err: any) {
-      setErrorMessage(err.message || 'Failed to load API spend analytics.');
-    } finally {
-      setIsLoading(false);
-    }
+  const queryParams = {
+    page: ledgerPage,
+    ...(providerFilter !== 'ALL' ? { provider: providerFilter } : {}),
   };
+
+  const { data: spendData, isLoading, error, refetch, isFetching } = useAdminApiSpend(queryParams);
+  const testKeysMutation = useAdminTestApiKeys();
+  const isProbing = testKeysMutation.isPending;
+
+  const summary = spendData?.summary || null;
+  const byEntity = spendData?.by_entity_type || {};
+  const timeseries = (spendData?.timeseries_30d || []) as TimeseriesPoint[];
+  const topCampaigns = spendData?.top_campaigns || [];
+  const topInfluencers = spendData?.top_influencers || [];
+  const ledgerData = spendData?.ledger?.results || [];
+  const ledgerTotalPages = spendData?.ledger?.total_pages || 1;
+  const ledgerTotalCount = spendData?.ledger?.count || 0;
+  const errorMessage = error ? (error as any).message || 'Failed to load API spend analytics.' : '';
 
   const handleProbeKeys = async () => {
     try {
-      setIsProbing(true);
-      const res = await adminApi.post<any>('/system/test-keys/', { provider: 'ALL' });
+      const res = await testKeysMutation.mutateAsync({ provider: 'ALL' });
       setKeyResults(res.results || {});
     } catch (err: any) {
-      setErrorMessage(err.message || 'Live probe check failed.');
-    } finally {
-      setIsProbing(false);
+      console.error('Live probe check failed:', err);
     }
   };
 
   useEffect(() => {
-    loadSpendData(1);
     handleProbeKeys();
   }, [providerFilter]);
 
@@ -258,10 +236,11 @@ export default function ApiSpendPage() {
             {isProbing ? 'Probing Credentials...' : 'Probe Live API Keys'}
           </button>
           <button
-            onClick={() => loadSpendData(ledgerPage)}
-            className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black shadow-sm transition-all cursor-pointer"
+            onClick={() => refetch()}
+            disabled={isLoading || isFetching}
+            className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black shadow-sm transition-all cursor-pointer disabled:opacity-50"
           >
-            <RefreshCw size={13} />
+            <RefreshCw size={13} className={(isLoading || isFetching) ? 'animate-spin' : ''} />
             Refresh
           </button>
         </div>
@@ -749,7 +728,10 @@ export default function ApiSpendPage() {
             <span className="text-xs text-slate-600 dark:text-slate-400 font-medium">Provider:</span>
             <select
               value={providerFilter}
-              onChange={(e) => setProviderFilter(e.target.value)}
+              onChange={(e) => {
+                setProviderFilter(e.target.value);
+                setLedgerPage(1);
+              }}
               className="text-xs rounded-xl px-3 py-1.5 bg-white dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] text-slate-900 dark:text-white focus:outline-none focus:border-amber-500 font-bold shadow-xs"
             >
               <option value="ALL">All Providers</option>
@@ -770,7 +752,6 @@ export default function ApiSpendPage() {
           totalCount={ledgerTotalCount}
           onPageChange={(p) => {
             setLedgerPage(p);
-            loadSpendData(p);
           }}
           emptyMessage="No API transactions recorded yet."
         />
