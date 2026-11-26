@@ -637,12 +637,12 @@ flowchart TD
   - [x] Wrap `children` in `src/app/layout.tsx` with `QueryProvider`.
   - [x] Create `src/lib/queryKeys.ts` containing the corrected hierarchical key factory.
   - [x] Wire `getQueryClient().clear()` into `authStore.logout()` and `adminAuthStore.logout()`.
-- [ ] **Phase 2: Authentication, Workspace & Shell**
-  - [ ] Build `src/hooks/queries/useAuth.ts` (`useCurrentUser`, `useUserWorkspaces`, `useWorkspaceBrands`).
-  - [ ] Remove fetch requests from `authStore.ts` and `workspaceStore.ts`.
-  - [ ] Migrate `src/app/(dashboard)/layout.tsx`.
-  - [ ] Migrate `src/components/layout/DashboardTopBar.tsx` (notifications polling with auth guard and debounced search).
-  - [ ] Migrate `(auth)/login`, `(auth)/register`, and `(auth)/invite/accept`.
+- [x] **Phase 2: Authentication, Workspace & Shell**
+  - [x] Build `src/hooks/queries/useAuth.ts` (`useCurrentUser`, `useUserWorkspaces`, `useWorkspaceBrands`).
+  - [x] Remove fetch requests from `authStore.ts` and `workspaceStore.ts`.
+  - [x] Migrate `src/app/(dashboard)/layout.tsx`.
+  - [x] Migrate `src/components/layout/DashboardTopBar.tsx` (notifications polling with auth guard and debounced search).
+  - [x] Migrate `(auth)/login`, `(auth)/register`, and `(auth)/invite/accept`.
 - [ ] **Phase 3: Dashboard & Campaigns Domain**
   - [ ] Migrate `src/app/(dashboard)/dashboard/page.tsx`.
   - [ ] Migrate `src/app/(dashboard)/campaigns/page.tsx` with pagination and filters.

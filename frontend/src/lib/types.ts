@@ -481,4 +481,89 @@ export interface AdminSystemHealth {
   };
 }
 
+export interface LoginCredentials {
+  email: string;
+  password: string;
+}
+
+export interface TokenResponse {
+  access: string;
+  refresh: string;
+}
+
+export interface RegisterPayload {
+  email: string;
+  password: string;
+  role?: 'ADMIN' | 'VIEWER';
+  workspace_name: string;
+  workspace_type?: 'AGENCY' | 'BRAND';
+}
+
+export interface RegisterResponse {
+  id: number;
+  email: string;
+  role: string;
+}
+
+export interface AcceptInvitePayload {
+  token: string;
+  password?: string;
+  full_name?: string;
+}
+
+export interface InviteDetails {
+  valid: boolean;
+  token: string;
+  email: string;
+  workspace_id: number;
+  workspace_name: string;
+  workspace_type: string;
+  role: string;
+  inviter_name: string;
+  user_exists: boolean;
+  is_current_user: boolean;
+  already_member: boolean;
+}
+
+export interface AcceptInviteResponse {
+  message: string;
+  tokens: {
+    access: string;
+    refresh: string;
+  };
+  active_workspace_id: number;
+  user?: User;
+  workspaces?: Workspace[];
+}
+
+export interface NotificationItem {
+  id: string;
+  title: string;
+  message: string;
+  time?: string;
+  read: boolean;
+  type: 'info' | 'success' | 'alert';
+  url?: string;
+  created_at?: string;
+}
+
+export interface NotificationsResponse {
+  unread_count: number;
+  results: NotificationItem[];
+}
+
+export interface MarkNotificationReadPayload {
+  id?: string;
+  all_ids?: string[];
+}
+
+export interface SearchResultItem {
+  id: string | number;
+  title: string;
+  subtitle: string;
+  type: 'campaign' | 'influencer' | 'report' | 'nav';
+  url: string;
+  badge?: string;
+}
+
 

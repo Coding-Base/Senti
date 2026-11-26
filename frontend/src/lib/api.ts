@@ -50,10 +50,13 @@ export function createApiClient(baseUrl: string, tokenKey: string, loginRedirect
 
       if (!response.ok) {
         if (response.status === 401 && typeof window !== 'undefined') {
-          localStorage.removeItem(tokenKey);
-          if (tokenKey === 'access_token') {
-             localStorage.removeItem('active_workspace_id');
-          }
+          try {
+            localStorage.removeItem(tokenKey);
+            if (tokenKey === 'access_token') {
+              localStorage.removeItem('active_workspace_id');
+              localStorage.removeItem('active_brand_id');
+            }
+          } catch (_) {}
           if (!window.location.pathname.includes(loginRedirect)) {
             window.location.href = loginRedirect;
           }

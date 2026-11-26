@@ -4,13 +4,14 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Mail, Lock, Eye, EyeOff, Building2, ArrowRight, CheckCircle2, ShieldCheck, Sparkles, Layers } from 'lucide-react';
-import { api } from '@/lib/api';
+import { useRegister } from '@/hooks/mutations/useAuthMutations';
 import { Button } from '@/components/ui/Button';
 import { SentiMark } from '@/components/brand/SentiLogo';
 import { PublicHeader } from '@/components/layout/PublicHeader';
 
 export default function RegisterPage() {
   const router = useRouter();
+  const registerMutation = useRegister();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -21,18 +22,25 @@ export default function RegisterPage() {
   const role = 'ADMIN';
   const workspaceType = 'AGENCY';
   
-  const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const redirectTimerRef = React.useRef<NodeJS.Timeout | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) {
+        clearTimeout(redirectTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsLoading(true);
     setErrorMsg('');
     setSuccessMsg('');
 
     try {
-      await api.post('/auth/register/', {
+      await registerMutation.mutateAsync({
         email: email.trim(),
         password,
         role,
@@ -41,13 +49,11 @@ export default function RegisterPage() {
       });
 
       setSuccessMsg('Workspace provisioned successfully! Redirecting to login...');
-      setTimeout(() => {
-        router.push('/login');
+      redirectTimerRef.current = setTimeout(() => {
+        router.replace('/login');
       }, 1500);
     } catch (err: any) {
       setErrorMsg(err.message || 'Registration failed. Please check inputs and try again.');
-    } finally {
-      setIsLoading(false);
     }
   };
 
@@ -232,7 +238,7 @@ export default function RegisterPage() {
 
               <Button
                 type="submit"
-                isLoading={isLoading}
+                isLoading={registerMutation.isPending}
                 className="w-full py-3.5 text-sm font-bold rounded-xl shadow-lg shadow-indigo-500/20 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white transition-all flex items-center justify-center gap-2 mt-4 font-sans"
               >
                 Deploy Agency Workspace <ArrowRight size={16} />
