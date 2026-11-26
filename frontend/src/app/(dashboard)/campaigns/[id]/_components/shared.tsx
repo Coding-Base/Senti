@@ -1,9 +1,11 @@
+'use client';
+
 import React from 'react';
 import { Select, cx } from '@/components/ui/kit';
+import type { useCampaignDetail } from '../useCampaignDetail';
 
-/* The page container builds one context object and hands it to each section.
-   TODO: tighten this type once the API types for tracked posts are complete. */
-export type CampaignCtx = Record<string, any>;
+/* The page container builds one context object and hands it to each section. */
+export type CampaignCtx = ReturnType<typeof useCampaignDetail>;
 
 export const platformLabel = (p?: string) => (p === 'IG' ? 'Instagram' : p === 'TT' ? 'TikTok' : 'X');
 export const fmt = (n?: number | null) => (n || 0).toLocaleString();

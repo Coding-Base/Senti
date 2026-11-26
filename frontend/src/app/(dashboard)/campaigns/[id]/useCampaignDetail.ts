@@ -18,8 +18,10 @@ import {
   useCampaignAnalytics,
   useCampaignComments,
   useCampaignPostComparison,
+  useSentimentModalComments,
 } from '@/hooks/queries/useCampaigns';
 import { useInfluencers } from '@/hooks/queries/useInfluencers';
+import { getCurrencySymbol } from '@/lib/currency';
 import {
   useApproveCampaign,
   useRestartCampaign,
@@ -61,6 +63,8 @@ export function useCampaignDetail() {
   const {
     data: campaign,
     isLoading: isCampaignLoading,
+    isError,
+    error,
     refetch: loadCampaign,
   } = useCampaign(campaignId);
 
@@ -104,29 +108,27 @@ export function useCampaignDetail() {
   const [sentimentModalOpen, setSentimentModalOpen] = useState(false);
   const [sentimentModalInfluencerId, setSentimentModalInfluencerId] = useState<string>('all');
   const [sentimentModalType, setSentimentModalType] = useState<'POS' | 'NEG'>('POS');
-  const [sentimentModalComments, setSentimentModalComments] = useState<Record<string, any[]>>({
-    IG: [],
-    TT: [],
-    X: [],
-  });
-  const [isLoadingSentimentModalComments, setIsLoadingSentimentModalComments] = useState(false);
 
-  const openSentimentModal = async (influencerId: string, sentiment: 'POS' | 'NEG') => {
+  const {
+    data: sentimentCommentsData,
+    isLoading: isLoadingSentimentModalComments,
+  } = useSentimentModalComments(
+    campaignId,
+    sentimentModalInfluencerId,
+    sentimentModalType,
+    sentimentModalOpen && Boolean(campaignId)
+  );
+
+  const sentimentModalComments = useMemo(
+    () => sentimentCommentsData || { IG: [], TT: [], X: [] },
+    [sentimentCommentsData]
+  );
+  const setSentimentModalComments = (_val: any) => {};
+
+  const openSentimentModal = (influencerId: string, sentiment: 'POS' | 'NEG') => {
     setSentimentModalInfluencerId(influencerId);
     setSentimentModalType(sentiment);
     setSentimentModalOpen(true);
-    setIsLoadingSentimentModalComments(true);
-    try {
-      const data = await api.get<any>(`/campaigns/${campaignId}/influencer_sentiment_comments/`, {
-        params: { influencer_id: influencerId, sentiment },
-      });
-      setSentimentModalComments(data || { IG: [], TT: [], X: [] });
-    } catch (err) {
-      console.error('Failed to load sentiment comments:', err);
-      setSentimentModalComments({ IG: [], TT: [], X: [] });
-    } finally {
-      setIsLoadingSentimentModalComments(false);
-    }
   };
 
   // Link capture modal state
@@ -144,15 +146,14 @@ export function useCampaignDetail() {
     data: comparisonDataQuery,
     isLoading: isLoadingCompare,
   } = useCampaignPostComparison(selectedPostIdForCompare);
-  const [comparisonData, setComparisonData] = useState<any | null>(null);
+  const [localComparisonOverride, setLocalComparisonOverride] = useState<any | null>(null);
+  const comparisonData = localComparisonOverride !== null ? localComparisonOverride : (comparisonDataQuery ?? null);
+  const setComparisonData = (val: any) => setLocalComparisonOverride(val);
 
-  useEffect(() => {
-    if (comparisonDataQuery !== undefined) {
-      setComparisonData(comparisonDataQuery);
-    }
-  }, [comparisonDataQuery]);
+  // LLM Insights States & Dirty tracking
+  const [isProposalInsightsDirty, setIsProposalInsightsDirty] = useState(false);
+  const [isExecInsightsDirty, setIsExecInsightsDirty] = useState(false);
 
-  // LLM Insights States
   const [llmSummary, setLlmSummary] = useState('');
   const [llmPublicOpinion, setLlmPublicOpinion] = useState('');
   const [llmPrediction, setLlmPrediction] = useState('');
@@ -182,13 +183,7 @@ export function useCampaignDetail() {
   const [downloadReportType, setDownloadReportType] = useState('CAMPAIGN_PERFORMANCE');
   const [downloadErrorMessage, setDownloadErrorMessage] = useState<string | undefined>(undefined);
 
-  const currencySymbol = {
-    NGN: '₦',
-    USD: '$',
-    GBP: '£',
-    EUR: '€',
-    ZAR: 'R',
-  }[campaign?.currency || 'NGN'] || '₦';
+  const currencySymbol = getCurrencySymbol(campaign?.currency);
 
   // Automatically select default tab when campaign status first loads
   useEffect(() => {
@@ -203,9 +198,10 @@ export function useCampaignDetail() {
     }
   }, [campaign, hasSetDefaultTab]);
 
-  // Sync qualitative insights when selection changes
+  // Sync qualitative insights when selection changes (guarded against overwriting dirty user edits)
   useEffect(() => {
     if (!campaign) return;
+    if (isProposalInsightsDirty) return;
     if (selectedLlmInfluencerId === null) {
       setLlmSummary(campaign.llm_summary || '');
       setLlmPublicOpinion(campaign.llm_public_opinion || '');
@@ -244,11 +240,12 @@ export function useCampaignDetail() {
         );
       }
     }
-  }, [selectedLlmInfluencerId, campaign]);
+  }, [selectedLlmInfluencerId, campaign, isProposalInsightsDirty]);
 
-  // Sync execution insights when selection changes
+  // Sync execution insights when selection changes (guarded against overwriting dirty user edits)
   useEffect(() => {
     if (!campaign) return;
+    if (isExecInsightsDirty) return;
     if (selectedExecLlmInfluencerId === null) {
       setExecLlmSummary(campaign.execution_llm_summary || '');
       setExecLlmPublicOpinion(campaign.execution_llm_public_opinion || '');
@@ -283,7 +280,7 @@ export function useCampaignDetail() {
         );
       }
     }
-  }, [selectedExecLlmInfluencerId, campaign]);
+  }, [selectedExecLlmInfluencerId, campaign, isExecInsightsDirty]);
 
   // Options for creator select in modal
   const creatorOptions = useMemo(() => {
@@ -618,6 +615,7 @@ export function useCampaignDetail() {
         negativeKeywords: negKeys,
       });
 
+      setIsProposalInsightsDirty(false);
       addToast('AI qualitative insights updated successfully!', 'success');
     } catch (err) {
       console.error('Failed to update insights:', err);
@@ -649,6 +647,7 @@ export function useCampaignDetail() {
         negativeKeywords: negKeys,
       });
 
+      setIsExecInsightsDirty(false);
       addToast('AI execution insights updated successfully!', 'success');
     } catch (err) {
       console.error('Failed to update execution insights:', err);
@@ -846,6 +845,8 @@ export function useCampaignDetail() {
     recentComments,
     analyticsData,
     isLoading,
+    isError,
+    error,
     isLoadingAnalytics: isAnalyticsLoading,
     isTogglingStatus,
     isApproving,

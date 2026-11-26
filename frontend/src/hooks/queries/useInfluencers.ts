@@ -3,6 +3,7 @@
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { queryKeys } from '@/lib/queryKeys';
 import { api } from '@/lib/api';
+import { useAuthStore } from '@/stores/authStore';
 import { Influencer, PaginatedResponse } from '@/lib/types';
 
 export interface InfluencerListFilters {
@@ -20,6 +21,8 @@ export interface InfluencerListFilters {
  */
 export function useInfluencers(filters: InfluencerListFilters = {}) {
   const { workspaceId, search, badge, tier, page, page_size } = filters;
+  const token = useAuthStore((s) => s.token);
+  const isHydrated = useAuthStore((s) => s.isHydrated);
 
   return useQuery<Influencer[]>({
     queryKey: queryKeys.influencers.list(workspaceId || undefined, {
@@ -49,7 +52,7 @@ export function useInfluencers(filters: InfluencerListFilters = {}) {
       }
       return res?.results || [];
     },
-    enabled: Boolean(workspaceId),
+    enabled: isHydrated && Boolean(token) && Boolean(workspaceId),
     placeholderData: keepPreviousData,
     staleTime: 1000 * 60 * 2, // 2 minutes
   });

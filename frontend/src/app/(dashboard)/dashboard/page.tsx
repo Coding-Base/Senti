@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight, ChevronDown, Eye, FolderKanban, MessageSquare, Plus, TrendingUp, Users, Wallet, Zap,
@@ -10,7 +10,7 @@ import { AreaChart, Area, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tool
 import { useAuthStore } from '@/stores/authStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { BASE_URL } from '@/lib/api';
-import { Campaign, Influencer } from '@/lib/types';
+import { Influencer } from '@/lib/types';
 import { useCampaigns } from '@/hooks/queries/useCampaigns';
 import { useInfluencers } from '@/hooks/queries/useInfluencers';
 import { getCurrencySymbol } from '@/lib/currency';

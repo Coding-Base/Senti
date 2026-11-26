@@ -7,7 +7,9 @@ import { ChevronLeft, ChevronRight, Check, Sparkles, User, BarChart3, ShieldAler
 import { Panel, PanelHeader, Pill, buttonClass, cx, scoreTier } from '@/components/ui/kit';
 import { useAuthStore } from '@/stores/authStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
+import { useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { queryKeys } from '@/lib/queryKeys';
 import { Influencer, Brand } from '@/lib/types';
 import { useWorkspaceBrands } from '@/hooks/queries/useAuth';
 import { useInfluencers } from '@/hooks/queries/useInfluencers';
@@ -18,6 +20,7 @@ const LABEL = 'mb-1.5 block text-xs font-semibold uppercase tracking-wider text-
 
 export default function CreateCampaignWizard() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { activeWorkspace } = useAuthStore();
   const { brands } = useWorkspaceStore();
 
@@ -231,6 +234,9 @@ export default function CreateCampaignWizard() {
           name: cleanBrandName,
         });
         brandId = newBrand.id;
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.workspaces.brands(activeWorkspace.id),
+        });
       }
 
       // Submit campaign with PROPOSAL status via mutation

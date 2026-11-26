@@ -168,5 +168,3 @@ export function ProposalTab({ c }: { c: CampaignCtx }) {
     </div>
   );
 }
-
-const fmt = (n?: number | null) => (n ? n.toLocaleString() : '0');
