@@ -4,38 +4,87 @@ import { useState, useEffect, useMemo } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { api, BASE_URL } from '@/lib/api';
 import { useToastStore } from '@/stores/toastStore';
+import { useAuthStore } from '@/stores/authStore';
 import {
   Campaign,
   Influencer,
   CampaignInfluencer,
   CampaignComment,
   CampaignAnalyticsData,
+  TrackedPost,
 } from '@/lib/types';
-import { useAuthStore } from '@/stores/authStore';
+import {
+  useCampaign,
+  useCampaignAnalytics,
+  useCampaignComments,
+  useCampaignPostComparison,
+} from '@/hooks/queries/useCampaigns';
+import { useInfluencers } from '@/hooks/queries/useInfluencers';
+import {
+  useApproveCampaign,
+  useRestartCampaign,
+  useStopCampaign,
+  useCaptureLink,
+  useAddInfluencer,
+  useGenerateInsights,
+  useSaveInsights,
+  useGenerateExecInsights,
+  useSaveExecInsights,
+} from '@/hooks/mutations/useCampaignMutations';
 
-/* All data loading, polling and actions for the campaign detail page.
-   The page and its sections in ./_components only read from what this returns. */
+/**
+ * Decomposed, reactive hook for the campaign detail domain.
+ * Completely replaces imperative useEffect fetch chains with TanStack Query v5 hooks.
+ */
 export function useCampaignDetail() {
   const { id } = useParams();
   const router = useRouter();
   const { token, activeWorkspace } = useAuthStore();
   const { addToast } = useToastStore();
+  const campaignId = Array.isArray(id) ? id[0] : id;
 
+  // Active Tab
   const [activeTab, setActiveTab] = useState<'proposal' | 'execution' | 'analytics'>('execution');
   const [hasSetDefaultTab, setHasSetDefaultTab] = useState(false);
 
-  const [campaign, setCampaign] = useState<Campaign | null>(null);
-  const [workspaceInfluencers, setWorkspaceInfluencers] = useState<Influencer[]>([]);
-  const [recentComments, setRecentComments] = useState<CampaignComment[]>([]);
-  const [analyticsData, setAnalyticsData] = useState<CampaignAnalyticsData | null>(null);
+  // Queries
+  const {
+    data: campaign,
+    isLoading: isCampaignLoading,
+    refetch: loadCampaign,
+  } = useCampaign(campaignId);
 
-  const [isLoading, setIsLoading] = useState(true);
-  const [isLoadingAnalytics, setIsLoadingAnalytics] = useState(false);
-  const [isTogglingStatus, setIsTogglingStatus] = useState(false);
-  const [isApproving, setIsApproving] = useState(false);
+  const {
+    data: analyticsData,
+    isLoading: isAnalyticsLoading,
+    refetch: loadCampaignAnalytics,
+  } = useCampaignAnalytics(campaignId, activeTab === 'analytics');
+
+  const {
+    data: recentCommentsData,
+  } = useCampaignComments(campaignId, undefined, activeTab === 'execution');
+  const recentComments = useMemo(() => recentCommentsData || [], [recentCommentsData]);
+
+  const wsId = campaign?.workspace || activeWorkspace?.id;
+  const { data: rosterData } = useInfluencers({ workspaceId: wsId });
+  const workspaceInfluencers = useMemo(() => rosterData || [], [rosterData]);
+
+  // Mutations
+  const approveMutation = useApproveCampaign(campaignId);
+  const restartMutation = useRestartCampaign(campaignId);
+  const stopMutation = useStopCampaign(campaignId);
+  const captureLinkMutation = useCaptureLink(campaignId);
+  const addInfluencerMutation = useAddInfluencer(campaignId);
+  const generateInsightsMutation = useGenerateInsights(campaignId);
+  const saveInsightsMutation = useSaveInsights(campaignId);
+  const generateExecInsightsMutation = useGenerateExecInsights(campaignId);
+  const saveExecInsightsMutation = useSaveExecInsights(campaignId);
+
+  const isTogglingStatus = restartMutation.isPending || stopMutation.isPending;
+  const isApproving = approveMutation.isPending;
   const [isCompilingReport, setIsCompilingReport] = useState(false);
 
-  // Combobox filters
+  // Filter States
   const [postTrackingFilter, setPostTrackingFilter] = useState('all');
   const [contentLevelFilter, setContentLevelFilter] = useState('all');
   const [sentimentLevelFilter, setSentimentLevelFilter] = useState('all');
@@ -45,7 +94,11 @@ export function useCampaignDetail() {
   const [sentimentModalOpen, setSentimentModalOpen] = useState(false);
   const [sentimentModalInfluencerId, setSentimentModalInfluencerId] = useState<string>('all');
   const [sentimentModalType, setSentimentModalType] = useState<'POS' | 'NEG'>('POS');
-  const [sentimentModalComments, setSentimentModalComments] = useState<Record<string, any[]>>({ IG: [], TT: [], X: [] });
+  const [sentimentModalComments, setSentimentModalComments] = useState<Record<string, any[]>>({
+    IG: [],
+    TT: [],
+    X: [],
+  });
   const [isLoadingSentimentModalComments, setIsLoadingSentimentModalComments] = useState(false);
 
   const openSentimentModal = async (influencerId: string, sentiment: 'POS' | 'NEG') => {
@@ -54,8 +107,8 @@ export function useCampaignDetail() {
     setSentimentModalOpen(true);
     setIsLoadingSentimentModalComments(true);
     try {
-      const data = await api.get<any>(`/campaigns/${id}/influencer_sentiment_comments/`, {
-        params: { influencer_id: influencerId, sentiment }
+      const data = await api.get<any>(`/campaigns/${campaignId}/influencer_sentiment_comments/`, {
+        params: { influencer_id: influencerId, sentiment },
       });
       setSentimentModalComments(data || { IG: [], TT: [], X: [] });
     } catch (err) {
@@ -72,13 +125,22 @@ export function useCampaignDetail() {
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [campaignInfId, setCampaignInfId] = useState('');
   const [postUrl, setPostUrl] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const isSubmitting = captureLinkMutation.isPending || addInfluencerMutation.isPending;
 
   // Comparison benchmark modal state
   const [selectedPostIdForCompare, setSelectedPostIdForCompare] = useState<number | null>(null);
+  const {
+    data: comparisonDataQuery,
+    isLoading: isLoadingCompare,
+  } = useCampaignPostComparison(selectedPostIdForCompare);
   const [comparisonData, setComparisonData] = useState<any | null>(null);
-  const [isLoadingCompare, setIsLoadingCompare] = useState(false);
+
+  useEffect(() => {
+    if (comparisonDataQuery !== undefined) {
+      setComparisonData(comparisonDataQuery);
+    }
+  }, [comparisonDataQuery]);
 
   // LLM Insights States
   const [llmSummary, setLlmSummary] = useState('');
@@ -88,10 +150,10 @@ export function useCampaignDetail() {
   const [llmTopNegative, setLlmTopNegative] = useState<{ author: string; text: string }[]>([]);
   const [llmPositiveKeywords, setLlmPositiveKeywords] = useState('');
   const [llmNegativeKeywords, setLlmNegativeKeywords] = useState('');
-  const [llmCreatorsAnalysis, setLlmCreatorsAnalysis] = useState<{ name: string; qualitative_sentiment: string }[]>([]);
+  const [llmCreatorsAnalysis, setLlmCreatorsAnalysis] = useState<
+    { name: string; qualitative_sentiment: string }[]
+  >([]);
   const [selectedLlmInfluencerId, setSelectedLlmInfluencerId] = useState<number | null>(null);
-  const [isGeneratingInsights, setIsGeneratingInsights] = useState(false);
-  const [isSavingInsights, setIsSavingInsights] = useState(false);
 
   // LLM Execution Insights States
   const [execLlmSummary, setExecLlmSummary] = useState('');
@@ -100,8 +162,6 @@ export function useCampaignDetail() {
   const [execLlmPositiveKeywords, setExecLlmPositiveKeywords] = useState('');
   const [execLlmNegativeKeywords, setExecLlmNegativeKeywords] = useState('');
   const [selectedExecLlmInfluencerId, setSelectedExecLlmInfluencerId] = useState<number | null>(null);
-  const [isGeneratingExecInsights, setIsGeneratingExecInsights] = useState(false);
-  const [isSavingExecInsights, setIsSavingExecInsights] = useState(false);
 
   // Report Download Progress Modal State
   const [downloadModalOpen, setDownloadModalOpen] = useState(false);
@@ -113,223 +173,358 @@ export function useCampaignDetail() {
   const [downloadErrorMessage, setDownloadErrorMessage] = useState<string | undefined>(undefined);
 
   const currencySymbol = {
-    'NGN': '₦',
-    'USD': '$',
-    'GBP': '£',
-    'EUR': '€',
-    'ZAR': 'R'
+    NGN: '₦',
+    USD: '$',
+    GBP: '£',
+    EUR: '€',
+    ZAR: 'R',
   }[campaign?.currency || 'NGN'] || '₦';
 
-  const loadCampaign = async () => {
-    try {
-      setIsLoading(true);
-      const data = await api.get<Campaign>(`/campaigns/${id}/`);
-      setCampaign(data);
-
-      setLlmCreatorsAnalysis(data.llm_creators_analysis || []);
-
-      if (!hasSetDefaultTab) {
-        if (data.status === 'PROPOSAL' || data.status === 'DRAFT') {
-          setActiveTab('proposal');
-        } else {
-          setActiveTab('execution');
-        }
-        setHasSetDefaultTab(true);
+  // Automatically select default tab when campaign status first loads
+  useEffect(() => {
+    if (campaign && !hasSetDefaultTab) {
+      if (campaign.status === 'PROPOSAL' || campaign.status === 'DRAFT') {
+        setActiveTab('proposal');
+      } else {
+        setActiveTab('execution');
       }
-
-      const wsId = data.workspace || activeWorkspace?.id;
-      if (wsId) {
-        try {
-          const infs = await api.get<any>('/influencers/', {
-            params: { workspace_id: wsId }
-          });
-          setWorkspaceInfluencers(Array.isArray(infs) ? infs : (infs.results || []));
-        } catch (e) {
-          console.error('Failed to load workspace influencers:', e);
-        }
-      }
-
-      try {
-        const comments = await api.get<CampaignComment[]>(`/campaigns/${id}/recent_comments/`);
-        setRecentComments(comments);
-      } catch (e) {
-        console.error('Failed to load recent comments:', e);
-      }
-    } catch (err) {
-      console.error('Failed to load campaign:', err);
-    } finally {
-      setIsLoading(false);
+      setHasSetDefaultTab(true);
+      setLlmCreatorsAnalysis(campaign.llm_creators_analysis || []);
     }
-  };
+  }, [campaign, hasSetDefaultTab]);
 
-  const loadCampaignAnalytics = async () => {
-    try {
-      setIsLoadingAnalytics(true);
-      const data = await api.get<CampaignAnalyticsData>(`/campaigns/${id}/analytics/`);
-      setAnalyticsData(data);
-    } catch (err) {
-      console.error('Failed to load campaign analytics:', err);
-    } finally {
-      setIsLoadingAnalytics(false);
-    }
-  };
-
+  // Sync qualitative insights when selection changes
   useEffect(() => {
     if (!campaign) return;
-    
     if (selectedLlmInfluencerId === null) {
       setLlmSummary(campaign.llm_summary || '');
       setLlmPublicOpinion(campaign.llm_public_opinion || '');
       setLlmPrediction(campaign.llm_prediction || '');
       setLlmTopPositive(campaign.llm_top_positive_comments || []);
       setLlmTopNegative(campaign.llm_top_negative_comments || []);
-      setLlmPositiveKeywords(Array.isArray(campaign.llm_positive_keywords) ? campaign.llm_positive_keywords.join(', ') : '');
-      setLlmNegativeKeywords(Array.isArray(campaign.llm_negative_keywords) ? campaign.llm_negative_keywords.join(', ') : '');
+      setLlmPositiveKeywords(
+        Array.isArray(campaign.llm_positive_keywords)
+          ? campaign.llm_positive_keywords.join(', ')
+          : ''
+      );
+      setLlmNegativeKeywords(
+        Array.isArray(campaign.llm_negative_keywords)
+          ? campaign.llm_negative_keywords.join(', ')
+          : ''
+      );
     } else {
-      const currentCi = campaign.campaign_influencers.find((ci: any) => ci.id === selectedLlmInfluencerId);
+      const currentCi = campaign.campaign_influencers?.find(
+        (ci: any) => ci.id === selectedLlmInfluencerId
+      );
       if (currentCi) {
         setLlmSummary(currentCi.llm_summary || '');
         setLlmPublicOpinion(currentCi.llm_public_opinion || '');
         setLlmPrediction(currentCi.llm_prediction || '');
         setLlmTopPositive(currentCi.llm_top_positive_comments || []);
         setLlmTopNegative(currentCi.llm_top_negative_comments || []);
-        setLlmPositiveKeywords(Array.isArray(currentCi.llm_positive_keywords) ? currentCi.llm_positive_keywords.join(', ') : '');
-        setLlmNegativeKeywords(Array.isArray(currentCi.llm_negative_keywords) ? currentCi.llm_negative_keywords.join(', ') : '');
+        setLlmPositiveKeywords(
+          Array.isArray(currentCi.llm_positive_keywords)
+            ? currentCi.llm_positive_keywords.join(', ')
+            : ''
+        );
+        setLlmNegativeKeywords(
+          Array.isArray(currentCi.llm_negative_keywords)
+            ? currentCi.llm_negative_keywords.join(', ')
+            : ''
+        );
       }
     }
   }, [selectedLlmInfluencerId, campaign]);
 
+  // Sync execution insights when selection changes
   useEffect(() => {
     if (!campaign) return;
-    
     if (selectedExecLlmInfluencerId === null) {
       setExecLlmSummary(campaign.execution_llm_summary || '');
       setExecLlmPublicOpinion(campaign.execution_llm_public_opinion || '');
       setExecLlmNextSteps(campaign.execution_llm_next_steps || '');
-      setExecLlmPositiveKeywords(Array.isArray(campaign.execution_llm_positive_keywords) ? campaign.execution_llm_positive_keywords.join(', ') : '');
-      setExecLlmNegativeKeywords(Array.isArray(campaign.execution_llm_negative_keywords) ? campaign.execution_llm_negative_keywords.join(', ') : '');
+      setExecLlmPositiveKeywords(
+        Array.isArray(campaign.execution_llm_positive_keywords)
+          ? campaign.execution_llm_positive_keywords.join(', ')
+          : ''
+      );
+      setExecLlmNegativeKeywords(
+        Array.isArray(campaign.execution_llm_negative_keywords)
+          ? campaign.execution_llm_negative_keywords.join(', ')
+          : ''
+      );
     } else {
-      const currentCi = campaign.campaign_influencers.find((ci: any) => ci.id === selectedExecLlmInfluencerId);
+      const currentCi = campaign.campaign_influencers?.find(
+        (ci: any) => ci.id === selectedExecLlmInfluencerId
+      );
       if (currentCi) {
         setExecLlmSummary(currentCi.execution_llm_summary || '');
         setExecLlmPublicOpinion(currentCi.execution_llm_public_opinion || '');
         setExecLlmNextSteps(currentCi.execution_llm_next_steps || '');
-        setExecLlmPositiveKeywords(Array.isArray(currentCi.execution_llm_positive_keywords) ? currentCi.execution_llm_positive_keywords.join(', ') : '');
-        setExecLlmNegativeKeywords(Array.isArray(currentCi.execution_llm_negative_keywords) ? currentCi.execution_llm_negative_keywords.join(', ') : '');
+        setExecLlmPositiveKeywords(
+          Array.isArray(currentCi.execution_llm_positive_keywords)
+            ? currentCi.execution_llm_positive_keywords.join(', ')
+            : ''
+        );
+        setExecLlmNegativeKeywords(
+          Array.isArray(currentCi.execution_llm_negative_keywords)
+            ? currentCi.execution_llm_negative_keywords.join(', ')
+            : ''
+        );
       }
     }
   }, [selectedExecLlmInfluencerId, campaign]);
 
-  useEffect(() => {
-    loadCampaign();
-  }, [id, activeWorkspace?.id]);
-
-  useEffect(() => {
-    if (activeTab === 'analytics') {
-      loadCampaignAnalytics();
-    }
-  }, [activeTab, id]);
-
+  // Options for creator select in modal
   const creatorOptions = useMemo(() => {
     const assignedIds = new Set<number>();
-    const options: { 
-      id: string; 
-      name: string; 
-      isAssigned: boolean; 
-      campaignInfId?: number; 
-      influencerId?: number 
+    const options: {
+      id: string;
+      name: string;
+      isAssigned: boolean;
+      campaignInfId?: number;
+      influencerId?: number;
     }[] = [];
 
-    const currencySymbol = {
-      'NGN': '₦',
-      'USD': '$',
-      'GBP': '£',
-      'EUR': '€',
-      'ZAR': 'R'
-    }[campaign?.currency || 'NGN'] || '₦';
-
     if (campaign && campaign.campaign_influencers) {
-      campaign.campaign_influencers.forEach(ci => {
+      campaign.campaign_influencers.forEach((ci) => {
         if (ci && ci.influencer) {
           assignedIds.add(ci.influencer.id);
           options.push({
             id: `ci_${ci.id}`,
             name: `${ci.influencer.display_name} (Assigned - fee: ${currencySymbol}${ci.fee})`,
             isAssigned: true,
-            campaignInfId: ci.id
+            campaignInfId: ci.id,
           });
         }
       });
     }
 
-    workspaceInfluencers.forEach(inf => {
+    workspaceInfluencers.forEach((inf) => {
       if (!assignedIds.has(inf.id)) {
         options.push({
           id: `inf_${inf.id}`,
           name: `${inf.display_name} (Roster - Assign & capture)`,
           isAssigned: false,
-          influencerId: inf.id
+          influencerId: inf.id,
         });
       }
     });
 
     return options;
-  }, [campaign, workspaceInfluencers]);
+  }, [campaign, workspaceInfluencers, currencySymbol]);
 
   useEffect(() => {
     if (isModalOpen && !campaignInfId && creatorOptions.length > 0) {
       setCampaignInfId(creatorOptions[0].id);
     }
-  }, [isModalOpen, creatorOptions]);
+  }, [isModalOpen, creatorOptions, campaignInfId]);
 
-  useEffect(() => {
-    async function loadComparison() {
-      if (!selectedPostIdForCompare) return;
-      try {
-        setIsLoadingCompare(true);
-        const data = await api.get<any>(`/campaigns/compare-post/${selectedPostIdForCompare}/`);
-        setComparisonData(data);
-      } catch (err) {
-        console.error('Failed to load comparison benchmarks:', err);
-        setComparisonData(null);
-      } finally {
-        setIsLoadingCompare(false);
+  // Derived Execution & KPI calculations
+  const allPosts = useMemo(() => {
+    const posts: (TrackedPost & { creator_name: string; creator_id: number; creator_avatar: string })[] = [];
+    if (!campaign?.campaign_influencers) return posts;
+    campaign.campaign_influencers.forEach((ci) => {
+      if (ci && ci.tracked_posts) {
+        ci.tracked_posts.forEach((p) => {
+          posts.push({
+            ...p,
+            creator_name: ci.influencer?.display_name || 'Creator',
+            creator_id: ci.influencer?.id || 0,
+            creator_avatar: ci.influencer?.avatar_url || '',
+          });
+        });
       }
-    }
-    loadComparison();
-  }, [selectedPostIdForCompare]);
+    });
+    return posts;
+  }, [campaign]);
 
-  // Approve Proposal to transition to Execution stage
+  const {
+    totalPos,
+    totalNeu,
+    totalNeg,
+    totalSentiment,
+    sentimentPieData,
+    hasSentiment,
+    totalViews,
+    totalLikes,
+    totalCommentsCount,
+    totalShares,
+    actualCR,
+    benchmarkCR,
+    crDiff,
+    engagementBarData,
+    influencerList,
+    followersPool,
+    totalEngagement,
+    actualObservedAAR,
+    actualObservedCR,
+    actualObservedRE,
+    filteredTrackingPosts,
+    filteredContentPosts,
+    sentimentStats,
+    filteredSentimentStats,
+    creatorPerformanceStats,
+    filteredCreatorPerformance,
+  } = useMemo(() => {
+    let pos = 0, neu = 0, neg = 0;
+    let views = 0, likes = 0, commentsCount = 0, shares = 0;
+
+    allPosts.forEach((p) => {
+      pos += p.sentiment_positive || 0;
+      neu += p.sentiment_neutral || 0;
+      neg += p.sentiment_negative || 0;
+      views += p.views || 0;
+      likes += p.likes || 0;
+      commentsCount += p.comments_count || 0;
+      shares += p.shares || 0;
+    });
+
+    const sentimentTotal = pos + neu + neg;
+    const sPieData = [
+      { name: 'Positive Lexicon', value: pos },
+      { name: 'Neutral Lexicon', value: neu },
+      { name: 'Negative Lexicon', value: neg },
+    ];
+
+    const actCR = views > 0 ? (commentsCount / views) * 100 : campaign?.estimated_cr || 0;
+    const bCR = campaign?.estimated_cr || 0;
+    const cDiff = actCR - bCR;
+
+    const eBarData = [
+      { name: 'Views', value: views },
+      { name: 'Likes', value: likes },
+      { name: 'Comments', value: commentsCount },
+      { name: 'Shares', value: shares },
+    ];
+
+    const infList = (campaign?.campaign_influencers || []).map((ci: any) => ({
+      id: ci.influencer?.id,
+      name: ci.influencer?.display_name || 'Unknown',
+    }));
+
+    const pool = (campaign?.campaign_influencers || []).reduce(
+      (sum: number, ci: any) => sum + (ci.influencer?.total_followers || 0),
+      0
+    );
+
+    const totEng = likes + commentsCount + shares;
+    const obsAAR = pool > 0 ? Math.min(100, (views / pool) * 100) : 0;
+    const obsCR = views > 0 ? (totEng / views) * 100 : 0;
+    const obsRE = Math.sqrt(obsAAR * obsCR);
+
+    const fTrackingPosts = allPosts.filter((post: any) => {
+      if (postTrackingFilter === 'all') return true;
+      return String(post.creator_id) === postTrackingFilter;
+    });
+
+    const fContentPosts = allPosts.filter((post: any) => {
+      if (contentLevelFilter === 'all') return true;
+      return String(post.creator_id) === contentLevelFilter;
+    });
+
+    const sStats = (campaign?.campaign_influencers || []).map((ci: any) => {
+      const ciPosts: any[] = ci.tracked_posts || [];
+      const pPos = ciPosts.reduce((s: number, p: any) => s + (p.sentiment_positive || 0), 0);
+      const pNeu = ciPosts.reduce((s: number, p: any) => s + (p.sentiment_neutral || 0), 0);
+      const pNeg = ciPosts.reduce((s: number, p: any) => s + (p.sentiment_negative || 0), 0);
+      const pViews = ciPosts.reduce((s: number, p: any) => s + (p.views || 0), 0);
+      const pComments = ciPosts.reduce((s: number, p: any) => s + (p.comments_count || 0), 0);
+      return {
+        influencerId: ci.influencer?.id,
+        name: ci.influencer?.display_name || 'Unknown',
+        pos: pPos,
+        neu: pNeu,
+        neg: pNeg,
+        views: pViews,
+        comments: pComments,
+      };
+    });
+
+    const fSentimentStats = sStats.filter((stat: any) => {
+      if (sentimentLevelFilter === 'all') return true;
+      return String(stat.influencerId) === sentimentLevelFilter;
+    });
+
+    const cPerfStats = (campaign?.campaign_influencers || []).map((ci: any) => {
+      const ciPosts: any[] = ci.tracked_posts || [];
+      const postsCount = ciPosts.length;
+      const cViews = ciPosts.reduce((s: number, p: any) => s + (p.views || 0), 0);
+      const cLikes = ciPosts.reduce((s: number, p: any) => s + (p.likes || 0), 0);
+      const cComments = ciPosts.reduce((s: number, p: any) => s + (p.comments_count || 0), 0);
+      const cShares = ciPosts.reduce((s: number, p: any) => s + (p.shares || 0), 0);
+      const cSaves = ciPosts.reduce((s: number, p: any) => s + (p.saves || 0), 0);
+      const cRetweets = ciPosts.reduce((s: number, p: any) => s + (p.retweets || 0), 0);
+      const engagement = cLikes + cComments + cShares + cSaves + cRetweets;
+      return {
+        influencerId: ci.influencer?.id,
+        name: ci.influencer?.display_name || 'Unknown',
+        postsCount,
+        engagement,
+        views: cViews,
+        shares: cShares,
+        saves: cSaves,
+      };
+    });
+
+    const fCreatorPerf = cPerfStats.filter((stat: any) => {
+      if (creatorPerformanceFilter === 'all') return true;
+      return String(stat.influencerId) === creatorPerformanceFilter;
+    });
+
+    return {
+      totalPos: pos,
+      totalNeu: neu,
+      totalNeg: neg,
+      totalSentiment: sentimentTotal,
+      sentimentPieData: sPieData,
+      hasSentiment: sentimentTotal > 0,
+      totalViews: views,
+      totalLikes: likes,
+      totalCommentsCount: commentsCount,
+      totalShares: shares,
+      actualCR: actCR,
+      benchmarkCR: bCR,
+      crDiff: cDiff,
+      engagementBarData: eBarData,
+      influencerList: infList,
+      followersPool: pool,
+      totalEngagement: totEng,
+      actualObservedAAR: obsAAR,
+      actualObservedCR: obsCR,
+      actualObservedRE: obsRE,
+      filteredTrackingPosts: fTrackingPosts,
+      filteredContentPosts: fContentPosts,
+      sentimentStats: sStats,
+      filteredSentimentStats: fSentimentStats,
+      creatorPerformanceStats: cPerfStats,
+      filteredCreatorPerformance: fCreatorPerf,
+    };
+  }, [allPosts, campaign, postTrackingFilter, contentLevelFilter, sentimentLevelFilter, creatorPerformanceFilter]);
+
+  // Actions
   const handleApproveProposal = async () => {
     if (!campaign) return;
     try {
-      setIsApproving(true);
-      await api.post(`/campaigns/${id}/approve/`, {});
-      await loadCampaign();
+      await approveMutation.mutateAsync();
       setActiveTab('execution');
-      addToast("Proposal approved successfully! Campaign is now active.", 'success');
+      addToast('Proposal approved successfully! Campaign is now active.', 'success');
     } catch (err: any) {
-      addToast(err.message || "Failed to approve proposal and transition stage.", 'error');
-    } finally {
-      setIsApproving(false);
+      addToast(err.message || 'Failed to approve proposal and transition stage.', 'error');
     }
   };
 
-  // Toggle Stop / Restart campaign
   const handleToggleCampaignStatus = async () => {
     if (!campaign) return;
     if (campaign.status === 'ACTIVE') {
       setIsStopConfirmOpen(true);
     } else {
       try {
-        setIsTogglingStatus(true);
-        await api.post(`/campaigns/${id}/restart/`, {});
-        await loadCampaign();
-        if (activeTab === 'analytics') await loadCampaignAnalytics();
+        await restartMutation.mutateAsync();
+        addToast('Campaign monitoring resumed.', 'success');
       } catch (err) {
         console.error('Failed restarting campaign:', err);
-      } finally {
-        setIsTogglingStatus(false);
+        addToast('Failed to resume campaign.', 'error');
       }
     }
   };
@@ -337,15 +532,12 @@ export function useCampaignDetail() {
   const executeStopCampaign = async () => {
     if (!campaign) return;
     try {
-      setIsTogglingStatus(true);
       setIsStopConfirmOpen(false);
-      await api.post(`/campaigns/${id}/stop/`, {});
-      await loadCampaign();
-      if (activeTab === 'analytics') await loadCampaignAnalytics();
+      await stopMutation.mutateAsync();
+      addToast('Campaign monitoring paused.', 'success');
     } catch (err) {
       console.error('Failed stopping campaign:', err);
-    } finally {
-      setIsTogglingStatus(false);
+      addToast('Failed to pause campaign.', 'error');
     }
   };
 
@@ -356,152 +548,120 @@ export function useCampaignDetail() {
       return;
     }
 
-    setIsSubmitting(true);
     setErrorMsg('');
 
     try {
       let targetCampaignInfId: number;
-      const selected = creatorOptions.find(o => o.id === campaignInfId);
+      const selected = creatorOptions.find((o) => o.id === campaignInfId);
       if (!selected) throw new Error('Please select a valid creator.');
 
       if (selected.isAssigned && selected.campaignInfId) {
         targetCampaignInfId = selected.campaignInfId;
       } else if (selected.influencerId) {
-        const added = await api.post<CampaignInfluencer>(`/campaigns/${id}/add_influencer/`, {
+        const added = await addInfluencerMutation.mutateAsync({
           influencer_id: selected.influencerId,
-          fee: 0.0
+          fee: 0.0,
         });
         targetCampaignInfId = added.id;
       } else {
         throw new Error('Invalid creator selected.');
       }
 
-      await api.post(`/campaigns/${id}/capture_link/`, {
+      await captureLinkMutation.mutateAsync({
         campaign_influencer_id: targetCampaignInfId,
-        post_url: postUrl.trim()
+        post_url: postUrl.trim(),
       });
 
       setPostUrl('');
       setCampaignInfId('');
       setIsModalOpen(false);
-      await loadCampaign();
+      addToast('Post link captured and scheduled for monitoring!', 'success');
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to capture post URL.');
-    } finally {
-      setIsSubmitting(false);
     }
   };
 
   const handleGenerateLLMInsights = async () => {
-    setIsGeneratingInsights(true);
     try {
-      const data = await api.post<Campaign>(`/campaigns/${id}/generate_insights/`, {});
-      setCampaign(data);
+      const data = await generateInsightsMutation.mutateAsync();
       setLlmCreatorsAnalysis(data.llm_creators_analysis || []);
       addToast('AI qualitative insights generated successfully!', 'success');
     } catch (err) {
       console.error('Failed to generate insights:', err);
       addToast('Failed to generate AI insights.', 'error');
-    } finally {
-      setIsGeneratingInsights(false);
     }
   };
 
   const handleSaveLLMInsights = async () => {
-    setIsSavingInsights(true);
     try {
-      const posKeys = llmPositiveKeywords.split(',').map(s => s.trim()).filter(Boolean);
-      const negKeys = llmNegativeKeywords.split(',').map(s => s.trim()).filter(Boolean);
-      
-      let data;
-      if (selectedLlmInfluencerId === null) {
-        data = await api.patch<Campaign>(`/campaigns/${id}/`, {
-          llm_summary: llmSummary,
-          llm_public_opinion: llmPublicOpinion,
-          llm_prediction: llmPrediction,
-          llm_top_positive_comments: llmTopPositive,
-          llm_top_negative_comments: llmTopNegative,
-          llm_positive_keywords: posKeys,
-          llm_negative_keywords: negKeys
-        });
-      } else {
-        data = await api.post<Campaign>(`/campaigns/${id}/update_influencer_insights/`, {
-          campaign_influencer_id: selectedLlmInfluencerId,
-          llm_summary: llmSummary,
-          llm_public_opinion: llmPublicOpinion,
-          llm_prediction: llmPrediction,
-          llm_top_positive_comments: llmTopPositive,
-          llm_top_negative_comments: llmTopNegative,
-          llm_positive_keywords: posKeys,
-          llm_negative_keywords: negKeys
-        });
-      }
-      setCampaign(data);
+      const posKeys = llmPositiveKeywords.split(',').map((s) => s.trim()).filter(Boolean);
+      const negKeys = llmNegativeKeywords.split(',').map((s) => s.trim()).filter(Boolean);
+
+      await saveInsightsMutation.mutateAsync({
+        selectedInfluencerId: selectedLlmInfluencerId,
+        llmSummary,
+        llmPublicOpinion,
+        llmPrediction,
+        llmTopPositive,
+        llmTopNegative,
+        positiveKeywords: posKeys,
+        negativeKeywords: negKeys,
+      });
+
       addToast('AI qualitative insights updated successfully!', 'success');
     } catch (err) {
       console.error('Failed to update insights:', err);
       addToast('Failed to save insights.', 'error');
-    } finally {
-      setIsSavingInsights(false);
     }
   };
 
   const handleGenerateExecLLMInsights = async () => {
-    setIsGeneratingExecInsights(true);
     try {
-      const data = await api.post<Campaign>(`/campaigns/${id}/generate_execution_insights/`, {});
-      setCampaign(data);
+      await generateExecInsightsMutation.mutateAsync();
       addToast('AI execution insights generated successfully!', 'success');
     } catch (err) {
       console.error('Failed to generate execution insights:', err);
       addToast('Failed to generate AI execution insights.', 'error');
-    } finally {
-      setIsGeneratingExecInsights(false);
     }
   };
 
   const handleSaveExecLLMInsights = async () => {
-    setIsSavingExecInsights(true);
     try {
-      const posKeys = execLlmPositiveKeywords.split(',').map(s => s.trim()).filter(Boolean);
-      const negKeys = execLlmNegativeKeywords.split(',').map(s => s.trim()).filter(Boolean);
-      
-      let data;
-      if (selectedExecLlmInfluencerId === null) {
-        data = await api.patch<Campaign>(`/campaigns/${id}/`, {
-          execution_llm_summary: execLlmSummary,
-          execution_llm_public_opinion: execLlmPublicOpinion,
-          execution_llm_next_steps: execLlmNextSteps,
-          execution_llm_positive_keywords: posKeys,
-          execution_llm_negative_keywords: negKeys
-        });
-      } else {
-        data = await api.post<Campaign>(`/campaigns/${id}/update_influencer_execution_insights/`, {
-          campaign_influencer_id: selectedExecLlmInfluencerId,
-          execution_llm_summary: execLlmSummary,
-          execution_llm_public_opinion: execLlmPublicOpinion,
-          execution_llm_next_steps: execLlmNextSteps,
-          execution_llm_positive_keywords: posKeys,
-          execution_llm_negative_keywords: negKeys
-        });
-      }
-      setCampaign(data);
+      const posKeys = execLlmPositiveKeywords.split(',').map((s) => s.trim()).filter(Boolean);
+      const negKeys = execLlmNegativeKeywords.split(',').map((s) => s.trim()).filter(Boolean);
+
+      await saveExecInsightsMutation.mutateAsync({
+        selectedInfluencerId: selectedExecLlmInfluencerId,
+        execLlmSummary,
+        execLlmPublicOpinion,
+        execLlmNextSteps,
+        positiveKeywords: posKeys,
+        negativeKeywords: negKeys,
+      });
+
       addToast('AI execution insights updated successfully!', 'success');
     } catch (err) {
       console.error('Failed to update execution insights:', err);
       addToast('Failed to save execution insights.', 'error');
-    } finally {
-      setIsSavingExecInsights(false);
     }
   };
 
-  const handleUpdateCreatorAnalysis = (index: number, field: 'name' | 'qualitative_sentiment', value: string) => {
+  const handleUpdateCreatorAnalysis = (
+    index: number,
+    field: 'name' | 'qualitative_sentiment',
+    value: string
+  ) => {
     const updated = [...llmCreatorsAnalysis];
     updated[index] = { ...updated[index], [field]: value };
     setLlmCreatorsAnalysis(updated);
   };
 
-  const handleUpdateComment = (type: 'pos' | 'neg', index: number, field: 'author' | 'text', value: string) => {
+  const handleUpdateComment = (
+    type: 'pos' | 'neg',
+    index: number,
+    field: 'author' | 'text',
+    value: string
+  ) => {
     if (type === 'pos') {
       const updated = [...llmTopPositive];
       updated[index] = { ...updated[index], [field]: value };
@@ -513,7 +673,7 @@ export function useCampaignDetail() {
     }
   };
 
-  // Trigger PDF Report Download with dynamic progress modal
+  // PDF Report Download
   const handleDownloadPDF = async (reportType: string = 'CAMPAIGN_PERFORMANCE') => {
     setDownloadReportType(reportType);
     setDownloadProgress(8);
@@ -546,11 +706,11 @@ export function useCampaignDetail() {
     }, 1000);
 
     try {
-      const report = await api.post<{id: number}>('/reports/', {
-        campaign_id: Number(id),
-        report_type: reportType
+      const report = await api.post<{ id: number }>('/reports/', {
+        campaign_id: Number(campaignId),
+        report_type: reportType,
       });
-      
+
       if (report && report.id) {
         let attempts = 0;
         let consecutiveErrors = 0;
@@ -558,7 +718,7 @@ export function useCampaignDetail() {
         const pollInterval = setInterval(async () => {
           attempts++;
           try {
-            const statusRes = await api.get<{status: string}>(`/reports/${report.id}/status/`);
+            const statusRes = await api.get<{ status: string }>(`/reports/${report.id}/status/`);
             consecutiveErrors = 0;
             if (statusRes.status === 'READY' || statusRes.status === 'COMPLETED') {
               clearInterval(pollInterval);
@@ -569,7 +729,9 @@ export function useCampaignDetail() {
               setDownloadStatus('ready');
 
               try {
-                const currentToken = token || (typeof window !== 'undefined' ? localStorage.getItem('access_token') : null);
+                const currentToken =
+                  token ||
+                  (typeof window !== 'undefined' ? localStorage.getItem('access_token') : null);
                 const dlUrl = `${BASE_URL}/reports/${report.id}/download/?token=${currentToken || ''}`;
                 const res = await fetch(dlUrl, {
                   headers: currentToken ? { Authorization: `Bearer ${currentToken}` } : {},
@@ -579,7 +741,9 @@ export function useCampaignDetail() {
                   const blobUrl = window.URL.createObjectURL(blob);
                   const link = document.createElement('a');
                   link.href = blobUrl;
-                  link.download = `${(campaign?.name || 'campaign').toLowerCase().replace(/[^a-z0-9_-]/g, '_')}_report_${report.id}.pdf`;
+                  link.download = `${(campaign?.name || 'campaign')
+                    .toLowerCase()
+                    .replace(/[^a-z0-9_-]/g, '_')}_report_${report.id}.pdf`;
                   document.body.appendChild(link);
                   link.click();
                   window.URL.revokeObjectURL(blobUrl);
@@ -594,7 +758,9 @@ export function useCampaignDetail() {
                 }
               } catch (dlErr) {
                 console.error('Direct download error:', dlErr);
-                const currentToken = token || (typeof window !== 'undefined' ? localStorage.getItem('access_token') : null);
+                const currentToken =
+                  token ||
+                  (typeof window !== 'undefined' ? localStorage.getItem('access_token') : null);
                 const link = document.createElement('a');
                 link.href = `${BASE_URL}/reports/${report.id}/download/?token=${currentToken || ''}`;
                 link.download = `report_${report.id}.pdf`;
@@ -612,7 +778,9 @@ export function useCampaignDetail() {
               clearInterval(timerInterval);
               setIsCompilingReport(false);
               setDownloadStatus('failed');
-              setDownloadErrorMessage('Report compilation encountered an issue. Fallback HTML backup remains available in server logs.');
+              setDownloadErrorMessage(
+                'Report compilation encountered an issue. Fallback HTML backup remains available in server logs.'
+              );
               addToast('PDF compilation failed or timed out.', 'error');
             }
           } catch (e: any) {
@@ -623,7 +791,9 @@ export function useCampaignDetail() {
               clearInterval(timerInterval);
               setIsCompilingReport(false);
               setDownloadStatus('failed');
-              setDownloadErrorMessage(e.message || 'Network error while checking compilation status.');
+              setDownloadErrorMessage(
+                e.message || 'Network error while checking compilation status.'
+              );
             }
           }
         }, 1200);
@@ -638,29 +808,26 @@ export function useCampaignDetail() {
     }
   };
 
+  const isLoading = isCampaignLoading;
+  const isGeneratingInsights = generateInsightsMutation.isPending;
+  const isSavingInsights = saveInsightsMutation.isPending;
+  const isGeneratingExecInsights = generateExecInsightsMutation.isPending;
+  const isSavingExecInsights = saveExecInsightsMutation.isPending;
+
   return {
     activeTab,
     setActiveTab,
     hasSetDefaultTab,
     setHasSetDefaultTab,
     campaign,
-    setCampaign,
     workspaceInfluencers,
-    setWorkspaceInfluencers,
     recentComments,
-    setRecentComments,
     analyticsData,
-    setAnalyticsData,
     isLoading,
-    setIsLoading,
-    isLoadingAnalytics,
-    setIsLoadingAnalytics,
+    isLoadingAnalytics: isAnalyticsLoading,
     isTogglingStatus,
-    setIsTogglingStatus,
     isApproving,
-    setIsApproving,
     isCompilingReport,
-    setIsCompilingReport,
     postTrackingFilter,
     setPostTrackingFilter,
     contentLevelFilter,
@@ -678,7 +845,7 @@ export function useCampaignDetail() {
     sentimentModalComments,
     setSentimentModalComments,
     isLoadingSentimentModalComments,
-    setIsLoadingSentimentModalComments,
+    openSentimentModal,
     isModalOpen,
     setIsModalOpen,
     isStopConfirmOpen,
@@ -690,7 +857,6 @@ export function useCampaignDetail() {
     postUrl,
     setPostUrl,
     isSubmitting,
-    setIsSubmitting,
     errorMsg,
     setErrorMsg,
     selectedPostIdForCompare,
@@ -698,7 +864,6 @@ export function useCampaignDetail() {
     comparisonData,
     setComparisonData,
     isLoadingCompare,
-    setIsLoadingCompare,
     llmSummary,
     setLlmSummary,
     llmPublicOpinion,
@@ -718,9 +883,7 @@ export function useCampaignDetail() {
     selectedLlmInfluencerId,
     setSelectedLlmInfluencerId,
     isGeneratingInsights,
-    setIsGeneratingInsights,
     isSavingInsights,
-    setIsSavingInsights,
     execLlmSummary,
     setExecLlmSummary,
     execLlmPublicOpinion,
@@ -734,9 +897,7 @@ export function useCampaignDetail() {
     selectedExecLlmInfluencerId,
     setSelectedExecLlmInfluencerId,
     isGeneratingExecInsights,
-    setIsGeneratingExecInsights,
     isSavingExecInsights,
-    setIsSavingExecInsights,
     downloadModalOpen,
     setDownloadModalOpen,
     downloadProgress,
@@ -752,7 +913,6 @@ export function useCampaignDetail() {
     downloadErrorMessage,
     setDownloadErrorMessage,
     router,
-    openSentimentModal,
     currencySymbol,
     loadCampaign,
     loadCampaignAnalytics,
@@ -768,9 +928,37 @@ export function useCampaignDetail() {
     handleUpdateCreatorAnalysis,
     handleUpdateComment,
     handleDownloadPDF,
-    id,
+    id: campaignId,
     token,
     activeWorkspace,
     addToast,
+    // Derived values for ExecutionTab and ProposalTab
+    allPosts,
+    totalPos,
+    totalNeu,
+    totalNeg,
+    totalSentiment,
+    sentimentPieData,
+    hasSentiment,
+    totalViews,
+    totalLikes,
+    totalCommentsCount,
+    totalShares,
+    actualCR,
+    benchmarkCR,
+    crDiff,
+    engagementBarData,
+    influencerList,
+    followersPool,
+    totalEngagement,
+    actualObservedAAR,
+    actualObservedCR,
+    actualObservedRE,
+    filteredTrackingPosts,
+    filteredContentPosts,
+    sentimentStats,
+    filteredSentimentStats,
+    creatorPerformanceStats,
+    filteredCreatorPerformance,
   };
 }

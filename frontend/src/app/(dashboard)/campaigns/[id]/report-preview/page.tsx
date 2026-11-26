@@ -13,6 +13,8 @@ import { Panel, PanelHeader, Pill, buttonClass, cx } from '@/components/ui/kit';
 import { api, BASE_URL } from '@/lib/api';
 import { useToastStore } from '@/stores/toastStore';
 import { useAuthStore } from '@/stores/authStore';
+import { useCampaignReport } from '@/hooks/queries/useCampaigns';
+import { useUpdateReportPreview } from '@/hooks/mutations/useCampaignMutations';
 
 interface Recommendation {
   title: string;
@@ -40,11 +42,13 @@ export default function ReportPreviewPage() {
   const router = useRouter();
   const { addToast } = useToastStore();
 
-  const [isLoading, setIsLoading] = useState(true);
-  const [isSaving, setIsSaving] = useState(false);
+  const reportId = Array.isArray(id) ? id[0] : id;
+  const { data, isLoading } = useCampaignReport(reportId);
+  const updateReportMutation = useUpdateReportPreview(reportId);
+  const isSaving = updateReportMutation.isPending;
+
   const [isCompiling, setIsCompiling] = useState(false);
   const [isExitModalOpen, setIsExitModalOpen] = useState(false);
-  const [data, setData] = useState<any>(null);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
 
   // Report Download Progress Modal State
@@ -84,9 +88,36 @@ export default function ReportPreviewPage() {
   // Navigation / active section
   const [activeSection, setActiveSection] = useState('summary');
 
+  // Sync draft states when report preview data loads or refreshes
   useEffect(() => {
-    fetchPreviewData();
-  }, [id]);
+    if (!data) return;
+    const draft = data.draft || {};
+    
+    setExecutiveSummaryInsight(draft.executive_summary_insight || data.insight_executive_summary || '');
+    setPlatformPerformanceInsight(draft.platform_performance_insight || data.insight_platform_performance || '');
+    setSentimentAnalysisInsight(draft.sentiment_analysis_insight || data.insight_sentiment_analysis || '');
+    setPositiveCommentsSummary(draft.positive_comments_summary || data.positive_comments_summary || '');
+    setNegativeCommentsSummary(draft.negative_comments_summary || data.negative_comments_summary || '');
+    setBrandMentionsInsight(draft.brand_mentions_insight || data.insight_brand_mentions || '');
+    setBrandPositiveQualitative(draft.brand_positive_qualitative || data.brand_positive_qualitative || '');
+    setBrandNegativeQualitative(draft.brand_negative_qualitative || data.brand_negative_qualitative || '');
+    setCreatorPerformanceInsight(draft.creator_performance_insight || data.insight_creator_performance || '');
+    setCreatorNativeVsCampaignInsight(draft.creator_native_vs_campaign_insight || data.insight_creator_native_vs_campaign || '');
+    setCampaignIntelligenceInsight(draft.campaign_intelligence_insight || data.insight_campaign_intelligence || '');
+
+    const qa = draft.campaign_intelligence_answers || data.campaign_intelligence || {};
+    setQ1(qa.q1 || '');
+    setQ2(qa.q2 || '');
+    setQ3(qa.q3 || '');
+    setQ4(qa.q4 || '');
+    setQ5(qa.q5 || '');
+    setQ6(qa.q6 || '');
+    setQ7(qa.q7 || '');
+    setQ8(qa.q8 || '');
+
+    setRecommendations(draft.recommendations || data.recommendations || []);
+    setHasUnsavedChanges(false);
+  }, [data]);
 
   // Track active section on scroll
   useEffect(() => {
@@ -123,51 +154,7 @@ export default function ReportPreviewPage() {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [hasUnsavedChanges]);
 
-  const fetchPreviewData = async () => {
-    setIsLoading(true);
-    try {
-      const resp = await api.get<any>(`/reports/preview/${id}/`);
-      setData(resp);
-
-      // Load draft or LLM/Mock content
-      const draft = resp.draft || {};
-      
-      setExecutiveSummaryInsight(draft.executive_summary_insight || resp.insight_executive_summary || '');
-      setPlatformPerformanceInsight(draft.platform_performance_insight || resp.insight_platform_performance || '');
-      setSentimentAnalysisInsight(draft.sentiment_analysis_insight || resp.insight_sentiment_analysis || '');
-      setPositiveCommentsSummary(draft.positive_comments_summary || resp.positive_comments_summary || '');
-      setNegativeCommentsSummary(draft.negative_comments_summary || resp.negative_comments_summary || '');
-      setBrandMentionsInsight(draft.brand_mentions_insight || resp.insight_brand_mentions || '');
-      setBrandPositiveQualitative(draft.brand_positive_qualitative || resp.brand_positive_qualitative || '');
-      setBrandNegativeQualitative(draft.brand_negative_qualitative || resp.brand_negative_qualitative || '');
-      setCreatorPerformanceInsight(draft.creator_performance_insight || resp.insight_creator_performance || '');
-      setCreatorNativeVsCampaignInsight(draft.creator_native_vs_campaign_insight || resp.insight_creator_native_vs_campaign || '');
-      setCampaignIntelligenceInsight(draft.campaign_intelligence_insight || resp.insight_campaign_intelligence || '');
-
-      // Load Q&A
-      const qa = draft.campaign_intelligence_answers || resp.campaign_intelligence || {};
-      setQ1(qa.q1 || '');
-      setQ2(qa.q2 || '');
-      setQ3(qa.q3 || '');
-      setQ4(qa.q4 || '');
-      setQ5(qa.q5 || '');
-      setQ6(qa.q6 || '');
-      setQ7(qa.q7 || '');
-      setQ8(qa.q8 || '');
-
-      // Recommendations
-      setRecommendations(draft.recommendations || resp.recommendations || []);
-      setHasUnsavedChanges(false);
-    } catch (err: any) {
-      console.error(err);
-      addToast('Failed to load report preview context.', 'error');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   const handleSaveDraft = async () => {
-    setIsSaving(true);
     try {
       const payload = {
         executive_summary_insight: executiveSummaryInsight,
@@ -182,23 +169,20 @@ export default function ReportPreviewPage() {
         creator_native_vs_campaign_insight: creatorNativeVsCampaignInsight,
         campaign_intelligence_insight: campaignIntelligenceInsight,
         campaign_intelligence_answers: { q1, q2, q3, q4, q5, q6, q7, q8 },
-        recommendations
+        recommendations,
       };
 
-      await api.patch(`/reports/preview/${id}/`, payload);
+      await updateReportMutation.mutateAsync(payload);
       addToast('Draft changes saved successfully.', 'success');
       setHasUnsavedChanges(false);
     } catch (err: any) {
       console.error(err);
       addToast('Failed to save draft changes.', 'error');
-    } finally {
-      setIsSaving(false);
     }
   };
 
   // Compile PDF report
   const handleGeneratePDF = async () => {
-    setIsSaving(true);
     try {
       const payload = {
         executive_summary_insight: executiveSummaryInsight,
@@ -213,14 +197,12 @@ export default function ReportPreviewPage() {
         creator_native_vs_campaign_insight: creatorNativeVsCampaignInsight,
         campaign_intelligence_insight: campaignIntelligenceInsight,
         campaign_intelligence_answers: { q1, q2, q3, q4, q5, q6, q7, q8 },
-        recommendations
+        recommendations,
       };
-      await api.patch(`/reports/preview/${id}/`, payload);
+      await updateReportMutation.mutateAsync(payload);
       setHasUnsavedChanges(false);
     } catch (err) {
       console.error('Failed to auto-save before generation:', err);
-    } finally {
-      setIsSaving(false);
     }
 
     setIsCompiling(true);

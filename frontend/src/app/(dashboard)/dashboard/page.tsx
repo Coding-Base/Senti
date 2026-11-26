@@ -9,8 +9,10 @@ import {
 import { AreaChart, Area, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { useAuthStore } from '@/stores/authStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
-import { api, BASE_URL } from '@/lib/api';
+import { BASE_URL } from '@/lib/api';
 import { Campaign, Influencer } from '@/lib/types';
+import { useCampaigns } from '@/hooks/queries/useCampaigns';
+import { useInfluencers } from '@/hooks/queries/useInfluencers';
 import { getCurrencySymbol } from '@/lib/currency';
 import { EmptyState, Panel, PanelHeader, Pill, ScoreRing, Segmented, StatusPill, buttonClass, cx, scoreTier } from '@/components/ui/kit';
 
@@ -57,38 +59,27 @@ const greeting = () => {
 export default function DashboardHome() {
   const { activeWorkspace, user } = useAuthStore();
   const { activeBrand } = useWorkspaceStore();
-  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
-  const [influencers, setInfluencers] = useState<Influencer[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [trendTimeframe, setTrendTimeframe] = useState<Timeframe>('30D');
   const [showExtendedMetrics, setShowExtendedMetrics] = useState(false);
 
-  useEffect(() => {
-    async function loadData() {
-      if (!activeWorkspace) return;
-      try {
-        setIsLoading(true);
-        const params: any = { workspace_id: activeWorkspace.id };
-        const [campaignRes, influencerRes] = await Promise.allSettled([
-          api.get<any>('/campaigns/', { params }),
-          api.get<any>('/influencers/', { params }),
-        ]);
-        if (campaignRes.status === 'fulfilled') {
-          const v = campaignRes.value;
-          setCampaigns(Array.isArray(v) ? v : v?.results || []);
-        }
-        if (influencerRes.status === 'fulfilled') {
-          const v = influencerRes.value;
-          setInfluencers(Array.isArray(v) ? v : v?.results || []);
-        }
-      } catch (err) {
-        console.error('Failed to load dashboard data:', err);
-      } finally {
-        setIsLoading(false);
-      }
-    }
-    loadData();
-  }, [activeWorkspace]);
+  const { data: campaignData, isPending: isCampaignsLoading } = useCampaigns({
+    workspaceId: activeWorkspace?.id,
+    page_size: 50,
+  });
+  const { data: influencerData, isPending: isInfluencersLoading } = useInfluencers({
+    workspaceId: activeWorkspace?.id,
+  });
+
+  const campaigns = useMemo(() => {
+    if (!campaignData) return [];
+    return Array.isArray(campaignData) ? campaignData : campaignData.results || [];
+  }, [campaignData]);
+
+  const influencers = useMemo(() => {
+    return influencerData || [];
+  }, [influencerData]);
+
+  const isLoading = (isCampaignsLoading || isInfluencersLoading) && campaigns.length === 0 && influencers.length === 0;
 
   /* Aggregate portfolio metrics */
   const metrics = useMemo(() => {
