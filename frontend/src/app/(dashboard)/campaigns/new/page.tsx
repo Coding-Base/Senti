@@ -8,12 +8,11 @@ import { Panel, PanelHeader, Pill, buttonClass, cx, scoreTier } from '@/componen
 import { useAuthStore } from '@/stores/authStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { useQueryClient } from '@tanstack/react-query';
-import { api } from '@/lib/api';
 import { queryKeys } from '@/lib/queryKeys';
 import { Influencer, Brand } from '@/lib/types';
 import { useWorkspaceBrands } from '@/hooks/queries/useAuth';
 import { useInfluencers } from '@/hooks/queries/useInfluencers';
-import { useCreateCampaign } from '@/hooks/mutations/useCampaignMutations';
+import { useCreateCampaign, useCreateBrand } from '@/hooks/mutations/useCampaignMutations';
 
 const INPUT = 'h-10 w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] outline-none transition-colors placeholder:text-[var(--muted)] focus:border-[var(--accent)]';
 const LABEL = 'mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[var(--muted)]';
@@ -61,8 +60,9 @@ export default function CreateCampaignWizard() {
 
   // Submission & Feedback
   const createCampaignMutation = useCreateCampaign();
+  const createBrandMutation = useCreateBrand();
   const [isSubmittingBrand, setIsSubmittingBrand] = useState(false);
-  const isLoading = createCampaignMutation.isPending || isSubmittingBrand;
+  const isLoading = createCampaignMutation.isPending || createBrandMutation.isPending || isSubmittingBrand;
   const [errorMsg, setErrorMsg] = useState('');
 
   const currencies = [
@@ -229,14 +229,11 @@ export default function CreateCampaignWizard() {
         brandId = existingBrand.id;
       } else {
         setIsSubmittingBrand(true);
-        const newBrand = await api.post<Brand>('/auth/brands/', {
+        const newBrand = await createBrandMutation.mutateAsync({
           workspace: activeWorkspace.id,
           name: cleanBrandName,
         });
         brandId = newBrand.id;
-        queryClient.invalidateQueries({
-          queryKey: queryKeys.workspaces.brands(activeWorkspace.id),
-        });
       }
 
       // Submit campaign with PROPOSAL status via mutation

@@ -10,6 +10,13 @@ export interface CompileReportPayload {
 }
 
 /**
+ * API call for compiling a report.
+ */
+export async function compileReportApi(payload: CompileReportPayload): Promise<{ id: number }> {
+  return api.post<{ id: number }>('/reports/', payload);
+}
+
+/**
  * Mutation for compiling a new report PDF.
  * Endpoint: POST /api/v1/reports/
  */

@@ -10,11 +10,13 @@ import {
 import { ReportProgressModal } from '@/components/reports/ReportProgressModal';
 import { Modal } from '@/components/ui/Modal';
 import { Panel, PanelHeader, Pill, buttonClass, cx } from '@/components/ui/kit';
-import { api, BASE_URL } from '@/lib/api';
+import { BASE_URL } from '@/lib/api';
 import { useToastStore } from '@/stores/toastStore';
 import { useAuthStore } from '@/stores/authStore';
 import { useCampaignReport } from '@/hooks/queries/useCampaigns';
 import { useUpdateReportPreview } from '@/hooks/mutations/useCampaignMutations';
+import { useCompileReport } from '@/hooks/mutations/useReportMutations';
+import { fetchReportStatus } from '@/hooks/queries/useReports';
 
 interface Recommendation {
   title: string;
@@ -45,6 +47,7 @@ export default function ReportPreviewPage() {
   const reportId = Array.isArray(id) ? id[0] : id;
   const { data, isLoading } = useCampaignReport(reportId);
   const updateReportMutation = useUpdateReportPreview(reportId);
+  const compileReportMutation = useCompileReport();
   const isSaving = updateReportMutation.isPending;
 
   const [isCompiling, setIsCompiling] = useState(false);
@@ -246,7 +249,7 @@ export default function ReportPreviewPage() {
     activeIntervalsRef.current.push(timerInterval);
 
     try {
-      const reportResp = await api.post<any>('/reports/', {
+      const reportResp = await compileReportMutation.mutateAsync({
         campaign_id: Number(id),
         report_type: 'CAMPAIGN_PERFORMANCE',
       });
@@ -261,7 +264,7 @@ export default function ReportPreviewPage() {
           const interval = setInterval(async () => {
             attempts++;
             try {
-              const statusData = await api.get<any>(`/reports/${reportId}/status/`);
+              const statusData = await fetchReportStatus(reportId);
               consecutiveErrors = 0;
               if (statusData.status === 'COMPLETED' || statusData.status === 'READY') {
                 clearInterval(interval);

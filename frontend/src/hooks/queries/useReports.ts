@@ -32,6 +32,14 @@ export interface ReportStatusResponse {
 }
 
 /**
+ * Fetch report compile status directly.
+ * Endpoint: GET /api/v1/reports/${id}/status/
+ */
+export async function fetchReportStatus(reportId: string | number): Promise<ReportStatusResponse> {
+  return api.get<ReportStatusResponse>(`/reports/${reportId}/status/`);
+}
+
+/**
  * Hook to check compile status for a report.
  * Endpoint: GET /api/v1/reports/${id}/status/
  */

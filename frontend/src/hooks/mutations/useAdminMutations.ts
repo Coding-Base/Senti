@@ -49,6 +49,32 @@ export function useAdminRegister() {
   });
 }
 
+export function useAdminAcceptInvite(options?: UseMutationOptions<any, Error, { token: string; password: string; full_name?: string }>) {
+  const login = useAdminAuthStore((s) => s.login);
+
+  return useMutation({
+    mutationFn: async (payload: { token: string; password: string; full_name?: string }) => {
+      const res = await adminApi.post<{
+        message: string;
+        access: string;
+        refresh: string;
+        user: any;
+      }>('/auth/accept-invite/', payload);
+      if (res?.access) {
+        localStorage.setItem('admin_access_token', res.access);
+        localStorage.setItem('access_token', res.access);
+        try {
+          await login(res.access);
+        } catch (e) {
+          console.error(e);
+        }
+      }
+      return res;
+    },
+    ...options,
+  });
+}
+
 // ==========================================
 // Notification Mutations
 // ==========================================
