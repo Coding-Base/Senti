@@ -154,16 +154,39 @@ export interface SystemAnalyticsData {
  * Hook to retrieve system operational analytics and scraper worker metrics.
  * Endpoint: GET /api/v1/influencers/system/analytics/
  */
-export function useSystemAnalytics() {
+export function useSystemAnalytics(workspaceId?: number | null) {
   const token = useAuthStore((s) => s.token);
   const isHydrated = useAuthStore((s) => s.isHydrated);
 
   return useQuery<SystemAnalyticsData>({
-    queryKey: queryKeys.influencers.systemAnalytics,
+    queryKey: [...queryKeys.influencers.systemAnalytics, workspaceId],
     queryFn: async ({ signal }) => {
-      return api.get<SystemAnalyticsData>('/influencers/system/analytics/', { signal });
+      return api.get<SystemAnalyticsData>('/influencers/system/analytics/', {
+        params: workspaceId ? { workspace_id: workspaceId } : undefined,
+        signal,
+      });
     },
-    enabled: isHydrated && Boolean(token),
+    enabled: isHydrated && Boolean(token) && Boolean(workspaceId),
     staleTime: 1000 * 30, // 30 seconds
+  });
+}
+
+/**
+ * Hook to retrieve workspace authenticity score settings.
+ * Endpoint: GET /api/v1/influencers/workspace-settings/
+ */
+export function useWorkspaceAuthSetting(workspaceId?: number | null) {
+  const token = useAuthStore((s) => s.token);
+  const isHydrated = useAuthStore((s) => s.isHydrated);
+
+  return useQuery<{ show_authenticity_scores: boolean }>({
+    queryKey: ['influencers', 'workspace-settings', workspaceId],
+    queryFn: async ({ signal }) => {
+      return api.get<{ show_authenticity_scores: boolean }>('/influencers/workspace-settings/', {
+        params: workspaceId ? { workspace_id: workspaceId } : undefined,
+        signal,
+      });
+    },
+    enabled: isHydrated && Boolean(token) && Boolean(workspaceId),
   });
 }

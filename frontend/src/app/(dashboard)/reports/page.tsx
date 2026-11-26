@@ -40,9 +40,8 @@ export default function ReportsPage() {
   // Track intervals for unmount cleanup
   const activeIntervalsRef = useRef<NodeJS.Timeout[]>([]);
   useEffect(() => {
-    const intervals = activeIntervalsRef.current;
     return () => {
-      intervals.forEach(clearInterval);
+      activeIntervalsRef.current.forEach(clearInterval);
     };
   }, []);
 

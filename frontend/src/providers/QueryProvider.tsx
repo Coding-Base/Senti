@@ -1,6 +1,6 @@
 'use client';
 
-import React, { cache } from 'react';
+import React from 'react';
 import {
   QueryClient,
   QueryClientProvider,
@@ -70,11 +70,9 @@ function makeQueryClient(): QueryClient {
 
 let browserQueryClient: QueryClient | undefined = undefined;
 
-const getServerQueryClient = cache(() => makeQueryClient());
-
 export function getQueryClient(): QueryClient {
   if (isServer) {
-    return getServerQueryClient();
+    return makeQueryClient();
   }
   if (!browserQueryClient) {
     browserQueryClient = makeQueryClient();

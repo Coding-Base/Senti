@@ -992,6 +992,23 @@ class AdminReportViewSet(mixins.DestroyModelMixin, viewsets.ReadOnlyModelViewSet
         )
         return Response({'message': f"Report #{report.id} compilation re-queued."})
 
+    @action(detail=True, methods=['get'])
+    def download(self, request, pk=None):
+        import os
+        from django.conf import settings
+        from django.http import FileResponse, Http404
+
+        report = self.get_object()
+        if not report.file_path or report.status != GeneratedReport.ReportStatus.COMPLETED:
+            return Response({'error': 'Report file not ready or not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        filepath = os.path.join(settings.MEDIA_ROOT, report.file_path)
+        if not os.path.exists(filepath):
+            raise Http404("Report file does not exist")
+
+        content_type = 'text/html' if filepath.endswith('.html') else 'application/pdf'
+        return FileResponse(open(filepath, 'rb'), content_type=content_type, as_attachment=True, filename=os.path.basename(filepath))
+
 
 # ---------------------------------------------------------------------------
 # DEVELOPER TOOLS & INFRASTRUCTURE MONITORING

@@ -27,7 +27,6 @@ export default function SettingsPage() {
   
   // Tab Management
   const [activeTab, setActiveTab] = useState<'general' | 'tracking' | 'document' | 'credits'>('general');
-  const [isSaving, setIsSaving] = useState(false);
 
   // Tab 1: General Settings State
   const [useLlm, setUseLlm] = useState(true);

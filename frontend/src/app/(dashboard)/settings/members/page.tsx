@@ -32,8 +32,8 @@ export default function WorkspaceMembersPage() {
   const { addToast } = useToastStore();
 
   // Queries & Mutations
-  const { data: membersData, isPending: isMembersLoading } = useWorkspaceMembers(activeWorkspace?.id);
-  const { data: invitesData, isPending: isInvitesLoading } = useWorkspaceInvitations(activeWorkspace?.id);
+  const { data: membersData, isPending: isMembersLoading, refetch: refetchMembers } = useWorkspaceMembers(activeWorkspace?.id);
+  const { data: invitesData, isPending: isInvitesLoading, refetch: refetchInvites } = useWorkspaceInvitations(activeWorkspace?.id);
   const members = useMemo(() => membersData || [], [membersData]);
   const invitations = useMemo(() => invitesData || [], [invitesData]);
   const isLoading = (isMembersLoading || isInvitesLoading) && members.length === 0 && invitations.length === 0;
@@ -137,7 +137,7 @@ export default function WorkspaceMembersPage() {
       <Panel className="p-0">
         <div className="flex items-center justify-between p-5 pb-3">
           <h2 className="text-base font-medium">Members <span className="text-[var(--muted)]">({members.length})</span></h2>
-          <button type="button" onClick={fetchMembersAndInvites} className={buttonClass({ variant: 'ghost', size: 'sm' })}>
+          <button type="button" onClick={() => { refetchMembers(); refetchInvites(); }} className={buttonClass({ variant: 'ghost', size: 'sm' })}>
             <RefreshCw size={13} className={cx(isLoading && 'animate-spin')} /> Refresh
           </button>
         </div>

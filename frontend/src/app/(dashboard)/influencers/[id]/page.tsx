@@ -21,6 +21,7 @@ import {
   useInfluencer,
   useInfluencerBenchmarks,
   useInfluencerHistory,
+  useWorkspaceAuthSetting,
 } from "@/hooks/queries/useInfluencers";
 import {
   useRefreshInfluencer,
@@ -133,6 +134,14 @@ export default function InfluencerDetail() {
   // Authenticity Audit state
   const [showAuthenticity, setShowAuthenticity] = useState(false);
   const [workspaceShowAuth, setWorkspaceShowAuth] = useState(false);
+  const { data: authSettingData } = useWorkspaceAuthSetting(influencer?.workspace);
+
+  useEffect(() => {
+    if (authSettingData) {
+      setWorkspaceShowAuth(authSettingData.show_authenticity_scores);
+      setShowAuthenticity(authSettingData.show_authenticity_scores);
+    }
+  }, [authSettingData]);
 
   // Sync local inputs when influencer data loads
   useEffect(() => {
@@ -305,7 +314,6 @@ export default function InfluencerDetail() {
       addToast("Social handles updated & cleaned! Refreshing influencer data...", 'success');
     } catch (err: any) {
       addToast(err.message || "Failed to update social profiles", 'error');
-    }
     }
   };
 

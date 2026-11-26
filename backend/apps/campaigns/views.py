@@ -300,7 +300,7 @@ class CampaignViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'])
     def remove_influencer(self, request, pk=None):
         campaign = self.get_object()
-        influencer_id = request.data.get('influencer_id')
+        influencer_id = request.data.get('influencer_id') or request.data.get('campaign_influencer_id')
 
         if not influencer_id:
             return Response({'error': 'influencer_id is required'}, status=status.HTTP_400_BAD_REQUEST)

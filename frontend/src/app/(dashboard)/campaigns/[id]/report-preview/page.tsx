@@ -57,9 +57,8 @@ export default function ReportPreviewPage() {
   // Interval cleanup reference to prevent leaks on unmount
   const activeIntervalsRef = useRef<NodeJS.Timeout[]>([]);
   useEffect(() => {
-    const intervals = activeIntervalsRef.current;
     return () => {
-      intervals.forEach(clearInterval);
+      activeIntervalsRef.current.forEach(clearInterval);
     };
   }, []);
 

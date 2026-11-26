@@ -55,9 +55,8 @@ export function useCampaignDetail() {
   const activeIntervalsRef = useRef<NodeJS.Timeout[]>([]);
 
   useEffect(() => {
-    const intervals = activeIntervalsRef.current;
     return () => {
-      intervals.forEach(clearInterval);
+      activeIntervalsRef.current.forEach(clearInterval);
     };
   }, []);
 
@@ -168,6 +167,36 @@ export function useCampaignDetail() {
   >([]);
   const [selectedLlmInfluencerId, setSelectedLlmInfluencerId] = useState<number | null>(null);
 
+  // Dirty-tracking setters for proposal insights
+  const setLlmSummaryWithDirty = (val: string | ((prev: string) => string)) => {
+    setIsProposalInsightsDirty(true);
+    setLlmSummary(val);
+  };
+  const setLlmPublicOpinionWithDirty = (val: string | ((prev: string) => string)) => {
+    setIsProposalInsightsDirty(true);
+    setLlmPublicOpinion(val);
+  };
+  const setLlmPredictionWithDirty = (val: string | ((prev: string) => string)) => {
+    setIsProposalInsightsDirty(true);
+    setLlmPrediction(val);
+  };
+  const setLlmPositiveKeywordsWithDirty = (val: string | ((prev: string) => string)) => {
+    setIsProposalInsightsDirty(true);
+    setLlmPositiveKeywords(val);
+  };
+  const setLlmNegativeKeywordsWithDirty = (val: string | ((prev: string) => string)) => {
+    setIsProposalInsightsDirty(true);
+    setLlmNegativeKeywords(val);
+  };
+  const setLlmTopPositiveWithDirty = (val: { author: string; text: string }[] | ((prev: { author: string; text: string }[]) => { author: string; text: string }[])) => {
+    setIsProposalInsightsDirty(true);
+    setLlmTopPositive(val);
+  };
+  const setLlmTopNegativeWithDirty = (val: { author: string; text: string }[] | ((prev: { author: string; text: string }[]) => { author: string; text: string }[])) => {
+    setIsProposalInsightsDirty(true);
+    setLlmTopNegative(val);
+  };
+
   // LLM Execution Insights States
   const [execLlmSummary, setExecLlmSummary] = useState('');
   const [execLlmPublicOpinion, setExecLlmPublicOpinion] = useState('');
@@ -175,6 +204,28 @@ export function useCampaignDetail() {
   const [execLlmPositiveKeywords, setExecLlmPositiveKeywords] = useState('');
   const [execLlmNegativeKeywords, setExecLlmNegativeKeywords] = useState('');
   const [selectedExecLlmInfluencerId, setSelectedExecLlmInfluencerId] = useState<number | null>(null);
+
+  // Dirty-tracking setters for execution insights
+  const setExecLlmSummaryWithDirty = (val: string | ((prev: string) => string)) => {
+    setIsExecInsightsDirty(true);
+    setExecLlmSummary(val);
+  };
+  const setExecLlmPublicOpinionWithDirty = (val: string | ((prev: string) => string)) => {
+    setIsExecInsightsDirty(true);
+    setExecLlmPublicOpinion(val);
+  };
+  const setExecLlmNextStepsWithDirty = (val: string | ((prev: string) => string)) => {
+    setIsExecInsightsDirty(true);
+    setExecLlmNextSteps(val);
+  };
+  const setExecLlmPositiveKeywordsWithDirty = (val: string | ((prev: string) => string)) => {
+    setIsExecInsightsDirty(true);
+    setExecLlmPositiveKeywords(val);
+  };
+  const setExecLlmNegativeKeywordsWithDirty = (val: string | ((prev: string) => string)) => {
+    setIsExecInsightsDirty(true);
+    setExecLlmNegativeKeywords(val);
+  };
 
   // Report Download Progress Modal State
   const [downloadModalOpen, setDownloadModalOpen] = useState(false);
@@ -890,39 +941,43 @@ export function useCampaignDetail() {
     setComparisonData,
     isLoadingCompare,
     llmSummary,
-    setLlmSummary,
+    setLlmSummary: setLlmSummaryWithDirty,
     llmPublicOpinion,
-    setLlmPublicOpinion,
+    setLlmPublicOpinion: setLlmPublicOpinionWithDirty,
     llmPrediction,
-    setLlmPrediction,
+    setLlmPrediction: setLlmPredictionWithDirty,
     llmTopPositive,
-    setLlmTopPositive,
+    setLlmTopPositive: setLlmTopPositiveWithDirty,
     llmTopNegative,
-    setLlmTopNegative,
+    setLlmTopNegative: setLlmTopNegativeWithDirty,
     llmPositiveKeywords,
-    setLlmPositiveKeywords,
+    setLlmPositiveKeywords: setLlmPositiveKeywordsWithDirty,
     llmNegativeKeywords,
-    setLlmNegativeKeywords,
+    setLlmNegativeKeywords: setLlmNegativeKeywordsWithDirty,
     llmCreatorsAnalysis,
     setLlmCreatorsAnalysis,
     selectedLlmInfluencerId,
     setSelectedLlmInfluencerId,
     isGeneratingInsights,
     isSavingInsights,
+    isProposalInsightsDirty,
+    setIsProposalInsightsDirty,
     execLlmSummary,
-    setExecLlmSummary,
+    setExecLlmSummary: setExecLlmSummaryWithDirty,
     execLlmPublicOpinion,
-    setExecLlmPublicOpinion,
+    setExecLlmPublicOpinion: setExecLlmPublicOpinionWithDirty,
     execLlmNextSteps,
-    setExecLlmNextSteps,
+    setExecLlmNextSteps: setExecLlmNextStepsWithDirty,
     execLlmPositiveKeywords,
-    setExecLlmPositiveKeywords,
+    setExecLlmPositiveKeywords: setExecLlmPositiveKeywordsWithDirty,
     execLlmNegativeKeywords,
-    setExecLlmNegativeKeywords,
+    setExecLlmNegativeKeywords: setExecLlmNegativeKeywordsWithDirty,
     selectedExecLlmInfluencerId,
     setSelectedExecLlmInfluencerId,
     isGeneratingExecInsights,
     isSavingExecInsights,
+    isExecInsightsDirty,
+    setIsExecInsightsDirty,
     downloadModalOpen,
     setDownloadModalOpen,
     downloadProgress,

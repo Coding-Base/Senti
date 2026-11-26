@@ -58,8 +58,6 @@ function AdminAcceptInviteContent() {
       }, 1000);
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to activate admin account. Token may be invalid or expired.');
-    } finally {
-      setIsLoading(false);
     }
   };
 

@@ -8,7 +8,7 @@ import { ProposalTab } from './_components/ProposalTab';
 import { ExecutionTab } from './_components/ExecutionTab';
 import { AnalyticsTab } from './_components/AnalyticsTab';
 import { CampaignModals } from './_components/CampaignModals';
-import { UnderlineTabs } from './_components/shared';
+import { UnderlineTabs, type CampaignCtx } from './_components/shared';
 
 export default function CampaignDetailPage() {
   const ctx = useCampaignDetail();
@@ -48,9 +48,11 @@ export default function CampaignDetailPage() {
     );
   }
 
+  const c: CampaignCtx = { ...ctx, campaign };
+
   return (
     <div className="mx-auto max-w-[1240px] space-y-6 pb-20">
-      <CampaignHeader c={ctx} />
+      <CampaignHeader c={c} />
 
       <UnderlineTabs
         value={activeTab}
@@ -63,11 +65,11 @@ export default function CampaignDetailPage() {
         ]}
       />
 
-      {activeTab === 'proposal' && <ProposalTab c={ctx} />}
-      {activeTab === 'execution' && <ExecutionTab c={ctx} />}
-      {activeTab === 'analytics' && <AnalyticsTab c={ctx} />}
+      {activeTab === 'proposal' && <ProposalTab c={c} />}
+      {activeTab === 'execution' && <ExecutionTab c={c} />}
+      {activeTab === 'analytics' && <AnalyticsTab c={c} />}
 
-      <CampaignModals c={ctx} />
+      <CampaignModals c={c} />
     </div>
   );
 }

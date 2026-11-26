@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { AlertTriangle, CheckCircle, Clock, Cpu, RefreshCw, XCircle } from 'lucide-react';
 import { useSystemAnalytics } from '@/hooks/queries/useInfluencers';
+import { useAuthStore } from '@/stores/authStore';
 import { Panel, PanelHeader, Pill, Select, buttonClass, cx, type Tone } from '@/components/ui/kit';
 
 interface JobLog {
@@ -58,7 +59,8 @@ const time = (iso: string | null, fallback: string) =>
   iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : fallback;
 
 export default function AnalyticsPage() {
-  const { data, isPending: isLoading, isError, error, refetch } = useSystemAnalytics();
+  const { activeWorkspace } = useAuthStore();
+  const { data, isPending: isLoading, isError, error, refetch } = useSystemAnalytics(activeWorkspace?.id);
   const [filterProvider, setFilterProvider] = useState('ALL');
   const [filterStatus, setFilterStatus] = useState('ALL');
 
@@ -104,7 +106,7 @@ export default function AnalyticsPage() {
           <h1 className="text-[28px] font-medium leading-[34px] tracking-[-0.02em]">System analytics</h1>
           <p className="mt-1 text-sm text-[var(--muted)]">Data sync tasks, upcoming schedules and credit spend.</p>
         </div>
-        <button type="button" onClick={fetchAnalytics} disabled={isLoading} title="Refresh data" aria-label="Refresh data" className={cx(buttonClass(), 'w-10 px-0')}>
+        <button type="button" onClick={() => refetch()} disabled={isLoading} title="Refresh data" aria-label="Refresh data" className={cx(buttonClass(), 'w-10 px-0')}>
           <RefreshCw size={16} className={cx(isLoading && 'animate-spin text-[var(--accent)]')} />
         </button>
       </header>
