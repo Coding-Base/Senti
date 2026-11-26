@@ -2,9 +2,11 @@
 
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { api, BASE_URL } from '@/lib/api';
+import { BASE_URL } from '@/lib/api';
 import { useToastStore } from '@/stores/toastStore';
 import { useAuthStore } from '@/stores/authStore';
+import { compileReportApi } from '@/hooks/mutations/useReportMutations';
+import { fetchReportStatus } from '@/hooks/queries/useReports';
 import {
   Campaign,
   Influencer,
@@ -716,7 +718,7 @@ export function useCampaignDetail() {
     activeIntervalsRef.current.push(timerInterval);
 
     try {
-      const report = await api.post<{ id: number }>('/reports/', {
+      const report = await compileReportApi({
         campaign_id: Number(campaignId),
         report_type: reportType,
       });
@@ -728,7 +730,7 @@ export function useCampaignDetail() {
         const pollInterval = setInterval(async () => {
           attempts++;
           try {
-            const statusRes = await api.get<{ status: string }>(`/reports/${report.id}/status/`);
+            const statusRes = await fetchReportStatus(report.id);
             consecutiveErrors = 0;
             if (statusRes.status === 'READY' || statusRes.status === 'COMPLETED') {
               clearInterval(pollInterval);

@@ -3,7 +3,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/lib/queryKeys';
 import { api } from '@/lib/api';
-import { Campaign, CampaignInfluencer } from '@/lib/types';
+import { Campaign, CampaignInfluencer, Brand } from '@/lib/types';
 
 export interface CampaignActionResponse {
   status: string;
@@ -383,6 +383,25 @@ export function useDeleteCampaign() {
     onSuccess: (_data, campaignId) => {
       queryClient.removeQueries({ queryKey: queryKeys.campaigns.detail(String(campaignId)) });
       queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.lists() });
+    },
+  });
+}
+
+/**
+ * Mutation for creating a new brand.
+ * Endpoint: POST /api/v1/auth/brands/
+ */
+export function useCreateBrand() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (payload: { workspace: number; name: string }) => {
+      return api.post<Brand>('/auth/brands/', payload);
+    },
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.workspaces.brands(variables.workspace),
+      });
     },
   });
 }

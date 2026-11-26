@@ -4,10 +4,10 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { Download, FileText, FileSpreadsheet, Loader2 } from 'lucide-react';
 import { EmptyState, Panel, PanelHeader, Select, buttonClass, cx } from '@/components/ui/kit';
 import { useAuthStore } from '@/stores/authStore';
-import { api, BASE_URL } from '@/lib/api';
+import { BASE_URL } from '@/lib/api';
 import { Campaign, GeneratedReport } from '@/lib/types';
 import { useToastStore } from '@/stores/toastStore';
-import { useReports } from '@/hooks/queries/useReports';
+import { useReports, fetchReportStatus } from '@/hooks/queries/useReports';
 import { useCampaigns } from '@/hooks/queries/useCampaigns';
 import { useCompileReport } from '@/hooks/mutations/useReportMutations';
 
@@ -64,7 +64,7 @@ export default function ReportsPage() {
         const pollInterval = setInterval(async () => {
           attempts++;
           try {
-            const statusRes = await api.get<{ status: string }>(`/reports/${res.id}/status/`);
+            const statusRes = await fetchReportStatus(res.id);
             if (statusRes.status === 'COMPLETED' || statusRes.status === 'READY') {
               clearInterval(pollInterval);
               activeIntervalsRef.current = activeIntervalsRef.current.filter((i) => i !== pollInterval);

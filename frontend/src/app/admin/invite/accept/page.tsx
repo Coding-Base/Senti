@@ -3,23 +3,23 @@
 import React, { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { api } from '@/lib/api';
 import { Button } from '@/components/ui/Button';
 import { ShieldAlert, CheckCircle2, AlertCircle } from 'lucide-react';
-import { useAdminAuthStore } from '@/stores/adminAuthStore';
+import { useAdminAcceptInvite } from '@/hooks/mutations/useAdminMutations';
 
 function AdminAcceptInviteContent() {
   const router = useRouter();
-  const { login } = useAdminAuthStore();
+  const acceptInviteMutation = useAdminAcceptInvite();
   const searchParams = useSearchParams();
   const token = searchParams.get('token') || '';
 
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [fullName, setFullName] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+
+  const isLoading = acceptInviteMutation.isPending;
 
   useEffect(() => {
     if (!token) {
@@ -41,33 +41,17 @@ function AdminAcceptInviteContent() {
       return;
     }
 
-    setIsLoading(true);
     setErrorMsg('');
     setSuccessMsg('');
 
     try {
-      const resp = await api.post<{
-        message: string;
-        access: string;
-        refresh: string;
-        user: any;
-      }>('/admin/auth/accept-invite/', {
+      const resp = await acceptInviteMutation.mutateAsync({
         token,
         password,
         full_name: fullName,
       });
 
       setSuccessMsg(resp.message || 'Admin account activated! Redirecting to admin console...');
-
-      if (resp.access) {
-        localStorage.setItem('admin_access_token', resp.access);
-        localStorage.setItem('access_token', resp.access);
-        try {
-          await login(resp.access);
-        } catch (e) {
-          console.error(e);
-        }
-      }
 
       setTimeout(() => {
         router.push('/admin');
