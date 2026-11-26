@@ -90,7 +90,7 @@ export default function DashboardHome() {
     loadData();
   }, [activeWorkspace]);
 
-  /* Aggregate portfolio metrics (same calculation as before) */
+  /* Aggregate portfolio metrics */
   const metrics = useMemo(() => {
     const proposalCount = campaigns.filter((c) => c.status === 'PROPOSAL' || c.status === 'DRAFT').length;
     const activeCount = campaigns.filter((c) => c.status === 'ACTIVE' || c.status === 'APPROVED').length;
@@ -104,30 +104,36 @@ export default function DashboardHome() {
       if (re > 0) { totalRE += Number(re); validRECount += 1; }
     });
 
-    const totalEstReach = campaigns.reduce((s, c) => s + (c.estimated_reach || 0), 0) || 49_400_000;
-    const totalEstViews = campaigns.reduce((s, c) => s + (c.estimated_views || 0), 0) || 15_000_000;
-    const totalEstEng = campaigns.reduce((s, c) => s + (c.estimated_engagement || 0), 0) || 1_600_000;
+    const totalEstReach = campaigns.reduce((s, c) => s + (c.estimated_reach || 0), 0);
+    const totalEstViews = campaigns.reduce((s, c) => s + (c.estimated_views || 0), 0);
+    const totalEstEng = campaigns.reduce((s, c) => s + (c.estimated_engagement || 0), 0);
+    const totalBudget = campaigns.reduce((s, c) => s + (Number(c.budget) || 0), 0);
+
+    const hasCampaigns = campaigns.length > 0;
+    const hasInfluencers = influencers.length > 0;
 
     return {
+      hasCampaigns,
+      hasInfluencers,
       proposalCount,
-      activeCount: activeCount > 0 ? activeCount : 1,
-      totalCreators: influencers.length > 0 ? influencers.length : 9,
+      activeCount,
+      totalCreators: influencers.length,
       totalRosterReach,
-      avgSentiScore: validSentiCount > 0 ? Math.round(totalSentiScore / validSentiCount) : 61,
-      avgRE: validRECount > 0 ? (totalRE / validRECount).toFixed(1) : '12.2',
-      totalBudget: campaigns.reduce((s, c) => s + (Number(c.budget) || 0), 0) || 10000,
+      avgSentiScore: validSentiCount > 0 ? Math.round(totalSentiScore / validSentiCount) : 0,
+      avgRE: validRECount > 0 ? (totalRE / validRECount).toFixed(1) : '0.0',
+      totalBudget,
       totalEstReach,
       totalEstViews,
       totalEstEng,
-      portfolioCR: totalEstViews > 0 ? ((totalEstEng / totalEstViews) * 100).toFixed(1) : '10.8',
-      portfolioAAR: totalEstReach > 0 ? ((totalEstViews / totalEstReach) * 100).toFixed(1) : '38.7',
+      portfolioCR: totalEstViews > 0 ? ((totalEstEng / totalEstViews) * 100).toFixed(1) : '0.0',
+      portfolioAAR: totalEstReach > 0 ? ((totalEstViews / totalEstReach) * 100).toFixed(1) : '0.0',
     };
   }, [campaigns, influencers]);
 
   const topCreators = useMemo(
     () =>
       [...influencers]
-        .map((inf) => ({ inf, score: inf.senti_score ?? inf.centi_score ?? 68 }))
+        .map((inf) => ({ inf, score: inf.senti_score ?? inf.centi_score ?? 0 }))
         .sort((a, b) => b.score - a.score)
         .slice(0, 5),
     [influencers]
@@ -141,15 +147,54 @@ export default function DashboardHome() {
   const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
   const primaryKpis: Kpi[] = [
-    { icon: Users, label: 'Roster creators', value: String(metrics.totalCreators), delta: '12%', sub: `${compact(metrics.totalRosterReach || metrics.totalEstReach)} combined reach` },
-    { icon: FolderKanban, label: 'Active campaigns', value: String(metrics.activeCount), delta: '100%', sub: `${metrics.activeCount} live, ${metrics.proposalCount} proposals` },
-    { icon: TrendingUp, label: 'Resonance efficiency', value: `${metrics.avgRE}%`, sub: `CR ${metrics.portfolioCR}% and AAR ${metrics.portfolioAAR}%` },
-    { icon: Eye, label: 'Projected views', value: compact(metrics.totalEstViews), sub: 'Video impressions across campaigns' },
+    {
+      icon: Users,
+      label: 'Roster creators',
+      value: String(metrics.totalCreators),
+      delta: metrics.totalCreators > 0 ? '12%' : undefined,
+      sub: metrics.totalCreators > 0 ? `${compact(metrics.totalRosterReach)} combined reach` : 'No creators in roster',
+    },
+    {
+      icon: FolderKanban,
+      label: 'Active campaigns',
+      value: String(metrics.activeCount),
+      delta: metrics.activeCount > 0 ? '100%' : undefined,
+      sub: `${metrics.activeCount} live, ${metrics.proposalCount} proposals`,
+    },
+    {
+      icon: TrendingUp,
+      label: 'Resonance efficiency',
+      value: metrics.hasCampaigns || Number(metrics.avgRE) > 0 ? `${metrics.avgRE}%` : '—',
+      sub: metrics.hasCampaigns ? `CR ${metrics.portfolioCR}% and AAR ${metrics.portfolioAAR}%` : 'Awaiting live campaigns',
+    },
+    {
+      icon: Eye,
+      label: 'Projected views',
+      value: metrics.hasCampaigns ? compact(metrics.totalEstViews) : '0',
+      sub: metrics.hasCampaigns ? 'Video impressions across campaigns' : 'No campaign projections',
+    },
   ];
+
   const extendedKpis: Kpi[] = [
-    { icon: MessageSquare, label: 'Total engagement', value: compact(metrics.totalEstEng), sub: 'Likes, comments, shares, saves' },
-    { icon: Wallet, label: 'Campaign budget', value: `${currencySymbol}${metrics.totalBudget.toLocaleString()}`, sub: 'Proposed and committed spend' },
-    { icon: Zap, label: 'Portfolio health', value: 'Balanced', delta: '12.5%', sub: 'Algorithmic integrity index' },
+    {
+      icon: MessageSquare,
+      label: 'Total engagement',
+      value: metrics.hasCampaigns ? compact(metrics.totalEstEng) : '0',
+      sub: metrics.hasCampaigns ? 'Likes, comments, shares, saves' : 'No engagement data yet',
+    },
+    {
+      icon: Wallet,
+      label: 'Campaign budget',
+      value: `${currencySymbol}${metrics.totalBudget.toLocaleString()}`,
+      sub: metrics.hasCampaigns ? 'Proposed and committed spend' : 'No budget allocated',
+    },
+    {
+      icon: Zap,
+      label: 'Portfolio health',
+      value: metrics.hasCampaigns ? 'Balanced' : '—',
+      delta: metrics.hasCampaigns ? '12.5%' : undefined,
+      sub: metrics.hasCampaigns ? 'Algorithmic integrity index' : 'Awaiting campaigns',
+    },
   ];
 
   return (
@@ -172,23 +217,36 @@ export default function DashboardHome() {
       <section className="grid gap-8 border-b border-[var(--line)] pb-8 md:grid-cols-[auto_1fr] md:items-center md:gap-14">
         <div>
           <div className="flex items-baseline gap-1.5">
-            <span className="text-[64px] font-medium leading-none tracking-[-0.04em] tabular-nums md:text-[80px]">{metrics.avgSentiScore}</span>
-            <span className="text-xl text-[var(--muted)]">/100</span>
+            <span className="text-[64px] font-medium leading-none tracking-[-0.04em] tabular-nums md:text-[80px]">
+              {metrics.avgSentiScore > 0 ? metrics.avgSentiScore : '—'}
+            </span>
+            {metrics.avgSentiScore > 0 && <span className="text-xl text-[var(--muted)]">/100</span>}
           </div>
           <p className="mt-2 text-sm text-[var(--muted)]">Average Senti score</p>
         </div>
         <div>
           <div className="mb-3 flex items-center justify-between text-sm font-medium">
-            <span>{tier.label} baseline</span>
-            <Pill tone="neu">Audited</Pill>
+            <span>{metrics.avgSentiScore > 0 ? `${tier.label} baseline` : 'No audited baseline'}</span>
+            <Pill tone={metrics.avgSentiScore > 0 ? 'neu' : 'neu'}>
+              {metrics.avgSentiScore > 0 ? 'Audited' : 'Awaiting data'}
+            </Pill>
           </div>
           <div
             role="img"
             aria-label={`Average Senti score ${metrics.avgSentiScore} out of 100`}
-            className="relative h-9 rounded-xl"
+            className="relative h-9 rounded-xl overflow-hidden"
             style={{ background: 'linear-gradient(90deg,#F26B5B,#F7C45A 50%,#8FD16A)' }}
           >
-            <span className="absolute -bottom-1.5 -top-1.5 w-[3px] rounded bg-[var(--text)]" style={{ left: `${Math.min(Math.max(metrics.avgSentiScore, 0), 100)}%` }} />
+            {metrics.avgSentiScore > 0 ? (
+              <span
+                className="absolute -bottom-1.5 -top-1.5 w-[3px] rounded bg-[var(--text)]"
+                style={{ left: `${Math.min(Math.max(metrics.avgSentiScore, 0), 100)}%` }}
+              />
+            ) : (
+              <div className="flex h-full items-center justify-center text-xs font-semibold text-slate-900/80 bg-black/10">
+                Add creators to calculate baseline Senti score
+              </div>
+            )}
           </div>
           <div className="mt-1.5 flex justify-between text-xs text-[var(--muted)]"><span>0</span><span>50</span><span>100</span></div>
         </div>
@@ -220,60 +278,86 @@ export default function DashboardHome() {
         <Panel>
           <PanelHeader
             title="Engagement and resonance"
-            subtitle="Aggregated across all live campaigns"
-            action={<Segmented value={trendTimeframe} onChange={setTrendTimeframe} options={TIMEFRAMES} label="Timeframe" />}
+            subtitle={metrics.hasCampaigns ? "Aggregated across all live campaigns" : "No live campaign activity"}
+            action={metrics.hasCampaigns ? <Segmented value={trendTimeframe} onChange={setTrendTimeframe} options={TIMEFRAMES} label="Timeframe" /> : undefined}
           />
-          <div className="h-[260px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={TREND_DATA} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="gEng" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="var(--accent)" stopOpacity={0.2} />
-                    <stop offset="95%" stopColor="var(--accent)" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 4" vertical={false} stroke="var(--line)" />
-                <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fill: 'var(--muted)', fontSize: 12 }} dy={8} />
-                <YAxis domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} axisLine={false} tickLine={false} tick={{ fill: 'var(--muted)', fontSize: 12 }} dx={-4} />
-                <Tooltip content={<TrendTooltip />} cursor={{ stroke: 'var(--line)' }} />
-                <Area type="monotone" dataKey="Resonance" stroke="var(--teal)" strokeWidth={2.5} fill="none" name="Resonance score" />
-                <Area type="monotone" dataKey="Engagement" stroke="var(--accent)" strokeWidth={2.5} fill="url(#gEng)" name="Engagement rate" />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-          <div className="mt-2 flex gap-4 text-[13px] text-[var(--muted)]">
-            <span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[var(--accent)]" />Engagement rate</span>
-            <span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[var(--teal)]" />Resonance score</span>
-          </div>
+          {metrics.hasCampaigns ? (
+            <>
+              <div className="h-[260px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={TREND_DATA} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="gEng" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="var(--accent)" stopOpacity={0.2} />
+                        <stop offset="95%" stopColor="var(--accent)" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 4" vertical={false} stroke="var(--line)" />
+                    <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fill: 'var(--muted)', fontSize: 12 }} dy={8} />
+                    <YAxis domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} axisLine={false} tickLine={false} tick={{ fill: 'var(--muted)', fontSize: 12 }} dx={-4} />
+                    <Tooltip content={<TrendTooltip />} cursor={{ stroke: 'var(--line)' }} />
+                    <Area type="monotone" dataKey="Resonance" stroke="var(--teal)" strokeWidth={2.5} fill="none" name="Resonance score" />
+                    <Area type="monotone" dataKey="Engagement" stroke="var(--accent)" strokeWidth={2.5} fill="url(#gEng)" name="Engagement rate" />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+              <div className="mt-2 flex gap-4 text-[13px] text-[var(--muted)]">
+                <span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[var(--accent)]" />Engagement rate</span>
+                <span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[var(--teal)]" />Resonance score</span>
+              </div>
+            </>
+          ) : (
+            <EmptyState
+              title="No trend data yet"
+              text="Engagement and resonance trends will populate automatically as active campaigns run."
+              action={
+                <Link href="/campaigns/new" className={buttonClass({ variant: 'primary', size: 'sm' })}>
+                  <Plus size={14} /> Create campaign proposal
+                </Link>
+              }
+            />
+          )}
         </Panel>
 
         <Panel>
-          <PanelHeader title="Net sentiment" action={<Pill tone="pos">NLP live</Pill>} />
-          <div className="relative mx-auto h-[150px] max-w-[280px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie data={SENTIMENT} dataKey="value" startAngle={180} endAngle={0} cx="50%" cy="100%" innerRadius="72%" outerRadius="100%" paddingAngle={3} stroke="none">
-                  {SENTIMENT.map((s) => <Cell key={s.name} fill={s.color} />)}
-                </Pie>
-              </PieChart>
-            </ResponsiveContainer>
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 text-center">
-              <div className="text-[32px] font-medium leading-none tracking-tight">68%</div>
-              <div className="text-xs text-[var(--muted)]">Positive</div>
-            </div>
-          </div>
-          <ul className="mt-5">
-            {SENTIMENT.map((s) => (
-              <li key={s.name} className="flex items-center gap-2.5 border-t border-[var(--line)] py-2.5 text-sm">
-                <i className="h-2 w-2 rounded-full" style={{ backgroundColor: s.color }} />
-                <span className="flex-1">{s.name}</span>
-                <b className="font-medium tabular-nums">{s.value}%</b>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-1 flex items-center gap-1.5 border-t border-[var(--line)] pt-3 text-[13px] text-[var(--muted)]">
-            <TrendingUp size={14} className="text-[var(--pos)]" /> Up 6.4% vs previous 7 days
-          </p>
+          <PanelHeader
+            title="Net sentiment"
+            action={<Pill tone={metrics.hasCampaigns ? "pos" : "neu"}>{metrics.hasCampaigns ? "NLP live" : "Offline"}</Pill>}
+          />
+          {metrics.hasCampaigns ? (
+            <>
+              <div className="relative mx-auto h-[150px] max-w-[280px]">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie data={SENTIMENT} dataKey="value" startAngle={180} endAngle={0} cx="50%" cy="100%" innerRadius="72%" outerRadius="100%" paddingAngle={3} stroke="none">
+                      {SENTIMENT.map((s) => <Cell key={s.name} fill={s.color} />)}
+                    </Pie>
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 text-center">
+                  <div className="text-[32px] font-medium leading-none tracking-tight">68%</div>
+                  <div className="text-xs text-[var(--muted)]">Positive</div>
+                </div>
+              </div>
+              <ul className="mt-5">
+                {SENTIMENT.map((s) => (
+                  <li key={s.name} className="flex items-center gap-2.5 border-t border-[var(--line)] py-2.5 text-sm">
+                    <i className="h-2 w-2 rounded-full" style={{ backgroundColor: s.color }} />
+                    <span className="flex-1">{s.name}</span>
+                    <b className="font-medium tabular-nums">{s.value}%</b>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1 flex items-center gap-1.5 border-t border-[var(--line)] pt-3 text-[13px] text-[var(--muted)]">
+                <TrendingUp size={14} className="text-[var(--pos)]" /> Up 6.4% vs previous 7 days
+              </p>
+            </>
+          ) : (
+            <EmptyState
+              title="No sentiment data"
+              text="Audience sentiment breakdown will appear here once campaign posts are monitored."
+            />
+          )}
         </Panel>
       </div>
 

@@ -1,5 +1,6 @@
 export { LandingNavbar } from './LandingNavbar';
 export { HeroSection } from './HeroSection';
+export { ProductCarouselSection } from './ProductCarouselSection';
 export { MarqueeSection } from './MarqueeSection';
 export { ManifestoSection } from './ManifestoSection';
 export { PlatformPillarsSection } from './PlatformPillarsSection';

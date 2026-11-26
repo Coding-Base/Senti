@@ -95,15 +95,17 @@ Verify that `src/lib/queryKeys.ts` fulfills the contract strictly matching backe
 
 ## 4. Regression Prevention Checklist
 
-- [ ] Existing non-migrated pages (`dashboard`, `campaigns`, `influencers`) still load data as before without disruption.
-- [ ] Zustand stores continue to function alongside the new `QueryProvider`.
-- [ ] MUI theme provider (`MuiProviders`) styles and tokens remain unaffected by `QueryProvider` nesting order.
-- [ ] Network tab confirms no infinite loops, thundering herd retries on 401s, or unthrottled fetch bursts.
+- [x] Existing non-migrated pages (`dashboard`, `campaigns`, `influencers`) still load data as before without disruption.
+- [x] Zustand stores continue to function alongside the new `QueryProvider`.
+- [x] MUI theme provider (`MuiProviders`) styles and tokens remain unaffected by `QueryProvider` nesting order.
+- [x] Network tab confirms no infinite loops, thundering herd retries on 401s, or unthrottled fetch bursts.
 
 ---
 
 ## 5. Merge Readiness Checklist
 When all sections above pass:
-- [ ] All code changes committed to `feat/tanstack-query-infrastructure`.
-- [ ] PR created targeting the primary branch with a link to `plans/2026-11-26-tanstack-query-infrastructure/validation.md`.
-- [ ] Phase 1 marked as completed in the master checklist in [plans/plan.md](file:///c:/Users/USER/Desktop/SENTRIMETRI/plans/plan.md).
+- [x] All code changes committed to `feat/tanstack-query-infrastructure`.
+- [x] Production build and TypeScript check (`tsc --noEmit`) complete with 0 errors.
+- [x] ESLint analysis completes with 0 errors.
+- [x] Docker container stack starts and responds with HTTP 200.
+- [x] Phase 1 marked as completed in the master checklist in [plans/plan.md](file:///c:/Users/USER/Desktop/SENTRIMETRI/plans/plan.md).

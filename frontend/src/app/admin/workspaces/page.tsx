@@ -260,7 +260,7 @@ export default function AdminWorkspacesPage() {
           <div className="space-y-4">
             <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
               Are you sure you want to permanently delete workspace organization{' '}
-              <span className="font-bold text-slate-900 dark:text-white">"{workspaceToDelete.name}"</span>?
+              <span className="font-bold text-slate-900 dark:text-white">&quot;{workspaceToDelete.name}&quot;</span>?
               This will remove all associated campaigns, tracked posts, and tenant configuration.
             </p>
             <div className="flex items-center justify-end gap-3 pt-3">

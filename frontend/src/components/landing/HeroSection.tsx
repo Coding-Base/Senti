@@ -1,145 +1,173 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
+
+const heroSlides = [
+  {
+    label: 'Creator overview',
+    handle: '@chidi_tech',
+    comment: 'Omo this gadget mad gan! Where person fit buy am? Drop the link sharp sharp.',
+    signal: 'Excited, with a clear question about where to buy.',
+    dialect: 'Pidgin',
+    sentiment: 'Excited',
+    intent: 'Purchase intent',
+  },
+  {
+    label: 'Audience intelligence',
+    handle: '@zara_style',
+    comment: 'Love the look. How does it feel after a full day?',
+    signal: 'Curious, comparing how it feels during a full day.',
+    dialect: 'English',
+    sentiment: 'Curious',
+    intent: 'Product consideration',
+  },
+  {
+    label: 'Campaign insight',
+    handle: '@kemi_creates',
+    comment: 'This is the kind of recommendation I trust.',
+    signal: 'Positive, with clear interest in the recommendation.',
+    dialect: 'English',
+    sentiment: 'Positive',
+    intent: 'Brand interest',
+  },
+];
 
 export const HeroSection: React.FC = () => {
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const paused = hovered || focused;
+
+  useEffect(() => {
+    if (paused || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    const timer = window.setInterval(() => {
+      setActiveIndex((index) => (index + 1) % heroSlides.length);
+    }, 4500);
+
+    return () => window.clearInterval(timer);
+  }, [paused]);
+
   return (
-    <section className="hero">
+    <section className="hero" aria-labelledby="home-heading">
       <div className="hero-inner">
         <div className="hero-left">
           <div className="tag reveal">
-            <span className="tag-dot"></span>
-            <span>The New Standard</span>
+            <span className="tag-dot" aria-hidden="true"></span>
+            <span>Influencer intelligence, made clear</span>
           </div>
 
-          <h1 className="reveal d1">
-            Where influence<br />
-            becomes <em>intelligence.</em>
+          <h1 className="reveal d1" id="home-heading">
+            See what your creator&apos;s audience <em>really thinks.</em>
           </h1>
 
           <p className="hero-sub reveal d2">
-            Senti replaces follower counts and empty likes with real
-            audience sentiment — read in every dialect, verified in every comment.
+            Senti reads the meaning behind every comment — sentiment, intent, and
+            authenticity — so you can choose creators with confidence.
           </p>
 
           <div className="hero-ctas reveal d3">
             <Link href="/register" className="btn btn-primary btn-lg">
               <span>Start Free Trial</span>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M5 12h14M13 5l7 7-7 7" />
               </svg>
             </Link>
-            <a href="#intelligence" className="btn btn-ghost btn-lg">See How It Works</a>
+            <a href="#workflow" className="btn btn-ghost btn-lg">See How It Works</a>
           </div>
 
-          <div className="hero-trust reveal d4">
-            <div className="hero-avatars">
-              <img src="https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&q=80" alt="Audience Member" />
-              <img src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&q=80" alt="Brand Marketer" />
-              <img src="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=100&q=80" alt="Agency Director" />
-              <img src="https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&q=80" alt="Media Lead" />
-            </div>
-            <div className="t">
-              Trusted by <strong>200+ brand teams</strong><br />
-              across Africa &amp; Europe
-            </div>
+          <div className="hero-trust reveal d4" aria-label="Senti insights">
+            <span>Dialect-aware</span>
+            <span>Audience-first</span>
+            <span>Built for better decisions</span>
           </div>
         </div>
 
-        <div className="hero-visual reveal from-l d2">
-          <div className="campaign-card">
-            <div className="cc-head">
-              <div className="left">
-                <div className="cc-avatar">
-                  <img src="https://images.unsplash.com/photo-1531123897727-8f129e1688ce?w=150&q=80" alt="Amara Okafor" />
+        <div
+          className="hero-visual reveal from-l d2"
+          role="region"
+          aria-roledescription="carousel"
+          aria-label="Senti product preview"
+          tabIndex={0}
+          onMouseEnter={() => setHovered(true)}
+          onMouseLeave={() => setHovered(false)}
+          onFocusCapture={() => setFocused(true)}
+          onBlurCapture={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);
+          }}
+        >
+          <div className="hero-card-stage" aria-live="off">
+            {heroSlides.map((slide, index) => {
+              const offset = (index - activeIndex + heroSlides.length) % heroSlides.length;
+              const position = offset === heroSlides.length - 1 ? -1 : offset;
+              const isActive = position === 0;
+
+              return (
+                <div
+                  key={slide.label}
+                  className={`campaign-card hero-card-slide${isActive ? ' is-active' : ''}${position === -1 ? ' is-previous' : ''}${position === 1 ? ' is-next' : ''}`}
+                  style={{
+                    transform: `translateX(calc(-50% + ${position * 76}%)) translateY(-50%) translateZ(${isActive ? 0 : -150}px) rotateY(${position * -20}deg) scale(${isActive ? 1 : 0.9})`,
+                    zIndex: isActive ? 3 : 2,
+                  }}
+                  aria-hidden={!isActive}
+                >
+                  <div className="hero-insight-profile">
+                    <div className="hero-insight-avatar">
+                      <Image src="/asset/influencer2.jpg" alt="" width={100} height={100} />
+                    </div>
+                    <div className="hero-insight-creator">
+                      <strong>Amara Okafor</strong>
+                      <span>Lifestyle creator · TikTok</span>
+                    </div>
+                    <span className="hero-insight-profile-label">
+                      <span className="hero-insight-status" aria-hidden="true" />
+                      Audience signal
+                    </span>
+                  </div>
+
+                  <div className="hero-insight-story">
+                    <span className="hero-insight-eyebrow">{slide.label}</span>
+
+                    <div className="hero-insight-comment">
+                      <span className="hero-insight-caption">Audience comment</span>
+                      <span className="hero-insight-handle">{slide.handle}</span>
+                      <p>&ldquo;{slide.comment}&rdquo;</p>
+                    </div>
+
+                    <div className="hero-insight-reading">
+                      <span className="hero-insight-mark" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M4 14.5c2.4-3 4.1-3 6.1 0s3.7 3 6.1 0 3.5-3 5.8 0" />
+                          <path d="M4 9.5c2.4-3 4.1-3 6.1 0s3.7 3 6.1 0 3.5-3 5.8 0" />
+                        </svg>
+                      </span>
+                      <span className="hero-insight-reading-copy">
+                        <span className="hero-insight-caption">What this audience is saying</span>
+                        <strong>{slide.signal}</strong>
+                      </span>
+                    </div>
+
+                    <div className="hero-insight-tags" aria-label="Conversation context">
+                      <span>{slide.dialect}</span>
+                      <span>{slide.sentiment}</span>
+                      <span>{slide.intent}</span>
+                    </div>
+                  </div>
                 </div>
-                <div className="cc-name">
-                  <strong>Amara Okafor</strong>
-                  <span>Lifestyle · TikTok</span>
-                </div>
-              </div>
-              <div className="cc-badge">Verified</div>
-            </div>
-
-            <div className="cc-ring-wrap">
-              <div className="cc-ring">
-                <svg width="78" height="78" viewBox="0 0 78 78">
-                  <circle cx="39" cy="39" r="33" fill="none" stroke="rgba(10,14,26,0.06)" strokeWidth="6" />
-                  <circle
-                    cx="39"
-                    cy="39"
-                    r="33"
-                    fill="none"
-                    stroke="url(#ringGrad)"
-                    strokeWidth="6"
-                    strokeLinecap="round"
-                    strokeDasharray="207"
-                    strokeDashoffset="31"
-                  />
-                  <defs>
-                    <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
-                      <stop offset="0%" stopColor="#315e91" />
-                      <stop offset="55%" stopColor="#537ca8" />
-                      <stop offset="100%" stopColor="#8aaccd" />
-                    </linearGradient>
-                  </defs>
-                </svg>
-                <div className="pct">85</div>
-              </div>
-              <div className="cc-ring-text">
-                <strong>Exceptional resonance</strong>
-                <span>Audience deeply aligned with this creator&apos;s voice</span>
-              </div>
-            </div>
-
-            <div className="cc-comment">
-              <div className="cc-comment-head">
-                <span>@chidi_tech</span>
-                <span className="cc-comment-tag">High Intent</span>
-              </div>
-              <p>&ldquo;Omo this gadget mad gan! Where person fit buy am? Drop the link sharp sharp.&rdquo;</p>
-            </div>
-
-            <div className="cc-foot">
-              <div className="item">
-                <span className="l">Dialect</span>
-                <span className="v">Pidgin</span>
-              </div>
-              <div className="item">
-                <span className="l">Intent</span>
-                <span className="v">Purchase</span>
-              </div>
-              <div className="item">
-                <span className="l">Confidence</span>
-                <span className="v">Very high</span>
-              </div>
-            </div>
+              );
+            })}
           </div>
 
-          <div className="float-pill f1">
-            <div className="ic">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M20 6L9 17l-5-5" />
-              </svg>
-            </div>
-            <div className="info">
-              <strong>Genuine audience</strong>
-              <span>98.4% human</span>
-            </div>
+          <div className="float-pill f1" aria-hidden="true">
+            <span className="float-dot"></span>
+            <span>Audience authenticity</span>
           </div>
-
-          <div className="float-pill f2">
-            <div className="ic">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M23 6l-9.5 9.5-5-5L1 18" />
-                <path d="M17 6h6v6" />
-              </svg>
-            </div>
-            <div className="info">
-              <strong>+42% lift</strong>
-              <span>Measured ROI</span>
-            </div>
+          <div className="float-pill f2" aria-hidden="true">
+            <span className="float-dot"></span>
+            <span>Meaning, not just mentions</span>
           </div>
         </div>
       </div>

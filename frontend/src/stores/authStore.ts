@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { User, Workspace } from '@/lib/types';
 import { api } from '@/lib/api';
+import { getQueryClient } from '@/providers/QueryProvider';
 
 interface AuthState {
   user: User | null;
@@ -144,6 +145,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   logout: () => {
     get().setToken(null);
     get().setActiveWorkspace(null);
+    try {
+      getQueryClient().clear();
+    } catch (_) {}
     set({
       user: null,
       workspaces: [],

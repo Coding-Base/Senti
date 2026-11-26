@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { ToastContainer } from "@/components/ui/Toast";
 import { MuiProviders } from "@/components/ui/MuiProviders";
+import { QueryProvider } from "@/providers/QueryProvider";
 
 export const metadata: Metadata = {
   title: "Senti — Where Influence Becomes Intelligence",
@@ -47,10 +48,12 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-full flex flex-col bg-[var(--bg)] text-[var(--text)] transition-colors">
-        <MuiProviders>
-          {children}
-          <ToastContainer />
-        </MuiProviders>
+        <QueryProvider>
+          <MuiProviders>
+            {children}
+            <ToastContainer />
+          </MuiProviders>
+        </QueryProvider>
       </body>
     </html>
   );

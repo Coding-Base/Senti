@@ -37,3 +37,5 @@ export function ToastContainer() {
     </div>
   );
 }
+
+export { toast } from '@/lib/toast';

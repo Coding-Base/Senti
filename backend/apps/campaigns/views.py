@@ -43,7 +43,7 @@ class CampaignViewSet(viewsets.ModelViewSet):
         return CampaignSerializer
 
     def get_queryset(self):
-        workspace_id = self.request.query_params.get('workspace_id')
+        workspace_id = self.request.query_params.get('workspace_id') or self.request.headers.get('X-Workspace-ID')
         search = self.request.query_params.get('search') or self.request.query_params.get('q')
         status_param = self.request.query_params.get('status')
         start_date = self.request.query_params.get('start_date')

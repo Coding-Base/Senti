@@ -630,13 +630,13 @@ flowchart TD
 ```
 
 ### Checklist
-- [ ] **Phase 1: Infrastructure**
-  - [ ] Pin `@tanstack/react-query@^5.62.0` and install `@tanstack/react-query-devtools` as dev dependency.
-  - [ ] Create `src/lib/toast.ts` with 2-second message deduplication.
-  - [ ] Implement `src/providers/QueryProvider.tsx` with dynamic devtools import, `isServer` guard, and smart non-retry for 401/403/404.
-  - [ ] Wrap `children` in `src/app/layout.tsx` with `QueryProvider`.
-  - [ ] Create `src/lib/queryKeys.ts` containing the corrected hierarchical key factory.
-  - [ ] Wire `getQueryClient().clear()` into `authStore.logout()` and `adminAuthStore.logout()`.
+- [x] **Phase 1: Infrastructure**
+  - [x] Pin `@tanstack/react-query@^5.62.0` and install `@tanstack/react-query-devtools` as dev dependency.
+  - [x] Create `src/lib/toast.ts` with 2-second message deduplication.
+  - [x] Implement `src/providers/QueryProvider.tsx` with dynamic devtools import, `isServer` guard, and smart non-retry for 401/403/404.
+  - [x] Wrap `children` in `src/app/layout.tsx` with `QueryProvider`.
+  - [x] Create `src/lib/queryKeys.ts` containing the corrected hierarchical key factory.
+  - [x] Wire `getQueryClient().clear()` into `authStore.logout()` and `adminAuthStore.logout()`.
 - [ ] **Phase 2: Authentication, Workspace & Shell**
   - [ ] Build `src/hooks/queries/useAuth.ts` (`useCurrentUser`, `useUserWorkspaces`, `useWorkspaceBrands`).
   - [ ] Remove fetch requests from `authStore.ts` and `workspaceStore.ts`.

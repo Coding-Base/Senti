@@ -2,25 +2,17 @@
 
 import React, { useState, useEffect } from 'react';
 import './home.css';
+import './home-redesign.css';
 
 import {
   LandingNavbar,
   HeroSection,
-  MarqueeSection,
-  ManifestoSection,
   PlatformPillarsSection,
-  WhyWeExistSection,
+  ProductCarouselSection,
   IntelligenceSection,
   VerifiedAudienceSection,
-  BeliefsSection,
   WorkflowSection,
   WhoWeServeSection,
-  CinematicSection,
-  MidPageCTA,
-  StoriesSection,
-  StatsSection,
-  LetterSection,
-  PromiseSection,
   FAQSection,
   CTASection,
   LandingFooter,
@@ -96,65 +88,17 @@ export default function HomePage() {
       />
 
       <main>
-        {/* 1. Hero with interactive verified campaign mockup */}
         <HeroSection />
-
-        {/* 2. Partner / Brand Credibility Marquee */}
-        <MarqueeSection />
-
-        {/* 3. Core Brand Manifesto */}
-        <ManifestoSection />
-
-        {/* 4. Three Pillars of Truth */}
         <PlatformPillarsSection />
-
-        {/* 5. Origin Narrative: Why We Exist */}
-        <WhyWeExistSection />
-
-        {/* 6. Contextual Multi-Dialect NLP */}
+        <ProductCarouselSection />
         <IntelligenceSection />
-
-        {/* 7. Automated Fraud and Authenticity Audit */}
         <VerifiedAudienceSection />
-
-        {/* 8. Strategic Mid-Page CTA */}
-        <MidPageCTA
-          headline="Stop guessing with influencer budgets."
-          sub="Test our dialect-calibrated Centi-Score™ model with zero upfront commitment."
-        />
-
-        {/* 9. Core Operating Beliefs */}
-        <BeliefsSection />
-
-        {/* 10. Two-Stage Workflow Architecture */}
         <WorkflowSection />
-
-        {/* 11. Value Propositions by Audience Role */}
         <WhoWeServeSection />
-
-        {/* 12. Cinematic Perspective Break */}
-        <CinematicSection />
-
-        {/* 13. Verified Executive Customer Stories */}
-        <StoriesSection />
-
-        {/* 14. High-Impact Animated Pilot Metrics */}
-        <StatsSection />
-
-        {/* 15. Personal Letter from the Leadership */}
-        <LetterSection />
-
-        {/* 16. The Senti Data Integrity Pact */}
-        <PromiseSection />
-
-        {/* 17. FAQ with Controlled State Accordion */}
         <FAQSection />
-
-        {/* 18. High-Converting Closing Call to Action */}
         <CTASection />
       </main>
 
-      {/* Footer */}
       <LandingFooter />
     </div>
   );

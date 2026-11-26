@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { AdminUser } from '@/lib/types';
 import { adminApi } from '@/lib/adminApi';
+import { getQueryClient } from '@/providers/QueryProvider';
 
 interface AdminAuthState {
   adminUser: AdminUser | null;
@@ -73,6 +74,9 @@ export const useAdminAuthStore = create<AdminAuthState>((set, get) => ({
 
   logout: () => {
     get().setToken(null);
+    try {
+      getQueryClient().clear();
+    } catch (_) {}
     set({
       adminUser: null,
       adminToken: null,

@@ -11,15 +11,15 @@ export const PlatformPillarsSection: React.FC = () => {
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
               <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
             </svg>
-            <span>What Changes</span>
+            <span>What Senti Helps You See</span>
           </div>
           <h2 className="sec-title">
-            Feel the difference<br />
-            <em>the moment it goes live.</em>
+            Understand the conversation.<br />
+            <em>Know what to do next.</em>
           </h2>
           <p className="sec-sub">
-            Three quiet shifts that turn influencer campaigns from guesswork into
-            the most trusted part of your media plan.
+            One clear view of audience sentiment, authenticity, and intent — so your
+            team can make better creator decisions.
           </p>
         </div>
 
@@ -33,9 +33,8 @@ export const PlatformPillarsSection: React.FC = () => {
             </div>
             <h3>Read the Room</h3>
             <p>
-              Every comment, in every dialect — Pidgin, Sheng, Yoruba-English,
-              youth slang — understood the way a human would. Genuine excitement
-              never gets lost as &ldquo;neutral.&rdquo;
+              Understand comments in context, from Pidgin and Sheng to mixed-language
+              slang. Senti catches tone, humour, and real enthusiasm.
             </p>
           </div>
 
@@ -48,9 +47,8 @@ export const PlatformPillarsSection: React.FC = () => {
             </div>
             <h3>Trust What You See</h3>
             <p>
-              Bots, comment pods, and phantom followers quietly filtered out
-              before a single dollar is committed. What remains is a real,
-              breathing audience — verified.
+              Spot suspicious follower and comment patterns before they distort
+              your view of a creator&apos;s audience.
             </p>
           </div>
 
@@ -62,9 +60,8 @@ export const PlatformPillarsSection: React.FC = () => {
             </div>
             <h3>See the Signal</h3>
             <p>
-              Purchase intent, delivery questions, promo-code requests — surfaced
-              from the noise so your team knows exactly which creators are
-              quietly driving revenue.
+              Find buying questions, delivery queries, and signs that an audience
+              is ready to act — without losing them in the noise.
             </p>
           </div>
         </div>

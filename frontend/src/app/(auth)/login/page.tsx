@@ -233,7 +233,7 @@ export default function LoginPage() {
             {/* Toggle to Register */}
             <div className="text-center pt-1">
               <p className="text-xs text-[var(--muted)] font-sans">
-                Don't have an agency workspace yet?{' '}
+                Don&apos;t have an agency workspace yet?{' '}
                 <Link
                   href="/register"
                   className="text-[var(--accent)] hover:underline font-bold transition-colors inline-flex items-center gap-1 font-sans"

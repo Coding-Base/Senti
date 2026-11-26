@@ -299,7 +299,7 @@ export default function AdminCampaignsPage() {
           <div className="space-y-4">
             <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
               Are you sure you want to permanently delete campaign{' '}
-              <span className="font-bold text-slate-900 dark:text-white">"{campaignToDelete.name}"</span>?
+              <span className="font-bold text-slate-900 dark:text-white">&quot;{campaignToDelete.name}&quot;</span>?
               All tracked posts, metrics snapshots, and pipeline accounting logs will be permanently deleted.
             </p>
             <div className="flex items-center justify-end gap-3 pt-3">

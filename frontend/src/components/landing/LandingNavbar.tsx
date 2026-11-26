@@ -21,7 +21,7 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
   useEffect(() => {
     const nav = document.getElementById('nav');
     const links = document.querySelectorAll('#navLinks a');
-    const sections = ['platform', 'intelligence', 'workflow', 'stories', 'faq']
+    const sections = ['platform', 'journey', 'intelligence', 'authenticity', 'workflow', 'audience', 'faq']
       .map((id) => document.getElementById(id))
       .filter(Boolean);
 
@@ -55,11 +55,11 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
           </div>
         </Link>
 
-        <nav className="nav-links" id="navLinks">
+        <nav className="nav-links" id="navLinks" aria-label="Main navigation">
           <a href="#platform" data-section="platform">Platform</a>
-          <a href="#intelligence" data-section="intelligence">Intelligence</a>
-          <a href="#workflow" data-section="workflow">Workflow</a>
-          <a href="#stories" data-section="stories">Stories</a>
+          <a href="#journey" data-section="journey">Product tour</a>
+          <a href="#workflow" data-section="workflow">How it works</a>
+          <a href="#audience" data-section="audience">For your team</a>
           <a href="#faq" data-section="faq">FAQ</a>
         </nav>
 
@@ -93,9 +93,12 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
 
         {/* Mobile menu hamburger toggle with fixed React handler */}
         <button
+          type="button"
           className="mobile-toggle"
           id="mobileToggle"
           aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
+          aria-expanded={mobileMenuOpen}
+          aria-controls="mobileMenu"
           onClick={() => setMobileMenuOpen((prev) => !prev)}
         >
           {mobileMenuOpen ? (
@@ -111,11 +114,11 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
       </div>
 
       {/* Mobile Drawer Menu */}
-      <div className={`mobile-menu ${mobileMenuOpen ? 'open' : ''}`} id="mobileMenu">
+      <nav className={`mobile-menu ${mobileMenuOpen ? 'open' : ''}`} id="mobileMenu" aria-label="Mobile navigation">
         <a href="#platform" onClick={() => setMobileMenuOpen(false)}>Platform</a>
-        <a href="#intelligence" onClick={() => setMobileMenuOpen(false)}>Intelligence</a>
-        <a href="#workflow" onClick={() => setMobileMenuOpen(false)}>Workflow</a>
-        <a href="#stories" onClick={() => setMobileMenuOpen(false)}>Stories</a>
+        <a href="#journey" onClick={() => setMobileMenuOpen(false)}>Product tour</a>
+        <a href="#workflow" onClick={() => setMobileMenuOpen(false)}>How it works</a>
+        <a href="#audience" onClick={() => setMobileMenuOpen(false)}>For your team</a>
         <a href="#faq" onClick={() => setMobileMenuOpen(false)}>FAQ</a>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 16px', marginTop: '4px' }}>
           <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--body)' }}>Theme</span>
@@ -144,7 +147,7 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
         <Link href="/register" onClick={() => setMobileMenuOpen(false)} className="btn btn-primary" style={{ marginTop: '8px' }}>
           Start Free
         </Link>
-      </div>
+      </nav>
     </header>
   );
 };

@@ -38,8 +38,8 @@ export const LandingFooter: React.FC = () => {
             <ul>
               <li><a href="#platform">For Brands</a></li>
               <li><a href="#workflow">For Agencies</a></li>
-              <li><a href="#intelligence">Centi-Score™</a></li>
-              <li><a href="#stories">Stories</a></li>
+              <li><a href="#platform">Centi-Score™</a></li>
+              <li><a href="#audience">For Creators</a></li>
             </ul>
           </div>
 

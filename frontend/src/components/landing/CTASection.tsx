@@ -16,8 +16,7 @@ export const CTASection: React.FC = () => {
           </div>
           <h2>See what your campaigns <em>actually did.</em></h2>
           <p>
-            Join the brands and agencies replacing vanity metrics with real audience sentiment.
-            Set up your first audit in under ten minutes.
+            Bring the meaning behind your campaign conversations into focus.
           </p>
           <div className="cta-actions">
             <Link href="/register" className="btn btn-primary btn-lg">
@@ -34,18 +33,6 @@ export const CTASection: React.FC = () => {
                 <path d="M20 6L9 17l-5-5" />
               </svg>
               No credit card
-            </span>
-            <span>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M20 6L9 17l-5-5" />
-              </svg>
-              Cancel anytime
-            </span>
-            <span>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M20 6L9 17l-5-5" />
-              </svg>
-              14-day full access
             </span>
           </div>
         </div>

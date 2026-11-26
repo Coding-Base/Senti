@@ -1,10 +1,11 @@
 'use client';
 
 import React from 'react';
+import Image from 'next/image';
 
 export const VerifiedAudienceSection: React.FC = () => {
   return (
-    <section className="section tight">
+    <section className="section home-photo-feature" id="authenticity">
       <div className="container">
         <div className="feature reverse">
           <div className="feature-copy reveal">
@@ -12,13 +13,13 @@ export const VerifiedAudienceSection: React.FC = () => {
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
               </svg>
-              <span>Verified Audiences</span>
+              <span>Look beyond the surface</span>
             </div>
-            <h3>Know your spend is landing on <em>real people.</em></h3>
+            <h3>See an audience more <em>clearly.</em></h3>
             <p>
-              The quiet threat in every campaign is the audience you can&apos;t see.
-              Senti quietly audits authenticity in the background, so you
-              walk into every partnership with clear eyes.
+              A large audience doesn&apos;t tell you who&apos;s really listening. Review
+              audience patterns and comment activity to get more context before
+              choosing a creator.
             </p>
             <div className="feature-list">
               <div className="feature-list-item">
@@ -27,7 +28,7 @@ export const VerifiedAudienceSection: React.FC = () => {
                     <path d="M20 6L9 17l-5-5" />
                   </svg>
                 </div>
-                <span>Every creator scored for audience integrity</span>
+                <span>Understand audience quality alongside engagement</span>
               </div>
               <div className="feature-list-item">
                 <div className="ic">
@@ -35,7 +36,7 @@ export const VerifiedAudienceSection: React.FC = () => {
                     <path d="M20 6L9 17l-5-5" />
                   </svg>
                 </div>
-                <span>Bot and comment-pod activity surfaced before contracts</span>
+                <span>Spot unusual follower and comment patterns</span>
               </div>
               <div className="feature-list-item">
                 <div className="ic">
@@ -43,13 +44,19 @@ export const VerifiedAudienceSection: React.FC = () => {
                     <path d="M20 6L9 17l-5-5" />
                   </svg>
                 </div>
-                <span>Full report for every creator in your roster</span>
+                <span>Bring more context into creator shortlists</span>
               </div>
             </div>
           </div>
 
           <div className="feature-visual reveal from-r d1">
-            <img src="https://images.unsplash.com/photo-1551434678-e076c223a692?w=900&q=80" alt="Team collaborating on audience verification" />
+            <Image
+              src="https://images.unsplash.com/photo-1551434678-e076c223a692?auto=format&fit=crop&w=1400&q=85"
+              alt="A team working together at a laptop"
+              fill
+              unoptimized
+              sizes="(max-width: 1024px) 90vw, 46vw"
+            />
             <div className="visual-chip">
               <div className="ic">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -58,8 +65,8 @@ export const VerifiedAudienceSection: React.FC = () => {
                 </svg>
               </div>
               <div className="info">
-                <strong>98.4% verified</strong>
-                <span>Human audience fidelity</span>
+                <strong>Audience context</strong>
+                <span>More than follower counts</span>
               </div>
             </div>
           </div>
