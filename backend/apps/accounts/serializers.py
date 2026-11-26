@@ -9,8 +9,8 @@ User = get_user_model()
 class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ('id', 'username', 'email', 'first_name', 'last_name', 'role', 'created_at')
-        read_only_fields = ('id', 'role', 'created_at')
+        fields = ('id', 'username', 'email', 'first_name', 'last_name', 'role', 'is_email_verified', 'created_at')
+        read_only_fields = ('id', 'email', 'role', 'is_email_verified', 'created_at')
 
 
 class WorkspaceSerializer(serializers.ModelSerializer):
@@ -76,43 +76,86 @@ class RegisterSerializer(serializers.ModelSerializer):
         model = User
         fields = ('id', 'email', 'password', 'role', 'workspace_name', 'workspace_type')
 
+    def validate_password(self, value):
+        from django.contrib.auth.password_validation import validate_password
+        validate_password(value)
+        return value
+
+    def validate_email(self, value):
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from apps.billing.services.anti_abuse import validate_email_domain
+
+        email = (value or '').strip().lower()
+        if User.objects.filter(email__iexact=email).exists():
+            raise serializers.ValidationError("A user with this email already exists.")
+        try:
+            validate_email_domain(email)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages)
+        return email
+
     def create(self, validated_data):
+        from django.db import IntegrityError, transaction
+        from apps.billing.models import UserSubscription
+        from apps.billing.services.anti_abuse import get_client_ip
+        from apps.billing.services.email_normalize import compute_canonical_hash
+        from apps.billing.services.verification import (
+            generate_verification_token,
+            send_verification_email,
+        )
+
         workspace_name = validated_data.pop('workspace_name')
         workspace_type = validated_data.pop('workspace_type')
         password = validated_data.pop('password')
-        
-        email = validated_data['email']
+
+        email = validated_data['email'].strip().lower()
         base_username = email.split('@')[0]
-        from django.db import IntegrityError
-        
-        max_retries = 5
-        for i in range(max_retries):
-            username = f"{base_username}_{uuid.uuid4().hex[:6]}"
-            try:
-                user = User.objects.create_user(
-                    username=username,
-                    email=email,
-                    password=password,
-                    role=validated_data.get('role', User.Roles.ADMIN)
-                )
-                break
-            except IntegrityError:
-                if i == max_retries - 1:
-                    raise
+        request = self.context.get('request')
+        signup_ip = get_client_ip(request) or None
 
-        # Automatically create the first workspace for the user
-        workspace = Workspace.objects.create(
-            name=workspace_name,
-            type=workspace_type,
-            owner=user
-        )
+        with transaction.atomic():
+            max_retries = 5
+            for i in range(max_retries):
+                username = f"{base_username}_{uuid.uuid4().hex[:6]}"
+                try:
+                    user = User.objects.create_user(
+                        username=username,
+                        email=email,
+                        password=password,
+                        role=validated_data.get('role', User.Roles.ADMIN),
+                        is_email_verified=False,
+                        signup_ip=signup_ip,
+                    )
+                    break
+                except IntegrityError:
+                    if i == max_retries - 1:
+                        raise
 
-        # Automatically add the user as an ADMIN member of their new workspace
-        WorkspaceMembership.objects.create(
-            workspace=workspace,
-            user=user,
-            role=WorkspaceMembership.Roles.ADMIN
-        )
+            # Automatically create the first workspace for the user
+            workspace = Workspace.objects.create(
+                name=workspace_name,
+                type=workspace_type,
+                owner=user
+            )
+
+            # Automatically add the user as an ADMIN member of their new workspace
+            WorkspaceMembership.objects.create(
+                workspace=workspace,
+                user=user,
+                role=WorkspaceMembership.Roles.ADMIN
+            )
+
+            # Initialize zero-balance wallet with canonical email hash
+            UserSubscription.objects.create(
+                user=user,
+                credit_balance=0,
+                subscription_credits=0,
+                topup_credits=0,
+                canonical_email_hash=compute_canonical_hash(email),
+            )
+
+            raw_token = generate_verification_token(user)
+            transaction.on_commit(lambda u=user, t=raw_token: send_verification_email(u, t))
 
         return user
 
@@ -158,6 +201,11 @@ class SendWorkspaceInvitationSerializer(serializers.Serializer):
         choices=WorkspaceMembership.Roles.choices,
         default=WorkspaceMembership.Roles.VIEWER
     )
+
+    def validate_password(self, value):
+        from django.contrib.auth.password_validation import validate_password
+        validate_password(value)
+        return value
 
     def validate_email(self, value):
         workspace = self.context.get('workspace')

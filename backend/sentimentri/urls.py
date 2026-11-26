@@ -1,15 +1,14 @@
 from django.contrib import admin
 from django.urls import path, include
 from rest_framework_simplejwt.views import (
-    TokenObtainPairView,
     TokenRefreshView,
 )
 from apps.integrations import webhooks
-from apps.accounts.views import UserNotificationView
+from apps.accounts.views import UserNotificationView, ThrottledTokenObtainPairView
 
 api_patterns = [
     # Auth
-    path('auth/token/', TokenObtainPairView.as_view(), name='token_obtain_pair'),
+    path('auth/token/', ThrottledTokenObtainPairView.as_view(), name='token_obtain_pair'),
     path('auth/token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
     path('auth/', include('apps.accounts.urls')),
     path('notifications/', UserNotificationView.as_view(), name='user_notifications'),

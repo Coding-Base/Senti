@@ -310,6 +310,11 @@ class UserSubscription(models.Model):
                 condition=Q(credit_balance__gte=0) & Q(subscription_credits__gte=0) & Q(topup_credits__gte=0),
                 name='chk_usersub_balance_non_negative',
             ),
+            models.UniqueConstraint(
+                fields=['canonical_email_hash'],
+                condition=Q(free_trial_claimed=True) & ~Q(canonical_email_hash=''),
+                name='uniq_free_trial_per_canonical_email',
+            ),
         ]
 
     def __str__(self):

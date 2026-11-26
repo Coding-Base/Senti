@@ -61,6 +61,7 @@ MIDDLEWARE = [
     'django_prometheus.middleware.PrometheusBeforeMiddleware',
     'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
+    'apps.billing.middleware.ip_blacklist.IPBlacklistMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -229,6 +230,8 @@ FIELD_ENCRYPTION_KEY = env('FIELD_ENCRYPTION_KEY', default='')
 
 # Trusted reverse proxy headers for client IP extraction
 TRUSTED_PROXY_DEPTH = env.int('TRUSTED_PROXY_DEPTH', default=1)
+TRUST_CLOUDFLARE_HEADERS = env.bool('TRUST_CLOUDFLARE_HEADERS', default=False)
+EMAIL_MX_CHECK_ENABLED = env.bool('EMAIL_MX_CHECK_ENABLED', default=True)
 
 # Credit pricing defaults (overridden via Admin CreditTopUpConfig)
 CREDIT_RATE_PER_CREDIT_KOBO = 1400  # ₦14 per credit

@@ -4,25 +4,14 @@ Syncs IPBlacklist entries to Redis for O(1) middleware lookups.
 """
 
 import logging
-from django.conf import settings
 from django.db import transaction
 from django.db.models.signals import post_save, post_delete
 from django.dispatch import receiver
 from django.utils import timezone
 
+from apps.billing.services.redis_client import get_redis_client
+
 logger = logging.getLogger(__name__)
-
-_REDIS_POOL = None
-
-
-def _get_redis():
-    global _REDIS_POOL
-    import redis as redis_lib
-    if _REDIS_POOL is None:
-        _REDIS_POOL = redis_lib.ConnectionPool.from_url(
-            settings.REDIS_URL, decode_responses=True
-        )
-    return redis_lib.Redis(connection_pool=_REDIS_POOL)
 
 
 def _sync_entry_to_redis(ip_address: str, cidr_range: str, is_deleted: bool = False):
@@ -32,7 +21,7 @@ def _sync_entry_to_redis(ip_address: str, cidr_range: str, is_deleted: bool = Fa
     try:
         from apps.billing.models import IPBlacklist
 
-        r = _get_redis()
+        r = get_redis_client()
         now = timezone.now()
 
         if cidr_range:
