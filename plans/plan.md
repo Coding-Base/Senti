@@ -643,23 +643,23 @@ flowchart TD
   - [x] Migrate `src/app/(dashboard)/layout.tsx`.
   - [x] Migrate `src/components/layout/DashboardTopBar.tsx` (notifications polling with auth guard and debounced search).
   - [x] Migrate `(auth)/login`, `(auth)/register`, and `(auth)/invite/accept`.
-- [ ] **Phase 3: Dashboard & Campaigns Domain**
-  - [ ] Migrate `src/app/(dashboard)/dashboard/page.tsx`.
-  - [ ] Migrate `src/app/(dashboard)/campaigns/page.tsx` with pagination and filters.
-  - [ ] Migrate `src/app/(dashboard)/campaigns/new/page.tsx`.
-  - [ ] Deconstruct `src/app/(dashboard)/campaigns/[id]/useCampaignDetail.ts` into modular query and mutation hooks matching real backend routes (`approve`, `restart`, `capture_link`).
-  - [ ] Migrate `src/app/(dashboard)/campaigns/[id]/report-preview/page.tsx`.
-- [ ] **Phase 4: Influencers, Analytics, Reports & Settings**
-  - [ ] Migrate `src/app/(dashboard)/influencers/page.tsx` and `[id]/page.tsx`.
-  - [ ] Migrate `src/app/(dashboard)/analytics/page.tsx`.
-  - [ ] Migrate `src/app/(dashboard)/reports/page.tsx`.
-  - [ ] Migrate `src/app/(dashboard)/settings/page.tsx` and `settings/members/page.tsx`.
-  - [ ] Migrate `src/app/(dashboard)/profile/page.tsx`.
-- [ ] **Phase 5: Admin Command Center**
-  - [ ] Build admin query hooks in `src/hooks/queries/useAdmin.ts`.
-  - [ ] Migrate `src/app/admin/page.tsx` and `src/components/admin/AdminHeader.tsx`.
-  - [ ] Migrate all 13 auxiliary admin subpages.
-- [ ] **Phase 6: Quality Assurance & Static Enforcement**
-  - [ ] Configure ESLint `no-restricted-imports` and `no-restricted-syntax` rules.
-  - [ ] Run full project build (`npm run build`) and typecheck.
-  - [ ] Inspect browser network tab: verify zero duplicate requests, verify cache hits, and confirm zero requests triggered from `useEffect`.
+- [x] **Phase 3: Dashboard & Campaigns Domain**
+  - [x] Migrate `src/app/(dashboard)/dashboard/page.tsx`.
+  - [x] Migrate `src/app/(dashboard)/campaigns/page.tsx` with pagination and filters.
+  - [x] Migrate `src/app/(dashboard)/campaigns/new/page.tsx`.
+  - [x] Deconstruct `src/app/(dashboard)/campaigns/[id]/useCampaignDetail.ts` into modular query and mutation hooks matching real backend routes (`approve`, `restart`, `capture_link`).
+  - [x] Migrate `src/app/(dashboard)/campaigns/[id]/report-preview/page.tsx`.
+- [x] **Phase 4: Influencers, Analytics, Reports & Settings**
+  - [x] Migrate `src/app/(dashboard)/influencers/page.tsx` and `[id]/page.tsx`.
+  - [x] Migrate `src/app/(dashboard)/analytics/page.tsx`.
+  - [x] Migrate `src/app/(dashboard)/reports/page.tsx`.
+  - [x] Migrate `src/app/(dashboard)/settings/page.tsx` and `settings/members/page.tsx`.
+  - [x] Migrate `src/app/(dashboard)/profile/page.tsx`.
+- [x] **Phase 5: Admin Command Center**
+  - [x] Build admin query hooks in `src/hooks/queries/useAdmin.ts`.
+  - [x] Migrate `src/app/admin/page.tsx` and `src/components/admin/AdminHeader.tsx`.
+  - [x] Migrate all 13 auxiliary admin subpages.
+- [x] **Phase 6: Quality Assurance & Static Enforcement**
+  - [x] Configure ESLint `no-restricted-imports` and `no-restricted-syntax` rules.
+  - [x] Run full project build (`npm run build`) and typecheck.
+  - [x] Inspect browser network tab: verify zero duplicate requests, verify cache hits, and confirm zero requests triggered from `useEffect`.
