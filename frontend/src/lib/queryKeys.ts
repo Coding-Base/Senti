@@ -14,6 +14,8 @@ export const queryKeys = {
     detail: (id: number) => ['workspaces', 'detail', id] as const,
     brands: (workspaceId: number) => ['workspaces', workspaceId, 'brands'] as const,
     members: (workspaceId: number) => ['workspaces', workspaceId, 'members'] as const,
+    invitations: (workspaceId: number) => ['workspaces', workspaceId, 'invitations'] as const,
+    aiCreditUsage: (workspaceId: number) => ['workspaces', workspaceId, 'ai-credit-usage'] as const,
   },
 
   // Campaigns Domain
@@ -41,6 +43,8 @@ export const queryKeys = {
     list: (workspaceId?: number, filters?: Record<string, unknown>) =>
       ['influencers', 'list', { workspaceId, ...filters }] as const,
     detail: (id: number | string) => ['influencers', 'detail', String(id)] as const,
+    benchmarks: (id: number | string) => ['influencers', 'detail', String(id), 'benchmarks'] as const,
+    history: (id: number | string) => ['influencers', 'detail', String(id), 'history'] as const,
     systemAnalytics: ['influencers', 'system-analytics'] as const,
   },
 

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import {
@@ -14,9 +14,19 @@ import { Button } from "@/components/ui/Button";
 import {
   AUTH_BAR, AUTH_LABEL, AUTH_TEXT, EmptyState, PLATFORM_META, Panel, PanelHeader, PlatformDot, Pill, authTone, cx, scoreTier,
 } from "@/components/ui/kit";
-import { api, BASE_URL } from "@/lib/api";
+import { BASE_URL } from "@/lib/api";
 import { Influencer } from "@/lib/types";
 import { useToastStore } from "@/stores/toastStore";
+import {
+  useInfluencer,
+  useInfluencerBenchmarks,
+  useInfluencerHistory,
+} from "@/hooks/queries/useInfluencers";
+import {
+  useRefreshInfluencer,
+  useUpdateInfluencerHandles,
+  useUpdateWorkspaceAuthSetting,
+} from "@/hooks/mutations/useInfluencerMutations";
 
 const INPUT = "h-10 w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] outline-none transition-colors placeholder:text-[var(--muted)] focus:border-[var(--accent)]";
 const LABEL = "mb-1.5 block text-[13px] text-[var(--muted)]";
@@ -65,63 +75,17 @@ function Bar({ value, className }: { value: number; className?: string }) {
 
 export default function InfluencerDetail() {
   const { id } = useParams();
+  const influencerId = Array.isArray(id) ? id[0] : id;
   const { addToast } = useToastStore();
-  const [influencer, setInfluencer] = useState<Influencer | null>(null);
-  const [sentiHistory, setSentiHistory] = useState<{ month: string; score: number }[]>(defaultSentiHistory);
-  const [isLoading, setIsLoading] = useState(true);
-  const [errorMsg, setErrorMsg] = useState("");
 
-  // Handle editing state
-  const [isEditingHandles, setIsEditingHandles] = useState(false);
-  const [igHandle, setIgHandle] = useState("");
-  const [tiktokHandle, setTiktokHandle] = useState("");
-  const [xHandle, setXHandle] = useState("");
-  const [isSavingHandles, setIsSavingHandles] = useState(false);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-
-  // Tab switcher for feeds
-  const [activeTab, setActiveTab] = useState<"X" | "IG" | "TT">("X");
-
-  // Organic post benchmarks state
-  const [benchmarks, setBenchmarks] = useState<any[]>([]);
-  const [isLoadingBenchmarks, setIsLoadingBenchmarks] = useState(false);
-
-  // Authenticity Audit state
-  const [showAuthenticity, setShowAuthenticity] = useState(false);
-  const [workspaceShowAuth, setWorkspaceShowAuth] = useState(false);
-
-  const handleToggleVisibility = async () => {
-    if (!influencer?.workspace) return;
-    const newState = !showAuthenticity;
-    setShowAuthenticity(newState);
-    try {
-      await api.post(`/influencers/workspace-settings/`, { 
-        workspace_id: influencer.workspace, 
-        show_authenticity_scores: newState 
-      });
-      setWorkspaceShowAuth(newState);
-    } catch (err) {
-      console.error(err);
-      setShowAuthenticity(!newState);
-    }
-  };
-
-  const handleRefresh = async () => {
-    if (!influencer) return;
-    try {
-      setIsRefreshing(true);
-      await api.post(`/influencers/${influencer.id}/refresh/`, {});
-      const data = await api.get<Influencer>(`/influencers/${influencer.id}/`);
-      setInfluencer(data);
-      
-      const benchmarksData = await api.get<any[]>(`/influencers/${influencer.id}/benchmarks/`);
-      setBenchmarks(benchmarksData);
-    } catch (err: any) {
-      setErrorMsg(err.message || "Failed to trigger profile resync and Senti Score calculation");
-    } finally {
-      setIsRefreshing(false);
-    }
-  };
+  // Queries & Mutations
+  const {
+    data: influencer,
+    isLoading,
+    isError,
+    error,
+    refetch: loadInfluencer,
+  } = useInfluencer(influencerId);
 
   const isSyncing = Boolean(
     (influencer &&
@@ -132,120 +96,82 @@ export default function InfluencerDetail() {
     influencer?.refresh_queued
   );
 
-  useEffect(() => {
-    let interval: NodeJS.Timeout;
-    if (isSyncing && id) {
-      interval = setInterval(async () => {
-        try {
-          const data = await api.get<Influencer>(`/influencers/${id}/`);
-          setInfluencer(data);
+  const {
+    data: benchmarksData,
+    isLoading: isLoadingBenchmarks,
+  } = useInfluencerBenchmarks(influencerId);
+  const benchmarks = useMemo(() => benchmarksData || [], [benchmarksData]);
 
-          // Update organic post benchmarks and comments in real-time
-          try {
-            const benchmarksData = await api.get<any[]>(`/influencers/${id}/benchmarks/`);
-            setBenchmarks(benchmarksData);
-          } catch (benchErr) {
-            // silent catch during polling
-          }
-
-          // Check if scraping finished or encountered an error
-          if (data.consecutive_fetch_failures && data.consecutive_fetch_failures > 0) {
-            const friendlyErr = data.last_fetch_error
-              ? `Profile sync issue: ${data.last_fetch_error}`
-              : "Unable to retrieve social metrics for one or more platforms. Please verify handles.";
-            addToast(friendlyErr, 'warning', 8000);
-          } else if (
-            data.last_successful_fetch_at &&
-            data.last_fetch_attempt_at &&
-            new Date(data.last_successful_fetch_at) >= new Date(data.last_fetch_attempt_at)
-          ) {
-            // Also refresh score history trend
-            try {
-              const hist = await api.get<any[]>(`/influencers/${id}/centi_history/`);
-              if (hist && hist.length > 0) {
-                setSentiHistory(hist.map((h, idx) => ({
-                  month: new Date(h.calculated_at).toLocaleDateString([], { month: 'short' }) || `M${idx+1}`,
-                  score: h.score
-                })));
-              }
-            } catch (histErr) {}
-
-            addToast("Senti Score, metrics, and audience comments updated successfully!", 'success');
-          }
-        } catch (e) {
-          // Silent catch for polling
-        }
-      }, 3500);
+  const { data: historyData } = useInfluencerHistory(influencerId);
+  const sentiHistory = useMemo(() => {
+    if (historyData && historyData.length > 0) {
+      return historyData.map((h: any, idx: number) => ({
+        month: new Date(h.calculated_at).toLocaleDateString([], { month: 'short' }) || `M${idx + 1}`,
+        score: h.score,
+      }));
     }
-    return () => clearInterval(interval);
-  }, [isSyncing, id]);
+    return defaultSentiHistory;
+  }, [historyData]);
 
+  const refreshMutation = useRefreshInfluencer(influencerId);
+  const updateHandlesMutation = useUpdateInfluencerHandles(influencerId);
+  const updateWorkspaceAuthMutation = useUpdateWorkspaceAuthSetting();
+
+  const isRefreshing = refreshMutation.isPending;
+  const isSavingHandles = updateHandlesMutation.isPending;
+  const [errorMsg, setErrorMsg] = useState("");
+
+  // Handle editing state
+  const [isEditingHandles, setIsEditingHandles] = useState(false);
+  const [igHandle, setIgHandle] = useState("");
+  const [tiktokHandle, setTiktokHandle] = useState("");
+  const [xHandle, setXHandle] = useState("");
+
+  // Tab switcher for feeds
+  const [activeTab, setActiveTab] = useState<"X" | "IG" | "TT">("X");
+
+  // Authenticity Audit state
+  const [showAuthenticity, setShowAuthenticity] = useState(false);
+  const [workspaceShowAuth, setWorkspaceShowAuth] = useState(false);
+
+  // Sync local inputs when influencer data loads
   useEffect(() => {
-    const fetchInfluencer = async () => {
-      try {
-        setIsLoading(true);
-        const data = await api.get<any>(`/influencers/${id}/`);
-        setInfluencer(data);
-        if (data.is_stale && data.refresh_queued) {
-          addToast(
-            data.stale_message || `Metrics for ${data.display_name} are ${data.age_display}. Automatically fetching the latest metrics in the background...`,
-            'info',
-            7000
-          );
-        }
-        setIgHandle(data.ig_handle || "");
-        setTiktokHandle(data.tiktok_handle || "");
-        setXHandle(data.x_handle || "");
+    if (influencer) {
+      setIgHandle(influencer.ig_handle || "");
+      setTiktokHandle(influencer.tiktok_handle || "");
+      setXHandle(influencer.x_handle || "");
 
-        if (data.x_handle) setActiveTab("X");
-        else if (data.ig_handle) setActiveTab("IG");
-        else if (data.tiktok_handle) setActiveTab("TT");
+      if (influencer.x_handle) setActiveTab("X");
+      else if (influencer.ig_handle) setActiveTab("IG");
+      else if (influencer.tiktok_handle) setActiveTab("TT");
+    }
+  }, [influencer]);
 
-        if (data.workspace) {
-          try {
-            const wsData = await api.get<any>(`/influencers/workspace-settings/?workspace_id=${data.workspace}`);
-            setWorkspaceShowAuth(wsData.show_authenticity_scores);
-            setShowAuthenticity(wsData.show_authenticity_scores);
-          } catch (e) {
-            console.error("Failed to load workspace settings:", e);
-          }
-        }
+  const handleToggleVisibility = async () => {
+    if (!influencer?.workspace) return;
+    const newState = !showAuthenticity;
+    setShowAuthenticity(newState);
+    try {
+      await updateWorkspaceAuthMutation.mutateAsync({
+        workspace_id: influencer.workspace,
+        show_authenticity_scores: newState,
+      });
+      setWorkspaceShowAuth(newState);
+    } catch (err) {
+      console.error(err);
+      setShowAuthenticity(!newState);
+    }
+  };
 
-        // Try loading historical score trend
-        try {
-          const hist = await api.get<any[]>(`/influencers/${id}/centi_history/`);
-          if (hist && hist.length > 0) {
-            setSentiHistory(hist.map((h, idx) => ({
-              month: new Date(h.calculated_at).toLocaleDateString([], { month: 'short' }) || `M${idx+1}`,
-              score: h.score
-            })));
-          }
-        } catch (e) {
-          // Keep default trend
-        }
-      } catch (err: any) {
-        setErrorMsg(err.message || "Failed to load influencer details");
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    if (id) fetchInfluencer();
-  }, [id]);
-
-  useEffect(() => {
-    const fetchBenchmarks = async () => {
-      try {
-        setIsLoadingBenchmarks(true);
-        const data = await api.get<any[]>(`/influencers/${id}/benchmarks/`);
-        setBenchmarks(data);
-      } catch (err) {
-        console.error("Failed to load benchmarks:", err);
-      } finally {
-        setIsLoadingBenchmarks(false);
-      }
-    };
-    if (id) fetchBenchmarks();
-  }, [id]);
+  const handleRefresh = async () => {
+    if (!influencerId) return;
+    try {
+      await refreshMutation.mutateAsync();
+      addToast("Recalculation and sync scheduled.", "success");
+    } catch (err: any) {
+      setErrorMsg(err.message || "Failed to trigger profile resync and Senti Score calculation");
+    }
+  };
 
   const filteredBenchmarks = benchmarks.filter((b) => b.platform === activeTab);
 
@@ -366,13 +292,12 @@ export default function InfluencerDetail() {
     const cleanedX = cleanHandleInput(xHandle);
 
     try {
-      setIsSavingHandles(true);
-      const updated = await api.patch<Influencer>(`/influencers/${id}/`, {
-        ig_handle: cleanedIg ? `@${cleanedIg}` : null,
-        tiktok_handle: cleanedTt ? `@${cleanedTt}` : null,
-        x_handle: cleanedX ? `@${cleanedX}` : null,
+      const updated = await updateHandlesMutation.mutateAsync({
+        id: influencerId,
+        ig_handle: cleanedIg ? `@${cleanedIg}` : '',
+        tiktok_handle: cleanedTt ? `@${cleanedTt}` : '',
+        x_handle: cleanedX ? `@${cleanedX}` : '',
       });
-      setInfluencer(updated);
       setIgHandle(updated.ig_handle || "");
       setTiktokHandle(updated.tiktok_handle || "");
       setXHandle(updated.x_handle || "");
@@ -380,8 +305,7 @@ export default function InfluencerDetail() {
       addToast("Social handles updated & cleaned! Refreshing influencer data...", 'success');
     } catch (err: any) {
       addToast(err.message || "Failed to update social profiles", 'error');
-    } finally {
-      setIsSavingHandles(false);
+    }
     }
   };
 

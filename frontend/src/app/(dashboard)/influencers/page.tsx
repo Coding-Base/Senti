@@ -1,18 +1,20 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Plus, RefreshCw, Search, X, Sparkles, Check, ChevronDown } from 'lucide-react';
+import { Plus, RefreshCw, Search, X, Sparkles, Check, ChevronDown, AlertTriangle } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Dropdown, EmptyState, Pill, ScoreRing, Select, buttonClass, cx } from '@/components/ui/kit';
 import { useAuthStore } from '@/stores/authStore';
-import { api, BASE_URL } from '@/lib/api';
+import { BASE_URL } from '@/lib/api';
 import { Influencer } from '@/lib/types';
 import { useToastStore } from '@/stores/toastStore';
 import { NICHE_CATEGORIES } from '@/lib/constants';
 import { ModernDropdown } from '@/components/ui/ModernDropdown';
+import { useInfluencers } from '@/hooks/queries/useInfluencers';
+import { useCreateInfluencer, useRefreshInfluencer } from '@/hooks/mutations/useInfluencerMutations';
 
 const INPUT = 'h-10 w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] outline-none transition-colors placeholder:text-[var(--muted)] focus:border-[var(--accent)]';
 const LABEL = 'mb-1.5 block text-[13px] font-medium text-[var(--muted)]';
@@ -62,10 +64,22 @@ function getInfluencerTier(inf: Influencer): 'NANO' | 'MICRO' | 'MACRO' | 'MEGA'
 
 export default function InfluencersRoster() {
   const { activeWorkspace } = useAuthStore();
-  const [influencers, setInfluencers] = useState<Influencer[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [isRefreshingAll, setIsRefreshingAll] = useState(false);
   const [search, setSearch] = useState('');
+
+  // Queries & Mutations
+  const {
+    data: rosterData,
+    isPending: isLoading,
+    isError,
+    error,
+    refetch: loadInfluencers,
+  } = useInfluencers({
+    workspaceId: activeWorkspace?.id,
+  });
+  const influencers = useMemo(() => rosterData || [], [rosterData]);
+  const createInfluencerMutation = useCreateInfluencer();
+  const refreshInfluencerMutation = useRefreshInfluencer();
 
   // Filters
   const [platformFilters, setPlatformFilters] = useState<{ ig: boolean; tiktok: boolean; x: boolean }>({
@@ -84,29 +98,9 @@ export default function InfluencersRoster() {
   const [igUrl, setIgUrl] = useState('');
   const [tiktokUrl, setTiktokUrl] = useState('');
   const [xUrl, setXUrl] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [noticeMsg, setNoticeMsg] = useState('');
-
-  // Fetch influencers
-  const loadInfluencers = async () => {
-    if (!activeWorkspace) return;
-    try {
-      setIsLoading(true);
-      const data = await api.get<any>('/influencers/', {
-        params: { workspace_id: activeWorkspace.id },
-      });
-      setInfluencers(Array.isArray(data) ? data : data.results || []);
-    } catch (err) {
-      console.error('Failed to load influencers:', err);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadInfluencers();
-  }, [activeWorkspace]);
+  const isSubmitting = createInfluencerMutation.isPending;
 
   // Bulk recalculate
   const handleRefreshAll = async () => {
@@ -114,14 +108,11 @@ export default function InfluencersRoster() {
     setIsRefreshingAll(true);
     try {
       await Promise.allSettled(
-        influencers.map((inf) => api.post(`/influencers/${inf.id}/refresh/`, {}))
+        influencers.map((inf) => refreshInfluencerMutation.mutateAsync(inf.id))
       );
-      setTimeout(() => {
-        loadInfluencers();
-        setIsRefreshingAll(false);
-      }, 1200);
     } catch (err) {
       console.error('Failed to trigger bulk recalculate:', err);
+    } finally {
       setIsRefreshingAll(false);
     }
   };
@@ -145,12 +136,11 @@ export default function InfluencersRoster() {
       return;
     }
 
-    setIsSubmitting(true);
     setErrorMsg('');
     setNoticeMsg('');
 
     try {
-      const resp = await api.post<any>('/influencers/', {
+      const resp = await createInfluencerMutation.mutateAsync({
         workspace_id: activeWorkspace.id,
         display_name: displayName.trim(),
         niche: niche,
@@ -180,12 +170,8 @@ export default function InfluencersRoster() {
       setTiktokUrl('');
       setXUrl('');
       setIsModalOpen(false);
-
-      await loadInfluencers();
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to add creator. Please check your inputs.');
-    } finally {
-      setIsSubmitting(false);
     }
   };
 
@@ -387,6 +373,23 @@ export default function InfluencersRoster() {
       {isLoading ? (
         <div className="flex items-center justify-center gap-2.5 py-24 text-sm text-[var(--muted)]">
           <RefreshCw className="animate-spin text-[var(--accent)]" size={18} /> Loading creator roster…
+        </div>
+      ) : isError ? (
+        <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-12 text-center">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--neg-soft)] text-[var(--neg)]">
+            <AlertTriangle size={24} />
+          </div>
+          <h3 className="font-medium text-base">Failed to load creators</h3>
+          <p className="mt-1 text-sm text-[var(--muted)]">
+            {error instanceof Error ? error.message : 'An error occurred while loading creators.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => loadInfluencers()}
+            className={buttonClass({ variant: 'secondary', size: 'sm', className: 'mt-4 inline-flex items-center gap-1.5' })}
+          >
+            <RefreshCw size={14} /> Retry
+          </button>
         </div>
       ) : filtered.length === 0 ? (
         <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-12 text-center">

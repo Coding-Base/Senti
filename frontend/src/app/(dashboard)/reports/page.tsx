@@ -1,39 +1,50 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { Download, FileText, FileSpreadsheet, Loader2 } from 'lucide-react';
 import { EmptyState, Panel, PanelHeader, Select, buttonClass, cx } from '@/components/ui/kit';
 import { useAuthStore } from '@/stores/authStore';
 import { api, BASE_URL } from '@/lib/api';
 import { Campaign, GeneratedReport } from '@/lib/types';
 import { useToastStore } from '@/stores/toastStore';
+import { useReports } from '@/hooks/queries/useReports';
+import { useCampaigns } from '@/hooks/queries/useCampaigns';
+import { useCompileReport } from '@/hooks/mutations/useReportMutations';
 
 export default function ReportsPage() {
   const { activeWorkspace, token } = useAuthStore();
   const { addToast } = useToastStore();
-  const [reports, setReports] = useState<GeneratedReport[]>([]);
-  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [csvCampaignId, setCsvCampaignId] = useState('');
   const [compilingCampaignId, setCompilingCampaignId] = useState<number | null>(null);
 
-  // Load reports and campaigns
-  const loadData = async () => {
-    if (!activeWorkspace) return;
-    try {
-      setIsLoading(true);
-      const reportsData = await api.get<GeneratedReport[]>('/reports/');
-      setReports(reportsData);
-      const campaignsRes = await api.get<any>('/campaigns/', { params: { workspace_id: activeWorkspace.id } });
-      setCampaigns(Array.isArray(campaignsRes) ? campaignsRes : campaignsRes.results || []);
-    } catch (err) {
-      console.error('Failed to load reports page data:', err);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  // Queries & Mutations
+  const {
+    data: reportsData,
+    isPending: isReportsLoading,
+    refetch: refetchReports,
+  } = useReports(activeWorkspace?.id);
+  const reports = useMemo(() => reportsData || [], [reportsData]);
 
-  useEffect(() => { loadData(); }, [activeWorkspace]);
+  const {
+    data: campaignsData,
+    isPending: isCampaignsLoading,
+  } = useCampaigns({ workspaceId: activeWorkspace?.id, page_size: 100 });
+  const campaigns = useMemo(() => {
+    if (!campaignsData) return [];
+    return Array.isArray(campaignsData) ? campaignsData : campaignsData.results || [];
+  }, [campaignsData]);
+
+  const compileReportMutation = useCompileReport();
+  const isLoading = (isReportsLoading || isCampaignsLoading) && reports.length === 0 && campaigns.length === 0;
+
+  // Track intervals for unmount cleanup
+  const activeIntervalsRef = useRef<NodeJS.Timeout[]>([]);
+  useEffect(() => {
+    const intervals = activeIntervalsRef.current;
+    return () => {
+      intervals.forEach(clearInterval);
+    };
+  }, []);
 
   // Export CSV
   const handleExportCSV = () => {
@@ -46,7 +57,7 @@ export default function ReportsPage() {
   const handleCompilePDF = async (campaignId: number) => {
     try {
       setCompilingCampaignId(campaignId);
-      const res = await api.post<{ id: number }>('/reports/', { campaign_id: campaignId });
+      const res = await compileReportMutation.mutateAsync({ campaign_id: campaignId });
       if (res && res.id) {
         let attempts = 0;
         const maxAttempts = 120; // 120 seconds max
@@ -56,6 +67,7 @@ export default function ReportsPage() {
             const statusRes = await api.get<{ status: string }>(`/reports/${res.id}/status/`);
             if (statusRes.status === 'COMPLETED' || statusRes.status === 'READY') {
               clearInterval(pollInterval);
+              activeIntervalsRef.current = activeIntervalsRef.current.filter((i) => i !== pollInterval);
               setCompilingCampaignId(null);
               const currentToken = token || (typeof window !== 'undefined' ? localStorage.getItem('access_token') : null);
               const link = document.createElement('a');
@@ -65,22 +77,25 @@ export default function ReportsPage() {
               link.click();
               document.body.removeChild(link);
               addToast('PDF compilation succeeded! Downloading report...', 'success');
-              await loadData();
+              refetchReports();
             } else if (statusRes.status === 'FAILED' || attempts >= maxAttempts) {
               clearInterval(pollInterval);
+              activeIntervalsRef.current = activeIntervalsRef.current.filter((i) => i !== pollInterval);
               setCompilingCampaignId(null);
               addToast('PDF generation failed. Fallen back to HTML format report.', 'info');
-              await loadData();
+              refetchReports();
             }
           } catch (e) {
             // Allow transient network retry
             if (attempts >= maxAttempts) {
               clearInterval(pollInterval);
+              activeIntervalsRef.current = activeIntervalsRef.current.filter((i) => i !== pollInterval);
               setCompilingCampaignId(null);
               addToast('Failed checking report compile status.', 'error');
             }
           }
         }, 1000);
+        activeIntervalsRef.current.push(pollInterval);
       }
     } catch (err) {
       console.error('Failed to compile PDF report:', err);

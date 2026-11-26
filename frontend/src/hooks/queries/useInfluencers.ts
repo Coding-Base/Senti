@@ -57,3 +57,113 @@ export function useInfluencers(filters: InfluencerListFilters = {}) {
     staleTime: 1000 * 60 * 2, // 2 minutes
   });
 }
+
+/**
+ * Hook to retrieve single creator details by ID.
+ * Endpoint: GET /api/v1/influencers/${id}/
+ */
+export function useInfluencer(
+  id: string | number | undefined,
+  options?: {
+    refetchInterval?: number | false | ((query: any) => number | false);
+  }
+) {
+  const token = useAuthStore((s) => s.token);
+  const isHydrated = useAuthStore((s) => s.isHydrated);
+
+  return useQuery<Influencer>({
+    queryKey: queryKeys.influencers.detail(id!),
+    queryFn: async ({ signal }) => {
+      return api.get<Influencer>(`/influencers/${id}/`, { signal });
+    },
+    enabled: isHydrated && Boolean(token) && Boolean(id),
+    staleTime: 1000 * 60 * 2,
+    refetchInterval: options?.refetchInterval,
+  });
+}
+
+/**
+ * Hook to retrieve organic post benchmarks for an influencer.
+ * Endpoint: GET /api/v1/influencers/${id}/benchmarks/
+ */
+export function useInfluencerBenchmarks(id: string | number | undefined, enabled = true) {
+  const token = useAuthStore((s) => s.token);
+  const isHydrated = useAuthStore((s) => s.isHydrated);
+
+  return useQuery<any[]>({
+    queryKey: queryKeys.influencers.benchmarks(id!),
+    queryFn: async ({ signal }) => {
+      return api.get<any[]>(`/influencers/${id}/benchmarks/`, { signal });
+    },
+    enabled: isHydrated && Boolean(token) && Boolean(id) && enabled,
+    staleTime: 1000 * 60 * 2,
+  });
+}
+
+/**
+ * Hook to retrieve historical centi/senti score trend for an influencer.
+ * Endpoint: GET /api/v1/influencers/${id}/centi_history/
+ */
+export function useInfluencerHistory(id: string | number | undefined, enabled = true) {
+  const token = useAuthStore((s) => s.token);
+  const isHydrated = useAuthStore((s) => s.isHydrated);
+
+  return useQuery<any[]>({
+    queryKey: queryKeys.influencers.history(id!),
+    queryFn: async ({ signal }) => {
+      return api.get<any[]>(`/influencers/${id}/centi_history/`, { signal });
+    },
+    enabled: isHydrated && Boolean(token) && Boolean(id) && enabled,
+    staleTime: 1000 * 60 * 5,
+  });
+}
+
+export interface SystemAnalyticsData {
+  budget_cap: number;
+  budget_used_24h: number;
+  budget_pct: number;
+  overall_stats: {
+    total_influencers: number;
+    total_monitoring_posts: number;
+    total_completed_jobs: number;
+    total_failed_jobs: number;
+  };
+  jobs_logs: {
+    id: number;
+    entity_type: string;
+    entity_name: string;
+    provider: string;
+    status: string;
+    cost_credits: number;
+    error_message: string | null;
+    created_at: string;
+    completed_at: string | null;
+  }[];
+  active_schedules: {
+    id: number;
+    creator: string;
+    campaign: string;
+    platform: string;
+    post_url: string;
+    last_fetched_at: string | null;
+    next_poll_at: string | null;
+  }[];
+}
+
+/**
+ * Hook to retrieve system operational analytics and scraper worker metrics.
+ * Endpoint: GET /api/v1/influencers/system/analytics/
+ */
+export function useSystemAnalytics() {
+  const token = useAuthStore((s) => s.token);
+  const isHydrated = useAuthStore((s) => s.isHydrated);
+
+  return useQuery<SystemAnalyticsData>({
+    queryKey: queryKeys.influencers.systemAnalytics,
+    queryFn: async ({ signal }) => {
+      return api.get<SystemAnalyticsData>('/influencers/system/analytics/', { signal });
+    },
+    enabled: isHydrated && Boolean(token),
+    staleTime: 1000 * 30, // 30 seconds
+  });
+}

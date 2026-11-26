@@ -18,7 +18,8 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { useToastStore } from '@/stores/toastStore';
-import { api } from '@/lib/api';
+import { useCurrentUser } from '@/hooks/queries/useAuth';
+import { useUpdateProfile, useChangePassword } from '@/hooks/mutations/useAuthMutations';
 import { Panel, PanelHeader, Pill, buttonClass, cx } from '@/components/ui/kit';
 
 const PRESET_AVATARS = [
@@ -35,16 +36,20 @@ const INPUT =
 const LABEL = 'mb-1.5 block text-[13px] font-medium text-[var(--muted)]';
 
 export default function UserProfilePage() {
-  const { user, activeWorkspace, workspaces, updateUserProfile, setUserAvatar } = useAuthStore();
+  const { data: serverUser } = useCurrentUser();
+  const { user: storeUser, activeWorkspace, workspaces, setUserAvatar } = useAuthStore();
+  const user = serverUser || storeUser;
   const { addToast } = useToastStore();
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const updateProfileMutation = useUpdateProfile();
+  const changePasswordMutation = useChangePassword();
 
   // Profile Form State
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
-  const [isUpdatingProfile, setIsUpdatingProfile] = useState(false);
   const [profileSuccessMsg, setProfileSuccessMsg] = useState('');
   const [profileErrorMsg, setProfileErrorMsg] = useState('');
 
@@ -52,7 +57,6 @@ export default function UserProfilePage() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [isChangingPassword, setIsChangingPassword] = useState(false);
   const [passwordSuccessMsg, setPasswordSuccessMsg] = useState('');
   const [passwordErrorMsg, setPasswordErrorMsg] = useState('');
 
@@ -116,8 +120,7 @@ export default function UserProfilePage() {
     }
 
     try {
-      setIsUpdatingProfile(true);
-      await updateUserProfile({
+      await updateProfileMutation.mutateAsync({
         first_name: firstName.trim(),
         last_name: lastName.trim(),
         username: username.trim(),
@@ -130,8 +133,6 @@ export default function UserProfilePage() {
       const errMsg = err?.response?.data?.error || err?.message || 'Failed to update profile details.';
       setProfileErrorMsg(errMsg);
       addToast(errMsg, 'error');
-    } finally {
-      setIsUpdatingProfile(false);
     }
   };
 
@@ -155,8 +156,7 @@ export default function UserProfilePage() {
     }
 
     try {
-      setIsChangingPassword(true);
-      await api.post('/auth/change-password/', {
+      await changePasswordMutation.mutateAsync({
         current_password: currentPassword,
         new_password: newPassword,
       });
@@ -170,8 +170,6 @@ export default function UserProfilePage() {
       const errMsg = err?.response?.data?.error || err?.message || 'Failed to change password.';
       setPasswordErrorMsg(errMsg);
       addToast(errMsg, 'error');
-    } finally {
-      setIsChangingPassword(false);
     }
   };
 
@@ -390,11 +388,11 @@ export default function UserProfilePage() {
             <button
               type="submit"
               form="profile-form"
-              disabled={isUpdatingProfile}
+              disabled={updateProfileMutation.isPending}
               className={buttonClass({ variant: 'primary', size: 'md' })}
             >
               <Save size={14} />
-              {isUpdatingProfile ? 'Saving Changes...' : 'Save Profile Changes'}
+              {updateProfileMutation.isPending ? 'Saving Changes...' : 'Save Profile Changes'}
             </button>
           </div>
         </Panel>
@@ -471,11 +469,11 @@ export default function UserProfilePage() {
             <button
               type="submit"
               form="password-form"
-              disabled={isChangingPassword}
+              disabled={changePasswordMutation.isPending}
               className={buttonClass({ variant: 'primary', size: 'md' })}
             >
               <KeyRound size={14} />
-              {isChangingPassword ? 'Updating Password...' : 'Change Password'}
+              {changePasswordMutation.isPending ? 'Updating Password...' : 'Change Password'}
             </button>
           </div>
         </Panel>
