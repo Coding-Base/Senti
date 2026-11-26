@@ -1,15 +1,16 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, Play, Plus, RefreshCw, Search, Square, X } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { EmptyState, Panel, Select, StatusPill, buttonClass, cx } from '@/components/ui/kit';
 import { useAuthStore } from '@/stores/authStore';
-import { api } from '@/lib/api';
 import { Campaign, PaginatedResponse } from '@/lib/types';
 import { getCurrencySymbol } from '@/lib/currency';
+import { useCampaigns } from '@/hooks/queries/useCampaigns';
+import { useRestartCampaign, useStopCampaign } from '@/hooks/mutations/useCampaignMutations';
 
 const STATUS_OPTIONS = [
   { value: 'ALL', label: 'All statuses' },
@@ -25,56 +26,66 @@ const INPUT = 'h-10 rounded-xl border border-[var(--line)] bg-[var(--surface)] p
 export default function CampaignsList() {
   const router = useRouter();
   const { activeWorkspace } = useAuthStore();
-  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
 
   // Filters and pagination
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [showDates, setShowDates] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const [totalCount, setTotalCount] = useState(0);
-  const [totalPages, setTotalPages] = useState(1);
   const [actionLoadingId, setActionLoadingId] = useState<number | null>(null);
 
   // Stop modal
   const [isStopModalOpen, setIsStopModalOpen] = useState(false);
   const [campaignToStop, setCampaignToStop] = useState<Campaign | null>(null);
 
-  const fetchCampaigns = useCallback(async () => {
-    if (!activeWorkspace) return;
-    try {
-      setIsLoading(true);
-      const params: any = { workspace_id: activeWorkspace.id, page, page_size: pageSize };
-      if (search.trim()) params.search = search.trim();
-      if (statusFilter !== 'ALL') params.status = statusFilter;
-      if (startDate) params.start_date = startDate;
-      if (endDate) params.end_date = endDate;
+  // Debounce search input by 300ms
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
 
-      const res = await api.get<PaginatedResponse<Campaign> | Campaign[]>('/campaigns/', { params });
-      if (Array.isArray(res)) {
-        setCampaigns(res);
-        setTotalCount(res.length);
-        setTotalPages(1);
-      } else {
-        setCampaigns(res.results || []);
-        setTotalCount(res.count || 0);
-        setTotalPages(res.total_pages || 1);
-      }
-    } catch (err) {
-      console.error('Failed to load campaigns:', err);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [activeWorkspace, page, pageSize, search, statusFilter, startDate, endDate]);
+  // Query campaigns
+  const { data: queryData, isPending: isLoading, isPlaceholderData } = useCampaigns({
+    workspaceId: activeWorkspace?.id,
+    status: statusFilter !== 'ALL' ? statusFilter : undefined,
+    search: debouncedSearch.trim() || undefined,
+    start_date: startDate || undefined,
+    end_date: endDate || undefined,
+    page,
+    page_size: pageSize,
+  });
 
-  useEffect(() => { fetchCampaigns(); }, [fetchCampaigns]);
+  const campaigns = useMemo(() => {
+    if (!queryData) return [];
+    return Array.isArray(queryData) ? queryData : queryData.results || [];
+  }, [queryData]);
+
+  const totalCount = useMemo(() => {
+    if (!queryData) return 0;
+    return Array.isArray(queryData) ? queryData.length : queryData.count || 0;
+  }, [queryData]);
+
+  const totalPages = useMemo(() => {
+    if (!queryData) return 1;
+    return Array.isArray(queryData) ? 1 : queryData.total_pages || 1;
+  }, [queryData]);
+
+  const restartMutation = useRestartCampaign();
+  const stopMutation = useStopCampaign();
 
   const handleClearFilters = () => {
-    setSearch(''); setStatusFilter('ALL'); setStartDate(''); setEndDate(''); setPage(1);
+    setSearch('');
+    setDebouncedSearch('');
+    setStatusFilter('ALL');
+    setStartDate('');
+    setEndDate('');
+    setPage(1);
   };
 
   // Pause / restart / open proposal
@@ -91,8 +102,7 @@ export default function CampaignsList() {
     }
     try {
       setActionLoadingId(campaign.id);
-      await api.post(`/campaigns/${campaign.id}/restart/`);
-      await fetchCampaigns();
+      await restartMutation.mutateAsync(campaign.id);
     } catch (err) {
       console.error('Failed to restart/start campaign:', err);
     } finally {
@@ -105,8 +115,7 @@ export default function CampaignsList() {
     try {
       setActionLoadingId(campaignToStop.id);
       setIsStopModalOpen(false);
-      await api.post(`/campaigns/${campaignToStop.id}/stop/`);
-      await fetchCampaigns();
+      await stopMutation.mutateAsync(campaignToStop.id);
     } catch (err) {
       console.error('Failed to stop campaign:', err);
     } finally {

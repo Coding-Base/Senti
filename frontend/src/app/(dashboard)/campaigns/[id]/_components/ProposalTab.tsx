@@ -5,7 +5,7 @@ import { CheckCircle2 } from 'lucide-react';
 import { BASE_URL } from '@/lib/api';
 import { Panel, PanelHeader, Pill, cx, scoreTier } from '@/components/ui/kit';
 import { InsightsPanel } from './InsightsPanel';
-import { DataTable, INPUT, LABEL, Metric, TH, TD } from './shared';
+import { DataTable, INPUT, LABEL, Metric, TH, TD, fmt } from './shared';
 import type { CampaignCtx } from './shared';
 
 export function ProposalTab({ c }: { c: CampaignCtx }) {

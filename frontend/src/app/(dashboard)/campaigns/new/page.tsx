@@ -9,6 +9,9 @@ import { useAuthStore } from '@/stores/authStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { api } from '@/lib/api';
 import { Influencer, Brand } from '@/lib/types';
+import { useWorkspaceBrands } from '@/hooks/queries/useAuth';
+import { useInfluencers } from '@/hooks/queries/useInfluencers';
+import { useCreateCampaign } from '@/hooks/mutations/useCampaignMutations';
 
 const INPUT = 'h-10 w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] outline-none transition-colors placeholder:text-[var(--muted)] focus:border-[var(--accent)]';
 const LABEL = 'mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[var(--muted)]';
@@ -32,7 +35,14 @@ export default function CreateCampaignWizard() {
   const [goal, setGoal] = useState('');
 
   // Step 2: Creator Roster & Lineup Selection
-  const [roster, setRoster] = useState<Influencer[]>([]);
+  const { data: brandList } = useWorkspaceBrands(activeWorkspace?.id);
+  const availableBrands = brandList || brands || [];
+
+  const { data: rosterData, isPending: isRosterLoading } = useInfluencers({
+    workspaceId: activeWorkspace?.id,
+  });
+  const roster = useMemo(() => rosterData || [], [rosterData]);
+
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedBadgeFilter, setSelectedBadgeFilter] = useState<string>('ALL');
   const [selectedCreators, setSelectedCreators] = useState<{ 
@@ -47,7 +57,9 @@ export default function CreateCampaignWizard() {
   const [tempFeeInputs, setTempFeeInputs] = useState<{ [key: number]: string }>({});
 
   // Submission & Feedback
-  const [isLoading, setIsLoading] = useState(false);
+  const createCampaignMutation = useCreateCampaign();
+  const [isSubmittingBrand, setIsSubmittingBrand] = useState(false);
+  const isLoading = createCampaignMutation.isPending || isSubmittingBrand;
   const [errorMsg, setErrorMsg] = useState('');
 
   const currencies = [
@@ -60,38 +72,17 @@ export default function CreateCampaignWizard() {
   const currentCurrency = currencies.find(c => c.code === currency) || { code: 'NGN', symbol: '₦' };
   const currencySymbol = currentCurrency.symbol;
 
-  // Load creator roster
-  useEffect(() => {
-    async function loadRoster() {
-      if (!activeWorkspace) return;
-      try {
-        const data = await api.get<Influencer[]>('/influencers/', {
-          params: { workspace_id: activeWorkspace.id }
-        });
-        setRoster(data);
-        const initialFees: { [key: number]: string } = {};
-        data.forEach(inf => {
-          initialFees[inf.id] = '50000';
-        });
-        setTempFeeInputs(initialFees);
-      } catch (err) {
-        console.error('Failed to load roster:', err);
-      }
-    }
-    loadRoster();
-  }, [activeWorkspace]);
-
-  // Update default fees when currency changes
+  // Update default fees when currency or roster changes
   useEffect(() => {
     const defaultFee = currency === 'NGN' ? '50000' : '500';
     const initialFees: { [key: number]: string } = {};
     roster.forEach(inf => {
       initialFees[inf.id] = defaultFee;
     });
-    setTempFeeInputs(initialFees);
+    setTempFeeInputs(prev => ({ ...initialFees, ...prev }));
     setSelectedCreators(prev => prev.map(c => ({
       ...c,
-      fee: defaultFee
+      fee: c.fee || defaultFee
     })));
   }, [currency, roster]);
 
@@ -222,19 +213,19 @@ export default function CreateCampaignWizard() {
   // Final Submit: Create Campaign Proposal (Stage 1)
   const handleSubmitProposal = async () => {
     if (!activeWorkspace) return;
-    setIsLoading(true);
     setErrorMsg('');
 
     try {
       let brandId: number;
       const cleanBrandName = brandName.trim();
-      const existingBrand = brands.find(
+      const existingBrand = availableBrands.find(
         (b) => b.name.toLowerCase() === cleanBrandName.toLowerCase()
       );
 
       if (existingBrand) {
         brandId = existingBrand.id;
       } else {
+        setIsSubmittingBrand(true);
         const newBrand = await api.post<Brand>('/auth/brands/', {
           workspace: activeWorkspace.id,
           name: cleanBrandName,
@@ -242,8 +233,8 @@ export default function CreateCampaignWizard() {
         brandId = newBrand.id;
       }
 
-      // Submit campaign with PROPOSAL status
-      const created = await api.post('/campaigns/', {
+      // Submit campaign with PROPOSAL status via mutation
+      const created = await createCampaignMutation.mutateAsync({
         workspace: activeWorkspace.id,
         name,
         brand: brandId,
@@ -264,7 +255,7 @@ export default function CreateCampaignWizard() {
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to generate proposal. Please check parameters and try again.');
     } finally {
-      setIsLoading(false);
+      setIsSubmittingBrand(false);
     }
   };
 
@@ -374,7 +365,7 @@ export default function CreateCampaignWizard() {
                       className={INPUT}
                     >
                       <option value="">Select client...</option>
-                      {brands.map(b => (
+                      {availableBrands.map(b => (
                         <option key={b.id} value={b.name}>{b.name}</option>
                       ))}
                       <option value="__NEW__">+ Create New Client Profile...</option>
