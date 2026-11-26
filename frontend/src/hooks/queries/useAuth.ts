@@ -3,8 +3,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { queryKeys } from '@/lib/queryKeys';
 import { api } from '@/lib/api';
-import { useAuthStore } from '@/stores/authStore';
-import { User, Workspace, Brand } from '@/lib/types';
+import { useAuthStore, safeStorage } from '@/stores/authStore';
+import { User, Workspace, Brand, InviteDetails } from '@/lib/types';
 
 /**
  * Retrieves the current authenticated user's profile.
@@ -18,8 +18,8 @@ export function useCurrentUser() {
     queryKey: queryKeys.auth.me,
     queryFn: async ({ signal }) => {
       const user = await api.get<User>('/auth/me/', { signal });
-      if (typeof window !== 'undefined' && user?.id) {
-        const localAvatar = localStorage.getItem(`sentimentri_avatar_${user.id}`);
+      if (user?.id) {
+        const localAvatar = safeStorage.getItem(`sentimentri_avatar_${user.id}`);
         if (localAvatar) {
           user.avatar_url = localAvatar;
         }
@@ -79,10 +79,10 @@ export function useWorkspaceBrands(workspaceId: number | null | undefined) {
  * Endpoint: GET /api/v1/auth/invitations/accept/?token=${token}
  */
 export function useInviteDetails(token: string) {
-  return useQuery({
+  return useQuery<InviteDetails>({
     queryKey: queryKeys.auth.invite(token),
     queryFn: async ({ signal }) => {
-      return api.get<any>('/auth/invitations/accept/', {
+      return api.get<InviteDetails>('/auth/invitations/accept/', {
         params: { token },
         signal,
       });

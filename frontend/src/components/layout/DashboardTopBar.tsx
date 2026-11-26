@@ -284,6 +284,9 @@ export const DashboardTopBar: React.FC<DashboardTopBarProps> = ({ onSearch, onMe
                     <div
                       key={item.id}
                       onClick={() => {
+                        if (!item.read) {
+                          markReadMutation.mutate({ id: item.id });
+                        }
                         if (item.url) {
                           setIsNotifOpen(false);
                           router.push(item.url);

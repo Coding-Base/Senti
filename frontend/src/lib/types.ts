@@ -511,6 +511,20 @@ export interface AcceptInvitePayload {
   full_name?: string;
 }
 
+export interface InviteDetails {
+  valid: boolean;
+  token: string;
+  email: string;
+  workspace_id: number;
+  workspace_name: string;
+  workspace_type: string;
+  role: string;
+  inviter_name: string;
+  user_exists: boolean;
+  is_current_user: boolean;
+  already_member: boolean;
+}
+
 export interface AcceptInviteResponse {
   message: string;
   tokens: {
@@ -519,6 +533,7 @@ export interface AcceptInviteResponse {
   };
   active_workspace_id: number;
   user?: User;
+  workspaces?: Workspace[];
 }
 
 export interface NotificationItem {

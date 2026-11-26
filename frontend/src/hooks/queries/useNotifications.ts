@@ -53,7 +53,7 @@ export function useDebouncedGlobalSearch(searchTerm: string, workspaceId?: numbe
   const isEnabled = Boolean(token) && cleanQuery.length >= 2;
 
   const queryResult = useQuery<SearchResultItem[]>({
-    queryKey: ['global-search', { query: cleanQuery, workspaceId: workspaceId || null }],
+    queryKey: queryKeys.search.global(cleanQuery, workspaceId),
     queryFn: async ({ signal }) => {
       const results: SearchResultItem[] = [];
 
@@ -73,6 +73,10 @@ export function useDebouncedGlobalSearch(searchTerm: string, workspaceId?: numbe
           signal,
         }),
       ]);
+
+      if (signal.aborted) {
+        throw new DOMException('Aborted', 'AbortError');
+      }
 
       if (cRes.status === 'fulfilled') {
         const campaigns = Array.isArray(cRes.value) ? cRes.value : (cRes.value?.results || []);
@@ -120,7 +124,7 @@ export function useDebouncedGlobalSearch(searchTerm: string, workspaceId?: numbe
 
   return {
     ...queryResult,
-    data: queryResult.data || [],
+    data: isEnabled ? (queryResult.data || []) : [],
     isSearching: isDebouncing || (isEnabled && queryResult.isFetching),
     debouncedTerm,
   };

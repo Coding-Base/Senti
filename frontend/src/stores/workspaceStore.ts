@@ -3,6 +3,7 @@ import { Brand } from '@/lib/types';
 import { api } from '@/lib/api';
 import { getQueryClient } from '@/providers/QueryProvider';
 import { queryKeys } from '@/lib/queryKeys';
+import { safeStorage } from './authStore';
 
 interface WorkspaceState {
   activeBrandId: number | null;
@@ -25,10 +26,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   setBrandsData: (brands) => {
     let active: Brand | null = null;
-    let storedBrandId: string | null = null;
-    if (typeof window !== 'undefined') {
-      storedBrandId = localStorage.getItem('active_brand_id');
-    }
+    const storedBrandId = safeStorage.getItem('active_brand_id');
     const currentBrandId = get().activeBrandId ?? (storedBrandId ? Number(storedBrandId) : null);
 
     if (currentBrandId) {
@@ -36,9 +34,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     }
     if (!active && brands.length > 0) {
       active = brands[0];
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('active_brand_id', String(active.id));
-      }
+      safeStorage.setItem('active_brand_id', String(active.id));
     }
 
     set({
@@ -50,24 +46,21 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   },
 
   setActiveBrandId: (id) => {
-    if (typeof window !== 'undefined') {
-      if (id !== null) {
-        localStorage.setItem('active_brand_id', String(id));
-      } else {
-        localStorage.removeItem('active_brand_id');
-      }
+    const numericId = id !== null ? Number(id) : null;
+    if (numericId !== null) {
+      safeStorage.setItem('active_brand_id', String(numericId));
+    } else {
+      safeStorage.removeItem('active_brand_id');
     }
-    const brand = get().brands.find((b) => b.id === id) || null;
-    set({ activeBrandId: id, activeBrand: brand });
+    const brand = get().brands.find((b) => b.id === numericId) || null;
+    set({ activeBrandId: numericId, activeBrand: brand });
   },
 
   setActiveBrand: (brand) => {
-    if (typeof window !== 'undefined') {
-      if (brand) {
-        localStorage.setItem('active_brand_id', String(brand.id));
-      } else {
-        localStorage.removeItem('active_brand_id');
-      }
+    if (brand) {
+      safeStorage.setItem('active_brand_id', String(brand.id));
+    } else {
+      safeStorage.removeItem('active_brand_id');
     }
     set({ activeBrand: brand, activeBrandId: brand?.id ?? null });
   },

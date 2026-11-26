@@ -57,6 +57,15 @@ function AcceptInviteContent() {
   const [fullName, setFullName] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const redirectTimerRef = React.useRef<NodeJS.Timeout | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) {
+        clearTimeout(redirectTimerRef.current);
+      }
+    };
+  }, []);
 
   const isValidating = Boolean(token) && isQueryLoading;
   const isSubmitting = acceptMutation.isPending;
@@ -92,7 +101,7 @@ function AcceptInviteContent() {
         resp?.message || `Successfully joined ${inviteInfo?.workspace_name || 'workspace'}!`
       );
 
-      setTimeout(() => {
+      redirectTimerRef.current = setTimeout(() => {
         router.replace('/dashboard');
       }, 1200);
     } catch (err: any) {

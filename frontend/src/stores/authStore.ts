@@ -5,6 +5,33 @@ import { getQueryClient } from '@/providers/QueryProvider';
 import { queryKeys } from '@/lib/queryKeys';
 import { useWorkspaceStore } from './workspaceStore';
 
+// Safe storage wrapper resilient against Private Browsing and disabled storage
+export const safeStorage = {
+  getItem: (key: string): string | null => {
+    try {
+      return typeof window !== 'undefined' ? localStorage.getItem(key) : null;
+    } catch {
+      return null;
+    }
+  },
+  setItem: (key: string, val: string): void => {
+    try {
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(key, val);
+      }
+    } catch {}
+  },
+  removeItem: (key: string): void => {
+    try {
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem(key);
+      }
+    } catch {}
+  },
+};
+
+let storageListenerRegistered = false;
+
 interface AuthState {
   token: string | null;
   activeWorkspaceId: number | null;
@@ -48,8 +75,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   initSession: () => {
     if (typeof window === 'undefined') return;
-    const token = localStorage.getItem('access_token');
-    const storedWsId = localStorage.getItem('active_workspace_id');
+    const token = safeStorage.getItem('access_token');
+    const storedWsId = safeStorage.getItem('active_workspace_id');
     const activeWorkspaceId = storedWsId ? Number(storedWsId) : null;
 
     set({
@@ -59,27 +86,47 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       isHydrated: true,
       isLoading: !token ? false : get().isLoading,
     });
+
+    // Multi-tab synchronization
+    if (!storageListenerRegistered) {
+      storageListenerRegistered = true;
+      window.addEventListener('storage', (event) => {
+        if (event.key === 'access_token') {
+          const newToken = event.newValue;
+          set({ token: newToken, isAuthenticated: Boolean(newToken) });
+          if (!newToken) {
+            get().logout();
+          }
+        } else if (event.key === 'active_workspace_id') {
+          const newWsId = event.newValue ? Number(event.newValue) : null;
+          if (newWsId !== get().activeWorkspaceId) {
+            get().setActiveWorkspaceId(newWsId);
+          }
+        }
+      });
+    }
   },
 
   setToken: (token) => {
-    if (typeof window !== 'undefined') {
-      if (token) {
-        localStorage.setItem('access_token', token);
-      } else {
-        localStorage.removeItem('access_token');
-      }
+    if (token) {
+      safeStorage.setItem('access_token', token);
+    } else {
+      safeStorage.removeItem('access_token');
     }
     set({ token, isAuthenticated: Boolean(token) });
   },
 
-  setUser: (user) => set({ user }),
+  setUser: (user) => {
+    set({ user });
+    try {
+      getQueryClient().setQueryData(queryKeys.auth.me, user);
+    } catch (_) {}
+  },
 
   setUserAvatar: (avatarUrl: string) => {
     const currentUser = get().user;
     if (currentUser) {
-      if (typeof window !== 'undefined') {
-        localStorage.setItem(`sentimentri_avatar_${currentUser.id}`, avatarUrl);
-      }
+      safeStorage.setItem(`sentimentri_avatar_${currentUser.id}`, avatarUrl);
       const updatedUser = { ...currentUser, avatar_url: avatarUrl };
       set({ user: updatedUser });
       try {
@@ -91,8 +138,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   updateUserProfile: async (data: Partial<User>) => {
     const updated = await api.patch<User>('/auth/me/', data);
     const currentUser = get().user;
-    const avatar = currentUser?.id && typeof window !== 'undefined'
-      ? localStorage.getItem(`sentimentri_avatar_${currentUser.id}`)
+    const avatar = currentUser?.id
+      ? safeStorage.getItem(`sentimentri_avatar_${currentUser.id}`)
       : null;
     const mergedUser = {
       ...updated,
@@ -106,24 +153,20 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   setActiveWorkspaceId: (workspaceId) => {
-    if (typeof window !== 'undefined') {
-      if (workspaceId !== null) {
-        localStorage.setItem('active_workspace_id', String(workspaceId));
-      } else {
-        localStorage.removeItem('active_workspace_id');
-      }
+    if (workspaceId !== null) {
+      safeStorage.setItem('active_workspace_id', String(workspaceId));
+    } else {
+      safeStorage.removeItem('active_workspace_id');
     }
     const matchingWs = get().workspaces.find((w) => w.id === workspaceId) || null;
     set({ activeWorkspaceId: workspaceId, activeWorkspace: matchingWs });
   },
 
   setActiveWorkspace: (workspace) => {
-    if (typeof window !== 'undefined') {
-      if (workspace) {
-        localStorage.setItem('active_workspace_id', String(workspace.id));
-      } else {
-        localStorage.removeItem('active_workspace_id');
-      }
+    if (workspace) {
+      safeStorage.setItem('active_workspace_id', String(workspace.id));
+    } else {
+      safeStorage.removeItem('active_workspace_id');
     }
     set({
       activeWorkspace: workspace,
@@ -133,15 +176,26 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   syncServerState: (user, workspaces) => {
     const currentActiveId = get().activeWorkspaceId;
+    const currentActive = get().activeWorkspace;
+    const currentUser = get().user;
+
     let validActive: Workspace | null = null;
     if (currentActiveId) {
       validActive = workspaces.find((w) => w.id === currentActiveId) || null;
     }
     if (!validActive && workspaces.length > 0) {
       validActive = workspaces[0];
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('active_workspace_id', String(validActive.id));
-      }
+      safeStorage.setItem('active_workspace_id', String(validActive.id));
+    }
+
+    // Guard against object reference churn triggering unmigrated page useEffect loops
+    const isSameActive = currentActive?.id === validActive?.id &&
+      currentActive?.name === validActive?.name;
+    const isSameUser = currentUser?.id === user?.id &&
+      currentUser?.email === user?.email;
+
+    if (isSameActive && isSameUser && get().workspaces.length === workspaces.length) {
+      return;
     }
 
     set({
@@ -154,27 +208,42 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   switchWorkspace: (workspaceId: number) => {
+    const priorWorkspaceId = get().activeWorkspaceId;
     get().setActiveWorkspaceId(workspaceId);
 
-    // Reset brand state on workspace change
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem('active_brand_id');
-    }
-    useWorkspaceStore.setState({ activeBrandId: null, activeBrand: null });
+    // Purge brand state to prevent Workspace 1 brands leaking into Workspace 2
+    safeStorage.removeItem('active_brand_id');
+    useWorkspaceStore.setState({
+      brands: [],
+      activeBrandId: null,
+      activeBrand: null,
+      isLoadingBrands: true,
+    });
 
-    // Invalidate queries tied to active workspace
+    // Invalidate queries tied to active workspace and purge prior brand query
     try {
       const qc = getQueryClient();
+      if (priorWorkspaceId) {
+        qc.removeQueries({ queryKey: queryKeys.workspaces.brands(priorWorkspaceId) });
+      }
       qc.invalidateQueries({ queryKey: queryKeys.workspaces.brands(workspaceId) });
-      qc.invalidateQueries({ queryKey: ['campaigns'] });
-      qc.invalidateQueries({ queryKey: ['influencers'] });
-      qc.invalidateQueries({ queryKey: ['reports'] });
+      qc.invalidateQueries({ queryKey: queryKeys.campaigns.all });
+      qc.invalidateQueries({ queryKey: queryKeys.influencers.all });
+      qc.invalidateQueries({ queryKey: queryKeys.reports.all });
       qc.invalidateQueries({ queryKey: queryKeys.notifications.all });
     } catch (_) {}
   },
 
   createWorkspace: async (name: string, type: 'BRAND' | 'AGENCY') => {
     const newWs = await api.post<Workspace>('/auth/workspaces/', { name, type });
+    // Purge brand state so prior workspace brands do not leak into new workspace
+    safeStorage.removeItem('active_brand_id');
+    useWorkspaceStore.setState({
+      brands: [],
+      activeBrandId: null,
+      activeBrand: null,
+      isLoadingBrands: true,
+    });
     try {
       const qc = getQueryClient();
       await qc.invalidateQueries({ queryKey: queryKeys.workspaces.all });
@@ -208,11 +277,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   logout: () => {
     get().setToken(null);
     get().setActiveWorkspace(null);
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem('access_token');
-      localStorage.removeItem('active_workspace_id');
-      localStorage.removeItem('active_brand_id');
-    }
+    safeStorage.removeItem('access_token');
+    safeStorage.removeItem('active_workspace_id');
+    safeStorage.removeItem('active_brand_id');
     try {
       const qc = getQueryClient();
       qc.cancelQueries();

@@ -114,3 +114,14 @@ This plan outlines the numbered task groups for executing **Phase 2** of the Tan
 - 5.2 Run ESLint (`npm run lint`).
 - 5.3 Run Docker build & verify container HTTP 200 response.
 - 5.4 Verify zero data fetching in `useEffect` across all migrated files.
+
+---
+
+## Task Group 6: Tri-Perspective Architecture Review & Hardening
+- [x] 6.1 Eliminate 0-workspaces infinite loading trap in `DashboardLayout` and add error fallback card with Retry and Sign Out.
+- [x] 6.2 Implement `safeStorage` adapter protecting all localStorage reads/writes against `DOMException` in Private Browsing / SSR.
+- [x] 6.3 Eliminate cross-tenant brand leakage window in `switchWorkspace` and `createWorkspace` by purging brand array and stale brand queries.
+- [x] 6.4 Prevent query cache corruption in `useDebouncedGlobalSearch` by re-throwing `AbortError` on signal abort and clearing results on short terms.
+- [x] 6.5 Cache server QueryClient singleton via `React.cache()` in `QueryProvider.tsx` for request-scoped deduplication.
+- [x] 6.6 Clear query cache in `useLogin` to prevent session cross-contamination between users.
+- [x] 6.7 Mark notifications read on card click in `DashboardTopBar`, add multi-tab `storage` synchronization, and clean up redirect timers.

@@ -49,6 +49,13 @@ export const queryKeys = {
     list: (workspaceId?: number) => ['notifications', { workspaceId }] as const,
   },
 
+  // Search
+  search: {
+    all: ['search'] as const,
+    global: (query: string, workspaceId?: number | null) =>
+      ['search', 'global', { query, workspaceId: workspaceId ?? null }] as const,
+  },
+
   // Reports
   reports: {
     all: ['reports'] as const,

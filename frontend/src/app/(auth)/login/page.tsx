@@ -1,16 +1,18 @@
 'use client';
 
-import React, { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { useState, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { Mail, Lock, Eye, EyeOff, ArrowRight, Target, BarChart3, FileText } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, ArrowRight, Target, BarChart3, FileText, Loader2 } from 'lucide-react';
 import { useLogin } from '@/hooks/mutations/useAuthMutations';
 import { Button } from '@/components/ui/Button';
 import { SentiMark } from '@/components/brand/SentiLogo';
 import { PublicHeader } from '@/components/layout/PublicHeader';
 
-export default function LoginPage() {
+function LoginContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const redirectTarget = searchParams.get('redirect') || '/dashboard';
   const loginMutation = useLogin();
 
   const [email, setEmail] = useState('');
@@ -28,7 +30,7 @@ export default function LoginPage() {
         email: email.trim(),
         password,
       });
-      router.replace('/dashboard');
+      router.replace(redirectTarget);
     } catch (err: any) {
       setErrorMsg(err.message || 'Invalid email or password. Please try again.');
     }
@@ -154,9 +156,10 @@ export default function LoginPage() {
                   <input
                     type="email"
                     required
+                    disabled={loginMutation.isPending}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full bg-[var(--bg)] border border-[var(--line)] text-[var(--text)] text-sm rounded-xl pl-10 pr-4 py-3 focus:outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/15 transition-all placeholder-[var(--muted)]/60 font-medium font-sans"
+                    className="w-full bg-[var(--bg)] border border-[var(--line)] text-[var(--text)] text-sm rounded-xl pl-10 pr-4 py-3 focus:outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/15 transition-all placeholder-[var(--muted)]/60 font-medium font-sans disabled:opacity-50"
                     placeholder="name@agency.com"
                   />
                 </div>
@@ -179,9 +182,10 @@ export default function LoginPage() {
                   <input
                     type={showPassword ? 'text' : 'password'}
                     required
+                    disabled={loginMutation.isPending}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full bg-[var(--bg)] border border-[var(--line)] text-[var(--text)] text-sm rounded-xl pl-10 pr-10 py-3 focus:outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/15 transition-all placeholder-[var(--muted)]/60 font-medium font-sans"
+                    className="w-full bg-[var(--bg)] border border-[var(--line)] text-[var(--text)] text-sm rounded-xl pl-10 pr-10 py-3 focus:outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/15 transition-all placeholder-[var(--muted)]/60 font-medium font-sans disabled:opacity-50"
                     placeholder="••••••••••••"
                   />
                   <button
@@ -242,5 +246,20 @@ export default function LoginPage() {
 
       </main>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[var(--bg)] flex items-center justify-center text-[var(--muted)] text-sm">
+          <Loader2 className="animate-spin mr-2 text-[var(--accent)]" size={20} />
+          <span>Loading sign in...</span>
+        </div>
+      }
+    >
+      <LoginContent />
+    </Suspense>
   );
 }

@@ -24,6 +24,15 @@ export default function RegisterPage() {
   
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const redirectTimerRef = React.useRef<NodeJS.Timeout | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) {
+        clearTimeout(redirectTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -40,8 +49,8 @@ export default function RegisterPage() {
       });
 
       setSuccessMsg('Workspace provisioned successfully! Redirecting to login...');
-      setTimeout(() => {
-        router.push('/login');
+      redirectTimerRef.current = setTimeout(() => {
+        router.replace('/login');
       }, 1500);
     } catch (err: any) {
       setErrorMsg(err.message || 'Registration failed. Please check inputs and try again.');

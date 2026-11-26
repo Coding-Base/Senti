@@ -32,9 +32,11 @@ export function useLogin() {
     },
     onSuccess: (data) => {
       if (data?.access) {
+        queryClient.clear();
         setToken(data.access);
         queryClient.invalidateQueries({ queryKey: queryKeys.auth.me });
         queryClient.invalidateQueries({ queryKey: queryKeys.workspaces.all });
+        queryClient.invalidateQueries({ queryKey: queryKeys.notifications.all });
       }
     },
   });
@@ -106,12 +108,14 @@ export function useMarkNotificationRead() {
       const previous = queryClient.getQueryData<NotificationsResponse>(queryKeys.notifications.all);
 
       if (previous && previous.results) {
-        const idToMark = typeof payload === 'string' ? payload : payload.id;
+        const idToMark = typeof payload === 'string' ? payload : payload.id ? String(payload.id) : undefined;
         const allIdsToMark = typeof payload !== 'string' ? payload.all_ids : undefined;
+        const allIdsSet = allIdsToMark ? new Set(allIdsToMark.map(String)) : null;
 
         const updatedResults = previous.results.map((item) => {
-          if (idToMark && item.id === idToMark) return { ...item, read: true };
-          if (allIdsToMark && allIdsToMark.includes(item.id)) return { ...item, read: true };
+          const itemIdStr = String(item.id);
+          if (idToMark && itemIdStr === idToMark) return { ...item, read: true };
+          if (allIdsSet && allIdsSet.has(itemIdStr)) return { ...item, read: true };
           return item;
         });
 
@@ -130,7 +134,7 @@ export function useMarkNotificationRead() {
         queryClient.setQueryData(queryKeys.notifications.all, context.previous);
       }
     },
-    onSettled: () => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.notifications.all });
     },
   });
