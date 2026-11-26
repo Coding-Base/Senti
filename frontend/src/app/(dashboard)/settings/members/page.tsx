@@ -1,13 +1,19 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Crown, Mail, RefreshCw, Trash2, UserPlus } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { EmptyState, Panel, Pill, Select, buttonClass, cx } from '@/components/ui/kit';
 import { useAuthStore } from '@/stores/authStore';
 import { useToastStore } from '@/stores/toastStore';
-import { api } from '@/lib/api';
 import { WorkspaceMember, WorkspaceInvitation } from '@/lib/types';
+import { useWorkspaceMembers, useWorkspaceInvitations } from '@/hooks/queries/useWorkspaceTeam';
+import {
+  useSendWorkspaceInvitation,
+  useUpdateWorkspaceMemberRole,
+  useRemoveWorkspaceMember,
+  useRevokeWorkspaceInvitation,
+} from '@/hooks/mutations/useWorkspaceTeamMutations';
 
 type Role = 'ADMIN' | 'VIEWER';
 
@@ -24,66 +30,52 @@ const INPUT = 'h-10 w-full rounded-xl border border-[var(--line)] bg-[var(--surf
 export default function WorkspaceMembersPage() {
   const { activeWorkspace } = useAuthStore();
   const { addToast } = useToastStore();
-  const [members, setMembers] = useState<WorkspaceMember[]>([]);
-  const [invitations, setInvitations] = useState<WorkspaceInvitation[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+
+  // Queries & Mutations
+  const { data: membersData, isPending: isMembersLoading } = useWorkspaceMembers(activeWorkspace?.id);
+  const { data: invitesData, isPending: isInvitesLoading } = useWorkspaceInvitations(activeWorkspace?.id);
+  const members = useMemo(() => membersData || [], [membersData]);
+  const invitations = useMemo(() => invitesData || [], [invitesData]);
+  const isLoading = (isMembersLoading || isInvitesLoading) && members.length === 0 && invitations.length === 0;
+
+  const sendInviteMutation = useSendWorkspaceInvitation(activeWorkspace?.id);
+  const updateRoleMutation = useUpdateWorkspaceMemberRole(activeWorkspace?.id);
+  const removeMemberMutation = useRemoveWorkspaceMember(activeWorkspace?.id);
+  const revokeInviteMutation = useRevokeWorkspaceInvitation(activeWorkspace?.id);
+
+  const isSendingInvite = sendInviteMutation.isPending;
+  const isRemovingMember = removeMemberMutation.isPending;
+  const isRevokingInvite = revokeInviteMutation.isPending;
 
   // Invite modal
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<Role>('VIEWER');
-  const [isSendingInvite, setIsSendingInvite] = useState(false);
 
   // Remove member modal
   const [memberToRemove, setMemberToRemove] = useState<WorkspaceMember | null>(null);
-  const [isRemovingMember, setIsRemovingMember] = useState(false);
 
   // Revoke invite modal
   const [inviteToRevoke, setInviteToRevoke] = useState<WorkspaceInvitation | null>(null);
-  const [isRevokingInvite, setIsRevokingInvite] = useState(false);
-
-  const fetchMembersAndInvites = async () => {
-    if (!activeWorkspace?.id) return;
-    try {
-      setIsLoading(true);
-      const [membersData, invitesData] = await Promise.all([
-        api.get<WorkspaceMember[]>(`/auth/workspaces/${activeWorkspace.id}/members/`),
-        api.get<WorkspaceInvitation[]>(`/auth/workspaces/${activeWorkspace.id}/invitations/`),
-      ]);
-      setMembers(membersData);
-      setInvitations(invitesData);
-    } catch (err: any) {
-      addToast(err.message || 'Failed to load team data.', 'error');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => { fetchMembersAndInvites(); }, [activeWorkspace?.id]);
 
   const handleSendInvite = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeWorkspace?.id || !inviteEmail) return;
     try {
-      setIsSendingInvite(true);
-      await api.post(`/auth/workspaces/${activeWorkspace.id}/invitations/`, { email: inviteEmail, role: inviteRole });
+      await sendInviteMutation.mutateAsync({ email: inviteEmail, role: inviteRole });
       addToast(`Invitation sent to ${inviteEmail}.`, 'success');
       setInviteEmail('');
       setIsInviteModalOpen(false);
-      fetchMembersAndInvites();
     } catch (err: any) {
       addToast(err.message || 'Failed to send invitation.', 'error');
-    } finally {
-      setIsSendingInvite(false);
     }
   };
 
   const handleUpdateRole = async (memberId: number, newRole: Role) => {
     if (!activeWorkspace?.id) return;
     try {
-      await api.patch(`/auth/workspaces/${activeWorkspace.id}/members/${memberId}/`, { role: newRole });
+      await updateRoleMutation.mutateAsync({ memberId, role: newRole });
       addToast('Member role updated successfully.', 'success');
-      fetchMembersAndInvites();
     } catch (err: any) {
       addToast(err.message || 'Failed to update role.', 'error');
     }
@@ -101,15 +93,11 @@ export default function WorkspaceMembersPage() {
   const confirmRemoveMember = async () => {
     if (!activeWorkspace?.id || !memberToRemove) return;
     try {
-      setIsRemovingMember(true);
-      await api.delete(`/auth/workspaces/${activeWorkspace.id}/members/${memberToRemove.id}/remove/`);
+      await removeMemberMutation.mutateAsync(memberToRemove.id);
       addToast(`${memberToRemove.email} has been removed from workspace.`, 'success');
       setMemberToRemove(null);
-      fetchMembersAndInvites();
     } catch (err: any) {
       addToast(err.message || 'Failed to remove member.', 'error');
-    } finally {
-      setIsRemovingMember(false);
     }
   };
 
@@ -121,15 +109,11 @@ export default function WorkspaceMembersPage() {
   const confirmRevokeInvite = async () => {
     if (!activeWorkspace?.id || !inviteToRevoke) return;
     try {
-      setIsRevokingInvite(true);
-      await api.delete(`/auth/workspaces/${activeWorkspace.id}/invitations/${inviteToRevoke.id}/revoke/`);
+      await revokeInviteMutation.mutateAsync(inviteToRevoke.id);
       addToast(`Invitation for ${inviteToRevoke.email} revoked.`, 'info');
       setInviteToRevoke(null);
-      fetchMembersAndInvites();
     } catch (err: any) {
       addToast(err.message || 'Failed to revoke invite.', 'error');
-    } finally {
-      setIsRevokingInvite(false);
     }
   };
 

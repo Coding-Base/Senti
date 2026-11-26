@@ -6,7 +6,8 @@ import { Shield, Sparkles, Activity, Check, Sliders, Coins, Info, Save, Moon, Su
 import { Panel, PanelHeader, Pill, buttonClass, cx } from '@/components/ui/kit';
 import { useAuthStore } from '@/stores/authStore';
 import { useToastStore } from '@/stores/toastStore';
-import { api } from '@/lib/api';
+import { useWorkspaceAiCreditUsage } from '@/hooks/queries/useWorkspaceTeam';
+import { useUpdateWorkspaceSettings } from '@/hooks/mutations/useWorkspaceTeamMutations';
 
 const PRESETS = [
   { name: 'Indigo', value: '#4f46e5' },
@@ -21,7 +22,7 @@ const INPUT = 'h-10 w-full rounded-xl border border-[var(--line)] bg-[var(--surf
 const LABEL = 'mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[var(--muted)]';
 
 export default function SettingsPage() {
-  const { activeWorkspace, fetchUserAndWorkspaces } = useAuthStore();
+  const { activeWorkspace } = useAuthStore();
   const { addToast } = useToastStore();
   
   // Tab Management
@@ -50,9 +51,13 @@ export default function SettingsPage() {
   const [repFont, setRepFont] = useState('SANS');
   const [repWatermark, setRepWatermark] = useState(true);
 
-  // Tab 4: Credit Usage State
-  const [creditUsage, setCreditUsage] = useState<any>(null);
-  const [isLoadingUsage, setIsLoadingUsage] = useState(false);
+  // Tab 4: Credit Usage Query & Workspace Mutation
+  const { data: creditUsage, isLoading: isLoadingUsage } = useWorkspaceAiCreditUsage(
+    activeWorkspace?.id,
+    activeTab === 'credits'
+  );
+  const updateSettingsMutation = useUpdateWorkspaceSettings(activeWorkspace?.id);
+  const isSaving = updateSettingsMutation.isPending;
 
   // Load configuration from active workspace
   useEffect(() => {
@@ -78,40 +83,15 @@ export default function SettingsPage() {
     }
   }, [activeWorkspace]);
 
-  // Fetch AI Credit Usage logs on tab activation
-  useEffect(() => {
-    if (activeWorkspace && activeTab === 'credits') {
-      fetchCreditUsage();
-    }
-  }, [activeWorkspace, activeTab]);
-
-  const fetchCreditUsage = async () => {
-    if (!activeWorkspace) return;
-    setIsLoadingUsage(true);
-    try {
-      const data = await api.get(`/auth/workspaces/${activeWorkspace.id}/ai-credit-usage/`);
-      setCreditUsage(data);
-    } catch (err: any) {
-      console.error(err);
-      addToast('Failed to load credit usage statistics.', 'error');
-    } finally {
-      setIsLoadingUsage(false);
-    }
-  };
-
   // Helper for patching workspace details
   const saveWorkspaceFields = async (fields: any, successMsg: string) => {
     if (!activeWorkspace) return;
-    setIsSaving(true);
     try {
-      await api.patch(`/auth/workspaces/${activeWorkspace.id}/`, fields);
-      await fetchUserAndWorkspaces();
+      await updateSettingsMutation.mutateAsync(fields);
       addToast(successMsg, 'success');
     } catch (err: any) {
       console.error(err);
       addToast(err.message || 'Failed to update preferences.', 'error');
-    } finally {
-      setIsSaving(false);
     }
   };
 

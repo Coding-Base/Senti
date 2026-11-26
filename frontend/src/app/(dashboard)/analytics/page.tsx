@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { AlertTriangle, CheckCircle, Clock, Cpu, RefreshCw, XCircle } from 'lucide-react';
-import { api } from '@/lib/api';
+import { useSystemAnalytics } from '@/hooks/queries/useInfluencers';
 import { Panel, PanelHeader, Pill, Select, buttonClass, cx, type Tone } from '@/components/ui/kit';
 
 interface JobLog {
@@ -58,27 +58,9 @@ const time = (iso: string | null, fallback: string) =>
   iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : fallback;
 
 export default function AnalyticsPage() {
-  const [data, setData] = useState<AnalyticsData | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { data, isPending: isLoading, isError, error, refetch } = useSystemAnalytics();
   const [filterProvider, setFilterProvider] = useState('ALL');
   const [filterStatus, setFilterStatus] = useState('ALL');
-
-  const fetchAnalytics = async () => {
-    try {
-      setIsLoading(true);
-      setError(null);
-      const res = await api.get<AnalyticsData>('/influencers/system/analytics/');
-      setData(res);
-    } catch (err: any) {
-      console.error('Failed fetching analytics:', err);
-      setError(err.message || 'Failed to load system analytics');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => { fetchAnalytics(); }, []);
 
   if (isLoading && !data) {
     return (
@@ -89,13 +71,15 @@ export default function AnalyticsPage() {
     );
   }
 
-  if (error) {
+  if (isError) {
     return (
       <Panel className="mx-auto max-w-xl space-y-4 p-8 text-center">
         <AlertTriangle className="mx-auto text-[var(--neg)]" size={32} />
         <h3 className="font-medium">Could not load metrics</h3>
-        <p className="text-sm text-[var(--muted)]">{error}</p>
-        <button type="button" onClick={fetchAnalytics} className={buttonClass({ variant: 'primary', size: 'sm' })}>
+        <p className="text-sm text-[var(--muted)]">
+          {error instanceof Error ? error.message : 'Failed to load system analytics'}
+        </p>
+        <button type="button" onClick={() => refetch()} className={buttonClass({ variant: 'primary', size: 'sm' })}>
           <RefreshCw size={13} /> Try again
         </button>
       </Panel>
