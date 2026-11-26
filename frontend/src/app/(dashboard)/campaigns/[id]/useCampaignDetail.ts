@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { api, BASE_URL } from '@/lib/api';
 import { useToastStore } from '@/stores/toastStore';
@@ -46,6 +46,16 @@ export function useCampaignDetail() {
   // Active Tab
   const [activeTab, setActiveTab] = useState<'proposal' | 'execution' | 'analytics'>('execution');
   const [hasSetDefaultTab, setHasSetDefaultTab] = useState(false);
+
+  // Interval cleanup reference
+  const activeIntervalsRef = useRef<NodeJS.Timeout[]>([]);
+
+  useEffect(() => {
+    const intervals = activeIntervalsRef.current;
+    return () => {
+      intervals.forEach(clearInterval);
+    };
+  }, []);
 
   // Queries
   const {
@@ -704,6 +714,7 @@ export function useCampaignDetail() {
         setDownloadProgress((prev) => Math.min(95, prev + 1));
       }
     }, 1000);
+    activeIntervalsRef.current.push(timerInterval);
 
     try {
       const report = await api.post<{ id: number }>('/reports/', {
@@ -723,6 +734,9 @@ export function useCampaignDetail() {
             if (statusRes.status === 'READY' || statusRes.status === 'COMPLETED') {
               clearInterval(pollInterval);
               clearInterval(timerInterval);
+              activeIntervalsRef.current = activeIntervalsRef.current.filter(
+                (i) => i !== pollInterval && i !== timerInterval
+              );
               setIsCompilingReport(false);
               setDownloadProgress(100);
               setDownloadStage('PDF compiled successfully! Downloading file...');
@@ -776,6 +790,9 @@ export function useCampaignDetail() {
             } else if (statusRes.status === 'FAILED' || attempts >= maxAttempts) {
               clearInterval(pollInterval);
               clearInterval(timerInterval);
+              activeIntervalsRef.current = activeIntervalsRef.current.filter(
+                (i) => i !== pollInterval && i !== timerInterval
+              );
               setIsCompilingReport(false);
               setDownloadStatus('failed');
               setDownloadErrorMessage(
@@ -789,6 +806,9 @@ export function useCampaignDetail() {
             if (consecutiveErrors >= 5) {
               clearInterval(pollInterval);
               clearInterval(timerInterval);
+              activeIntervalsRef.current = activeIntervalsRef.current.filter(
+                (i) => i !== pollInterval && i !== timerInterval
+              );
               setIsCompilingReport(false);
               setDownloadStatus('failed');
               setDownloadErrorMessage(
@@ -797,10 +817,12 @@ export function useCampaignDetail() {
             }
           }
         }, 1200);
+        activeIntervalsRef.current.push(pollInterval);
       }
     } catch (err: any) {
       console.error('Failed to compile PDF report:', err);
       clearInterval(timerInterval);
+      activeIntervalsRef.current = activeIntervalsRef.current.filter((i) => i !== timerInterval);
       setIsCompilingReport(false);
       setDownloadStatus('failed');
       setDownloadErrorMessage(err.message || 'Failed to submit report compilation request.');

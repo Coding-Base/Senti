@@ -91,6 +91,7 @@ export default function ReportPreviewPage() {
   // Sync draft states when report preview data loads or refreshes
   useEffect(() => {
     if (!data) return;
+    if (hasUnsavedChanges) return;
     const draft = data.draft || {};
     
     setExecutiveSummaryInsight(draft.executive_summary_insight || data.insight_executive_summary || '');
