@@ -3,6 +3,7 @@ API & Serializer Tests for Phase 1 Billing Endpoints
 ====================================================
 """
 
+from unittest.mock import patch
 from django.core.management import call_command
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -61,7 +62,11 @@ class BillingPublicAndInitViewsTests(TestCase):
         self.assertEqual(res_bad.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn('at least 10 credits', str(res_bad.data))
 
-        res_ok = self.client.post('/api/v1/billing/topup/initialize/', {'credits': 10}, format='json')
+        with patch('apps.billing.views.PaystackClient.initialize_transaction', return_value={
+            'authorization_url': 'https://checkout.paystack.com/test',
+            'access_code': 'ac_test',
+        }):
+            res_ok = self.client.post('/api/v1/billing/topup/initialize/', {'credits': 10}, format='json')
         self.assertEqual(res_ok.status_code, status.HTTP_201_CREATED)
         self.assertEqual(res_ok.data['amount_kobo'], 10000)
 
@@ -94,7 +99,11 @@ class BillingPublicAndInitViewsTests(TestCase):
     def test_subscribe_initialize_creates_transaction(self):
         pro = SubscriptionPlan.objects.get(slug='pro')
         self.client.force_authenticate(user=self.user)
-        res = self.client.post('/api/v1/billing/subscribe/initialize/', {'plan_id': pro.id}, format='json')
+        with patch('apps.billing.views.PaystackClient.initialize_transaction', return_value={
+            'authorization_url': 'https://checkout.paystack.com/sub',
+            'access_code': 'ac_sub',
+        }):
+            res = self.client.post('/api/v1/billing/subscribe/initialize/', {'plan_id': pro.id}, format='json')
         self.assertEqual(res.status_code, status.HTTP_201_CREATED)
         self.assertEqual(res.data['amount_kobo'], 7000000)
         self.assertTrue(PaymentTransaction.objects.filter(reference=res.data['reference']).exists())

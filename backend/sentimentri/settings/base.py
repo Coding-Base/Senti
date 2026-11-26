@@ -189,6 +189,7 @@ CELERY_IMPORTS = (
     'tasks.sentiment_tasks',
     'tasks.report_tasks',
     'tasks.influencer_tasks',
+    'apps.billing.tasks',
 )
 
 CELERY_BEAT_SCHEDULE = {
@@ -196,6 +197,10 @@ CELERY_BEAT_SCHEDULE = {
     # (set in Workspace Settings: T1, T2, T3 interval hours) has elapsed (next_poll_at <= now).
     'poll-active-posts-by-user-schedule': {
         'task': 'tasks.fetch_tasks.poll_active_posts_scheduled',
+        'schedule': timedelta(hours=1),
+    },
+    'expire-lapsed-subscriptions-hourly': {
+        'task': 'apps.billing.tasks.expire_lapsed_subscriptions',
         'schedule': timedelta(hours=1),
     },
     # Note: Influencer freshness checks and Centi score recalculations are strictly
@@ -226,6 +231,7 @@ PAYSTACK_SECRET_KEY = env('PAYSTACK_SECRET_KEY', default='')
 PAYSTACK_PUBLIC_KEY = env('PAYSTACK_PUBLIC_KEY', default='')
 PAYSTACK_WEBHOOK_SECRET = env('PAYSTACK_WEBHOOK_SECRET', default='')
 PAYSTACK_WEBHOOK_IPS = env.list('PAYSTACK_WEBHOOK_IPS', default=['52.31.139.75', '52.49.173.169', '52.214.14.220'])
+PAYSTACK_WEBHOOK_ALLOWLIST_ENABLED = env.bool('PAYSTACK_WEBHOOK_ALLOWLIST_ENABLED', default=False)
 FIELD_ENCRYPTION_KEY = env('FIELD_ENCRYPTION_KEY', default='')
 
 # Trusted reverse proxy headers for client IP extraction

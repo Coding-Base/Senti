@@ -6,8 +6,13 @@ Admin endpoints are defined separately in admin_panel views.
 """
 
 from decimal import Decimal
+import json
 import logging
 import uuid
+from django.conf import settings
+from django.utils import timezone
+from django.utils.decorators import method_decorator
+from django.views.decorators.csrf import csrf_exempt
 from rest_framework import generics, permissions, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -29,6 +34,17 @@ from apps.billing.serializers import (
     SubscribeInitializeSerializer,
 )
 from apps.billing.services import wallet
+from apps.billing.services.anti_abuse import check_rate_limit, get_client_ip
+from apps.billing.services.fulfillment import (
+    PaymentVerificationError,
+    fulfill_successful_payment,
+    handle_recurring_invoice_payment,
+)
+from apps.billing.services.paystack import (
+    PaystackClient,
+    PaystackError,
+    verify_webhook_signature,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -117,6 +133,56 @@ class CreditLedgerView(generics.ListAPIView):
 # TOP-UP ENDPOINTS (Authenticated)
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _enforce_user_rate_limit(user_id: int, scope: str, limit: int, window_seconds: int):
+    allowed, _rem, retry_after = check_rate_limit(f'rl:{scope}:{user_id}', limit=limit, window_seconds=window_seconds)
+    if not allowed:
+        return Response(
+            {'detail': 'Too many billing requests. Please wait before trying again.'},
+            status=status.HTTP_429_TOO_MANY_REQUESTS,
+            headers={'Retry-After': str(retry_after)},
+        )
+    return None
+
+
+def _verify_user_transaction(request, expected_type: str):
+    """Shared verification flow for TopUpVerifyView and SubscribeVerifyView."""
+    rl_resp = _enforce_user_rate_limit(request.user.id, 'billing_verify', limit=30, window_seconds=3600)
+    if rl_resp is not None:
+        return None, False, rl_resp
+
+    reference = (request.data.get('reference') or '').strip()
+    if not reference:
+        return None, False, Response(
+            {'detail': 'Transaction reference is required.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    txn = PaymentTransaction.objects.filter(
+        reference=reference,
+        user=request.user,
+        transaction_type=expected_type,
+    ).first()
+    if not txn:
+        return None, False, Response(
+            {'detail': 'Transaction not found.'},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    # Short-circuit without hitting Paystack if already fulfilled
+    if txn.status == PaymentTransaction.TransactionStatus.SUCCESS:
+        return txn, False, None
+
+    try:
+        paystack_data = PaystackClient().verify_transaction(reference)
+        txn, credited_now = fulfill_successful_payment(reference, paystack_data)
+    except PaystackError as exc:
+        return None, False, Response({'detail': str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+    except PaymentVerificationError as exc:
+        return None, False, Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+    return txn, credited_now, None
+
+
 class TopUpInitializeView(APIView):
     """
     POST /billing/topup/initialize/
@@ -132,10 +198,15 @@ class TopUpInitializeView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
+        rl_resp = _enforce_user_rate_limit(request.user.id, 'billing_init', limit=20, window_seconds=3600)
+        if rl_resp is not None:
+            return rl_resp
+
         serializer = TopUpInitializeSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
         credits_requested = serializer.validated_data['credits']
+        callback_url = serializer.validated_data.get('callback_url', '')
         config = serializer._config
 
         # Server-side price calculation — NEVER trust client amount
@@ -152,7 +223,24 @@ class TopUpInitializeView(APIView):
             status=PaymentTransaction.TransactionStatus.INITIALIZED,
         )
 
-        # Initialize Paystack transaction (Phase 3 will add actual Paystack API call)
+        try:
+            gateway_data = PaystackClient().initialize_transaction(
+                email=request.user.email,
+                amount_kobo=amount_kobo,
+                reference=reference,
+                currency=config.currency,
+                callback_url=callback_url,
+                metadata={
+                    'transaction_type': 'topup',
+                    'user_id': request.user.id,
+                    'credits': credits_requested,
+                },
+            )
+        except PaystackError as exc:
+            txn.status = PaymentTransaction.TransactionStatus.FAILED
+            txn.save(update_fields=['status', 'updated_at'])
+            return Response({'detail': str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+
         return Response({
             'reference': reference,
             'amount_kobo': amount_kobo,
@@ -160,30 +248,33 @@ class TopUpInitializeView(APIView):
             'currency': config.currency,
             'credits': credits_requested,
             'transaction_id': txn.id,
+            'authorization_url': gateway_data.get('authorization_url', ''),
+            'access_code': gateway_data.get('access_code', ''),
         }, status=status.HTTP_201_CREATED)
 
 
 class TopUpVerifyView(APIView):
     """
     POST /billing/topup/verify/
-    Verifies a Paystack payment and credits the user atomically.
-    Full implementation in Phase 3.
+    Verifies a Paystack payment server-to-server and credits the user atomically.
     """
     permission_classes = (permissions.IsAuthenticated,)
 
     def post(self, request):
-        reference = request.data.get('reference')
-        if not reference:
-            return Response(
-                {'detail': 'Transaction reference is required.'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        # Phase 3: Paystack verification + atomic crediting
-        return Response(
-            {'detail': 'Payment verification will be implemented in Phase 3.'},
-            status=status.HTTP_501_NOT_IMPLEMENTED
+        txn, credited_now, err_resp = _verify_user_transaction(
+            request, PaymentTransaction.TransactionType.TOPUP
         )
+        if err_resp is not None:
+            return err_resp
+
+        sub = wallet.get_or_create_subscription(request.user)
+        return Response({
+            'verified': True,
+            'reference': txn.reference,
+            'credits_added': txn.credits_purchased if credited_now else 0,
+            'already_processed': not credited_now,
+            'credit_balance': sub.credit_balance,
+        }, status=status.HTTP_200_OK)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -194,7 +285,6 @@ class SubscribeInitializeView(APIView):
     """
     POST /billing/subscribe/initialize/
     Validates the plan, creates a PaymentTransaction, and returns Paystack checkout URL.
-    Full Paystack integration in Phase 3.
     """
     permission_classes = (permissions.IsAuthenticated,)
 
@@ -205,10 +295,15 @@ class SubscribeInitializeView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
+        rl_resp = _enforce_user_rate_limit(request.user.id, 'billing_init', limit=20, window_seconds=3600)
+        if rl_resp is not None:
+            return rl_resp
+
         serializer = SubscribeInitializeSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
         plan = serializer._plan
+        callback_url = serializer.validated_data.get('callback_url', '')
 
         sub = wallet.get_or_create_subscription(request.user)
         if (
@@ -234,6 +329,26 @@ class SubscribeInitializeView(APIView):
             status=PaymentTransaction.TransactionStatus.INITIALIZED,
         )
 
+        try:
+            gateway_data = PaystackClient().initialize_transaction(
+                email=request.user.email,
+                amount_kobo=plan.price_kobo,
+                reference=reference,
+                currency=plan.currency,
+                callback_url=callback_url,
+                plan_code=plan.paystack_plan_code or '',
+                metadata={
+                    'transaction_type': 'subscription',
+                    'user_id': request.user.id,
+                    'plan_id': plan.id,
+                    'plan_slug': plan.slug,
+                },
+            )
+        except PaystackError as exc:
+            txn.status = PaymentTransaction.TransactionStatus.FAILED
+            txn.save(update_fields=['status', 'updated_at'])
+            return Response({'detail': str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+
         return Response({
             'reference': reference,
             'amount_kobo': plan.price_kobo,
@@ -241,19 +356,134 @@ class SubscribeInitializeView(APIView):
             'currency': plan.currency,
             'plan': SubscriptionPlanSerializer(plan).data,
             'transaction_id': txn.id,
+            'authorization_url': gateway_data.get('authorization_url', ''),
+            'access_code': gateway_data.get('access_code', ''),
         }, status=status.HTTP_201_CREATED)
 
 
 class SubscribeVerifyView(APIView):
     """
     POST /billing/subscribe/verify/
-    Verifies subscription payment and activates the plan.
-    Full implementation in Phase 3.
+    Verifies subscription payment server-to-server and activates the plan atomically.
     """
     permission_classes = (permissions.IsAuthenticated,)
 
     def post(self, request):
-        return Response(
-            {'detail': 'Subscription verification will be implemented in Phase 3.'},
-            status=status.HTTP_501_NOT_IMPLEMENTED
+        txn, credited_now, err_resp = _verify_user_transaction(
+            request, PaymentTransaction.TransactionType.SUBSCRIPTION
         )
+        if err_resp is not None:
+            return err_resp
+
+        sub = wallet.get_or_create_subscription(request.user)
+        return Response({
+            'verified': True,
+            'reference': txn.reference,
+            'already_processed': not credited_now,
+            'wallet': UserWalletSerializer(sub).data,
+        }, status=status.HTTP_200_OK)
+
+
+class CancelSubscriptionView(APIView):
+    """
+    POST /billing/subscribe/cancel/
+    Cancels the user's active paid subscription. Remaining credits stay usable until
+    current_period_end, after which rollover is forfeited.
+    """
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def post(self, request):
+        sub = wallet.get_or_create_subscription(request.user)
+        if (
+            sub.subscription_status != UserSubscription.SubscriptionStatus.ACTIVE
+            or not sub.plan
+            or sub.plan.is_free_trial
+        ):
+            return Response(
+                {'detail': 'No active paid subscription to cancel.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        email_token = (request.data.get('email_token') or '').strip()
+        if sub.paystack_subscription_code and email_token:
+            try:
+                PaystackClient().disable_subscription(sub.paystack_subscription_code, email_token)
+            except PaystackError as exc:
+                logger.warning("Paystack disable_subscription failed for %s: %s", sub.paystack_subscription_code, exc)
+
+        sub.subscription_status = UserSubscription.SubscriptionStatus.CANCELLED
+        sub.cancelled_at = timezone.now()
+        sub.save(update_fields=['subscription_status', 'cancelled_at', 'updated_at'])
+        return Response({
+            'detail': 'Subscription cancelled. Remaining credits remain available until the end of your current period.',
+            'wallet': UserWalletSerializer(sub).data,
+        }, status=status.HTTP_200_OK)
+
+
+@method_decorator(csrf_exempt, name='dispatch')
+class PaystackWebhookView(APIView):
+    """
+    POST /billing/webhooks/paystack/
+    Receives Paystack webhook events.
+    Verifies raw-body HMAC-SHA512 signature (with 300s replay protection) BEFORE JSON parsing.
+    """
+    permission_classes = (permissions.AllowAny,)
+    authentication_classes = ()
+
+    def post(self, request):
+        if getattr(settings, 'PAYSTACK_WEBHOOK_ALLOWLIST_ENABLED', False):
+            allowed_ips = set(getattr(settings, 'PAYSTACK_WEBHOOK_IPS', []))
+            client_ip = get_client_ip(request)
+            if client_ip not in allowed_ips:
+                logger.warning("Rejected Paystack webhook from unauthorized IP: %s", client_ip)
+                return Response({'detail': 'Forbidden'}, status=status.HTTP_403_FORBIDDEN)
+
+        raw_body = request.body
+        if not verify_webhook_signature(raw_body, dict(request.headers)):
+            logger.warning("Rejected Paystack webhook with invalid or stale signature.")
+            return Response({'detail': 'Invalid signature'}, status=status.HTTP_401_UNAUTHORIZED)
+
+        try:
+            payload = json.loads(raw_body.decode('utf-8'))
+        except (ValueError, UnicodeDecodeError):
+            return Response({'detail': 'Invalid JSON payload'}, status=status.HTTP_400_BAD_REQUEST)
+
+        event = payload.get('event', '')
+        data = payload.get('data') or {}
+
+        if event == 'charge.success':
+            reference = data.get('reference') or ''
+            if reference:
+                try:
+                    if PaymentTransaction.objects.filter(reference=reference).exists():
+                        fulfill_successful_payment(reference, data)
+                    else:
+                        handle_recurring_invoice_payment(data)
+                except PaymentVerificationError as exc:
+                    # Permanent business rejection — return 200 so Paystack does not endlessly retry
+                    logger.warning("Webhook fulfillment rejected for %s: %s", reference, exc)
+                    return Response({'status': 'ignored', 'detail': str(exc)}, status=status.HTTP_200_OK)
+
+        elif event == 'subscription.create':
+            sub_code = data.get('subscription_code') or ''
+            customer_email = (data.get('customer') or {}).get('email', '').strip().lower()
+            if sub_code and customer_email:
+                UserSubscription.objects.filter(
+                    user__email__iexact=customer_email
+                ).update(paystack_subscription_code=sub_code)
+
+        elif event == 'subscription.disable':
+            sub_code = data.get('subscription_code') or ''
+            if sub_code:
+                UserSubscription.objects.filter(
+                    paystack_subscription_code=sub_code,
+                    subscription_status__in=[
+                        UserSubscription.SubscriptionStatus.ACTIVE,
+                        UserSubscription.SubscriptionStatus.PAST_DUE,
+                    ],
+                ).update(
+                    subscription_status=UserSubscription.SubscriptionStatus.CANCELLED,
+                    cancelled_at=timezone.now(),
+                )
+
+        return Response({'status': 'ok'}, status=status.HTTP_200_OK)

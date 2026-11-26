@@ -8,6 +8,8 @@ from apps.billing.views import (
     TopUpVerifyView,
     SubscribeInitializeView,
     SubscribeVerifyView,
+    CancelSubscriptionView,
+    PaystackWebhookView,
 )
 
 urlpatterns = [
@@ -26,7 +28,8 @@ urlpatterns = [
     # Subscription flow
     path('subscribe/initialize/', SubscribeInitializeView.as_view(), name='billing-subscribe-initialize'),
     path('subscribe/verify/', SubscribeVerifyView.as_view(), name='billing-subscribe-verify'),
+    path('subscribe/cancel/', CancelSubscriptionView.as_view(), name='billing-subscribe-cancel'),
 
-    # Paystack webhook (Phase 3)
-    # path('webhooks/paystack/', PaystackWebhookView.as_view(), name='billing-paystack-webhook'),
+    # Paystack webhook
+    path('webhooks/paystack/', PaystackWebhookView.as_view(), name='billing-paystack-webhook'),
 ]
