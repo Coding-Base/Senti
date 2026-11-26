@@ -21,67 +21,38 @@ import {
 } from 'lucide-react';
 import { ThemeToggle } from '@/components/layout/ThemeToggle';
 import { Pill, cx } from '@/components/ui/kit';
-import { api } from '@/lib/api';
+import { useNotifications, useDebouncedGlobalSearch } from '@/hooks/queries/useNotifications';
+import { useMarkNotificationRead } from '@/hooks/mutations/useAuthMutations';
+import { useAuthStore } from '@/stores/authStore';
+import { SearchResultItem, NotificationItem } from '@/lib/types';
 
 interface DashboardTopBarProps {
   onSearch?: (term: string) => void;
   onMenuClick?: () => void;
 }
 
-interface SearchResultItem {
-  id: string | number;
-  title: string;
-  subtitle: string;
-  type: 'campaign' | 'influencer' | 'report' | 'nav';
-  url: string;
-  badge?: string;
-}
-
-interface NotificationItem {
-  id: string;
-  title: string;
-  message: string;
-  time: string;
-  read: boolean;
-  type: 'info' | 'success' | 'alert';
-  url?: string;
-  created_at?: string;
-}
-
 export const DashboardTopBar: React.FC<DashboardTopBarProps> = ({ onSearch, onMenuClick }) => {
   const router = useRouter();
   const [searchTerm, setSearchTerm] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [searchResults, setSearchResults] = useState<SearchResultItem[]>([]);
-  const [isSearching, setIsSearching] = useState(false);
 
   // Notification state
   const [isNotifOpen, setIsNotifOpen] = useState(false);
-  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const searchContainerRef = useRef<HTMLDivElement>(null);
   const notifContainerRef = useRef<HTMLDivElement>(null);
 
-  // Load real workspace notifications
-  const loadNotifications = async () => {
-    try {
-      const res = await api.get<{ unread_count: number; results: NotificationItem[] }>('/notifications/');
-      if (res && Array.isArray(res.results)) {
-        setNotifications(res.results);
-        setUnreadCount(typeof res.unread_count === 'number' ? res.unread_count : res.results.filter(n => !n.read).length);
-      }
-    } catch (e) {
-      // background poll silently
-    }
-  };
+  const activeWorkspaceId = useAuthStore((s) => s.activeWorkspaceId);
 
-  useEffect(() => {
-    loadNotifications();
-    const interval = setInterval(loadNotifications, 30000); // 30s poll
-    return () => clearInterval(interval);
-  }, []);
+  // Declarative Notifications (Zero useEffect)
+  const { data: notifData } = useNotifications();
+  const notifications: NotificationItem[] = notifData?.results || [];
+  const unreadCount = notifData?.unread_count ?? notifications.filter((n) => !n.read).length;
+  const markReadMutation = useMarkNotificationRead();
+
+  // Declarative Search (Zero useEffect network calls)
+  const { data: searchResults = [], isSearching } = useDebouncedGlobalSearch(searchTerm, activeWorkspaceId);
 
   // Global Ctrl/Cmd + K
   useEffect(() => {
@@ -114,87 +85,14 @@ export const DashboardTopBar: React.FC<DashboardTopBarProps> = ({ onSearch, onMe
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Search logic across campaigns and influencers
-  useEffect(() => {
-    if (!searchTerm.trim()) {
-      setSearchResults([]);
-      return;
-    }
-
-    const timer = setTimeout(async () => {
-      setIsSearching(true);
-      const query = searchTerm.toLowerCase().trim();
-      const results: SearchResultItem[] = [];
-
-      try {
-        const [cRes, iRes] = await Promise.allSettled([
-          api.get<any>('/campaigns/', { params: { search: query, page_size: 5 } }),
-          api.get<any>('/influencers/', { params: { search: query } }),
-        ]);
-
-        if (cRes.status === 'fulfilled') {
-          const campaigns = Array.isArray(cRes.value) ? cRes.value : (cRes.value?.results || []);
-          campaigns.slice(0, 4).forEach((c: any) => {
-            results.push({
-              id: `c-${c.id}`,
-              title: c.name,
-              subtitle: `Campaign • ${c.brand_name || 'Brand'}`,
-              type: 'campaign',
-              url: `/campaigns/${c.id}`,
-              badge: c.status === 'STOPPED' ? 'PAUSED' : c.status,
-            });
-          });
-        }
-
-        if (iRes.status === 'fulfilled') {
-          const creators = Array.isArray(iRes.value) ? iRes.value : (iRes.value?.results || []);
-          creators
-            .filter((cr: any) => 
-              cr.display_name?.toLowerCase().includes(query) ||
-              cr.ig_handle?.toLowerCase().includes(query) ||
-              cr.tiktok_handle?.toLowerCase().includes(query) ||
-              cr.x_handle?.toLowerCase().includes(query) ||
-              cr.niche?.toLowerCase().includes(query)
-            )
-            .slice(0, 4)
-            .forEach((cr: any) => {
-              results.push({
-                id: `i-${cr.id}`,
-                title: cr.display_name,
-                subtitle: cr.niche || `@${cr.ig_handle || cr.tiktok_handle || cr.x_handle || 'creator'}`,
-                type: 'influencer',
-                url: `/influencers/${cr.id}`,
-                badge: `${cr.senti_score || 0} Senti`,
-              });
-            });
-        }
-      } catch (err) {
-        console.warn('Search query error:', err);
-      } finally {
-        setIsSearching(false);
-        setSearchResults(results);
-      }
-    }, 200);
-
-    return () => clearTimeout(timer);
-  }, [searchTerm]);
-
-  const markAllAsRead = async () => {
-    try {
-      const all_ids = notifications.map((n) => n.id);
-      await api.post('/notifications/', { all_ids });
-      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
-      setUnreadCount(0);
-    } catch (err) {}
+  const markAllAsRead = () => {
+    const all_ids = notifications.map((n) => n.id);
+    markReadMutation.mutate({ all_ids });
   };
 
-  const clearNotification = async (id: string, e: React.MouseEvent) => {
+  const clearNotification = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    try {
-      await api.post('/notifications/', { id });
-    } catch (err) {}
-    setNotifications((prev) => prev.filter((n) => n.id !== id));
-    setUnreadCount((c) => Math.max(0, c - 1));
+    markReadMutation.mutate({ id });
   };
 
   const handleSelectResult = (url: string) => {
@@ -238,7 +136,6 @@ export const DashboardTopBar: React.FC<DashboardTopBarProps> = ({ onSearch, onMe
               type="button"
               onClick={() => {
                 setSearchTerm('');
-                setSearchResults([]);
               }}
               className="absolute right-12 text-[var(--muted)] hover:text-[var(--text)] cursor-pointer"
             >

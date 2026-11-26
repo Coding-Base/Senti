@@ -1,0 +1,137 @@
+'use client';
+
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from '@/lib/queryKeys';
+import { api } from '@/lib/api';
+import { useAuthStore } from '@/stores/authStore';
+import {
+  LoginCredentials,
+  TokenResponse,
+  RegisterPayload,
+  RegisterResponse,
+  AcceptInvitePayload,
+  AcceptInviteResponse,
+  MarkNotificationReadPayload,
+  NotificationsResponse,
+} from '@/lib/types';
+
+/**
+ * Mutation for authenticating user credentials.
+ * Endpoint: POST /api/v1/auth/token/
+ */
+export function useLogin() {
+  const queryClient = useQueryClient();
+  const setToken = useAuthStore((s) => s.setToken);
+
+  return useMutation({
+    mutationFn: async (credentials: LoginCredentials) => {
+      return api.post<TokenResponse>('/auth/token/', {
+        email: credentials.email.trim(),
+        password: credentials.password,
+      });
+    },
+    onSuccess: (data) => {
+      if (data?.access) {
+        setToken(data.access);
+        queryClient.invalidateQueries({ queryKey: queryKeys.auth.me });
+        queryClient.invalidateQueries({ queryKey: queryKeys.workspaces.all });
+      }
+    },
+  });
+}
+
+/**
+ * Mutation for registering a new user account & workspace.
+ * Endpoint: POST /api/v1/auth/register/
+ */
+export function useRegister() {
+  return useMutation({
+    mutationFn: async (payload: RegisterPayload) => {
+      return api.post<RegisterResponse>('/auth/register/', {
+        email: payload.email.trim(),
+        password: payload.password,
+        role: payload.role || 'ADMIN',
+        workspace_name: payload.workspace_name.trim(),
+        workspace_type: payload.workspace_type || 'AGENCY',
+      });
+    },
+  });
+}
+
+/**
+ * Mutation for accepting a workspace invitation.
+ * Endpoint: POST /api/v1/auth/invitations/accept/
+ */
+export function useAcceptInvite() {
+  const queryClient = useQueryClient();
+  const setToken = useAuthStore((s) => s.setToken);
+  const setActiveWorkspaceId = useAuthStore((s) => s.setActiveWorkspaceId);
+
+  return useMutation({
+    mutationFn: async (payload: AcceptInvitePayload) => {
+      return api.post<AcceptInviteResponse>('/auth/invitations/accept/', {
+        token: payload.token,
+        password: payload.password || undefined,
+        full_name: payload.full_name || undefined,
+      });
+    },
+    onSuccess: (data) => {
+      if (data?.tokens?.access) {
+        setToken(data.tokens.access);
+        if (data.active_workspace_id) {
+          setActiveWorkspaceId(data.active_workspace_id);
+        }
+        queryClient.invalidateQueries({ queryKey: queryKeys.auth.me });
+        queryClient.invalidateQueries({ queryKey: queryKeys.workspaces.all });
+      }
+    },
+  });
+}
+
+/**
+ * Mutation for marking notifications as read.
+ * Endpoint: POST /api/v1/notifications/
+ * Supports single ID ({ id: string }) or all IDs ({ all_ids: string[] }).
+ */
+export function useMarkNotificationRead() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (payload: MarkNotificationReadPayload | string) => {
+      const body = typeof payload === 'string' ? { id: payload } : payload;
+      return api.post<{ message: string; read_count?: number }>('/notifications/', body);
+    },
+    onMutate: async (payload) => {
+      await queryClient.cancelQueries({ queryKey: queryKeys.notifications.all });
+      const previous = queryClient.getQueryData<NotificationsResponse>(queryKeys.notifications.all);
+
+      if (previous && previous.results) {
+        const idToMark = typeof payload === 'string' ? payload : payload.id;
+        const allIdsToMark = typeof payload !== 'string' ? payload.all_ids : undefined;
+
+        const updatedResults = previous.results.map((item) => {
+          if (idToMark && item.id === idToMark) return { ...item, read: true };
+          if (allIdsToMark && allIdsToMark.includes(item.id)) return { ...item, read: true };
+          return item;
+        });
+
+        const updatedUnread = updatedResults.filter((n) => !n.read).length;
+
+        queryClient.setQueryData<NotificationsResponse>(queryKeys.notifications.all, {
+          unread_count: updatedUnread,
+          results: updatedResults,
+        });
+      }
+
+      return { previous };
+    },
+    onError: (_err, _vars, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(queryKeys.notifications.all, context.previous);
+      }
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.notifications.all });
+    },
+  });
+}

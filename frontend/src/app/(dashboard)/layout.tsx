@@ -6,6 +6,7 @@ import { Loader2 } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { useSidebarStore } from '@/stores/sidebarStore';
+import { useCurrentUser, useUserWorkspaces, useWorkspaceBrands } from '@/hooks/queries/useAuth';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { DashboardTopBar } from '@/components/layout/DashboardTopBar';
 import { cx } from '@/components/ui/kit';
@@ -13,23 +14,54 @@ import { cx } from '@/components/ui/kit';
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const router = useRouter();
-  const { isAuthenticated, isLoading, activeWorkspace, fetchUserAndWorkspaces } = useAuthStore();
-  const { fetchBrands } = useWorkspaceStore();
+
+  const token = useAuthStore((s) => s.token);
+  const isHydrated = useAuthStore((s) => s.isHydrated);
+  const activeWorkspace = useAuthStore((s) => s.activeWorkspace);
+  const activeWorkspaceId = useAuthStore((s) => s.activeWorkspaceId);
+  const initSession = useAuthStore((s) => s.initSession);
+  const syncServerState = useAuthStore((s) => s.syncServerState);
+
+  const setBrandsData = useWorkspaceStore((s) => s.setBrandsData);
   const { isCollapsed, initSidebar } = useSidebarStore();
 
-  // Load user session and sidebar state on mount
-  useEffect(() => { 
-    fetchUserAndWorkspaces(); 
+  // 1. Initial client-side session and sidebar hydration
+  useEffect(() => {
+    initSession();
     initSidebar();
-  }, []);
+  }, [initSession, initSidebar]);
 
-  // Fetch client brands when the workspace changes
-  useEffect(() => { if (activeWorkspace) fetchBrands(activeWorkspace.id); }, [activeWorkspace]);
+  // 2. Fetch server state declaratively via React Query
+  const { data: user, isPending: isUserPending } = useCurrentUser();
+  const { data: workspaces = [], isPending: isWsPending } = useUserWorkspaces();
 
-  // Redirect to login if unauthenticated
-  useEffect(() => { if (!isLoading && !isAuthenticated) router.push('/login'); }, [isLoading, isAuthenticated]);
+  // 3. Sync server data to store for backward compatibility with unmigrated pages
+  useEffect(() => {
+    if (user && workspaces.length > 0) {
+      syncServerState(user, workspaces);
+    }
+  }, [user, workspaces, syncServerState]);
 
-  if (isLoading) {
+  // 4. Prefetch brands for active workspace
+  const { data: brands } = useWorkspaceBrands(activeWorkspaceId);
+
+  useEffect(() => {
+    if (brands) {
+      setBrandsData(brands);
+    }
+  }, [brands, setBrandsData]);
+
+  // 5. Post-hydration authentication guard (uses replace to prevent history traps)
+  useEffect(() => {
+    if (isHydrated && !token) {
+      router.replace('/login');
+    }
+  }, [isHydrated, token, router]);
+
+  // 6. Loading Shell (Displayed during SSR & initial hydration)
+  const isInitializing = !isHydrated || !token || isUserPending || isWsPending || !activeWorkspace;
+
+  if (isInitializing) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[var(--bg)] text-[var(--text)]">
         <div className="flex flex-col items-center gap-3">
@@ -40,17 +72,19 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     );
   }
 
-  if (!isAuthenticated) return null;
-
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
       <Sidebar mobileOpen={mobileNavOpen} onMobileClose={() => setMobileNavOpen(false)} />
-      <div className={cx(
-        'flex min-h-screen flex-col transition-all duration-300 ease-in-out',
-        isCollapsed ? 'lg:pl-[72px]' : 'lg:pl-64'
-      )}>
+      <div
+        className={cx(
+          'flex min-h-screen flex-col transition-all duration-300 ease-in-out',
+          isCollapsed ? 'lg:pl-[72px]' : 'lg:pl-64'
+        )}
+      >
         <DashboardTopBar onMenuClick={() => setMobileNavOpen(true)} />
-        <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-6 sm:px-6 lg:px-8">{children}</main>
+        <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
+          {children}
+        </main>
       </div>
     </div>
   );

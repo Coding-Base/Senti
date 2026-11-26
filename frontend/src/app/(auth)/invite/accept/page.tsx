@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { api } from '@/lib/api';
-import { useAuthStore } from '@/stores/authStore';
+import { useInviteDetails } from '@/hooks/queries/useAuth';
+import { useAcceptInvite } from '@/hooks/mutations/useAuthMutations';
 import { Button } from '@/components/ui/Button';
 import {
   Users,
@@ -50,43 +50,23 @@ function AcceptInviteContent() {
   const rawToken = searchParams.get('token') || '';
   const token = cleanInvitationToken(rawToken);
 
-  const { setToken, fetchUserAndWorkspaces } = useAuthStore();
+  const { data: inviteInfo, isLoading: isQueryLoading, error: queryError } = useInviteDetails(token);
+  const acceptMutation = useAcceptInvite();
 
-  const [inviteInfo, setInviteInfo] = useState<InviteDetails | null>(null);
-  const [isValidating, setIsValidating] = useState(true);
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
-  // 1. Validate token on mount and retrieve invitation context
-  useEffect(() => {
-    if (!token) {
-      setErrorMsg('No invitation token found in this link. Please check your invitation email.');
-      setIsValidating(false);
-      return;
-    }
+  const isValidating = Boolean(token) && isQueryLoading;
+  const isSubmitting = acceptMutation.isPending;
 
-    const validateToken = async () => {
-      try {
-        setIsValidating(true);
-        setErrorMsg('');
-        const data = await api.get<InviteDetails>(
-          `/auth/invitations/accept/?token=${encodeURIComponent(token)}`
-        );
-        setInviteInfo(data);
-      } catch (err: any) {
-        setErrorMsg(err.message || 'Invitation token is invalid or has expired.');
-      } finally {
-        setIsValidating(false);
-      }
-    };
+  const displayError =
+    errorMsg ||
+    (!token ? 'No invitation token found in this link. Please check your invitation email.' : '') ||
+    (queryError ? (queryError as any).message || 'Invitation token is invalid or has expired.' : '');
 
-    validateToken();
-  }, [token]);
-
-  // 2. Handle accepting invitation (both for existing account and new user)
+  // Handle accepting invitation (both for existing account and new user)
   const handleAccept = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const effectiveToken = inviteInfo?.token || token;
@@ -98,40 +78,25 @@ function AcceptInviteContent() {
       return;
     }
 
-    setIsSubmitting(true);
     setErrorMsg('');
     setSuccessMsg('');
 
     try {
-      const resp = await api.post<{
-        message: string;
-        tokens: { access: string; refresh: string };
-        active_workspace_id: number;
-      }>('/auth/invitations/accept/', {
+      const resp = await acceptMutation.mutateAsync({
         token: effectiveToken,
         password: password || undefined,
         full_name: fullName || undefined,
       });
 
       setSuccessMsg(
-        resp.message || `Successfully joined ${inviteInfo?.workspace_name || 'workspace'}!`
+        resp?.message || `Successfully joined ${inviteInfo?.workspace_name || 'workspace'}!`
       );
 
-      if (resp.tokens?.access) {
-        setToken(resp.tokens.access);
-        if (resp.active_workspace_id) {
-          localStorage.setItem('active_workspace_id', String(resp.active_workspace_id));
-        }
-        await fetchUserAndWorkspaces();
-      }
-
       setTimeout(() => {
-        router.push('/');
+        router.replace('/dashboard');
       }, 1200);
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to accept invitation. Please try again.');
-    } finally {
-      setIsSubmitting(false);
     }
   };
 
@@ -164,13 +129,13 @@ function AcceptInviteContent() {
         )}
 
         {/* State: Error */}
-        {!isValidating && errorMsg && (
+        {!isValidating && displayError && (
           <div className="space-y-4">
             <div className="p-4 bg-red-500/10 border border-red-500/20 rounded-xl flex items-start gap-3 text-red-400 text-xs">
               <AlertCircle size={18} className="shrink-0 mt-0.5" />
               <div className="space-y-1">
                 <span className="font-semibold block">Invitation Error</span>
-                <span className="text-red-300/90 leading-relaxed block">{errorMsg}</span>
+                <span className="text-red-300/90 leading-relaxed block">{displayError}</span>
               </div>
             </div>
 
@@ -195,7 +160,7 @@ function AcceptInviteContent() {
         )}
 
         {/* State: Invitation Validated */}
-        {!isValidating && inviteInfo && !errorMsg && (
+        {!isValidating && inviteInfo && !displayError && (
           <div className="space-y-5">
             {/* Workspace & Role Summary Pill */}
             <div className="bg-brand-bg/60 border border-brand-border/60 rounded-xl p-4 text-center space-y-2">
@@ -222,7 +187,7 @@ function AcceptInviteContent() {
                   You are already a member of {inviteInfo.workspace_name}.
                 </div>
                 <Button
-                  onClick={() => router.push('/')}
+                  onClick={() => router.replace('/dashboard')}
                   className="w-full bg-brand-primary hover:bg-brand-primary/90 text-white font-semibold py-2.5 rounded-xl text-sm transition"
                 >
                   Go to Dashboard
@@ -336,7 +301,7 @@ function AcceptInviteContent() {
             <div className="text-center pt-2 border-t border-brand-border/40">
               <p className="text-xs text-brand-muted">
                 Already have an active session?{' '}
-                <Link href="/" className="text-brand-primary hover:underline font-semibold">
+                <Link href="/dashboard" className="text-brand-primary hover:underline font-semibold">
                   Go to Dashboard
                 </Link>
               </p>

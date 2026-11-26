@@ -2,43 +2,74 @@ import { create } from 'zustand';
 import { User, Workspace } from '@/lib/types';
 import { api } from '@/lib/api';
 import { getQueryClient } from '@/providers/QueryProvider';
+import { queryKeys } from '@/lib/queryKeys';
+import { useWorkspaceStore } from './workspaceStore';
 
 interface AuthState {
+  token: string | null;
+  activeWorkspaceId: number | null;
+  isAuthenticated: boolean;
+  isLoading: boolean;
+  isHydrated: boolean;
+
+  // Backward-compatibility references for Phase 3/4 unmigrated components
   user: User | null;
   activeWorkspace: Workspace | null;
   workspaces: Workspace[];
-  token: string | null;
-  isAuthenticated: boolean;
-  isLoading: boolean;
-  
+
+  // Session lifecycle & synchronization
+  initSession: () => void;
   setToken: (token: string | null) => void;
   setUser: (user: User | null) => void;
   setUserAvatar: (avatarUrl: string) => void;
   updateUserProfile: (data: Partial<User>) => Promise<User>;
+  setActiveWorkspaceId: (workspaceId: number | null) => void;
   setActiveWorkspace: (workspace: Workspace | null) => void;
+  syncServerState: (user: User | null, workspaces: Workspace[]) => void;
   switchWorkspace: (workspaceId: number) => void;
   createWorkspace: (name: string, type: 'BRAND' | 'AGENCY') => Promise<Workspace>;
+
+  // Backward-compatible query invalidator stubs
   fetchUserAndWorkspaces: () => Promise<void>;
   login: (token: string) => Promise<void>;
   logout: () => void;
 }
 
-
 export const useAuthStore = create<AuthState>((set, get) => ({
+  token: null,
+  activeWorkspaceId: null,
+  isAuthenticated: false,
+  isLoading: true,
+  isHydrated: false,
+
   user: null,
   activeWorkspace: null,
   workspaces: [],
-  token: null,
-  isAuthenticated: false,
-  isLoading: true,
+
+  initSession: () => {
+    if (typeof window === 'undefined') return;
+    const token = localStorage.getItem('access_token');
+    const storedWsId = localStorage.getItem('active_workspace_id');
+    const activeWorkspaceId = storedWsId ? Number(storedWsId) : null;
+
+    set({
+      token,
+      activeWorkspaceId,
+      isAuthenticated: Boolean(token),
+      isHydrated: true,
+      isLoading: !token ? false : get().isLoading,
+    });
+  },
 
   setToken: (token) => {
-    if (token) {
-      localStorage.setItem('access_token', token);
-    } else {
-      localStorage.removeItem('access_token');
+    if (typeof window !== 'undefined') {
+      if (token) {
+        localStorage.setItem('access_token', token);
+      } else {
+        localStorage.removeItem('access_token');
+      }
     }
-    set({ token, isAuthenticated: !!token });
+    set({ token, isAuthenticated: Boolean(token) });
   },
 
   setUser: (user) => set({ user }),
@@ -46,111 +77,158 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   setUserAvatar: (avatarUrl: string) => {
     const currentUser = get().user;
     if (currentUser) {
-      localStorage.setItem(`sentimentri_avatar_${currentUser.id}`, avatarUrl);
-      set({ user: { ...currentUser, avatar_url: avatarUrl } });
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(`sentimentri_avatar_${currentUser.id}`, avatarUrl);
+      }
+      const updatedUser = { ...currentUser, avatar_url: avatarUrl };
+      set({ user: updatedUser });
+      try {
+        getQueryClient().setQueryData(queryKeys.auth.me, updatedUser);
+      } catch (_) {}
     }
   },
 
   updateUserProfile: async (data: Partial<User>) => {
     const updated = await api.patch<User>('/auth/me/', data);
     const currentUser = get().user;
-    const avatar = currentUser?.id ? localStorage.getItem(`sentimentri_avatar_${currentUser.id}`) : null;
+    const avatar = currentUser?.id && typeof window !== 'undefined'
+      ? localStorage.getItem(`sentimentri_avatar_${currentUser.id}`)
+      : null;
     const mergedUser = {
       ...updated,
-      avatar_url: avatar || updated.avatar_url || currentUser?.avatar_url
+      avatar_url: avatar || updated.avatar_url || currentUser?.avatar_url,
     };
     set({ user: mergedUser });
+    try {
+      getQueryClient().setQueryData(queryKeys.auth.me, mergedUser);
+    } catch (_) {}
     return mergedUser;
   },
 
-  setActiveWorkspace: (workspace) => {
-    if (workspace) {
-      localStorage.setItem('active_workspace_id', String(workspace.id));
-    } else {
-      localStorage.removeItem('active_workspace_id');
+  setActiveWorkspaceId: (workspaceId) => {
+    if (typeof window !== 'undefined') {
+      if (workspaceId !== null) {
+        localStorage.setItem('active_workspace_id', String(workspaceId));
+      } else {
+        localStorage.removeItem('active_workspace_id');
+      }
     }
-    set({ activeWorkspace: workspace });
+    const matchingWs = get().workspaces.find((w) => w.id === workspaceId) || null;
+    set({ activeWorkspaceId: workspaceId, activeWorkspace: matchingWs });
+  },
+
+  setActiveWorkspace: (workspace) => {
+    if (typeof window !== 'undefined') {
+      if (workspace) {
+        localStorage.setItem('active_workspace_id', String(workspace.id));
+      } else {
+        localStorage.removeItem('active_workspace_id');
+      }
+    }
+    set({
+      activeWorkspace: workspace,
+      activeWorkspaceId: workspace?.id ?? null,
+    });
+  },
+
+  syncServerState: (user, workspaces) => {
+    const currentActiveId = get().activeWorkspaceId;
+    let validActive: Workspace | null = null;
+    if (currentActiveId) {
+      validActive = workspaces.find((w) => w.id === currentActiveId) || null;
+    }
+    if (!validActive && workspaces.length > 0) {
+      validActive = workspaces[0];
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('active_workspace_id', String(validActive.id));
+      }
+    }
+
+    set({
+      user,
+      workspaces,
+      activeWorkspace: validActive,
+      activeWorkspaceId: validActive ? validActive.id : null,
+      isLoading: false,
+    });
   },
 
   switchWorkspace: (workspaceId: number) => {
-    const ws = get().workspaces.find((w) => w.id === workspaceId);
-    if (ws) {
-      get().setActiveWorkspace(ws);
+    get().setActiveWorkspaceId(workspaceId);
+
+    // Reset brand state on workspace change
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('active_brand_id');
     }
+    useWorkspaceStore.setState({ activeBrandId: null, activeBrand: null });
+
+    // Invalidate queries tied to active workspace
+    try {
+      const qc = getQueryClient();
+      qc.invalidateQueries({ queryKey: queryKeys.workspaces.brands(workspaceId) });
+      qc.invalidateQueries({ queryKey: ['campaigns'] });
+      qc.invalidateQueries({ queryKey: ['influencers'] });
+      qc.invalidateQueries({ queryKey: ['reports'] });
+      qc.invalidateQueries({ queryKey: queryKeys.notifications.all });
+    } catch (_) {}
   },
 
   createWorkspace: async (name: string, type: 'BRAND' | 'AGENCY') => {
     const newWs = await api.post<Workspace>('/auth/workspaces/', { name, type });
-    await get().fetchUserAndWorkspaces();
+    try {
+      const qc = getQueryClient();
+      await qc.invalidateQueries({ queryKey: queryKeys.workspaces.all });
+    } catch (_) {}
     get().setActiveWorkspace(newWs);
     return newWs;
   },
 
+  // Declarative backward-compatibility stub
   fetchUserAndWorkspaces: async () => {
-    let token = get().token;
-    if (!token && typeof window !== 'undefined') {
-      token = localStorage.getItem('access_token');
-      if (token) {
-        set({ token, isAuthenticated: true });
-      }
-    }
-    if (!token) {
-      set({ isLoading: false, isAuthenticated: false });
-      return;
-    }
-
     try {
-      set({ isLoading: true });
-      // Fetch user profile
-      const user = await api.get<User>('/auth/me/');
-      
-      // Fetch user workspaces
-      const workspaces = await api.get<Workspace[]>('/auth/workspaces/');
-      
-      // Resolve active workspace from local storage, fallback to first workspace
-      let active: Workspace | null = null;
-      const storedId = localStorage.getItem('active_workspace_id');
-      if (storedId) {
-        active = workspaces.find((w) => w.id === Number(storedId)) || null;
-      }
-      if (!active && workspaces.length > 0) {
-        active = workspaces[0];
-        localStorage.setItem('active_workspace_id', String(active.id));
-      }
-
-      const savedAvatar = user?.id ? localStorage.getItem(`sentimentri_avatar_${user.id}`) : null;
-      if (savedAvatar && user) {
-        user.avatar_url = savedAvatar;
-      }
-
-      set({
-        user,
-        workspaces,
-        activeWorkspace: active,
-        isAuthenticated: true,
-        isLoading: false,
-      });
-    } catch (error) {
-      console.error('Failed to load user session:', error);
-      get().logout();
-      set({ isLoading: false });
-    }
+      const qc = getQueryClient();
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: queryKeys.auth.me }),
+        qc.invalidateQueries({ queryKey: queryKeys.workspaces.all }),
+      ]);
+    } catch (_) {}
   },
 
-  login: async (token) => {
+  login: async (token: string) => {
     get().setToken(token);
-    await get().fetchUserAndWorkspaces();
+    try {
+      const qc = getQueryClient();
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: queryKeys.auth.me }),
+        qc.invalidateQueries({ queryKey: queryKeys.workspaces.all }),
+      ]);
+    } catch (_) {}
   },
 
   logout: () => {
     get().setToken(null);
     get().setActiveWorkspace(null);
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('access_token');
+      localStorage.removeItem('active_workspace_id');
+      localStorage.removeItem('active_brand_id');
+    }
     try {
-      getQueryClient().clear();
+      const qc = getQueryClient();
+      qc.cancelQueries();
+      qc.clear();
     } catch (_) {}
+    useWorkspaceStore.setState({
+      brands: [],
+      activeBrand: null,
+      activeBrandId: null,
+      isLoadingBrands: false,
+    });
     set({
       user: null,
       workspaces: [],
+      activeWorkspace: null,
+      activeWorkspaceId: null,
       isAuthenticated: false,
       isLoading: false,
     });

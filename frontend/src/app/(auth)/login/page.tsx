@@ -4,39 +4,33 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Mail, Lock, Eye, EyeOff, ArrowRight, Target, BarChart3, FileText } from 'lucide-react';
-import { useAuthStore } from '@/stores/authStore';
-import { api } from '@/lib/api';
+import { useLogin } from '@/hooks/mutations/useAuthMutations';
 import { Button } from '@/components/ui/Button';
 import { SentiMark } from '@/components/brand/SentiLogo';
 import { PublicHeader } from '@/components/layout/PublicHeader';
 
 export default function LoginPage() {
   const router = useRouter();
-  const loginStore = useAuthStore();
+  const loginMutation = useLogin();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsLoading(true);
     setErrorMsg('');
 
     try {
-      const res = await api.post<{ access: string }>('/auth/token/', {
+      await loginMutation.mutateAsync({
         email: email.trim(),
         password,
       });
-      await loginStore.login(res.access);
-      router.push('/dashboard');
+      router.replace('/dashboard');
     } catch (err: any) {
       setErrorMsg(err.message || 'Invalid email or password. Please try again.');
-    } finally {
-      setIsLoading(false);
     }
   };
 
@@ -216,7 +210,7 @@ export default function LoginPage() {
 
               <Button
                 type="submit"
-                isLoading={isLoading}
+                isLoading={loginMutation.isPending}
                 className="w-full py-3.5 text-sm font-bold rounded-xl shadow-lg shadow-indigo-500/20 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white transition-all flex items-center justify-center gap-2 mt-2 font-sans"
               >
                 Sign in to Workspace <ArrowRight size={16} />
