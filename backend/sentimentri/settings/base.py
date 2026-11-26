@@ -54,6 +54,7 @@ INSTALLED_APPS = [
     'apps.scoring.apps.ScoringConfig',
     'apps.reports.apps.ReportsConfig',
     'apps.admin_panel.apps.AdminPanelConfig',
+    'apps.billing.apps.BillingConfig',
 ]
 
 MIDDLEWARE = [
@@ -218,6 +219,20 @@ SUPPORT_ACCESS_KEY = env('SUPPORT_ACCESS_KEY', default='')
 
 # Frontend URL — used in invitation email links
 FRONTEND_URL = env('FRONTEND_URL', default='http://localhost:3000')
+
+# ─── Billing & Credit Engine Configuration ────────────────────────────────────
+PAYSTACK_SECRET_KEY = env('PAYSTACK_SECRET_KEY', default='')
+PAYSTACK_PUBLIC_KEY = env('PAYSTACK_PUBLIC_KEY', default='')
+PAYSTACK_WEBHOOK_SECRET = env('PAYSTACK_WEBHOOK_SECRET', default='')
+PAYSTACK_WEBHOOK_IPS = env.list('PAYSTACK_WEBHOOK_IPS', default=['52.31.139.75', '52.49.173.169', '52.214.14.220'])
+FIELD_ENCRYPTION_KEY = env('FIELD_ENCRYPTION_KEY', default='')
+
+# Trusted reverse proxy headers for client IP extraction
+TRUSTED_PROXY_DEPTH = env.int('TRUSTED_PROXY_DEPTH', default=1)
+
+# Credit pricing defaults (overridden via Admin CreditTopUpConfig)
+CREDIT_RATE_PER_CREDIT_KOBO = 1400  # ₦14 per credit
+FREE_TRIAL_CREDITS = 50
 
 # ─── Email Configuration (Mailgun) ───────────────────────────────────────────────
 EMAIL_BACKEND = env('EMAIL_BACKEND', default='django.core.mail.backends.console.EmailBackend')

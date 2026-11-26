@@ -20,6 +20,8 @@ api_patterns = [
     path('scoring/', include('apps.scoring.urls')),
     path('reports/', include('apps.reports.urls')),
     path('admin/', include('apps.admin_panel.urls')),
+    # Billing & Credit Engine
+    path('billing/', include('apps.billing.urls')),
     # Autonomous Worker Microservice Webhook
     path('webhooks/worker-callback/', webhooks.worker_callback_view, name='worker_callback'),
 ]
