@@ -77,8 +77,35 @@ class CampaignViewSet(viewsets.ModelViewSet):
         return qs.order_by('-created_at')
 
     def create(self, request, *args, **kwargs):
+        from apps.billing.services.enforcement import (
+            require_workspace_credits,
+            user_can_access_workspace,
+        )
+
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+
+        workspace = serializer.validated_data.get('workspace')
+        if workspace is None:
+            return Response({"workspace": ["Workspace is required."]}, status=status.HTTP_400_BAD_REQUEST)
+        if not user_can_access_workspace(request.user, workspace):
+            return Response(
+                {"detail": "You do not have admin permission for this workspace."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        influencers_data = serializer.validated_data.get('influencers') or []
+        target_status = serializer.validated_data.get('status', Campaign.Statuses.PROPOSAL)
+        active_posts_count = (
+            sum(1 for item in influencers_data if item.get('post_url'))
+            if target_status in (Campaign.Statuses.ACTIVE, Campaign.Statuses.APPROVED)
+            else 0
+        )
+        required_credits = max(1, active_posts_count)
+        credit_err = require_workspace_credits(workspace, required_credits, action='create campaign')
+        if credit_err is not None:
+            return credit_err
+
         campaign = serializer.save()
         
         response_serializer = CampaignSerializer(campaign)
@@ -117,20 +144,29 @@ class CampaignViewSet(viewsets.ModelViewSet):
     def approve(self, request, pk=None):
         """Transitions campaign from Stage 1 (Proposal) to Stage 2 (Execution / Active)."""
         from django.db import transaction
+        from apps.billing.services.enforcement import require_workspace_credits
+
+        campaign = self.get_object()
+        credit_err = require_workspace_credits(campaign.workspace, 1, action='approve and start campaign')
+        if credit_err is not None:
+            return credit_err
+
         with transaction.atomic():
             campaign = self.get_object()
             campaign.status = Campaign.Statuses.ACTIVE
             campaign.proposal_approved_at = timezone.now()
             campaign.save()
-    
+
             # Switch any pre-captured posts to active monitoring
             now = timezone.now()
             posts = TrackedPost.objects.filter(campaign_inf__campaign=campaign, status=TrackedPost.Statuses.PAUSED)
-            posts.update(status=TrackedPost.Statuses.MONITORING, next_poll_at=now)
-    
+            post_ids = list(posts.values_list('id', flat=True))
+            if post_ids:
+                posts.update(status=TrackedPost.Statuses.MONITORING, next_poll_at=now)
+
         from tasks.fetch_tasks import fetch_tracked_post_metrics_task
-        for post in posts:
-            fetch_tracked_post_metrics_task.delay(post.id)
+        for post_id in post_ids:
+            fetch_tracked_post_metrics_task.delay(post_id)
 
         return Response({
             'status': campaign.status,
@@ -148,7 +184,13 @@ class CampaignViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'])
     def generate_insights(self, request, pk=None):
         """Triggers the DeepSeek LLM service to generate qualitative insights for this proposal."""
+        from apps.billing.services.enforcement import require_workspace_credits
+
         campaign = self.get_object()
+        credit_err = require_workspace_credits(campaign.workspace, 1, action='generate AI proposal insights')
+        if credit_err is not None:
+            return credit_err
+
         from apps.sentiment.services.llm_service import LLMService
         
         # 1. Generate overall campaign summary insights
@@ -202,7 +244,13 @@ class CampaignViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'])
     def generate_execution_insights(self, request, pk=None):
         """Triggers the DeepSeek LLM service to generate qualitative execution insights for this campaign."""
+        from apps.billing.services.enforcement import require_workspace_credits
+
         campaign = self.get_object()
+        credit_err = require_workspace_credits(campaign.workspace, 1, action='generate AI execution insights')
+        if credit_err is not None:
+            return credit_err
+
         from apps.sentiment.services.llm_service import LLMService
         
         # 1. Generate overall campaign execution insights
@@ -250,22 +298,31 @@ class CampaignViewSet(viewsets.ModelViewSet):
     def restart(self, request, pk=None):
         """Restarts a campaign, setting posts back to MONITORING and triggering polling."""
         from django.db import transaction
+        from apps.billing.services.enforcement import require_workspace_credits
+
+        campaign = self.get_object()
+        credit_err = require_workspace_credits(campaign.workspace, 1, action='restart campaign monitoring')
+        if credit_err is not None:
+            return credit_err
+
         with transaction.atomic():
             campaign = self.get_object()
             campaign.status = Campaign.Statuses.ACTIVE
             campaign.save()
-    
+
             # Resume tracked posts and schedule immediate polling
             now = timezone.now()
             posts = TrackedPost.objects.filter(campaign_inf__campaign=campaign)
-            posts.update(
-                status=TrackedPost.Statuses.MONITORING,
-                next_poll_at=now
-            )
-    
+            post_ids = list(posts.values_list('id', flat=True))
+            if post_ids:
+                posts.update(
+                    status=TrackedPost.Statuses.MONITORING,
+                    next_poll_at=now
+                )
+
         from tasks.fetch_tasks import fetch_tracked_post_metrics_task
-        for post in posts:
-            fetch_tracked_post_metrics_task.delay(post.id)
+        for post_id in post_ids:
+            fetch_tracked_post_metrics_task.delay(post_id)
 
         return Response({
             'status': campaign.status,
@@ -279,12 +336,17 @@ class CampaignViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'])
     def add_influencer(self, request, pk=None):
+        from apps.influencers.models import Influencer
+
         campaign = self.get_object()
         influencer_id = request.data.get('influencer_id')
         fee = request.data.get('fee', 0.00)
 
         if not influencer_id:
             return Response({'error': 'influencer_id is required'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if not Influencer.objects.filter(pk=influencer_id, workspace=campaign.workspace).exists():
+            return Response({'error': 'Influencer not found in this workspace.'}, status=status.HTTP_404_NOT_FOUND)
 
         ci, created = CampaignInfluencer.objects.get_or_create(
             campaign=campaign,
@@ -310,11 +372,25 @@ class CampaignViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'])
     def capture_link(self, request, pk=None):
+        from apps.billing.services.enforcement import require_workspace_credits
+
         campaign = self.get_object()
         serializer = LinkCaptureSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+
+        ci_id = serializer.validated_data['campaign_influencer_id']
+        if not CampaignInfluencer.objects.filter(pk=ci_id, campaign=campaign).exists():
+            return Response(
+                {'error': 'Campaign influencer does not belong to this campaign.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        credit_err = require_workspace_credits(campaign.workspace, 1, action='capture tracked post')
+        if credit_err is not None:
+            return credit_err
+
         post = serializer.save()
-        
+
         return Response(TrackedPostSerializer(post).data, status=status.HTTP_201_CREATED)
 
     @action(detail=False, methods=['get'], url_path='compare-post/(?P<post_id>[^/.]+)')

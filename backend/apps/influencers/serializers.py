@@ -279,16 +279,8 @@ class AddInfluencerSerializer(serializers.Serializer):
     x_url = serializers.CharField(max_length=500, required=False, allow_blank=True, default='')
 
     def _extract_handle(self, url_or_handle):
-        if not url_or_handle:
-            return None
-        val = url_or_handle.strip().rstrip('/')
-        if val.startswith('@'):
-            return val[1:]
-        if '/' in val:
-            parts = [p for p in val.split('/') if p]
-            if parts:
-                return parts[-1].lstrip('@')
-        return val
+        from apps.influencers.utils import extract_handle_from_input
+        return extract_handle_from_input(url_or_handle)
 
     def validate(self, data):
         ig = data.get('ig_url', '')
@@ -301,26 +293,18 @@ class AddInfluencerSerializer(serializers.Serializer):
         return data
 
     def create(self, validated_data):
+        from apps.influencers.utils import extract_handle_from_input, find_global_influencer_by_handles
+
         workspace_id = validated_data['workspace_id']
         display_name = validated_data.get('display_name', '')
         niche = validated_data.get('niche', '')
 
-        ig_handle = self._extract_handle(validated_data.get('ig_url', ''))
-        tiktok_handle = self._extract_handle(validated_data.get('tiktok_url', ''))
-        x_handle = self._extract_handle(validated_data.get('x_url', ''))
+        ig_handle = extract_handle_from_input(validated_data.get('ig_url', ''))
+        tiktok_handle = extract_handle_from_input(validated_data.get('tiktok_url', ''))
+        x_handle = extract_handle_from_input(validated_data.get('x_url', ''))
 
         # 1. Search Global Catalog for matching handle
-        q = Q()
-        if ig_handle:
-            q |= Q(ig_handle__iexact=ig_handle)
-        if tiktok_handle:
-            q |= Q(tiktok_handle__iexact=tiktok_handle)
-        if x_handle:
-            q |= Q(x_handle__iexact=x_handle)
-
-        global_inf = None
-        if q:
-            global_inf = GlobalInfluencer.objects.filter(q).first()
+        global_inf = find_global_influencer_by_handles(ig_handle, tiktok_handle, x_handle)
 
         if global_inf:
             # Found in global catalog!
@@ -344,8 +328,10 @@ class AddInfluencerSerializer(serializers.Serializer):
                 }
             )
 
-            # Check 24h freshness logic:
-            if global_inf.is_data_stale:
+            # Check staleness logic and avoid duplicate background scrapes:
+            if global_inf.is_data_stale and not global_inf.scrape_in_progress:
+                global_inf.scrape_in_progress = True
+                global_inf.save(update_fields=['scrape_in_progress'])
                 from tasks.influencer_tasks import refresh_global_influencer_task
                 refresh_global_influencer_task.delay(global_inf.id)
 

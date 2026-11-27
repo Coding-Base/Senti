@@ -47,12 +47,28 @@ class InfluencerViewSet(viewsets.ModelViewSet):
         if global_inf:
             is_stale = global_inf.is_data_stale
             age_display = global_inf.age_display
-            if is_stale:
-                stale_message = (
-                    f"The current metrics for {instance.display_name} are {age_display}. "
-                    f"An automatic background update has been started to fetch the latest social metrics and recalculate Senti Score."
+            if is_stale and not global_inf.scrape_in_progress:
+                from apps.billing.models import CreditLedger
+                from apps.billing.services.enforcement import (
+                    check_and_deduct_for_workspace,
+                    count_platforms,
+                    make_ledger_ref,
                 )
-                if not global_inf.scrape_in_progress:
+                required = count_platforms(
+                    global_inf.ig_handle, global_inf.tiktok_handle, global_inf.x_handle
+                )
+                ok, _avail = check_and_deduct_for_workspace(
+                    workspace=instance.workspace,
+                    required_credits=required,
+                    entry_type=CreditLedger.EntryType.INFLUENCER_PULL,
+                    description=f"Auto-refresh stale profile {instance.display_name}",
+                    reference=make_ledger_ref('inf_retrieve_refresh', global_inf.id),
+                )
+                if ok:
+                    stale_message = (
+                        f"The current metrics for {instance.display_name} are {age_display}. "
+                        f"An automatic background update has been started to fetch the latest social metrics and recalculate Senti Score."
+                    )
                     global_inf.scrape_in_progress = True
                     global_inf.save(update_fields=['scrape_in_progress'])
                     instance.last_fetch_attempt_at = timezone.now()
@@ -60,6 +76,11 @@ class InfluencerViewSet(viewsets.ModelViewSet):
                     from tasks.influencer_tasks import refresh_global_influencer_task
                     refresh_global_influencer_task.delay(global_inf.id)
                     refresh_queued = True
+                else:
+                    stale_message = (
+                        f"The cached metrics for {instance.display_name} are {age_display}. "
+                        f"Top up credits to refresh from SociaVault."
+                    )
 
         serializer = self.get_serializer(instance)
         data = dict(serializer.data)
@@ -71,9 +92,67 @@ class InfluencerViewSet(viewsets.ModelViewSet):
 
 
     def create(self, request, *args, **kwargs):
+        from django.db import transaction
+        from apps.accounts.models import Workspace
+        from apps.billing.models import CreditLedger
+        from apps.billing.services.enforcement import (
+            build_insufficient_credits_response,
+            check_and_deduct_for_workspace,
+            count_platforms,
+            make_ledger_ref,
+            user_can_access_workspace,
+        )
+        from apps.influencers.utils import (
+            extract_handle_from_input,
+            find_global_influencer_by_handles,
+        )
+
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        influencer = serializer.save()
+
+        vdata = serializer.validated_data
+        workspace = Workspace.objects.filter(id=vdata['workspace_id']).first()
+        if workspace is None:
+            return Response({"error": "Workspace not found."}, status=status.HTTP_404_NOT_FOUND)
+        if not user_can_access_workspace(request.user, workspace):
+            return Response(
+                {"detail": "You do not have admin permission for this workspace."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        ig_handle = extract_handle_from_input(vdata.get('ig_url', ''))
+        tiktok_handle = extract_handle_from_input(vdata.get('tiktok_url', ''))
+        x_handle = extract_handle_from_input(vdata.get('x_url', ''))
+
+        with transaction.atomic():
+            existing_global = find_global_influencer_by_handles(
+                ig_handle, tiktok_handle, x_handle, lock=True
+            )
+            needs_fresh_pull = (existing_global is None) or (
+                existing_global.is_data_stale and not existing_global.scrape_in_progress
+            )
+            if needs_fresh_pull:
+                if existing_global is not None:
+                    required = count_platforms(
+                        existing_global.ig_handle, existing_global.tiktok_handle, existing_global.x_handle
+                    )
+                else:
+                    required = count_platforms(ig_handle, tiktok_handle, x_handle)
+                ok, available = check_and_deduct_for_workspace(
+                    workspace=workspace,
+                    required_credits=required,
+                    entry_type=CreditLedger.EntryType.INFLUENCER_PULL,
+                    description=f"Influencer profile pull ({required} platform(s))",
+                    reference=make_ledger_ref('inf_pull', vdata['workspace_id']),
+                )
+                if not ok:
+                    return build_insufficient_credits_response(
+                        required=required,
+                        available=available,
+                        action='pull influencer profile',
+                    )
+
+            influencer = serializer.save()
         
         response_serializer = InfluencerSerializer(influencer, context={'request': request})
         global_inf = influencer.global_influencer
@@ -150,6 +229,8 @@ class InfluencerViewSet(viewsets.ModelViewSet):
         - If data is older than configured threshold, dispatches background refresh task
           and returns staleness metadata for UI toast notification.
         """
+        from apps.accounts.models import Workspace
+        from apps.billing.services.enforcement import user_can_access_workspace
         from apps.influencers.models import GlobalInfluencer, WorkspaceInfluencer
         from apps.influencers.serializers import AddFromCatalogSerializer
 
@@ -159,18 +240,27 @@ class InfluencerViewSet(viewsets.ModelViewSet):
         global_id = serializer.validated_data['global_influencer_id']
         workspace_id = serializer.validated_data['workspace_id']
 
+        workspace = Workspace.objects.filter(id=workspace_id).first()
+        if workspace is None:
+            return Response({"error": "Workspace not found."}, status=status.HTTP_404_NOT_FOUND)
+        if not user_can_access_workspace(request.user, workspace):
+            return Response(
+                {"detail": "You do not have admin permission for this workspace."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         global_inf = GlobalInfluencer.objects.filter(id=global_id).first()
         if not global_inf:
             return Response({"error": "Influencer not found in global catalog."}, status=status.HTTP_404_NOT_FOUND)
 
         # Link to workspace
         WorkspaceInfluencer.objects.get_or_create(
-            workspace_id=workspace_id,
+            workspace=workspace,
             global_influencer=global_inf
         )
 
         influencer, _ = Influencer.objects.get_or_create(
-            workspace_id=workspace_id,
+            workspace=workspace,
             global_influencer=global_inf,
             defaults={
                 'display_name': global_inf.display_name,
@@ -190,18 +280,40 @@ class InfluencerViewSet(viewsets.ModelViewSet):
         refresh_queued = False
         stale_message = ""
 
-        if is_stale:
-            stale_message = (
-                f"The current details for {global_inf.display_name} are {age_display}. "
-                f"A background update has been started to refresh comments, sentiment, and Senti score. "
-                f"You can proceed with the current details in the meantime."
+        if is_stale and not global_inf.scrape_in_progress:
+            from apps.billing.models import CreditLedger
+            from apps.billing.services.enforcement import (
+                check_and_deduct_for_workspace,
+                count_platforms,
+                make_ledger_ref,
             )
-            if not global_inf.scrape_in_progress:
+
+            required = count_platforms(
+                global_inf.ig_handle, global_inf.tiktok_handle, global_inf.x_handle
+            )
+            ok, _avail = check_and_deduct_for_workspace(
+                workspace=workspace,
+                required_credits=required,
+                entry_type=CreditLedger.EntryType.INFLUENCER_PULL,
+                description=f"Refresh stale catalog influencer {global_inf.display_name}",
+                reference=make_ledger_ref('catalog_refresh', global_inf.id),
+            )
+            if ok:
+                stale_message = (
+                    f"The current details for {global_inf.display_name} are {age_display}. "
+                    f"A background update has been started to refresh comments, sentiment, and Senti score. "
+                    f"You can proceed with the current details in the meantime."
+                )
                 global_inf.scrape_in_progress = True
                 global_inf.save(update_fields=['scrape_in_progress'])
                 from tasks.influencer_tasks import refresh_global_influencer_task
                 refresh_global_influencer_task.delay(global_inf.id)
                 refresh_queued = True
+            else:
+                stale_message = (
+                    f"The cached details for {global_inf.display_name} are {age_display}. "
+                    f"Top up credits to run a fresh SociaVault refresh."
+                )
 
         resp_serializer = InfluencerSerializer(influencer, context={'request': request})
         return Response({
@@ -215,8 +327,38 @@ class InfluencerViewSet(viewsets.ModelViewSet):
         }, status=status.HTTP_200_OK)
 
     def perform_update(self, serializer):
+        from apps.billing.models import CreditLedger
+        from apps.billing.services.enforcement import (
+            InsufficientCreditsAPIException,
+            check_and_deduct_for_workspace,
+            count_platforms,
+            make_ledger_ref,
+        )
+
         old_instance = self.get_object()
         old_handles = (old_instance.ig_handle, old_instance.tiktok_handle, old_instance.x_handle)
+        vdata = serializer.validated_data
+        candidate_handles = (
+            vdata.get('ig_handle', old_instance.ig_handle),
+            vdata.get('tiktok_handle', old_instance.tiktok_handle),
+            vdata.get('x_handle', old_instance.x_handle),
+        )
+        if old_handles != candidate_handles:
+            required = count_platforms(*candidate_handles)
+            ok, available = check_and_deduct_for_workspace(
+                workspace=old_instance.workspace,
+                required_credits=required,
+                entry_type=CreditLedger.EntryType.INFLUENCER_PULL,
+                description=f"Handle update pull for {old_instance.display_name}",
+                reference=make_ledger_ref('inf_update', old_instance.id),
+            )
+            if not ok:
+                raise InsufficientCreditsAPIException(
+                    required=required,
+                    available=available,
+                    action='update and re-fetch influencer profile',
+                )
+
         instance = serializer.save()
         # Ensure clean handles on update
         instance.clean_handles()
@@ -240,7 +382,30 @@ class InfluencerViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'])
     def refresh(self, request, pk=None):
+        from apps.billing.models import CreditLedger
+        from apps.billing.services.enforcement import (
+            build_insufficient_credits_response,
+            check_and_deduct_for_workspace,
+            count_platforms,
+            make_ledger_ref,
+        )
+
         influencer = self.get_object()
+        target = influencer.global_influencer if influencer.global_influencer_id else influencer
+        required = count_platforms(target.ig_handle, target.tiktok_handle, target.x_handle)
+        ok, available = check_and_deduct_for_workspace(
+            workspace=influencer.workspace,
+            required_credits=required,
+            entry_type=CreditLedger.EntryType.INFLUENCER_PULL,
+            description=f"Manual refresh for {influencer.display_name}",
+            reference=make_ledger_ref('inf_refresh', influencer.id),
+        )
+        if not ok:
+            return build_insufficient_credits_response(
+                required=required,
+                available=available,
+                action='refresh influencer profile',
+            )
         
         from django.utils import timezone
         influencer.last_fetch_attempt_at = timezone.now()
@@ -403,35 +568,51 @@ class SystemAnalyticsViewSet(viewsets.ViewSet):
     permission_classes = (permissions.IsAuthenticated,)
 
     def list(self, request):
-        from django.db.models import Sum
+        from django.db.models import Q, Sum
         from datetime import timedelta
         from django.utils import timezone
         from django.conf import settings
         from apps.influencers.models import FetchJob, Influencer
         from apps.campaigns.models import TrackedPost
 
+        is_admin = bool(getattr(request.user, 'is_platform_admin', False) or request.user.is_superuser)
+        user_inf_qs = Influencer.objects.all() if is_admin else Influencer.objects.filter(
+            Q(workspace__owner=request.user) | Q(workspace__memberships__user=request.user)
+        ).distinct()
+        user_post_qs = TrackedPost.objects.all() if is_admin else TrackedPost.objects.filter(
+            Q(campaign_inf__campaign__workspace__owner=request.user)
+            | Q(campaign_inf__campaign__workspace__memberships__user=request.user)
+        ).distinct()
+
         now = timezone.now()
         cutoff_24h = now - timedelta(hours=24)
-        
+
+        inf_ids = list(user_inf_qs.values_list('id', flat=True))
+        post_ids = list(user_post_qs.values_list('id', flat=True))
+        scoped_jobs = FetchJob.objects.all() if is_admin else FetchJob.objects.filter(
+            (Q(entity_type='INFLUENCER') & Q(entity_id__in=inf_ids))
+            | (Q(entity_type='POST') & Q(entity_id__in=post_ids))
+        )
+
         # 1. Budget Stats
         cap = float(getattr(settings, 'DAILY_CREDIT_BUDGET_CAP', 50.00))
-        total_used = FetchJob.objects.filter(
+        total_used = scoped_jobs.filter(
             created_at__gte=cutoff_24h
         ).aggregate(total=Sum('cost_credits'))['total'] or 0.0
-        
+
         budget_pct = round((float(total_used) / cap) * 100, 2) if cap > 0 else 0.0
 
         # 2. Scraper logs (recent jobs)
-        recent_jobs = FetchJob.objects.all().order_by('-created_at')[:50]
+        recent_jobs = scoped_jobs.order_by('-created_at')[:50]
         jobs_list = []
         for job in recent_jobs:
             entity_name = "Unknown"
             if job.entity_type == 'INFLUENCER':
-                inf = Influencer.objects.filter(pk=job.entity_id).first()
+                inf = user_inf_qs.filter(pk=job.entity_id).first()
                 if inf:
                     entity_name = f"Creator: {inf.display_name}"
             elif job.entity_type == 'POST':
-                post = TrackedPost.objects.filter(pk=job.entity_id).first()
+                post = user_post_qs.filter(pk=job.entity_id).first()
                 if post:
                     entity_name = f"Post: {post.campaign_inf.influencer.display_name} ({post.campaign_inf.campaign.name})"
 
@@ -448,10 +629,10 @@ class SystemAnalyticsViewSet(viewsets.ViewSet):
             })
 
         # 3. Active schedules (monitoring posts)
-        monitoring_posts = TrackedPost.objects.filter(
+        monitoring_posts = user_post_qs.filter(
             status=TrackedPost.Statuses.MONITORING
         ).order_by('next_poll_at')[:50]
-        
+
         schedules_list = []
         for post in monitoring_posts:
             platform = 'Unknown'
@@ -474,10 +655,10 @@ class SystemAnalyticsViewSet(viewsets.ViewSet):
 
         # 4. Overall stats
         overall_stats = {
-            'total_influencers': Influencer.objects.count(),
-            'total_monitoring_posts': TrackedPost.objects.filter(status=TrackedPost.Statuses.MONITORING).count(),
-            'total_completed_jobs': FetchJob.objects.filter(status='DONE').count(),
-            'total_failed_jobs': FetchJob.objects.filter(status='FAIL').count(),
+            'total_influencers': user_inf_qs.count(),
+            'total_monitoring_posts': user_post_qs.filter(status=TrackedPost.Statuses.MONITORING).count(),
+            'total_completed_jobs': scoped_jobs.filter(status='DONE').count(),
+            'total_failed_jobs': scoped_jobs.filter(status='FAIL').count(),
         }
 
         return Response({

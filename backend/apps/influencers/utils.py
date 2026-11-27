@@ -122,3 +122,39 @@ def sanitize_social_handle(raw_handle: str) -> str:
     val = re.sub(r'[^a-zA-Z0-9_.]', '', val)
 
     return val.strip()
+
+
+def extract_handle_from_input(url_or_handle: str):
+    """Extract a clean handle string from a social URL or raw handle input."""
+    if not url_or_handle:
+        return None
+    val = str(url_or_handle).strip().rstrip('/')
+    if not val:
+        return None
+    if val.startswith('@'):
+        return val[1:] or None
+    if '/' in val:
+        parts = [p for p in val.split('/') if p]
+        if parts:
+            return parts[-1].lstrip('@') or None
+    return val
+
+
+def find_global_influencer_by_handles(ig_handle=None, tiktok_handle=None, x_handle=None, lock: bool = False):
+    """Shared lookup for GlobalInfluencer matching any provided social handle."""
+    from django.db.models import Q
+    from apps.influencers.models import GlobalInfluencer
+
+    q = Q()
+    if ig_handle:
+        q |= Q(ig_handle__iexact=ig_handle)
+    if tiktok_handle:
+        q |= Q(tiktok_handle__iexact=tiktok_handle)
+    if x_handle:
+        q |= Q(x_handle__iexact=x_handle)
+    if not q:
+        return None
+    qs = GlobalInfluencer.objects.filter(q)
+    if lock:
+        qs = qs.select_for_update()
+    return qs.first()

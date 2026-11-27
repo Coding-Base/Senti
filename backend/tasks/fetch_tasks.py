@@ -73,6 +73,25 @@ def fetch_tracked_post_metrics_task(tracked_post_id):
     campaign = post.campaign_inf.campaign if post.campaign_inf else None
     workspace = campaign.workspace if campaign else None
 
+    from apps.billing.models import CreditLedger
+    from apps.billing.services.enforcement import (
+        check_and_deduct_for_workspace,
+        make_ledger_ref,
+        pause_post_for_insufficient_credits,
+    )
+
+    ok, _avail = check_and_deduct_for_workspace(
+        workspace=workspace,
+        required_credits=1,
+        entry_type=CreditLedger.EntryType.CAMPAIGN_POLL,
+        description=f"Scheduled poll for tracked post #{post.id}",
+        reference=make_ledger_ref('post_poll', post.id),
+    )
+    if not ok:
+        logger.warning("Pausing tracked post %s due to zero credits or missing billing owner.", post.id)
+        pause_post_for_insufficient_credits(post)
+        return False
+
     cost_kwargs = {
         'campaign': campaign,
         'workspace': workspace,
@@ -279,8 +298,20 @@ def poll_active_posts_scheduled():
     active_posts = TrackedPost.objects.filter(
         status=TrackedPost.Statuses.MONITORING,
         next_poll_at__lte=now
-    )
-    logger.info(f"Scheduled polling found {active_posts.count()} post(s) to fetch.")
+    ).select_related('campaign_inf__campaign__workspace__owner')
+
+    from apps.billing.services import wallet
+    from apps.billing.services.enforcement import pause_post_for_insufficient_credits
+
+    dispatched = 0
     for post in active_posts:
+        campaign = post.campaign_inf.campaign if post.campaign_inf else None
+        workspace = campaign.workspace if campaign else None
+        owner = workspace.owner if workspace else None
+        if owner is None or not wallet.has_sufficient_credits(owner, 1):
+            pause_post_for_insufficient_credits(post)
+            continue
         fetch_tracked_post_metrics_task.delay(post.id)
-    return active_posts.count()
+        dispatched += 1
+    logger.info(f"Scheduled polling dispatched {dispatched} post(s).")
+    return dispatched

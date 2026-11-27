@@ -115,7 +115,8 @@ class EmailVerificationAndAliasDefenseTests(TestCase):
         user = self._register_user('alice@gmail.com')
         token = generate_verification_token(user)
 
-        res1 = self.client.post('/api/v1/auth/verify-email/', {'token': token}, format='json')
+        with patch('apps.billing.services.anti_abuse.check_rate_limit', return_value=(True, 19, 0)):
+            res1 = self.client.post('/api/v1/auth/verify-email/', {'token': token}, format='json')
         self.assertEqual(res1.status_code, status.HTTP_200_OK)
         self.assertTrue(res1.data['verified'])
         self.assertTrue(res1.data['trial_granted'])
@@ -127,13 +128,15 @@ class EmailVerificationAndAliasDefenseTests(TestCase):
         self.assertTrue(user.subscription.free_trial_claimed)
 
         # Replay of same single-use token must fail
-        res2 = self.client.post('/api/v1/auth/verify-email/', {'token': token}, format='json')
+        with patch('apps.billing.services.anti_abuse.check_rate_limit', return_value=(True, 18, 0)):
+            res2 = self.client.post('/api/v1/auth/verify-email/', {'token': token}, format='json')
         self.assertEqual(res2.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_gmail_alias_blocked_from_second_free_trial(self):
         user1 = self._register_user('founder+first@gmail.com')
         tok1 = generate_verification_token(user1)
-        res1 = self.client.post('/api/v1/auth/verify-email/', {'token': tok1}, format='json')
+        with patch('apps.billing.services.anti_abuse.check_rate_limit', return_value=(True, 19, 0)):
+            res1 = self.client.post('/api/v1/auth/verify-email/', {'token': tok1}, format='json')
         self.assertEqual(res1.status_code, status.HTTP_200_OK)
         self.assertTrue(res1.data['trial_granted'])
         self.assertEqual(UserSubscription.objects.get(user=user1).credit_balance, 50)
@@ -141,7 +144,8 @@ class EmailVerificationAndAliasDefenseTests(TestCase):
         # Second account using dot + plus alias of same Gmail identity
         user2 = self._register_user('f.o.u.n.d.e.r+second@gmail.com')
         tok2 = generate_verification_token(user2)
-        res2 = self.client.post('/api/v1/auth/verify-email/', {'token': tok2}, format='json')
+        with patch('apps.billing.services.anti_abuse.check_rate_limit', return_value=(True, 19, 0)):
+            res2 = self.client.post('/api/v1/auth/verify-email/', {'token': tok2}, format='json')
         self.assertEqual(res2.status_code, status.HTTP_200_OK)
         self.assertTrue(res2.data['verified'])
         self.assertFalse(res2.data['trial_granted'])
@@ -150,7 +154,8 @@ class EmailVerificationAndAliasDefenseTests(TestCase):
     def test_expired_token_rejected(self):
         user = self._register_user('expired@gmail.com')
         token = generate_verification_token(user)
-        with patch('django.core.signing.TimestampSigner.unsign') as mock_unsign:
+        with patch('apps.billing.services.anti_abuse.check_rate_limit', return_value=(True, 19, 0)), \
+             patch('django.core.signing.TimestampSigner.unsign') as mock_unsign:
             from django.core.signing import SignatureExpired
             mock_unsign.side_effect = SignatureExpired('expired')
             res = self.client.post('/api/v1/auth/verify-email/', {'token': token}, format='json')
