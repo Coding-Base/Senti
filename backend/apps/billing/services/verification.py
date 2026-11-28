@@ -110,6 +110,9 @@ def verify_email_token(raw_token: str) -> tuple:
     except User.DoesNotExist as exc:
         raise VerificationTokenError("User account not found.") from exc
 
+    if not user.is_active:
+        raise VerificationTokenError("Account is disabled.")
+
     expected_hash = user.email_verification_token or ''
     provided_hash = _hash_token(raw_token)
     if not expected_hash or not hmac.compare_digest(expected_hash, provided_hash):

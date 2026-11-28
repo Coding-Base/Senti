@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { 
   Activity, 
   ChevronsUpDown, 
+  CreditCard,
   FileText, 
   LayoutDashboard, 
   LogOut, 
@@ -34,6 +35,7 @@ const NAV = [
   { name: 'Campaigns', path: '/campaigns', icon: Megaphone },
   { name: 'Reports and export', path: '/reports', icon: FileText },
   { name: 'System analytics', path: '/analytics', icon: Activity },
+  { name: 'Billing & credits', path: '/billing', icon: CreditCard },
 ];
 
 const initials = (name: string) =>

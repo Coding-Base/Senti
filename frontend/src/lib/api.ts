@@ -1,8 +1,39 @@
+import { usePaywallStore } from '@/stores/paywallStore';
+
 export const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
 export const BASE_API_URL = BASE_URL;
 
+export class ApiError extends Error {
+  status: number;
+  data?: any;
+
+  constructor(message: string, status: number, data?: any) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.data = data;
+  }
+}
+
+export class InsufficientCreditsError extends Error {
+  status = 402;
+  code = 'INSUFFICIENT_CREDITS';
+  requiredCredits: number;
+  availableCredits: number;
+  action: string;
+
+  constructor(message: string, requiredCredits = 1, availableCredits = 0, action = 'perform this action') {
+    super(message);
+    this.name = 'InsufficientCreditsError';
+    this.requiredCredits = requiredCredits;
+    this.availableCredits = availableCredits;
+    this.action = action;
+  }
+}
+
 interface RequestOptions extends RequestInit {
   params?: Record<string, string | number | boolean | undefined | null>;
+  skipAuth?: boolean;
 }
 
 export function createApiClient(baseUrl: string, tokenKey: string, loginRedirect: string) {
@@ -10,7 +41,7 @@ export function createApiClient(baseUrl: string, tokenKey: string, loginRedirect
     path: string,
     options: RequestOptions = {}
   ): Promise<T> {
-    const { params, headers, ...restOptions } = options;
+    const { params, headers, skipAuth, ...restOptions } = options;
 
     let url = `${baseUrl}${path.startsWith('/') ? path : `/${path}`}`;
     if (params) {
@@ -27,7 +58,7 @@ export function createApiClient(baseUrl: string, tokenKey: string, loginRedirect
       'Content-Type': 'application/json',
     };
 
-    if (typeof window !== 'undefined') {
+    if (!skipAuth && typeof window !== 'undefined') {
       const token = localStorage.getItem(tokenKey);
       if (token) {
         defaultHeaders['Authorization'] = `Bearer ${token}`;
@@ -46,10 +77,35 @@ export function createApiClient(baseUrl: string, tokenKey: string, loginRedirect
         return {} as T;
       }
 
-      const data = await response.json();
+      let data: any = null;
+      try {
+        data = await response.json();
+      } catch {
+        data = null;
+      }
 
       if (!response.ok) {
-        if (response.status === 401 && typeof window !== 'undefined') {
+        if (response.status === 402 || data?.code === 'INSUFFICIENT_CREDITS') {
+          const parsedReq = Number(data?.required_credits);
+          const parsedAvail = Number(data?.available_credits);
+          const reqCr = Number.isFinite(parsedReq) && parsedReq > 0 ? Math.floor(parsedReq) : 1;
+          const availCr = Number.isFinite(parsedAvail) && parsedAvail >= 0 ? Math.floor(parsedAvail) : 0;
+          const actionStr = String(data?.action || 'perform this action');
+          const detailStr = String(
+            data?.detail || `Insufficient credits to ${actionStr}. Required: ${reqCr}, Available: ${availCr}.`
+          );
+          if (typeof window !== 'undefined' && tokenKey === 'access_token') {
+            usePaywallStore.getState().openPaywall({
+              requiredCredits: reqCr,
+              availableCredits: availCr,
+              action: actionStr,
+              detail: detailStr,
+            });
+          }
+          throw new InsufficientCreditsError(detailStr, reqCr, availCr, actionStr);
+        }
+
+        if (!skipAuth && response.status === 401 && typeof window !== 'undefined') {
           try {
             localStorage.removeItem(tokenKey);
             if (tokenKey === 'access_token') {
@@ -60,10 +116,10 @@ export function createApiClient(baseUrl: string, tokenKey: string, loginRedirect
           if (!window.location.pathname.includes(loginRedirect)) {
             window.location.href = loginRedirect;
           }
-          throw new Error('Session expired. Redirecting to login.');
+          throw new ApiError('Session expired. Redirecting to login.', 401, data);
         }
 
-        let errorMsg = 'An API error occurred';
+        let errorMsg = `HTTP ${response.status}: An API error occurred`;
         if (data?.error?.message) {
           errorMsg = data.error.message;
         } else if (data?.detail) {
@@ -85,7 +141,7 @@ export function createApiClient(baseUrl: string, tokenKey: string, loginRedirect
             errorMsg = errorList.join(' | ');
           }
         }
-        throw new Error(errorMsg);
+        throw new ApiError(errorMsg, response.status, data);
       }
 
       return data as T;

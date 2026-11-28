@@ -48,7 +48,7 @@ export default function RegisterPage() {
         workspace_type: workspaceType,
       });
 
-      setSuccessMsg('Workspace provisioned successfully! Redirecting to login...');
+      setSuccessMsg('Workspace provisioned! Check your email for a verification link to unlock your 50 Free Trial credits. Redirecting to login...');
       redirectTimerRef.current = setTimeout(() => {
         router.replace('/login');
       }, 1500);

@@ -21,7 +21,7 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
   useEffect(() => {
     const nav = document.getElementById('nav');
     const links = document.querySelectorAll('#navLinks a');
-    const sections = ['platform', 'journey', 'intelligence', 'authenticity', 'workflow', 'audience', 'faq']
+    const sections = ['platform', 'journey', 'intelligence', 'authenticity', 'workflow', 'audience', 'pricing', 'faq']
       .map((id) => document.getElementById(id))
       .filter(Boolean);
 
@@ -60,6 +60,7 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
           <a href="#journey" data-section="journey">Product tour</a>
           <a href="#workflow" data-section="workflow">How it works</a>
           <a href="#audience" data-section="audience">For your team</a>
+          <a href="#pricing" data-section="pricing">Pricing</a>
           <a href="#faq" data-section="faq">FAQ</a>
         </nav>
 
@@ -119,6 +120,7 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
         <a href="#journey" onClick={() => setMobileMenuOpen(false)}>Product tour</a>
         <a href="#workflow" onClick={() => setMobileMenuOpen(false)}>How it works</a>
         <a href="#audience" onClick={() => setMobileMenuOpen(false)}>For your team</a>
+        <a href="#pricing" onClick={() => setMobileMenuOpen(false)}>Pricing</a>
         <a href="#faq" onClick={() => setMobileMenuOpen(false)}>FAQ</a>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 16px', marginTop: '4px' }}>
           <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--body)' }}>Theme</span>

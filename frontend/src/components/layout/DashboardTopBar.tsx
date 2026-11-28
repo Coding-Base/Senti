@@ -3,25 +3,27 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { 
-  Bell, 
-  Menu, 
-  Search, 
-  X, 
-  CheckCheck, 
-  Layers, 
-  Users, 
-  FileText, 
-  TrendingUp, 
-  Sparkles, 
-  Clock, 
+import {
+  Bell,
+  Menu,
+  Search,
+  X,
+  CheckCheck,
+  Layers,
+  Users,
+  FileText,
+  TrendingUp,
+  Sparkles,
+  Clock,
   ExternalLink,
   ChevronRight,
-  Sliders
+  Sliders,
+  Coins,
 } from 'lucide-react';
 import { ThemeToggle } from '@/components/layout/ThemeToggle';
 import { Pill, cx } from '@/components/ui/kit';
 import { useNotifications, useDebouncedGlobalSearch } from '@/hooks/queries/useNotifications';
+import { useWallet } from '@/hooks/queries/useBilling';
 import { useMarkNotificationRead } from '@/hooks/mutations/useAuthMutations';
 import { useAuthStore } from '@/stores/authStore';
 import { SearchResultItem, NotificationItem } from '@/lib/types';
@@ -44,6 +46,7 @@ export const DashboardTopBar: React.FC<DashboardTopBarProps> = ({ onSearch, onMe
   const notifContainerRef = useRef<HTMLDivElement>(null);
 
   const activeWorkspaceId = useAuthStore((s) => s.activeWorkspaceId);
+  const { data: walletData } = useWallet();
 
   // Declarative Notifications (Zero useEffect)
   const { data: notifData } = useNotifications();
@@ -229,6 +232,17 @@ export const DashboardTopBar: React.FC<DashboardTopBarProps> = ({ onSearch, onMe
 
       {/* Right controls */}
       <div className="ml-auto flex items-center gap-2.5">
+        <Link
+          href="/billing"
+          title="Credit Balance & Top-Up"
+          className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 text-xs font-bold text-[var(--text)] transition-colors hover:border-[var(--accent)] hover:bg-[var(--surface-hover)]"
+        >
+          <Coins size={14} className="text-amber-500" />
+          <span className="font-mono">
+            {walletData ? walletData.credit_balance.toLocaleString() : '—'}
+          </span>
+          <span className="hidden sm:inline text-[var(--muted)] font-semibold">cr</span>
+        </Link>
         <ThemeToggle />
 
         {/* Notifications Popover */}

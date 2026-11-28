@@ -13,6 +13,7 @@ import {
   VerifiedAudienceSection,
   WorkflowSection,
   WhoWeServeSection,
+  PricingSection,
   FAQSection,
   CTASection,
   LandingFooter,
@@ -95,6 +96,7 @@ export default function HomePage() {
         <VerifiedAudienceSection />
         <WorkflowSection />
         <WhoWeServeSection />
+        <PricingSection />
         <FAQSection />
         <CTASection />
       </main>

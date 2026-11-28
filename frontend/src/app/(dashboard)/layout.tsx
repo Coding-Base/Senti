@@ -9,6 +9,8 @@ import { useSidebarStore } from '@/stores/sidebarStore';
 import { useCurrentUser, useUserWorkspaces, useWorkspaceBrands } from '@/hooks/queries/useAuth';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { DashboardTopBar } from '@/components/layout/DashboardTopBar';
+import { VerificationBanner } from '@/components/billing/VerificationBanner';
+import { PaywallModal } from '@/components/billing/PaywallModal';
 import { cx } from '@/components/ui/kit';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -134,8 +136,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       >
         <DashboardTopBar onMenuClick={() => setMobileNavOpen(true)} />
         <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
+          <VerificationBanner />
           {children}
         </main>
+        <PaywallModal />
       </div>
     </div>
   );

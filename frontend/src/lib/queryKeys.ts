@@ -112,6 +112,7 @@ export const queryKeys = {
     plans: ['billing', 'plans'] as const,
     topupConfig: ['billing', 'topup-config'] as const,
     wallet: ['billing', 'wallet'] as const,
+    ledgerAll: ['billing', 'ledger'] as const,
     ledger: (filters?: Record<string, unknown>) => ['billing', 'ledger', filters ?? {}] as const,
   },
 } as const;

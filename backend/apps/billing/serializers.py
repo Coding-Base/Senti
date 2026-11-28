@@ -96,7 +96,8 @@ class UserWalletSerializer(serializers.ModelSerializer):
         model = UserSubscription
         fields = (
             'id', 'email', 'plan',
-            'credit_balance', 'free_trial_claimed',
+            'credit_balance', 'subscription_credits', 'topup_credits',
+            'free_trial_claimed',
             'subscription_status',
             'current_period_start', 'current_period_end',
             'cancelled_at',
@@ -147,12 +148,18 @@ class PaymentTransactionSerializer(serializers.ModelSerializer):
 
 
 def _validate_callback_origin(url: str) -> str:
-    """Restrict callback_url to the configured FRONTEND_URL origin to prevent open redirects."""
+    """Restrict callback_url to the exact configured FRONTEND_URL origin to prevent open redirects or scheme downgrades."""
     if not url:
         return url
     allowed = urlparse(getattr(settings, 'FRONTEND_URL', 'http://localhost:3000'))
     parsed = urlparse(url)
-    if parsed.scheme not in ('http', 'https') or parsed.netloc != allowed.netloc:
+    if (
+        parsed.scheme.lower() != allowed.scheme.lower()
+        or parsed.username
+        or parsed.password
+        or (parsed.hostname or '').lower() != (allowed.hostname or '').lower()
+        or parsed.port != allowed.port
+    ):
         raise serializers.ValidationError("callback_url must match the application frontend origin.")
     return url
 

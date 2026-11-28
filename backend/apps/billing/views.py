@@ -110,6 +110,17 @@ class LedgerPagination(PageNumberPagination):
     page_size_query_param = 'page_size'
     max_page_size = 100
 
+    def get_paginated_response(self, data):
+        return Response({
+            'count': self.page.paginator.count,
+            'total_pages': self.page.paginator.num_pages,
+            'current_page': self.page.number,
+            'page_size': self.get_page_size(self.request),
+            'next': self.get_next_link(),
+            'previous': self.get_previous_link(),
+            'results': data,
+        })
+
 
 class CreditLedgerView(generics.ListAPIView):
     """
@@ -379,7 +390,9 @@ class SubscribeVerifyView(APIView):
         return Response({
             'verified': True,
             'reference': txn.reference,
+            'credits_added': txn.credits_purchased if credited_now else 0,
             'already_processed': not credited_now,
+            'credit_balance': sub.credit_balance,
             'wallet': UserWalletSerializer(sub).data,
         }, status=status.HTTP_200_OK)
 
@@ -387,8 +400,8 @@ class SubscribeVerifyView(APIView):
 class CancelSubscriptionView(APIView):
     """
     POST /billing/subscribe/cancel/
-    Cancels the user's active paid subscription. Remaining credits stay usable until
-    current_period_end, after which rollover is forfeited.
+    Cancels the user's active paid subscription on Paystack and locally. Remaining credits
+    stay usable until current_period_end, after which rollover is forfeited.
     """
     permission_classes = (permissions.IsAuthenticated,)
 
@@ -404,17 +417,33 @@ class CancelSubscriptionView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        email_token = (request.data.get('email_token') or '').strip()
-        if sub.paystack_subscription_code and email_token:
+        if sub.paystack_subscription_code:
+            client = PaystackClient()
+            email_token = (request.data.get('email_token') or '').strip()
             try:
-                PaystackClient().disable_subscription(sub.paystack_subscription_code, email_token)
+                if not email_token:
+                    sub_details = client.fetch_subscription(sub.paystack_subscription_code)
+                    email_token = (sub_details.get('email_token') or '').strip()
+                if not email_token:
+                    return Response(
+                        {'detail': 'Unable to retrieve Paystack cancellation token. Please try again shortly.'},
+                        status=status.HTTP_502_BAD_GATEWAY,
+                    )
+                client.disable_subscription(sub.paystack_subscription_code, email_token)
             except PaystackError as exc:
                 logger.warning("Paystack disable_subscription failed for %s: %s", sub.paystack_subscription_code, exc)
+                return Response(
+                    {'detail': 'Unable to cancel recurring billing with Paystack. Please try again.'},
+                    status=status.HTTP_502_BAD_GATEWAY,
+                )
 
         sub.subscription_status = UserSubscription.SubscriptionStatus.CANCELLED
         sub.cancelled_at = timezone.now()
         sub.save(update_fields=['subscription_status', 'cancelled_at', 'updated_at'])
         return Response({
+            'cancelled': True,
+            'subscription_status': sub.subscription_status,
+            'credit_balance': sub.credit_balance,
             'detail': 'Subscription cancelled. Remaining credits remain available until the end of your current period.',
             'wallet': UserWalletSerializer(sub).data,
         }, status=status.HTTP_200_OK)

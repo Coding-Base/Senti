@@ -112,6 +112,11 @@ class PaystackClient:
             'currency': currency.upper(),
         })
 
+    def fetch_subscription(self, subscription_code: str) -> Dict[str, Any]:
+        if not subscription_code:
+            raise PaystackError("Subscription code is required.")
+        return self._request('GET', f"/subscription/{quote(subscription_code, safe='')}")
+
     def disable_subscription(self, subscription_code: str, email_token: str) -> Dict[str, Any]:
         return self._request('POST', '/subscription/disable', {
             'code': subscription_code,

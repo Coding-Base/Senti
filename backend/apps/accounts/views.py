@@ -83,10 +83,12 @@ class VerifyEmailView(generics.GenericAPIView):
         except VerificationTokenError as exc:
             return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
+        from apps.billing.services import wallet
         return Response({
             'verified': True,
             'email': user.email,
             'trial_granted': trial_granted,
+            'credit_balance': wallet.get_balance(user),
             'detail': message,
         }, status=status.HTTP_200_OK)
 
@@ -99,7 +101,7 @@ class ResendVerificationView(generics.GenericAPIView):
     permission_classes = (permissions.IsAuthenticated,)
 
     def post(self, request, *args, **kwargs):
-        from apps.billing.services.anti_abuse import check_rate_limit
+        from apps.billing.services.anti_abuse import check_rate_limit, get_client_ip
         from apps.billing.services.verification import (
             generate_verification_token,
             send_verification_email,
@@ -108,6 +110,17 @@ class ResendVerificationView(generics.GenericAPIView):
         user = request.user
         if user.is_email_verified:
             return Response({'detail': 'Email is already verified.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        ip = get_client_ip(request) or 'unknown'
+        ip_allowed, _ip_rem, ip_retry_after = check_rate_limit(
+            f'rl:resend_verify_ip:{ip}', limit=10, window_seconds=3600
+        )
+        if not ip_allowed:
+            return Response(
+                {'detail': 'Too many verification email requests from this network. Please wait before trying again.'},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+                headers={'Retry-After': str(ip_retry_after)},
+            )
 
         allowed, _rem, retry_after = check_rate_limit(f'rl:resend_verify:{user.id}', limit=3, window_seconds=3600)
         if not allowed:

@@ -6,6 +6,7 @@ export interface User {
   last_name?: string;
   avatar_url?: string;
   role: 'ADMIN' | 'VIEWER';
+  is_email_verified?: boolean;
   created_at: string;
 }
 
@@ -627,6 +628,8 @@ export interface UserWallet {
   email: string;
   plan: SubscriptionPlan | null;
   credit_balance: number;
+  subscription_credits?: number;
+  topup_credits?: number;
   free_trial_claimed: boolean;
   subscription_status: 'none' | 'active' | 'cancelled' | 'expired' | 'past_due';
   current_period_start: string | null;
