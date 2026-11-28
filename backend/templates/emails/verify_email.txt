@@ -1,0 +1,7 @@
+Verify your Senti account
+
+Welcome to Senti! Open the link below to verify your email address and unlock your {{ trial_credits }} free trial credits:
+
+{{ verify_url }}
+
+This link expires in {{ expires_hours }} hours and can only be used once.

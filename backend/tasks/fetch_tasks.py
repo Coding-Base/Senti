@@ -37,13 +37,16 @@ def fetch_influencer_profile_task(influencer_id):
 
 
 @shared_task(queue='fetch')
-def fetch_tracked_post_metrics_task(tracked_post_id):
+def fetch_tracked_post_metrics_task(tracked_post_id, charge_credits: bool = True):
     """
     Fetches the latest metrics (likes, views, comments, shares) for a tracked post.
     Then triggers comments sentiment analysis and updates scheduling.
     """
     try:
-        post = TrackedPost.objects.get(pk=tracked_post_id)
+        post = TrackedPost.objects.select_related(
+            'campaign_inf', 'campaign_inf__campaign', 'campaign_inf__campaign__workspace',
+            'campaign_inf__campaign__workspace__owner', 'campaign_inf__influencer'
+        ).get(pk=tracked_post_id)
     except TrackedPost.DoesNotExist:
         logger.error(f"TrackedPost {tracked_post_id} not found.")
         return False
@@ -72,6 +75,31 @@ def fetch_tracked_post_metrics_task(tracked_post_id):
 
     campaign = post.campaign_inf.campaign if post.campaign_inf else None
     workspace = campaign.workspace if campaign else None
+
+    from apps.billing.models import CreditLedger
+    from apps.billing.services import wallet
+    from apps.billing.services.enforcement import (
+        check_and_deduct_for_workspace,
+        get_workspace_billing_owner,
+        make_ledger_ref,
+        pause_post_for_insufficient_credits,
+    )
+
+    poll_ref = make_ledger_ref('post_poll', post.id)
+    credited_deducted = False
+    if charge_credits:
+        ok, _avail = check_and_deduct_for_workspace(
+            workspace=workspace,
+            required_credits=1,
+            entry_type=CreditLedger.EntryType.CAMPAIGN_POLL,
+            description=f"Scheduled poll for tracked post #{post.id}",
+            reference=poll_ref,
+        )
+        if not ok:
+            logger.warning("Pausing tracked post %s due to zero credits or missing billing owner.", post.id)
+            pause_post_for_insufficient_credits(post)
+            return False
+        credited_deducted = True
 
     cost_kwargs = {
         'campaign': campaign,
@@ -266,6 +294,20 @@ def fetch_tracked_post_metrics_task(tracked_post_id):
             fetch_job.error_message = formatted_err
             fetch_job.completed_at = timezone.now()
             fetch_job.save(update_fields=['status', 'error_message', 'completed_at'])
+
+        if credited_deducted:
+            owner = get_workspace_billing_owner(workspace)
+            if owner is not None:
+                try:
+                    wallet.add_credits(
+                        owner,
+                        1,
+                        CreditLedger.EntryType.REFUND,
+                        description=f"Refund failed poll for tracked post #{post.id}",
+                        reference=f"refund_{poll_ref}",
+                    )
+                except Exception as refund_err:
+                    logger.warning("Failed to refund credit for post %s: %s", post.id, refund_err)
         return False
 
 
@@ -279,8 +321,20 @@ def poll_active_posts_scheduled():
     active_posts = TrackedPost.objects.filter(
         status=TrackedPost.Statuses.MONITORING,
         next_poll_at__lte=now
-    )
-    logger.info(f"Scheduled polling found {active_posts.count()} post(s) to fetch.")
+    ).select_related('campaign_inf__campaign__workspace__owner')
+
+    from apps.billing.services import wallet
+    from apps.billing.services.enforcement import pause_post_for_insufficient_credits
+
+    dispatched = 0
     for post in active_posts:
+        campaign = post.campaign_inf.campaign if post.campaign_inf else None
+        workspace = campaign.workspace if campaign else None
+        owner = workspace.owner if workspace else None
+        if owner is None or not wallet.has_sufficient_credits(owner, 1):
+            pause_post_for_insufficient_credits(post)
+            continue
         fetch_tracked_post_metrics_task.delay(post.id)
-    return active_posts.count()
+        dispatched += 1
+    logger.info(f"Scheduled polling dispatched {dispatched} post(s).")
+    return dispatched

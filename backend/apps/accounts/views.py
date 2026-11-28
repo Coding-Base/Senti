@@ -1,3 +1,4 @@
+import logging
 import uuid
 from django.db import IntegrityError, transaction
 from django.db.models import Q, Sum
@@ -30,16 +31,136 @@ from apps.accounts.serializers import (
 from apps.core.services.email import send_workspace_invitation
 
 User = get_user_model()
+logger = logging.getLogger(__name__)
 
 
 class RegisterView(generics.CreateAPIView):
     """
     Standard user registration:
     Creates a User account, their initial default Workspace, and ADMIN membership.
+    Rate-limited per IP to prevent automated trial-farming signups.
     """
     queryset = User.objects.all()
     permission_classes = (permissions.AllowAny,)
     serializer_class = RegisterSerializer
+
+    def create(self, request, *args, **kwargs):
+        from apps.billing.services.anti_abuse import check_rate_limit, get_client_ip
+
+        ip = get_client_ip(request) or 'unknown'
+        allowed, _rem, retry_after = check_rate_limit(f'rl:register:{ip}', limit=5, window_seconds=3600)
+        if not allowed:
+            return Response(
+                {'detail': 'Too many registration attempts from this IP. Please try again later.'},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+                headers={'Retry-After': str(retry_after)},
+            )
+        return super().create(request, *args, **kwargs)
+
+
+class VerifyEmailView(generics.GenericAPIView):
+    """
+    POST /auth/verify-email/
+    Verifies the signed single-use 24h email token and grants 50 Free Trial credits.
+    Rate-limited per IP; GET is intentionally disallowed to prevent link-scanner consumption.
+    """
+    permission_classes = (permissions.AllowAny,)
+
+    def post(self, request, *args, **kwargs):
+        from apps.billing.services.anti_abuse import check_rate_limit, get_client_ip
+        from apps.billing.services.verification import verify_email_token, VerificationTokenError
+
+        ip = get_client_ip(request) or 'unknown'
+        allowed, _rem, retry_after = check_rate_limit(f'rl:verify_email:{ip}', limit=20, window_seconds=3600)
+        if not allowed:
+            return Response(
+                {'detail': 'Too many verification attempts. Please try again later.'},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+                headers={'Retry-After': str(retry_after)},
+            )
+
+        token = request.data.get('token')
+        try:
+            user, trial_granted, message = verify_email_token(token)
+        except VerificationTokenError as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        from apps.billing.services import wallet
+        return Response({
+            'verified': True,
+            'email': user.email,
+            'trial_granted': trial_granted,
+            'credit_balance': wallet.get_balance(user),
+            'detail': message,
+        }, status=status.HTTP_200_OK)
+
+
+class ResendVerificationView(generics.GenericAPIView):
+    """
+    POST /auth/resend-verification/
+    Re-issues a fresh verification email for an unverified authenticated user (rate-limited).
+    """
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def post(self, request, *args, **kwargs):
+        from apps.billing.services.anti_abuse import check_rate_limit, get_client_ip
+        from apps.billing.services.verification import (
+            generate_verification_token,
+            send_verification_email,
+        )
+
+        user = request.user
+        if user.is_email_verified:
+            return Response({'detail': 'Email is already verified.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        ip = get_client_ip(request) or 'unknown'
+        ip_allowed, _ip_rem, ip_retry_after = check_rate_limit(
+            f'rl:resend_verify_ip:{ip}', limit=10, window_seconds=3600
+        )
+        if not ip_allowed:
+            return Response(
+                {'detail': 'Too many verification email requests from this network. Please wait before trying again.'},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+                headers={'Retry-After': str(ip_retry_after)},
+            )
+
+        allowed, _rem, retry_after = check_rate_limit(f'rl:resend_verify:{user.id}', limit=3, window_seconds=3600)
+        if not allowed:
+            return Response(
+                {'detail': 'Too many verification email requests. Please wait before trying again.'},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+                headers={'Retry-After': str(retry_after)},
+            )
+
+        raw_token = generate_verification_token(user)
+        sent = send_verification_email(user, raw_token)
+        if not sent:
+            return Response(
+                {'detail': 'Failed to send verification email. Please try again later.'},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        return Response({'detail': 'Verification email sent.'}, status=status.HTTP_200_OK)
+
+
+class ThrottledTokenObtainPairView(generics.GenericAPIView):
+    """
+    Rate-limited wrapper around SimpleJWT TokenObtainPairView (15 attempts / minute / IP).
+    """
+    permission_classes = (permissions.AllowAny,)
+
+    def post(self, request, *args, **kwargs):
+        from rest_framework_simplejwt.views import TokenObtainPairView
+        from apps.billing.services.anti_abuse import check_rate_limit, get_client_ip
+
+        ip = get_client_ip(request) or 'unknown'
+        allowed, _rem, retry_after = check_rate_limit(f'rl:login:{ip}', limit=15, window_seconds=60)
+        if not allowed:
+            return Response(
+                {'detail': 'Too many login attempts. Please wait a moment and try again.'},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+                headers={'Retry-After': str(retry_after)},
+            )
+        return TokenObtainPairView.as_view()(request._request, *args, **kwargs)
 
 
 class UserMeView(generics.RetrieveUpdateAPIView):
@@ -381,6 +502,17 @@ class AcceptWorkspaceInvitationView(generics.GenericAPIView):
     serializer_class = AcceptWorkspaceInvitationSerializer
 
     def get(self, request):
+        from apps.billing.services.anti_abuse import check_rate_limit, get_client_ip
+
+        ip = get_client_ip(request) or 'unknown'
+        allowed, _rem, retry_after = check_rate_limit(f'rl:invite_get:{ip}', limit=30, window_seconds=3600)
+        if not allowed:
+            return Response(
+                {'detail': 'Too many requests. Please try again later.'},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+                headers={'Retry-After': str(retry_after)},
+            )
+
         raw_token = request.query_params.get('token', '')
         invitation = _resolve_workspace_invitation(raw_token)
         if not invitation:
@@ -420,6 +552,20 @@ class AcceptWorkspaceInvitationView(generics.GenericAPIView):
 
     @transaction.atomic
     def post(self, request):
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from apps.billing.models import UserSubscription
+        from apps.billing.services.anti_abuse import check_rate_limit, get_client_ip, validate_email_domain
+        from apps.billing.services.email_normalize import compute_canonical_hash
+
+        ip = get_client_ip(request) or 'unknown'
+        allowed, _rem, retry_after = check_rate_limit(f'rl:invite_accept:{ip}', limit=20, window_seconds=3600)
+        if not allowed:
+            return Response(
+                {'detail': 'Too many invitation acceptance attempts. Please try again later.'},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+                headers={'Retry-After': str(retry_after)},
+            )
+
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
@@ -444,6 +590,11 @@ class AcceptWorkspaceInvitationView(generics.GenericAPIView):
         user = User.objects.filter(email__iexact=email).first()
 
         if user:
+            if not user.is_active:
+                return Response(
+                    {"detail": "This user account is disabled."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
             # Existing user: directly join this workspace with designated role (no password required)
             membership, _ = WorkspaceMembership.objects.get_or_create(
                 workspace=invitation.workspace,
@@ -455,6 +606,14 @@ class AcceptWorkspaceInvitationView(generics.GenericAPIView):
                 membership.role = invitation.role
                 membership.save(update_fields=['role'])
         else:
+            try:
+                validate_email_domain(email)
+            except DjangoValidationError as exc:
+                return Response(
+                    {"detail": exc.messages[0] if getattr(exc, 'messages', None) else str(exc)},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
             # New user: requires a password
             if not password:
                 return Response(
@@ -470,7 +629,19 @@ class AcceptWorkspaceInvitationView(generics.GenericAPIView):
                 password=password,
                 first_name=full_name.split(' ')[0] if full_name else '',
                 last_name=' '.join(full_name.split(' ')[1:]) if (full_name and len(full_name.split(' ')) > 1) else '',
-                role=User.Roles.ADMIN
+                role=User.Roles.ADMIN,
+                is_email_verified=True,
+                signup_ip=ip if ip != 'unknown' else None,
+            )
+
+            UserSubscription.objects.get_or_create(
+                user=user,
+                defaults={
+                    'credit_balance': 0,
+                    'subscription_credits': 0,
+                    'topup_credits': 0,
+                    'canonical_email_hash': compute_canonical_hash(email),
+                },
             )
 
             # Every new user gets their own personal agency workspace
@@ -529,6 +700,15 @@ class BrandViewSet(viewsets.ModelViewSet):
         if workspace_id:
             qs = qs.filter(workspace_id=workspace_id)
         return qs
+
+    def perform_create(self, serializer):
+        from rest_framework.exceptions import PermissionDenied
+        from apps.billing.services.enforcement import user_can_access_workspace
+
+        workspace = serializer.validated_data.get('workspace')
+        if not user_can_access_workspace(self.request.user, workspace):
+            raise PermissionDenied("You do not have admin permission to create brands in this workspace.")
+        serializer.save()
 
 
 from rest_framework.views import APIView
@@ -635,7 +815,7 @@ class UserNotificationView(APIView):
                     'created_at': inf.updated_at.isoformat() if inf.updated_at else wi.added_at.isoformat(),
                     'read': notif_id in read_ids,
                     'type': 'info',
-                    'url': f"/influencers/{inf.id}",
+                    'url': f"/influencers/{inf.id}?global=true",
                 })
 
         # Sort all notifications by created_at descending

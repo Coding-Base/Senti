@@ -92,10 +92,38 @@ export const queryKeys = {
     performanceMetrics: ['admin', 'metrics', 'performance'] as const,
     polling: (filters?: Record<string, unknown>) => ['admin', 'polling', filters] as const,
     scraperJobs: (filters?: Record<string, unknown>) => ['admin', 'scraper-jobs', filters] as const,
+    usersAll: ['admin', 'users'] as const,
     users: (filters?: Record<string, unknown>) => ['admin', 'users', filters] as const,
     invitations: ['admin', 'invitations'] as const,
+    userWallet: (userId: number | string) => ['admin', 'users', String(userId), 'wallet'] as const,
     workspaces: (filters?: Record<string, unknown>) => ['admin', 'workspaces', filters] as const,
     invite: (token: string) => ['admin', 'invite', token] as const,
+    billing: {
+      all: ['admin', 'billing'] as const,
+      overview: ['admin', 'billing', 'overview'] as const,
+      plans: ['admin', 'billing', 'plans'] as const,
+      topupConfig: ['admin', 'billing', 'topup-config'] as const,
+      transactionsAll: ['admin', 'billing', 'transactions'] as const,
+      transactions: (filters?: Record<string, unknown>) =>
+        ['admin', 'billing', 'transactions', filters ?? {}] as const,
+      blockedDomainsAll: ['admin', 'billing', 'blocked-domains'] as const,
+      blockedDomains: (filters?: Record<string, unknown>) =>
+        ['admin', 'billing', 'blocked-domains', filters ?? {}] as const,
+      ipBlacklistAll: ['admin', 'billing', 'ip-blacklist'] as const,
+      ipBlacklist: (filters?: Record<string, unknown>) =>
+        ['admin', 'billing', 'ip-blacklist', filters ?? {}] as const,
+    },
+  },
+
+  // Public & Authenticated Billing Domain
+  billing: {
+    all: ['billing'] as const,
+    plans: ['billing', 'plans'] as const,
+    topupConfig: ['billing', 'topup-config'] as const,
+    wallet: ['billing', 'wallet'] as const,
+    walletByWorkspace: (workspaceId?: number | null) => ['billing', 'wallet', { workspaceId: workspaceId ?? null }] as const,
+    ledgerAll: ['billing', 'ledger'] as const,
+    ledger: (filters?: Record<string, unknown>) => ['billing', 'ledger', filters ?? {}] as const,
   },
 } as const;
 

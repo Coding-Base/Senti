@@ -77,8 +77,35 @@ class CampaignViewSet(viewsets.ModelViewSet):
         return qs.order_by('-created_at')
 
     def create(self, request, *args, **kwargs):
+        from apps.billing.services.enforcement import (
+            require_workspace_credits,
+            user_can_access_workspace,
+        )
+
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+
+        workspace = serializer.validated_data.get('workspace')
+        if workspace is None:
+            return Response({"workspace": ["Workspace is required."]}, status=status.HTTP_400_BAD_REQUEST)
+        if not user_can_access_workspace(request.user, workspace):
+            return Response(
+                {"detail": "You do not have admin permission for this workspace."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        influencers_data = serializer.validated_data.get('influencers') or []
+        target_status = serializer.validated_data.get('status', Campaign.Statuses.PROPOSAL)
+        active_posts_count = (
+            sum(1 for item in influencers_data if item.get('post_url'))
+            if target_status in (Campaign.Statuses.ACTIVE, Campaign.Statuses.APPROVED)
+            else 0
+        )
+        required_credits = max(1, active_posts_count)
+        credit_err = require_workspace_credits(workspace, required_credits, action='create campaign')
+        if credit_err is not None:
+            return credit_err
+
         campaign = serializer.save()
         
         response_serializer = CampaignSerializer(campaign)
@@ -117,20 +144,29 @@ class CampaignViewSet(viewsets.ModelViewSet):
     def approve(self, request, pk=None):
         """Transitions campaign from Stage 1 (Proposal) to Stage 2 (Execution / Active)."""
         from django.db import transaction
+        from apps.billing.services.enforcement import require_workspace_credits
+
+        campaign = self.get_object()
+        credit_err = require_workspace_credits(campaign.workspace, 1, action='approve and start campaign')
+        if credit_err is not None:
+            return credit_err
+
         with transaction.atomic():
             campaign = self.get_object()
             campaign.status = Campaign.Statuses.ACTIVE
             campaign.proposal_approved_at = timezone.now()
             campaign.save()
-    
+
             # Switch any pre-captured posts to active monitoring
             now = timezone.now()
             posts = TrackedPost.objects.filter(campaign_inf__campaign=campaign, status=TrackedPost.Statuses.PAUSED)
-            posts.update(status=TrackedPost.Statuses.MONITORING, next_poll_at=now)
-    
+            post_ids = list(posts.values_list('id', flat=True))
+            if post_ids:
+                posts.update(status=TrackedPost.Statuses.MONITORING, next_poll_at=now)
+
         from tasks.fetch_tasks import fetch_tracked_post_metrics_task
-        for post in posts:
-            fetch_tracked_post_metrics_task.delay(post.id)
+        for post_id in post_ids:
+            fetch_tracked_post_metrics_task.delay(post_id)
 
         return Response({
             'status': campaign.status,
@@ -148,33 +184,69 @@ class CampaignViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'])
     def generate_insights(self, request, pk=None):
         """Triggers the DeepSeek LLM service to generate qualitative insights for this proposal."""
+        from apps.billing.models import CreditLedger
+        from apps.billing.services import wallet
+        from apps.billing.services.enforcement import (
+            build_insufficient_credits_response,
+            check_and_deduct_for_workspace,
+            get_workspace_billing_owner,
+            make_ledger_ref,
+        )
+
         campaign = self.get_object()
+        ref = make_ledger_ref('ai_insights', campaign.id)
+        ok, available = check_and_deduct_for_workspace(
+            workspace=campaign.workspace,
+            required_credits=1,
+            entry_type=CreditLedger.EntryType.AI_INSIGHTS,
+            description=f"Generate AI proposal insights for campaign #{campaign.id}",
+            reference=ref,
+        )
+        if not ok:
+            return build_insufficient_credits_response(
+                required=1,
+                available=available,
+                action='generate AI proposal insights',
+            )
+
         from apps.sentiment.services.llm_service import LLMService
-        
-        # 1. Generate overall campaign summary insights
-        insights = LLMService.generate_proposal_insights(campaign)
-        campaign.llm_summary = insights.get('summary', '')
-        campaign.llm_public_opinion = insights.get('public_opinion', '')
-        campaign.llm_prediction = insights.get('prediction', '')
-        campaign.llm_top_positive_comments = insights.get('top_positive_comments', [])
-        campaign.llm_top_negative_comments = insights.get('top_negative_comments', [])
-        campaign.llm_positive_keywords = insights.get('positive_keywords', [])
-        campaign.llm_negative_keywords = insights.get('negative_keywords', [])
-        campaign.llm_creators_analysis = insights.get('creators_analysis', [])
-        campaign.save()
-        
-        # 2. Generate creator-specific insights for each influencer in the lineup
-        for ci in campaign.campaign_influencers.all():
-            inf_insights = LLMService.generate_influencer_proposal_insights(ci)
-            ci.llm_summary = inf_insights.get('summary', '')
-            ci.llm_public_opinion = inf_insights.get('public_opinion', '')
-            ci.llm_prediction = inf_insights.get('prediction', '')
-            ci.llm_top_positive_comments = inf_insights.get('top_positive_comments', [])
-            ci.llm_top_negative_comments = inf_insights.get('top_negative_comments', [])
-            ci.llm_positive_keywords = inf_insights.get('positive_keywords', [])
-            ci.llm_negative_keywords = inf_insights.get('negative_keywords', [])
-            ci.save()
-            
+
+        try:
+            # 1. Generate overall campaign summary insights
+            insights = LLMService.generate_proposal_insights(campaign)
+            campaign.llm_summary = insights.get('summary', '')
+            campaign.llm_public_opinion = insights.get('public_opinion', '')
+            campaign.llm_prediction = insights.get('prediction', '')
+            campaign.llm_top_positive_comments = insights.get('top_positive_comments', [])
+            campaign.llm_top_negative_comments = insights.get('top_negative_comments', [])
+            campaign.llm_positive_keywords = insights.get('positive_keywords', [])
+            campaign.llm_negative_keywords = insights.get('negative_keywords', [])
+            campaign.llm_creators_analysis = insights.get('creators_analysis', [])
+            campaign.save()
+
+            # 2. Generate creator-specific insights for each influencer in the lineup
+            for ci in campaign.campaign_influencers.all():
+                inf_insights = LLMService.generate_influencer_proposal_insights(ci)
+                ci.llm_summary = inf_insights.get('summary', '')
+                ci.llm_public_opinion = inf_insights.get('public_opinion', '')
+                ci.llm_prediction = inf_insights.get('prediction', '')
+                ci.llm_top_positive_comments = inf_insights.get('top_positive_comments', [])
+                ci.llm_top_negative_comments = inf_insights.get('top_negative_comments', [])
+                ci.llm_positive_keywords = inf_insights.get('positive_keywords', [])
+                ci.llm_negative_keywords = inf_insights.get('negative_keywords', [])
+                ci.save()
+        except Exception:
+            owner = get_workspace_billing_owner(campaign.workspace)
+            if owner is not None:
+                wallet.add_credits(
+                    owner,
+                    1,
+                    CreditLedger.EntryType.REFUND,
+                    description=f"Refund AI proposal insights failure for campaign #{campaign.id}",
+                    reference=f"refund_{ref}",
+                )
+            raise
+
         return Response(CampaignSerializer(campaign).data, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['post'])
@@ -202,28 +274,64 @@ class CampaignViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'])
     def generate_execution_insights(self, request, pk=None):
         """Triggers the DeepSeek LLM service to generate qualitative execution insights for this campaign."""
+        from apps.billing.models import CreditLedger
+        from apps.billing.services import wallet
+        from apps.billing.services.enforcement import (
+            build_insufficient_credits_response,
+            check_and_deduct_for_workspace,
+            get_workspace_billing_owner,
+            make_ledger_ref,
+        )
+
         campaign = self.get_object()
+        ref = make_ledger_ref('ai_exec_insights', campaign.id)
+        ok, available = check_and_deduct_for_workspace(
+            workspace=campaign.workspace,
+            required_credits=1,
+            entry_type=CreditLedger.EntryType.AI_INSIGHTS,
+            description=f"Generate AI execution insights for campaign #{campaign.id}",
+            reference=ref,
+        )
+        if not ok:
+            return build_insufficient_credits_response(
+                required=1,
+                available=available,
+                action='generate AI execution insights',
+            )
+
         from apps.sentiment.services.llm_service import LLMService
-        
-        # 1. Generate overall campaign execution insights
-        insights = LLMService.generate_execution_insights(campaign)
-        campaign.execution_llm_summary = insights.get('summary', '')
-        campaign.execution_llm_public_opinion = insights.get('public_opinion', '')
-        campaign.execution_llm_next_steps = insights.get('next_steps', '')
-        campaign.execution_llm_positive_keywords = insights.get('positive_keywords', [])
-        campaign.execution_llm_negative_keywords = insights.get('negative_keywords', [])
-        campaign.save()
-        
-        # 2. Generate creator-specific execution insights
-        for ci in campaign.campaign_influencers.all():
-            inf_insights = LLMService.generate_influencer_execution_insights(ci)
-            ci.execution_llm_summary = inf_insights.get('summary', '')
-            ci.execution_llm_public_opinion = inf_insights.get('public_opinion', '')
-            ci.execution_llm_next_steps = inf_insights.get('next_steps', '')
-            ci.execution_llm_positive_keywords = inf_insights.get('positive_keywords', [])
-            ci.execution_llm_negative_keywords = inf_insights.get('negative_keywords', [])
-            ci.save()
-            
+
+        try:
+            # 1. Generate overall campaign execution insights
+            insights = LLMService.generate_execution_insights(campaign)
+            campaign.execution_llm_summary = insights.get('summary', '')
+            campaign.execution_llm_public_opinion = insights.get('public_opinion', '')
+            campaign.execution_llm_next_steps = insights.get('next_steps', '')
+            campaign.execution_llm_positive_keywords = insights.get('positive_keywords', [])
+            campaign.execution_llm_negative_keywords = insights.get('negative_keywords', [])
+            campaign.save()
+
+            # 2. Generate creator-specific execution insights
+            for ci in campaign.campaign_influencers.all():
+                inf_insights = LLMService.generate_influencer_execution_insights(ci)
+                ci.execution_llm_summary = inf_insights.get('summary', '')
+                ci.execution_llm_public_opinion = inf_insights.get('public_opinion', '')
+                ci.execution_llm_next_steps = inf_insights.get('next_steps', '')
+                ci.execution_llm_positive_keywords = inf_insights.get('positive_keywords', [])
+                ci.execution_llm_negative_keywords = inf_insights.get('negative_keywords', [])
+                ci.save()
+        except Exception:
+            owner = get_workspace_billing_owner(campaign.workspace)
+            if owner is not None:
+                wallet.add_credits(
+                    owner,
+                    1,
+                    CreditLedger.EntryType.REFUND,
+                    description=f"Refund AI execution insights failure for campaign #{campaign.id}",
+                    reference=f"refund_{ref}",
+                )
+            raise
+
         return Response(CampaignSerializer(campaign).data, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['post'])
@@ -250,22 +358,31 @@ class CampaignViewSet(viewsets.ModelViewSet):
     def restart(self, request, pk=None):
         """Restarts a campaign, setting posts back to MONITORING and triggering polling."""
         from django.db import transaction
+        from apps.billing.services.enforcement import require_workspace_credits
+
+        campaign = self.get_object()
+        credit_err = require_workspace_credits(campaign.workspace, 1, action='restart campaign monitoring')
+        if credit_err is not None:
+            return credit_err
+
         with transaction.atomic():
             campaign = self.get_object()
             campaign.status = Campaign.Statuses.ACTIVE
             campaign.save()
-    
+
             # Resume tracked posts and schedule immediate polling
             now = timezone.now()
             posts = TrackedPost.objects.filter(campaign_inf__campaign=campaign)
-            posts.update(
-                status=TrackedPost.Statuses.MONITORING,
-                next_poll_at=now
-            )
-    
+            post_ids = list(posts.values_list('id', flat=True))
+            if post_ids:
+                posts.update(
+                    status=TrackedPost.Statuses.MONITORING,
+                    next_poll_at=now
+                )
+
         from tasks.fetch_tasks import fetch_tracked_post_metrics_task
-        for post in posts:
-            fetch_tracked_post_metrics_task.delay(post.id)
+        for post_id in post_ids:
+            fetch_tracked_post_metrics_task.delay(post_id)
 
         return Response({
             'status': campaign.status,
@@ -273,18 +390,34 @@ class CampaignViewSet(viewsets.ModelViewSet):
             'campaign': CampaignSerializer(campaign).data
         }, status=status.HTTP_200_OK)
 
-    @action(detail=True, methods=['get'])
-    def add_influencer(self, request, pk=None):
-        pass
-
     @action(detail=True, methods=['post'])
     def add_influencer(self, request, pk=None):
+        from apps.influencers.models import GlobalInfluencer, Influencer
+        from apps.influencers.utils import link_global_influencer_to_workspace
+
         campaign = self.get_object()
         influencer_id = request.data.get('influencer_id')
+        global_influencer_id = request.data.get('global_influencer_id')
         fee = request.data.get('fee', 0.00)
 
-        if not influencer_id:
-            return Response({'error': 'influencer_id is required'}, status=status.HTTP_400_BAD_REQUEST)
+        if not influencer_id and not global_influencer_id:
+            return Response(
+                {'error': 'Either influencer_id or global_influencer_id is required'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if global_influencer_id:
+            from apps.billing.services.enforcement import require_workspace_credits
+            gate = require_workspace_credits(campaign.workspace, 1, 'add creator to campaign')
+            if gate is not None:
+                return gate
+            global_inf = GlobalInfluencer.objects.filter(pk=global_influencer_id).first()
+            if not global_inf:
+                return Response({'error': 'Creator not found in global catalog.'}, status=status.HTTP_404_NOT_FOUND)
+            linked = link_global_influencer_to_workspace(campaign.workspace, global_inf)
+            influencer_id = linked.id
+        elif not Influencer.objects.filter(pk=influencer_id, workspace=campaign.workspace).exists():
+            return Response({'error': 'Influencer not found in this workspace.'}, status=status.HTTP_404_NOT_FOUND)
 
         ci, created = CampaignInfluencer.objects.get_or_create(
             campaign=campaign,
@@ -310,11 +443,25 @@ class CampaignViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'])
     def capture_link(self, request, pk=None):
+        from apps.billing.services.enforcement import require_workspace_credits
+
         campaign = self.get_object()
         serializer = LinkCaptureSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+
+        ci_id = serializer.validated_data['campaign_influencer_id']
+        if not CampaignInfluencer.objects.filter(pk=ci_id, campaign=campaign).exists():
+            return Response(
+                {'error': 'Campaign influencer does not belong to this campaign.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        credit_err = require_workspace_credits(campaign.workspace, 1, action='capture tracked post')
+        if credit_err is not None:
+            return credit_err
+
         post = serializer.save()
-        
+
         return Response(TrackedPostSerializer(post).data, status=status.HTTP_201_CREATED)
 
     @action(detail=False, methods=['get'], url_path='compare-post/(?P<post_id>[^/.]+)')
@@ -455,18 +602,22 @@ class CampaignViewSet(viewsets.ModelViewSet):
             return Response(result, status=status.HTTP_200_OK)
         except Exception as e:
             logger.error(f"Error in influencer_sentiment_comments: {str(e)}", exc_info=True)
-            return Response({'IG': [], 'TT': [], 'X': [], 'error': str(e)}, status=status.HTTP_200_OK)
+            return Response({'IG': [], 'TT': [], 'X': [], 'error': 'Unable to retrieve comments.'}, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['get'])
     def analytics(self, request, pk=None):
         """Returns campaign-specific performance, scraper logs, budget, and active schedules."""
         from django.conf import settings
+        from django.shortcuts import get_object_or_404
         from apps.influencers.models import FetchJob
 
-        campaign = self.get_queryset().prefetch_related(
-            'campaign_influencers__tracked_posts',
-            'campaign_influencers__influencer'
-        ).get(pk=pk)
+        campaign = get_object_or_404(
+            self.get_queryset().prefetch_related(
+                'campaign_influencers__tracked_posts',
+                'campaign_influencers__influencer'
+            ),
+            pk=pk,
+        )
         posts = TrackedPost.objects.filter(campaign_inf__campaign=campaign)
         post_ids = list(posts.values_list('id', flat=True))
 

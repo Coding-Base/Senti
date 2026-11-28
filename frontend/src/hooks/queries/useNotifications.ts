@@ -66,10 +66,12 @@ export function useDebouncedGlobalSearch(searchTerm: string, workspaceId?: numbe
           },
           signal,
         }),
-        api.get<any>('/influencers/', {
+        api.get<any>('/influencers/search/', {
           params: {
+            q: cleanQuery,
             workspace_id: workspaceId || undefined,
           },
+          suppressPaywall: true,
           signal,
         }),
       ]);
@@ -95,13 +97,6 @@ export function useDebouncedGlobalSearch(searchTerm: string, workspaceId?: numbe
       if (iRes.status === 'fulfilled') {
         const creators = Array.isArray(iRes.value) ? iRes.value : (iRes.value?.results || []);
         creators
-          .filter((cr: any) =>
-            cr.display_name?.toLowerCase().includes(cleanQuery) ||
-            cr.ig_handle?.toLowerCase().includes(cleanQuery) ||
-            cr.tiktok_handle?.toLowerCase().includes(cleanQuery) ||
-            cr.x_handle?.toLowerCase().includes(cleanQuery) ||
-            cr.niche?.toLowerCase().includes(cleanQuery)
-          )
           .slice(0, 4)
           .forEach((cr: any) => {
             results.push({
@@ -109,7 +104,7 @@ export function useDebouncedGlobalSearch(searchTerm: string, workspaceId?: numbe
               title: cr.display_name,
               subtitle: cr.niche || `@${cr.ig_handle || cr.tiktok_handle || cr.x_handle || 'creator'}`,
               type: 'influencer',
-              url: `/influencers/${cr.id}`,
+              url: `/influencers/${cr.id}?global=true`,
               badge: `${cr.senti_score || 0} Senti`,
             });
           });

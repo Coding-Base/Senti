@@ -11,14 +11,13 @@ from apps.reports.models import GeneratedReport
 
 logger = logging.getLogger(__name__)
 
-WEBHOOK_SECRET = getattr(settings, 'WEBHOOK_SECRET', 'webhook-secret-key')
-
 def verify_signature(payload_bytes: bytes, received_signature: str) -> bool:
-    if not received_signature:
+    secret = getattr(settings, 'WEBHOOK_SECRET', '')
+    if not secret or not received_signature:
         return False
     # Format: sha256=<hash>
     expected_hash = received_signature.replace('sha256=', '')
-    computed_hash = hmac.new(WEBHOOK_SECRET.encode('utf-8'), payload_bytes, hashlib.sha256).hexdigest()
+    computed_hash = hmac.new(secret.encode('utf-8'), payload_bytes, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected_hash, computed_hash)
 
 @csrf_exempt

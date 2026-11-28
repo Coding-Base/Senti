@@ -6,6 +6,7 @@ export interface User {
   last_name?: string;
   avatar_url?: string;
   role: 'ADMIN' | 'VIEWER';
+  is_email_verified?: boolean;
   created_at: string;
 }
 
@@ -78,10 +79,23 @@ export interface GlobalInfluencerSearchResult {
   tiktok_handle?: string;
   x_handle?: string;
   senti_score: number;
+  centi_score?: number;
   senti_label: string;
+  fake_follower_score?: number;
+  consistency_score?: number;
+  reach_score?: number;
+  authenticity_confidence?: string;
+  authenticity_risk_flags?: AuthenticityRiskFlag[];
+  platform_metrics?: PlatformMetrics[];
   total_followers: number;
   data_freshness: 'fresh' | 'stale' | 'never_scraped';
+  is_data_stale?: boolean;
+  age_hours?: number | null;
+  age_display?: string;
+  last_scraped_at?: string | null;
+  scrape_in_progress?: boolean;
   is_in_workspace: boolean;
+  workspace_influencer_id?: number | null;
 }
 
 
@@ -168,6 +182,7 @@ export interface Influencer {
   last_fetch_attempt_at?: string;
   last_fetch_error?: string;
   refresh_queued?: boolean;
+  scrape_in_progress?: boolean;
   is_stale?: boolean;
   stale_message?: string;
   age_display?: string;
@@ -375,6 +390,11 @@ export interface AdminUser {
   is_active: boolean;
   is_staff: boolean;
   is_superuser: boolean;
+  is_email_verified?: boolean;
+  signup_ip?: string | null;
+  credit_balance?: number;
+  subscription_status?: 'none' | 'active' | 'cancelled' | 'expired' | 'past_due';
+  plan_name?: string | null;
   date_joined: string;
   last_login: string | null;
   owned_workspaces_count: number;
@@ -565,5 +585,146 @@ export interface SearchResultItem {
   url: string;
   badge?: string;
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Billing, Plans, Credits & Anti-Abuse Types
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface SubscriptionPlan {
+  id: number;
+  name: string;
+  slug: string;
+  description: string;
+  price_ngn: string;
+  price_usd: string;
+  currency: string;
+  credits_per_cycle: number;
+  cycle_days: number;
+  is_free_trial: boolean;
+  is_active: boolean;
+  sort_order: number;
+  price_kobo: number;
+}
+
+export interface AdminSubscriptionPlan extends SubscriptionPlan {
+  is_archived: boolean;
+  paystack_plan_code: string;
+  subscriber_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreditTopUpPack {
+  id: number;
+  name: string;
+  credits: number;
+  price_kobo: number;
+  price_ngn: string;
+  sort_order: number;
+  is_active: boolean;
+}
+
+export interface CreditTopUpConfig {
+  id: number;
+  rate_per_credit_kobo: number;
+  rate_per_credit_usd_cents: number;
+  currency: string;
+  min_credits: number;
+  max_credits: number;
+  is_active: boolean;
+  packs: CreditTopUpPack[];
+  all_packs?: CreditTopUpPack[];
+  updated_at: string;
+}
+
+export interface UserWallet {
+  id: number;
+  email: string;
+  plan: SubscriptionPlan | null;
+  credit_balance: number;
+  subscription_credits?: number;
+  topup_credits?: number;
+  free_trial_claimed: boolean;
+  subscription_status: 'none' | 'active' | 'cancelled' | 'expired' | 'past_due';
+  current_period_start: string | null;
+  current_period_end: string | null;
+  cancelled_at: string | null;
+  workspace_id?: number | null;
+  workspace_name?: string | null;
+  is_workspace_owner?: boolean;
+  billing_owner_email?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreditLedgerEntry {
+  id: number;
+  entry_type: string;
+  entry_type_display: string;
+  credits_change: number;
+  balance_after: number;
+  description: string;
+  reference: string;
+  metadata: Record<string, any>;
+  created_at: string;
+}
+
+export interface PaymentTransactionItem {
+  id: number;
+  reference: string;
+  transaction_type: 'subscription' | 'topup';
+  transaction_type_display: string;
+  amount_kobo: number;
+  amount_ngn: string;
+  currency: string;
+  credits_purchased: number;
+  status: 'initialized' | 'pending' | 'success' | 'failed' | 'reversed';
+  status_display: string;
+  verified_at: string | null;
+  created_at: string;
+  user_email?: string;
+  plan_name?: string | null;
+}
+
+export interface AdminUserWalletDetail {
+  wallet: UserWallet;
+  subscription_credits: number;
+  topup_credits: number;
+  ledger: CreditLedgerEntry[];
+  transactions: PaymentTransactionItem[];
+}
+
+export interface AdminBillingOverview {
+  total_revenue_kobo: number;
+  total_revenue_ngn: string;
+  subscription_revenue_ngn: string;
+  topup_revenue_ngn: string;
+  successful_transactions: number;
+  active_paid_subscribers: number;
+  total_credits_in_circulation: number;
+  blocked_domains_count: number;
+  active_ip_bans_count: number;
+}
+
+export interface BlockedEmailDomain {
+  id: number;
+  domain: string;
+  reason: string;
+  added_by_email: string | null;
+  created_at: string;
+}
+
+export interface IPBlacklistEntry {
+  id: number;
+  ip_address: string;
+  cidr_range: string;
+  reason: string;
+  is_active: boolean;
+  expires_at: string | null;
+  is_expired: boolean;
+  added_by_email: string | null;
+  created_at: string;
+}
+
 
 

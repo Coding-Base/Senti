@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight, ChevronDown, Eye, FolderKanban, MessageSquare, Plus, TrendingUp, Users, Wallet, Zap,
@@ -9,12 +9,11 @@ import {
 import { AreaChart, Area, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { useAuthStore } from '@/stores/authStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
-import { BASE_URL } from '@/lib/api';
-import { Influencer } from '@/lib/types';
-import { useCampaigns } from '@/hooks/queries/useCampaigns';
-import { useInfluencers } from '@/hooks/queries/useInfluencers';
+import { api, BASE_URL, InsufficientCreditsError } from '@/lib/api';
+import { Campaign, Influencer, GlobalInfluencerSearchResult } from '@/lib/types';
 import { getCurrencySymbol } from '@/lib/currency';
 import { EmptyState, Panel, PanelHeader, Pill, ScoreRing, Segmented, StatusPill, buttonClass, cx, scoreTier } from '@/components/ui/kit';
+import { usePaywallStore } from '@/stores/paywallStore';
 
 /* ---------- Static / placeholder data (replace with API data when available) ---------- */
 type Timeframe = '30D' | '90D' | 'ALL';
@@ -44,10 +43,10 @@ const SENTIMENT = [
 const compact = (n: number) =>
   n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1_000 ? `${(n / 1_000).toFixed(1)}K` : n.toLocaleString();
 
-const reachOf = (inf: Influencer) =>
+const reachOf = (inf: GlobalInfluencerSearchResult | Influencer) =>
   inf.platform_metrics?.reduce((sum, m) => sum + (m.followers || 0), 0) || (inf as any).total_followers || 0;
 
-const handleOf = (inf: Influencer) =>
+const handleOf = (inf: GlobalInfluencerSearchResult | Influencer) =>
   inf.ig_handle ? `@${inf.ig_handle}` : inf.tiktok_handle ? `@${inf.tiktok_handle}` : `@${inf.x_handle || 'creator'}`;
 
 const greeting = () => {
@@ -59,27 +58,43 @@ const greeting = () => {
 export default function DashboardHome() {
   const { activeWorkspace, user } = useAuthStore();
   const { activeBrand } = useWorkspaceStore();
+  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
+  const [influencers, setInfluencers] = useState<GlobalInfluencerSearchResult[]>([]);
+  const [catalogLocked, setCatalogLocked] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [trendTimeframe, setTrendTimeframe] = useState<Timeframe>('30D');
   const [showExtendedMetrics, setShowExtendedMetrics] = useState(false);
 
-  const { data: campaignData, isPending: isCampaignsLoading } = useCampaigns({
-    workspaceId: activeWorkspace?.id,
-    page_size: 50,
-  });
-  const { data: influencerData, isPending: isInfluencersLoading } = useInfluencers({
-    workspaceId: activeWorkspace?.id,
-  });
-
-  const campaigns = useMemo(() => {
-    if (!campaignData) return [];
-    return Array.isArray(campaignData) ? campaignData : campaignData.results || [];
-  }, [campaignData]);
-
-  const influencers = useMemo(() => {
-    return influencerData || [];
-  }, [influencerData]);
-
-  const isLoading = (isCampaignsLoading || isInfluencersLoading) && campaigns.length === 0 && influencers.length === 0;
+  useEffect(() => {
+    async function loadData() {
+      if (!activeWorkspace) return;
+      try {
+        setIsLoading(true);
+        setCatalogLocked(false);
+        const params: any = { workspace_id: activeWorkspace.id };
+        const [campaignRes, influencerRes] = await Promise.allSettled([
+          api.get<any>('/campaigns/', { params }),
+          api.get<any>('/influencers/global-catalog/', { params, suppressPaywall: true }),
+        ]);
+        if (campaignRes.status === 'fulfilled') {
+          const v = campaignRes.value;
+          setCampaigns(Array.isArray(v) ? v : v?.results || []);
+        }
+        if (influencerRes.status === 'fulfilled') {
+          const v = influencerRes.value;
+          setInfluencers(Array.isArray(v) ? v : v?.results || []);
+        } else if (influencerRes.reason instanceof InsufficientCreditsError) {
+          setCatalogLocked(true);
+          setInfluencers([]);
+        }
+      } catch (err) {
+        console.error('Failed to load dashboard data:', err);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+    loadData();
+  }, [activeWorkspace]);
 
   /* Aggregate portfolio metrics */
   const metrics = useMemo(() => {
@@ -91,7 +106,7 @@ export default function DashboardHome() {
       totalRosterReach += reachOf(inf);
       const score = inf.senti_score ?? inf.centi_score ?? 0;
       if (score > 0) { totalSentiScore += score; validSentiCount += 1; }
-      const re = inf.resonance_efficiency || inf.platform_metrics?.[0]?.resonance_efficiency || 0;
+      const re = inf.platform_metrics?.[0]?.resonance_efficiency || 0;
       if (re > 0) { totalRE += Number(re); validRECount += 1; }
     });
 
@@ -140,10 +155,12 @@ export default function DashboardHome() {
   const primaryKpis: Kpi[] = [
     {
       icon: Users,
-      label: 'Roster creators',
-      value: String(metrics.totalCreators),
-      delta: metrics.totalCreators > 0 ? '12%' : undefined,
-      sub: metrics.totalCreators > 0 ? `${compact(metrics.totalRosterReach)} combined reach` : 'No creators in roster',
+      label: 'Global creators',
+      value: catalogLocked ? 'Locked' : String(metrics.totalCreators),
+      delta: !catalogLocked && metrics.totalCreators > 0 ? 'Global' : undefined,
+      sub: catalogLocked
+        ? 'Verify email or add credits to unlock'
+        : (metrics.totalCreators > 0 ? `${compact(metrics.totalRosterReach)} combined reach` : 'No creators indexed yet'),
     },
     {
       icon: FolderKanban,
@@ -388,7 +405,25 @@ export default function DashboardHome() {
 
         <Panel>
           <PanelHeader title="Top creators" action={<Link href="/influencers" className={buttonClass({ size: 'sm' })}>View all <ArrowRight size={14} /></Link>} />
-          {topCreators.length === 0 ? (
+          {catalogLocked ? (
+            <EmptyState
+              title="Unlock global creator catalog"
+              text="Verify your email for 50 free trial credits or purchase credits to browse verified creators and Senti scores."
+              action={
+                <button
+                  type="button"
+                  onClick={() => usePaywallStore.getState().openPaywall({
+                    requiredCredits: 1,
+                    availableCredits: 0,
+                    action: 'access the global creator catalog',
+                  })}
+                  className={buttonClass({ variant: 'primary', size: 'sm' })}
+                >
+                  <Zap size={14} /> Unlock credits
+                </button>
+              }
+            />
+          ) : topCreators.length === 0 ? (
             <EmptyState
               title="No creators yet"
               text="Index your first creator to unlock sentiment benchmarking and resonance tracking."
@@ -398,17 +433,17 @@ export default function DashboardHome() {
             <div>
               {topCreators.map(({ inf, score }) => {
                 const t = scoreTier(score);
+                const proxyUrl = `${BASE_URL}/influencers/global/${inf.id}/avatar/`;
                 return (
-                  <Link key={inf.id} href={`/influencers/${inf.id}`} className="flex items-center gap-3 border-t border-[var(--line)] py-3 first:border-t-0 first:pt-0 hover:opacity-90">
+                  <Link key={inf.id} href={`/influencers/${inf.id}?global=true`} className="flex items-center gap-3 border-t border-[var(--line)] py-3 first:border-t-0 first:pt-0 hover:opacity-90">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
-                      src={inf.avatar_url && !inf.avatar_url.includes('/api/v1') ? inf.avatar_url : `${BASE_URL}/influencers/${inf.id}/avatar/`}
+                      src={inf.avatar_url && !inf.avatar_url.includes('/api/v1') ? inf.avatar_url : proxyUrl}
                       referrerPolicy="no-referrer"
                       onError={(e) => {
                         const target = e.target as HTMLImageElement;
-                        const proxy = `${BASE_URL}/influencers/${inf.id}/avatar/`;
-                        if (target.src !== proxy) {
-                          target.src = proxy;
+                        if (target.src !== proxyUrl) {
+                          target.src = proxyUrl;
                         } else {
                           target.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(inf.display_name)}&background=18181b&color=fafafa&size=120`;
                         }

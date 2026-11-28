@@ -54,12 +54,14 @@ INSTALLED_APPS = [
     'apps.scoring.apps.ScoringConfig',
     'apps.reports.apps.ReportsConfig',
     'apps.admin_panel.apps.AdminPanelConfig',
+    'apps.billing.apps.BillingConfig',
 ]
 
 MIDDLEWARE = [
     'django_prometheus.middleware.PrometheusBeforeMiddleware',
     'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
+    'apps.billing.middleware.ip_blacklist.IPBlacklistMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -148,12 +150,18 @@ REST_FRAMEWORK = {
 }
 
 # CORS settings
+from corsheaders.defaults import default_headers
+
 CORS_ALLOW_ALL_ORIGINS = False
 CORS_ALLOWED_ORIGINS = env.list('CORS_ALLOWED_ORIGINS', default=[
     'http://localhost:3000',
     'http://127.0.0.1:3000',
 ])
 CORS_ALLOW_CREDENTIALS = True
+CORS_ALLOW_HEADERS = [
+    *default_headers,
+    'x-workspace-id',
+]
 CSRF_TRUSTED_ORIGINS = env.list('CSRF_TRUSTED_ORIGINS', default=[
     'http://localhost:3000',
     'http://127.0.0.1:3000',
@@ -187,6 +195,7 @@ CELERY_IMPORTS = (
     'tasks.sentiment_tasks',
     'tasks.report_tasks',
     'tasks.influencer_tasks',
+    'apps.billing.tasks',
 )
 
 CELERY_BEAT_SCHEDULE = {
@@ -194,6 +203,10 @@ CELERY_BEAT_SCHEDULE = {
     # (set in Workspace Settings: T1, T2, T3 interval hours) has elapsed (next_poll_at <= now).
     'poll-active-posts-by-user-schedule': {
         'task': 'tasks.fetch_tasks.poll_active_posts_scheduled',
+        'schedule': timedelta(hours=1),
+    },
+    'expire-lapsed-subscriptions-hourly': {
+        'task': 'apps.billing.tasks.expire_lapsed_subscriptions',
         'schedule': timedelta(hours=1),
     },
     # Note: Influencer freshness checks and Centi score recalculations are strictly
@@ -219,9 +232,50 @@ SUPPORT_ACCESS_KEY = env('SUPPORT_ACCESS_KEY', default='')
 # Frontend URL — used in invitation email links
 FRONTEND_URL = env('FRONTEND_URL', default='http://localhost:3000')
 
-# ─── Email Configuration (Mailgun) ───────────────────────────────────────────────
-EMAIL_BACKEND = env('EMAIL_BACKEND', default='django.core.mail.backends.console.EmailBackend')
-DEFAULT_FROM_EMAIL = env('DEFAULT_FROM_EMAIL', default='Sentimentri <noreply@sentimentri.com>')
+# ─── Billing & Credit Engine Configuration ────────────────────────────────────
+PAYSTACK_SECRET_KEY = env('PAYSTACK_SECRET_KEY', default='')
+PAYSTACK_PUBLIC_KEY = env('PAYSTACK_PUBLIC_KEY', default='')
+PAYSTACK_WEBHOOK_SECRET = env('PAYSTACK_WEBHOOK_SECRET', default='')
+PAYSTACK_WEBHOOK_IPS = env.list('PAYSTACK_WEBHOOK_IPS', default=['52.31.139.75', '52.49.173.169', '52.214.14.220'])
+PAYSTACK_WEBHOOK_ALLOWLIST_ENABLED = env.bool('PAYSTACK_WEBHOOK_ALLOWLIST_ENABLED', default=False)
+FIELD_ENCRYPTION_KEY = env('FIELD_ENCRYPTION_KEY', default='')
+
+# Trusted reverse proxy headers for client IP extraction
+TRUSTED_PROXY_IPS = env.list('TRUSTED_PROXY_IPS', default=[])
+TRUSTED_PROXY_DEPTH = env.int('TRUSTED_PROXY_DEPTH', default=1)
+TRUST_CLOUDFLARE_HEADERS = env.bool('TRUST_CLOUDFLARE_HEADERS', default=False)
+EMAIL_MX_CHECK_ENABLED = env.bool('EMAIL_MX_CHECK_ENABLED', default=True)
+WEBHOOK_SECRET = env('WEBHOOK_SECRET', default='')
+
+# Credit pricing defaults (overridden via Admin CreditTopUpConfig)
+CREDIT_RATE_PER_CREDIT_KOBO = 1400  # ₦14 per credit
+FREE_TRIAL_CREDITS = 50
+
+# ─── Email Configuration (Mailjet SMTP / Mailgun / Console Fallback) ──────────
+MAILJET_API_KEY = env('MAILJET_API_KEY', default='')
+MAILJET_SECRET_KEY = env('MAILJET_SECRET_KEY', default='')
+MAILJET_SENDER_EMAIL = env('MAILJET_SENDER_EMAIL', default='')
+MAILJET_SENDER_NAME = env('MAILJET_SENDER_NAME', default='Senti')
+
+_default_email_backend = (
+    'django.core.mail.backends.smtp.EmailBackend'
+    if (MAILJET_API_KEY and MAILJET_SECRET_KEY)
+    else 'django.core.mail.backends.console.EmailBackend'
+)
+EMAIL_BACKEND = env('EMAIL_BACKEND', default='') or _default_email_backend
+_default_from_email = (
+    f"{MAILJET_SENDER_NAME} <{MAILJET_SENDER_EMAIL}>"
+    if MAILJET_SENDER_EMAIL
+    else 'Sentimentri <noreply@sentimentri.com>'
+)
+DEFAULT_FROM_EMAIL = env('DEFAULT_FROM_EMAIL', default='') or _default_from_email
+
+EMAIL_HOST = env('EMAIL_HOST', default='in-v3.mailjet.com')
+EMAIL_PORT = env.int('EMAIL_PORT', default=587)
+EMAIL_USE_TLS = env.bool('EMAIL_USE_TLS', default=True)
+EMAIL_HOST_USER = env('EMAIL_HOST_USER', default=MAILJET_API_KEY)
+EMAIL_HOST_PASSWORD = env('EMAIL_HOST_PASSWORD', default=MAILJET_SECRET_KEY)
+
 MAILGUN_API_KEY = env('MAILGUN_API_KEY', default='')
 MAILGUN_DOMAIN = env('MAILGUN_DOMAIN', default='')
 MAILGUN_BASE_URL = env('MAILGUN_BASE_URL', default='https://api.mailgun.net')

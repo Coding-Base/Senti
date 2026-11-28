@@ -22,6 +22,7 @@ import {
   ShieldAlert,
   Terminal,
   DollarSign,
+  CreditCard,
   PanelLeftClose,
   PanelLeftOpen,
 } from 'lucide-react';
@@ -85,6 +86,13 @@ export const AdminSidebar: React.FC<{ mobileOpen?: boolean; onMobileClose?: () =
         { name: 'Error Queue', path: '/admin/system/error-queue', icon: AlertTriangle },
         { name: 'Polling Schedules', path: '/admin/system/polling', icon: Clock },
         { name: 'Database Stats', path: '/admin/system/db-stats', icon: Database },
+      ],
+    },
+    {
+      title: 'BILLING & SECURITY',
+      links: [
+        { name: 'Plans & Top-Ups', path: '/admin/billing/plans', icon: CreditCard },
+        { name: 'Anti-Abuse Controls', path: '/admin/billing/anti-abuse', icon: ShieldAlert },
       ],
     },
     {

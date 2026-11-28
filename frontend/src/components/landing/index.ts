@@ -19,3 +19,4 @@ export { PromiseSection } from './PromiseSection';
 export { FAQSection } from './FAQSection';
 export { CTASection } from './CTASection';
 export { LandingFooter } from './LandingFooter';
+export { PricingSection } from './PricingSection';

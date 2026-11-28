@@ -35,6 +35,24 @@ class User(AbstractUser):
     )
     created_at = models.DateTimeField(auto_now_add=True)
 
+    # Email verification & billing readiness
+    is_email_verified = models.BooleanField(
+        default=False,
+        help_text='Whether the user has verified their email address.'
+    )
+    email_verification_token = models.CharField(
+        max_length=512, blank=True, null=True, db_index=True,
+        help_text='Signed, single-use token for email verification.'
+    )
+    email_verification_sent_at = models.DateTimeField(
+        blank=True, null=True,
+        help_text='Timestamp of the last verification email sent.'
+    )
+    signup_ip = models.GenericIPAddressField(
+        blank=True, null=True, db_index=True,
+        help_text='IP address used during registration (anti-abuse tracking).'
+    )
+
     # Use email for username
     USERNAME_FIELD = 'email'
     REQUIRED_FIELDS = ['username']

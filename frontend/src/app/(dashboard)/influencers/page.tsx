@@ -1,20 +1,19 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Plus, RefreshCw, Search, X, Sparkles, Check, ChevronDown, AlertTriangle } from 'lucide-react';
+import { Plus, RefreshCw, Search, X, Sparkles, Check, ChevronDown, Lock, Zap } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Dropdown, EmptyState, Pill, ScoreRing, Select, buttonClass, cx } from '@/components/ui/kit';
 import { useAuthStore } from '@/stores/authStore';
-import { BASE_URL } from '@/lib/api';
-import { Influencer } from '@/lib/types';
+import { api, BASE_URL, InsufficientCreditsError } from '@/lib/api';
+import { Influencer, GlobalInfluencerSearchResult } from '@/lib/types';
 import { useToastStore } from '@/stores/toastStore';
+import { usePaywallStore } from '@/stores/paywallStore';
 import { NICHE_CATEGORIES } from '@/lib/constants';
 import { ModernDropdown } from '@/components/ui/ModernDropdown';
-import { useInfluencers } from '@/hooks/queries/useInfluencers';
-import { useCreateInfluencer, useRefreshInfluencer } from '@/hooks/mutations/useInfluencerMutations';
 
 const INPUT = 'h-10 w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] outline-none transition-colors placeholder:text-[var(--muted)] focus:border-[var(--accent)]';
 const LABEL = 'mb-1.5 block text-[13px] font-medium text-[var(--muted)]';
@@ -54,7 +53,7 @@ function PlatformDot({ img, bg, label, size = 18 }: { img: string; bg: string; l
   );
 }
 
-function getInfluencerTier(inf: Influencer): 'NANO' | 'MICRO' | 'MACRO' | 'MEGA' {
+function getInfluencerTier(inf: GlobalInfluencerSearchResult | Influencer): 'NANO' | 'MICRO' | 'MACRO' | 'MEGA' {
   const followers = inf.total_followers ?? 0;
   if (followers >= 1_000_000) return 'MEGA';
   if (followers >= 100_000) return 'MACRO';
@@ -64,22 +63,11 @@ function getInfluencerTier(inf: Influencer): 'NANO' | 'MICRO' | 'MACRO' | 'MEGA'
 
 export default function InfluencersRoster() {
   const { activeWorkspace } = useAuthStore();
+  const [influencers, setInfluencers] = useState<GlobalInfluencerSearchResult[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [catalogLocked, setCatalogLocked] = useState(false);
   const [isRefreshingAll, setIsRefreshingAll] = useState(false);
   const [search, setSearch] = useState('');
-
-  // Queries & Mutations
-  const {
-    data: rosterData,
-    isPending: isLoading,
-    isError,
-    error,
-    refetch: loadInfluencers,
-  } = useInfluencers({
-    workspaceId: activeWorkspace?.id,
-  });
-  const influencers = useMemo(() => rosterData || [], [rosterData]);
-  const createInfluencerMutation = useCreateInfluencer();
-  const refreshInfluencerMutation = useRefreshInfluencer();
 
   // Filters
   const [platformFilters, setPlatformFilters] = useState<{ ig: boolean; tiktok: boolean; x: boolean }>({
@@ -98,21 +86,67 @@ export default function InfluencersRoster() {
   const [igUrl, setIgUrl] = useState('');
   const [tiktokUrl, setTiktokUrl] = useState('');
   const [xUrl, setXUrl] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [noticeMsg, setNoticeMsg] = useState('');
-  const isSubmitting = createInfluencerMutation.isPending;
 
-  // Bulk recalculate
+  // Fetch influencers from the global catalog — shared across all workspaces
+  const loadInfluencers = async () => {
+    if (!activeWorkspace) return;
+    try {
+      setIsLoading(true);
+      setCatalogLocked(false);
+      const data = await api.get<any>('/influencers/global-catalog/', {
+        params: { workspace_id: activeWorkspace.id },
+        suppressPaywall: true,
+      });
+      setInfluencers(Array.isArray(data) ? data : data.results || []);
+    } catch (err) {
+      if (err instanceof InsufficientCreditsError) {
+        setCatalogLocked(true);
+        setInfluencers([]);
+      } else {
+        console.error('Failed to load global catalog:', err);
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadInfluencers();
+  }, [activeWorkspace]);
+
+  // Recalculate stale global creators (avoids re-scraping already-fresh catalog profiles)
   const handleRefreshAll = async () => {
-    if (influencers.length === 0) return;
+    if (!activeWorkspace || influencers.length === 0) return;
+    const staleOnes = influencers.filter((inf) => inf.is_data_stale);
+    if (staleOnes.length === 0) {
+      useToastStore.getState().addToast('All catalog creator metrics are already fresh!', 'info', 4000);
+      return;
+    }
     setIsRefreshingAll(true);
     try {
-      await Promise.allSettled(
-        influencers.map((inf) => refreshInfluencerMutation.mutateAsync(inf.id))
+      const results = await Promise.allSettled(
+        staleOnes.map((inf) =>
+          api.post(`/influencers/global/${inf.id}/refresh/`, { workspace_id: activeWorkspace.id }, { suppressPaywall: true })
+        )
       );
+      const failedCount = results.filter((r) => r.status === 'rejected').length;
+      const startedCount = results.length - failedCount;
+      if (failedCount > 0 && startedCount === 0) {
+        useToastStore.getState().addToast(`Could not refresh ${failedCount} creator(s). Check workspace credits.`, 'error', 5000);
+      } else if (failedCount > 0) {
+        useToastStore.getState().addToast(`Started refresh for ${startedCount} creator(s); ${failedCount} failed.`, 'warning', 5000);
+      } else {
+        useToastStore.getState().addToast(`Started refresh for ${startedCount} stale creator(s).`, 'success', 4000);
+      }
+      setTimeout(() => {
+        loadInfluencers();
+        setIsRefreshingAll(false);
+      }, 1200);
     } catch (err) {
       console.error('Failed to trigger bulk recalculate:', err);
-    } finally {
       setIsRefreshingAll(false);
     }
   };
@@ -136,11 +170,12 @@ export default function InfluencersRoster() {
       return;
     }
 
+    setIsSubmitting(true);
     setErrorMsg('');
     setNoticeMsg('');
 
     try {
-      const resp = await createInfluencerMutation.mutateAsync({
+      const resp = await api.post<any>('/influencers/', {
         workspace_id: activeWorkspace.id,
         display_name: displayName.trim(),
         niche: niche,
@@ -170,12 +205,16 @@ export default function InfluencersRoster() {
       setTiktokUrl('');
       setXUrl('');
       setIsModalOpen(false);
+
+      await loadInfluencers();
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to add creator. Please check your inputs.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
-  const scoreOf = (i: Influencer) => i.senti_score ?? i.centi_score ?? 0;
+  const scoreOf = (i: GlobalInfluencerSearchResult) => i.senti_score ?? 0;
 
   // Filter and sort
   const filtered = useMemo(() => {
@@ -372,24 +411,30 @@ export default function InfluencersRoster() {
       {/* Creator Cards Grid */}
       {isLoading ? (
         <div className="flex items-center justify-center gap-2.5 py-24 text-sm text-[var(--muted)]">
-          <RefreshCw className="animate-spin text-[var(--accent)]" size={18} /> Loading creator roster…
+          <RefreshCw className="animate-spin text-[var(--accent)]" size={18} /> Loading global creator catalog…
         </div>
-      ) : isError ? (
+      ) : catalogLocked ? (
         <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-12 text-center">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--neg-soft)] text-[var(--neg)]">
-            <AlertTriangle size={24} />
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-500">
+            <Lock size={24} />
           </div>
-          <h3 className="font-medium text-base">Failed to load creators</h3>
-          <p className="mt-1 text-sm text-[var(--muted)]">
-            {error instanceof Error ? error.message : 'An error occurred while loading creators.'}
+          <h3 className="text-lg font-medium text-[var(--text)]">Credits required to browse global creators</h3>
+          <p className="mx-auto mt-1 max-w-md text-sm text-[var(--muted)]">
+            Verify your email to claim 50 free trial credits or purchase credits to explore all verified creators, Senti scores, and organic benchmarks.
           </p>
-          <button
-            type="button"
-            onClick={() => loadInfluencers()}
-            className={buttonClass({ variant: 'secondary', size: 'sm', className: 'mt-4 inline-flex items-center gap-1.5' })}
-          >
-            <RefreshCw size={14} /> Retry
-          </button>
+          <div className="mt-6 flex justify-center gap-3">
+            <Button
+              onClick={() =>
+                usePaywallStore.getState().openPaywall({
+                  requiredCredits: 1,
+                  availableCredits: 0,
+                  action: 'access the global creator catalog',
+                })
+              }
+            >
+              <Zap size={16} /> Unlock Creator Catalog
+            </Button>
+          </div>
         </div>
       ) : filtered.length === 0 ? (
         <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-12 text-center">
@@ -419,13 +464,21 @@ export default function InfluencersRoster() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {filtered.map((inf) => {
             const score = scoreOf(inf);
-            const avatarSrc = inf.avatar_url && !inf.avatar_url.includes('/api/v1')
+            const proxyUrl = `${BASE_URL}/influencers/global/${inf.id}/avatar/`;
+            const avatarSrc = inf.avatar_url && !inf.avatar_url.includes('default_profile') && !inf.avatar_url.includes('/api/v1')
               ? inf.avatar_url
-              : `${BASE_URL}/influencers/${inf.id}/avatar/`;
+              : proxyUrl;
+
+            const initials = (() => {
+              const clean = (inf.display_name || 'Creator').trim();
+              const parts = clean.split(/\s+/);
+              return ((parts[0]?.[0] || '') + (parts[1]?.[0] || parts[0]?.[1] || '')).toUpperCase() || 'CR';
+            })();
+            const fallbackSvg = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160"><rect width="160" height="160" rx="80" fill="%2318181b"/><text x="50%" y="54%" font-family="system-ui,-apple-system,sans-serif" font-size="52" font-weight="700" fill="%23fafafa" text-anchor="middle" dominant-baseline="middle">${initials}</text></svg>`;
 
             return (
               <Link
-                href={`/influencers/${inf.id}`}
+                href={`/influencers/${inf.id}?global=true`}
                 key={inf.id}
                 className="group relative flex flex-col justify-between rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--line-strong)] hover:shadow-md"
               >
@@ -436,10 +489,12 @@ export default function InfluencersRoster() {
                     src={avatarSrc}
                     referrerPolicy="no-referrer"
                     onError={(e) => {
-                      const clean = (inf.display_name || 'Creator').trim();
-                      const parts = clean.split(/\s+/);
-                      const initials = ((parts[0]?.[0] || '') + (parts[1]?.[0] || parts[0]?.[1] || '')).toUpperCase() || 'CR';
-                      (e.target as HTMLImageElement).src = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160"><rect width="160" height="160" rx="80" fill="%2318181b"/><text x="50%" y="54%" font-family="system-ui,-apple-system,sans-serif" font-size="52" font-weight="700" fill="%23fafafa" text-anchor="middle" dominant-baseline="middle">${initials}</text></svg>`;
+                      const target = e.target as HTMLImageElement;
+                      if (target.src !== proxyUrl) {
+                        target.src = proxyUrl;
+                      } else {
+                        target.src = fallbackSvg;
+                      }
                     }}
                     alt={inf.display_name}
                     className="h-13 w-13 shrink-0 rounded-full border border-[var(--line)] object-cover shadow-xs"
@@ -493,6 +548,7 @@ export default function InfluencersRoster() {
         isOpen={isModalOpen}
         onClose={() => {
           setIsModalOpen(false);
+          setDisplayName('');
           setErrorMsg('');
         }}
         title="Request & profile creator"

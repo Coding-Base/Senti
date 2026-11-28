@@ -1,141 +1,156 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Users,
-  ShieldAlert,
   UserCheck,
   UserX,
   RefreshCw,
-  Search,
-  Key,
   UserPlus,
   Mail,
   Crown,
   Clock,
   Trash2,
+  Coins,
+  CheckCircle2,
 } from 'lucide-react';
-import { useAdminUsers, useAdminInvitations } from '@/hooks/queries/useAdmin';
-import {
-  useAdminDeleteUser,
-  useAdminToggleUserActive,
-  useAdminSetUserRole,
-  useAdminSendInvitation,
-  useAdminRevokeInvitation,
-} from '@/hooks/mutations/useAdminMutations';
 import { useAdminAuthStore } from '@/stores/adminAuthStore';
 import { useAdminThemeStore } from '@/stores/adminThemeStore';
 import { DataTable, Column } from '@/components/admin/DataTable';
+import { AdminUserWalletModal } from '@/components/admin/AdminUserWalletModal';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
-import { AdminUser, AdminRole, AdminInvitation } from '@/lib/types';
+import { AdminUser, AdminRole } from '@/lib/types';
+import { useAdminInvitations, useAdminUsers } from '@/hooks/queries/useAdminBilling';
+import {
+  useDeleteAdminUser,
+  useRevokeAdminInvite,
+  useSendAdminInvite,
+  useSetAdminUserRole,
+  useToggleAdminUserActive,
+} from '@/hooks/mutations/useAdminBillingMutations';
 
 export default function AdminUsersPage() {
   const { adminUser } = useAdminAuthStore();
   const { theme } = useAdminThemeStore();
   const isDark = theme === 'dark';
 
-  const isSuperAdmin = adminUser?.admin_role === 'SUPER_ADMIN';
-
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
-  const [roleFilter, setRoleFilter] = useState('');
-  const [adminRoleFilter, setAdminRoleFilter] = useState('');
-  const [errorMsg, setErrorMsg] = useState('');
-  const [successMsg, setSuccessMsg] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [inviteModalError, setInviteModalError] = useState('');
 
-  // Admin invite modal state
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<'SUPER_ADMIN' | 'DEVELOPER' | 'SUPPORT'>('SUPPORT');
   const [userToDelete, setUserToDelete] = useState<AdminUser | null>(null);
+  const [walletUser, setWalletUser] = useState<AdminUser | null>(null);
 
-  const queryParams = {
+  const isSuperAdmin =
+    adminUser?.admin_role === 'SUPER_ADMIN' || Boolean(adminUser?.is_superuser);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  const {
+    data: usersData,
+    isLoading,
+    isError: usersError,
+    refetch: refetchUsers,
+  } = useAdminUsers({
     page,
-    ...(search ? { search } : {}),
-    ...(roleFilter ? { role: roleFilter } : {}),
-    ...(adminRoleFilter ? { admin_role: adminRoleFilter } : {}),
+    search: debouncedSearch || undefined,
+  });
+
+  const { data: invitations = [], refetch: refetchInvitations } = useAdminInvitations(isSuperAdmin);
+
+  const users = usersData?.results || [];
+  const totalPages = usersData?.total_pages || 1;
+  const totalCount = usersData?.count || 0;
+
+  const deleteUserMutation = useDeleteAdminUser();
+  const toggleActiveMutation = useToggleAdminUserActive();
+  const setRoleMutation = useSetAdminUserRole();
+  const sendInviteMutation = useSendAdminInvite();
+  const revokeInviteMutation = useRevokeAdminInvite();
+
+  const openInviteModal = () => {
+    setInviteModalError('');
+    setInviteEmail('');
+    setInviteRole('SUPPORT');
+    setIsInviteModalOpen(true);
   };
-
-  const { data: usersData, isLoading: isLoadingUsers, error: usersError, refetch: refetchUsers, isFetching: isFetchingUsers } = useAdminUsers(queryParams);
-  const { data: invitationsData, refetch: refetchInvites } = useAdminInvitations(isSuperAdmin);
-
-  const deleteUserMutation = useAdminDeleteUser();
-  const toggleActiveMutation = useAdminToggleUserActive();
-  const setRoleMutation = useAdminSetUserRole();
-  const sendInviteMutation = useAdminSendInvitation();
-  const revokeInviteMutation = useAdminRevokeInvitation();
-
-  const users: AdminUser[] = (usersData && (usersData as any).results)
-    ? (usersData as any).results
-    : (Array.isArray(usersData) ? (usersData as AdminUser[]) : []);
-  const invitations: AdminInvitation[] = (invitationsData as AdminInvitation[]) || [];
-  const totalPages = (usersData && (usersData as any).total_pages) || 1;
-  const totalCount = (usersData && (usersData as any).count) || users.length;
-  const isLoading = isLoadingUsers;
 
   const handleDeleteUserConfirm = async () => {
     if (!userToDelete) return;
+    setFeedback(null);
     try {
-      setErrorMsg('');
       await deleteUserMutation.mutateAsync(userToDelete.id);
-      setSuccessMsg(`User ${userToDelete.email} has been permanently deleted.`);
+      setFeedback({ type: 'ok', text: `User ${userToDelete.email} has been permanently deleted.` });
       setUserToDelete(null);
     } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to delete user.');
+      setFeedback({ type: 'err', text: err?.message || 'Failed to delete user.' });
     }
   };
 
   const handleToggleActive = async (user: AdminUser) => {
     if (user.admin_role === 'SUPER_ADMIN') {
-      setErrorMsg('The Super Admin account cannot be deactivated.');
+      setFeedback({ type: 'err', text: 'The Super Admin account cannot be deactivated.' });
       return;
     }
+    setFeedback(null);
     try {
-      await toggleActiveMutation.mutateAsync(user.id);
-      setSuccessMsg(`User ${user.email} status toggled.`);
+      await toggleActiveMutation.mutateAsync(user);
+      setFeedback({ type: 'ok', text: `User ${user.email} status toggled.` });
     } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to toggle status.');
+      setFeedback({ type: 'err', text: err?.message || 'Failed to toggle status.' });
     }
   };
 
   const handleSetAdminRole = async (user: AdminUser, newRole: AdminRole) => {
     if (user.admin_role === 'SUPER_ADMIN' && newRole !== 'SUPER_ADMIN') {
-      setErrorMsg('The Super Admin cannot be demoted.');
+      setFeedback({ type: 'err', text: 'The Super Admin cannot be demoted.' });
       return;
     }
+    setFeedback(null);
     try {
-      await setRoleMutation.mutateAsync({ userId: user.id, admin_role: newRole });
-      setSuccessMsg(`Assigned role [${newRole}] to ${user.email}.`);
+      await setRoleMutation.mutateAsync({ user, newRole });
+      setFeedback({ type: 'ok', text: `Assigned role [${newRole}] to ${user.email}.` });
     } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to update admin role.');
+      setFeedback({ type: 'err', text: err?.message || 'Failed to update admin role.' });
     }
   };
 
   const handleSendAdminInvite = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!inviteEmail) return;
-
+    setInviteModalError('');
+    setFeedback(null);
     try {
-      setErrorMsg('');
-      await sendInviteMutation.mutateAsync({
-        email: inviteEmail,
-        admin_role: inviteRole,
+      await sendInviteMutation.mutateAsync({ email: inviteEmail, admin_role: inviteRole });
+      setFeedback({
+        type: 'ok',
+        text: `Admin invitation sent to ${inviteEmail} with role [${inviteRole}].`,
       });
-      setSuccessMsg(`Admin invitation sent to ${inviteEmail} with role [${inviteRole}].`);
-      setInviteEmail('');
       setIsInviteModalOpen(false);
     } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to send admin invitation.');
+      setInviteModalError(err?.message || 'Failed to send admin invitation.');
     }
   };
 
   const handleRevokeAdminInvite = async (inviteId: number) => {
+    setFeedback(null);
     try {
       await revokeInviteMutation.mutateAsync(inviteId);
-      setSuccessMsg('Admin invitation revoked.');
+      setFeedback({ type: 'ok', text: 'Admin invitation revoked.' });
     } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to revoke invitation.');
+      setFeedback({ type: 'err', text: err?.message || 'Failed to revoke invitation.' });
     }
   };
 
@@ -159,6 +174,11 @@ export default function AdminUsersPage() {
           <div>
             <div className="flex items-center gap-2">
               <span className="font-bold text-xs text-slate-900 dark:text-white">{u.email}</span>
+              {u.is_email_verified && (
+                <span title="Email Verified">
+                  <CheckCircle2 size={12} className="text-emerald-400" />
+                </span>
+              )}
               {u.admin_role === 'SUPER_ADMIN' && (
                 <span className="flex items-center gap-1 text-[10px] bg-amber-500/15 text-amber-400 border border-amber-500/30 px-1.5 py-0.2 rounded font-extrabold">
                   <Crown size={10} /> Super Admin
@@ -166,6 +186,21 @@ export default function AdminUsersPage() {
               )}
             </div>
             <span className="text-[10px] text-slate-700 dark:text-slate-400 font-semibold">@{u.username}</span>
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'credits',
+      header: 'Wallet & Plan',
+      render: (u) => (
+        <div className="text-xs">
+          <div className="font-mono font-extrabold text-amber-500 flex items-center gap-1">
+            <Coins size={12} />
+            {(u.credit_balance ?? 0).toLocaleString()} cr
+          </div>
+          <div className="text-[10px] text-slate-500">
+            {u.plan_name || 'No Plan'} • {u.subscription_status || 'none'}
           </div>
         </div>
       ),
@@ -222,14 +257,24 @@ export default function AdminUsersPage() {
       header: 'Admin Actions',
       align: 'right',
       render: (u) => {
-        const isTargetSuper = u.admin_role === 'SUPER_ADMIN';
+        const isTargetSuper = u.admin_role === 'SUPER_ADMIN' || u.is_superuser;
         return (
           <div className="flex items-center justify-end gap-2">
-            {isSuperAdmin && !isTargetSuper && (
+            <button
+              type="button"
+              onClick={() => setWalletUser(u)}
+              className="px-2 py-1 rounded-lg border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+              title="Inspect Wallet & Adjust Credits"
+            >
+              <Coins size={12} /> Wallet
+            </button>
+
+            {isSuperAdmin && u.is_platform_admin && !isTargetSuper && (
               <select
-                value={u.admin_role || ''}
+                disabled={setRoleMutation.isPending}
+                value={u.admin_role || 'SUPPORT'}
                 onChange={(e) => handleSetAdminRole(u, e.target.value as AdminRole)}
-                className={`text-[10px] font-bold rounded-lg px-2 py-1 border transition-colors cursor-pointer ${
+                className={`text-[10px] font-bold rounded-lg px-2 py-1 border transition-colors cursor-pointer disabled:opacity-50 ${
                   isDark
                     ? 'bg-white dark:bg-[#141722] border-slate-200 dark:border-white/[0.08] text-slate-800 dark:text-slate-300'
                     : 'bg-slate-100 border-slate-200 text-slate-700'
@@ -241,32 +286,35 @@ export default function AdminUsersPage() {
               </select>
             )}
 
-            {!isTargetSuper ? (
+            {isSuperAdmin && !isTargetSuper ? (
               <>
                 <button
+                  type="button"
+                  disabled={toggleActiveMutation.isPending}
                   onClick={() => handleToggleActive(u)}
-                  className={`p-1.5 rounded-lg border text-xs font-bold transition-all cursor-pointer ${
+                  className={`p-1.5 rounded-lg border text-xs font-bold transition-all cursor-pointer disabled:opacity-50 ${
                     u.is_active
                       ? 'hover:bg-amber-500/20 text-slate-600 dark:text-slate-400 hover:text-amber-500 border-slate-200 dark:border-white/[0.08]'
-                      : isDark ? 'hover:bg-emerald-500/20 text-slate-400 hover:text-emerald-400 border-white/[0.08]' : 'hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 border-slate-200'
+                      : isDark
+                      ? 'hover:bg-emerald-500/20 text-slate-400 hover:text-emerald-400 border-white/[0.08]'
+                      : 'hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 border-slate-200'
                   }`}
                   title={u.is_active ? 'Suspend User Account' : 'Reactivate User Account'}
                 >
                   {u.is_active ? <UserX size={14} /> : <UserCheck size={14} />}
                 </button>
-                {isSuperAdmin && (
-                  <button
-                    onClick={() => setUserToDelete(u)}
-                    className="p-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 text-xs font-bold transition-all cursor-pointer"
-                    title="Delete User Permanently"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setUserToDelete(u)}
+                  className="p-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 text-xs font-bold transition-all cursor-pointer"
+                  title="Delete User Permanently"
+                >
+                  <Trash2 size={14} />
+                </button>
               </>
-            ) : (
+            ) : isTargetSuper ? (
               <span className="text-[10px] text-slate-600 font-semibold italic">Protected</span>
-            )}
+            ) : null}
           </div>
         );
       },
@@ -275,21 +323,20 @@ export default function AdminUsersPage() {
 
   return (
     <div className="space-y-6 font-sans">
-      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-5 border-slate-200 dark:border-white/[0.08]">
         <div>
           <h1 className="text-2xl font-black tracking-tight flex items-center gap-2.5">
             <Users className="text-amber-500" size={24} /> User Directory & Access Control
           </h1>
           <p className="text-xs text-slate-700 dark:text-slate-400 font-semibold mt-1">
-            Audit platform users, configure admin tiers, and send one-time administrator invites.
+            Audit platform users, manage credit wallets, configure admin tiers, and send administrator invites.
           </p>
         </div>
 
         <div className="flex items-center gap-3">
           {isSuperAdmin && (
             <Button
-              onClick={() => setIsInviteModalOpen(true)}
+              onClick={openInviteModal}
               className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-3.5 py-2 rounded-xl"
             >
               <UserPlus size={14} />
@@ -298,36 +345,41 @@ export default function AdminUsersPage() {
           )}
 
           <button
+            type="button"
             onClick={() => {
               refetchUsers();
-              if (isSuperAdmin) refetchInvites();
+              if (isSuperAdmin) refetchInvitations();
             }}
-            disabled={isLoading || isFetchingUsers}
             className={`p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 cursor-pointer ${
               isDark
                 ? 'bg-white/[0.03] border-white/[0.08] text-slate-300 hover:bg-white/[0.08]'
                 : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
             }`}
           >
-            <RefreshCw size={13} className={(isLoading || isFetchingUsers) ? 'animate-spin text-amber-500' : ''} />
+            <RefreshCw size={13} className={isLoading ? 'animate-spin text-amber-500' : ''} />
             <span>Refresh</span>
           </button>
         </div>
       </div>
 
-      {errorMsg && (
-        <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold">
-          {errorMsg}
+      {feedback && (
+        <div
+          className={`p-3.5 rounded-xl text-xs font-semibold border ${
+            feedback.type === 'ok'
+              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
+              : 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+          }`}
+        >
+          {feedback.text}
         </div>
       )}
 
-      {successMsg && (
-        <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-semibold">
-          {successMsg}
+      {usersError && (
+        <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs font-semibold">
+          Failed to load user directory. Please retry.
         </div>
       )}
 
-      {/* Pending Admin Invitations (Super Admin Only) */}
       {isSuperAdmin && invitations.length > 0 && (
         <div className="bg-white dark:bg-[#151e27] border border-slate-200 dark:border-white/[0.08] rounded-2xl p-5 space-y-3 shadow-xs">
           <div className="flex items-center gap-2">
@@ -349,8 +401,10 @@ export default function AdminUsersPage() {
                 <div className="flex items-center gap-3">
                   <span className="text-[10px] text-slate-500 dark:text-slate-400">Sent by {inv.invited_by_email}</span>
                   <button
+                    type="button"
+                    disabled={revokeInviteMutation.isPending}
                     onClick={() => handleRevokeAdminInvite(inv.id)}
-                    className="text-rose-600 dark:text-rose-400 hover:underline text-xs font-semibold cursor-pointer"
+                    className="text-rose-600 dark:text-rose-400 hover:underline text-xs font-semibold cursor-pointer disabled:opacity-50"
                   >
                     Revoke
                   </button>
@@ -361,15 +415,26 @@ export default function AdminUsersPage() {
         </div>
       )}
 
-      {/* Users DataTable */}
       <DataTable
         columns={columns}
         data={users}
         isLoading={isLoading}
+        searchValue={search}
+        onSearchChange={setSearch}
+        page={page}
+        totalPages={totalPages}
+        totalCount={totalCount}
+        onPageChange={setPage}
         emptyMessage="No user accounts matched the filter criteria."
       />
 
-      {/* Invite Administrator Modal */}
+      <AdminUserWalletModal
+        key={walletUser?.id ?? 'closed'}
+        user={walletUser}
+        isSuperAdmin={isSuperAdmin}
+        onClose={() => setWalletUser(null)}
+      />
+
       <Modal
         isOpen={isInviteModalOpen}
         onClose={() => setIsInviteModalOpen(false)}
@@ -379,29 +444,30 @@ export default function AdminUsersPage() {
           <p className="text-xs text-slate-600 dark:text-slate-400">
             Send an email invitation with a secure one-time authorization link. The invitee will set their password and receive the designated administrative permissions.
           </p>
+          {inviteModalError && (
+            <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs font-semibold">
+              {inviteModalError}
+            </div>
+          )}
 
           <div>
-            <label className="text-xs text-slate-400 font-medium block mb-1">
-              Operator Email Address
-            </label>
+            <label className="text-xs text-slate-400 font-medium block mb-1">Operator Email Address</label>
             <input
               type="email"
               required
               value={inviteEmail}
               onChange={(e) => setInviteEmail(e.target.value)}
-              placeholder="operator@sentimentri.com"
-              className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-200 placeholder-slate-600 focus:outline-none focus:border-purple-500"
+              placeholder="operator@sentimetri.com"
+              className="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-600 focus:outline-none focus:border-purple-500"
             />
           </div>
 
           <div>
-            <label className="text-xs text-slate-400 font-medium block mb-1">
-              Designated Admin Role
-            </label>
+            <label className="text-xs text-slate-500 dark:text-slate-400 font-medium block mb-1">Designated Admin Role</label>
             <select
               value={inviteRole}
               onChange={(e) => setInviteRole(e.target.value as any)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-purple-500 cursor-pointer"
+              className="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-200 focus:outline-none focus:border-purple-500 cursor-pointer"
             >
               <option value="SUPPORT">Support — Read-only auditing & basic operations</option>
               <option value="DEVELOPER">Developer — Full scraper diagnostics & technical tools</option>
@@ -410,12 +476,7 @@ export default function AdminUsersPage() {
           </div>
 
           <div className="flex items-center justify-end gap-3 pt-3">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setIsInviteModalOpen(false)}
-              className="text-xs"
-            >
+            <Button type="button" variant="secondary" onClick={() => setIsInviteModalOpen(false)} className="text-xs">
               Cancel
             </Button>
             <Button
@@ -429,7 +490,6 @@ export default function AdminUsersPage() {
         </form>
       </Modal>
 
-      {/* Delete User Confirmation Modal */}
       {userToDelete && (
         <Modal
           isOpen={!!userToDelete}
@@ -440,21 +500,17 @@ export default function AdminUsersPage() {
             <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
               Are you sure you want to permanently delete user{' '}
               <span className="font-bold text-slate-900 dark:text-white">{userToDelete.email}</span>?
-              All associated session tokens, workspace memberships, and preferences will be permanently wiped.
+              Accounts with billing or credit ledger history cannot be hard-deleted (use Suspend instead).
             </p>
             <div className="flex items-center justify-end gap-3 pt-3">
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => setUserToDelete(null)}
-                className="text-xs"
-              >
+              <Button type="button" variant="secondary" onClick={() => setUserToDelete(null)} className="text-xs">
                 Cancel
               </Button>
               <button
+                type="button"
                 onClick={handleDeleteUserConfirm}
                 disabled={deleteUserMutation.isPending}
-                className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center gap-2 cursor-pointer transition-colors"
+                className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center gap-2 cursor-pointer transition-colors disabled:opacity-50"
               >
                 {deleteUserMutation.isPending ? <RefreshCw size={12} className="animate-spin" /> : <Trash2 size={12} />}
                 <span>Confirm Delete</span>

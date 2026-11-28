@@ -41,10 +41,16 @@ class AdminRegisterSerializer(serializers.Serializer):
         attrs['resolved_admin_role'] = matched_role
         return attrs
 
-    def validate_email(self, value):
-        if User.objects.filter(email__iexact=value).exists():
-            raise serializers.ValidationError("An account with this email address already exists.")
+    def validate_password(self, value):
+        from django.contrib.auth.password_validation import validate_password
+        validate_password(value)
         return value
+
+    def validate_email(self, value):
+        normalized = value.strip().lower()
+        if User.objects.filter(email__iexact=normalized).exists():
+            raise serializers.ValidationError("An account with this email address already exists.")
+        return normalized
 
     def create(self, validated_data):
         email = validated_data['email'].lower()
@@ -119,21 +125,37 @@ class AdminLoginSerializer(serializers.Serializer):
 class AdminUserSerializer(serializers.ModelSerializer):
     owned_workspaces_count = serializers.SerializerMethodField()
     memberships_count = serializers.SerializerMethodField()
+    credit_balance = serializers.SerializerMethodField()
+    subscription_status = serializers.SerializerMethodField()
+    plan_name = serializers.SerializerMethodField()
 
     class Meta:
         model = User
         fields = (
             'id', 'username', 'email', 'role', 'is_platform_admin', 'admin_role',
-            'is_active', 'is_staff', 'is_superuser', 'date_joined',
-            'last_login', 'owned_workspaces_count', 'memberships_count'
+            'is_active', 'is_staff', 'is_superuser', 'is_email_verified', 'signup_ip',
+            'credit_balance', 'subscription_status', 'plan_name',
+            'date_joined', 'last_login', 'owned_workspaces_count', 'memberships_count'
         )
-        read_only_fields = ('id', 'date_joined', 'last_login')
+        read_only_fields = ('id', 'date_joined', 'last_login', 'is_email_verified', 'signup_ip')
 
     def get_owned_workspaces_count(self, obj):
         return obj.owned_workspaces.count()
 
     def get_memberships_count(self, obj):
         return obj.workspace_memberships.count()
+
+    def get_credit_balance(self, obj):
+        sub = getattr(obj, 'subscription', None)
+        return sub.credit_balance if sub else 0
+
+    def get_subscription_status(self, obj):
+        sub = getattr(obj, 'subscription', None)
+        return sub.subscription_status if sub else 'none'
+
+    def get_plan_name(self, obj):
+        sub = getattr(obj, 'subscription', None)
+        return sub.plan.name if (sub and sub.plan) else None
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -182,8 +204,21 @@ class AdminUserUpdateSerializer(serializers.ModelSerializer):
         model = User
         fields = ('username', 'email', 'role', 'is_platform_admin', 'admin_role', 'is_active', 'password')
 
+    def validate(self, attrs):
+        instance = self.instance
+        if instance and (instance.is_superuser or instance.admin_role == User.AdminRoles.SUPER_ADMIN):
+            if attrs.get('is_active') is False:
+                raise serializers.ValidationError({'is_active': 'The Super Admin account cannot be deactivated.'})
+            if attrs.get('is_platform_admin') is False:
+                raise serializers.ValidationError({'is_platform_admin': 'The Super Admin cannot have admin access revoked.'})
+            if 'admin_role' in attrs and attrs['admin_role'] != User.AdminRoles.SUPER_ADMIN:
+                raise serializers.ValidationError({'admin_role': 'The Super Admin account cannot be demoted.'})
+        return attrs
+
     def update(self, instance, validated_data):
         password = validated_data.pop('password', None)
+        if validated_data.get('is_platform_admin') is True:
+            validated_data['is_staff'] = True
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
         if password:

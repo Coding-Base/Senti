@@ -4,6 +4,7 @@ import { api } from '@/lib/api';
 import { getQueryClient } from '@/providers/QueryProvider';
 import { queryKeys } from '@/lib/queryKeys';
 import { useWorkspaceStore } from './workspaceStore';
+import { usePaywallStore } from './paywallStore';
 
 // Safe storage wrapper resilient against Private Browsing and disabled storage
 export const safeStorage = {
@@ -192,7 +193,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const isSameActive = currentActive?.id === validActive?.id &&
       currentActive?.name === validActive?.name;
     const isSameUser = currentUser?.id === user?.id &&
-      currentUser?.email === user?.email;
+      currentUser?.email === user?.email &&
+      currentUser?.is_email_verified === user?.is_email_verified &&
+      currentUser?.first_name === user?.first_name &&
+      currentUser?.last_name === user?.last_name &&
+      currentUser?.role === user?.role;
 
     if (isSameActive && isSameUser && get().workspaces.length === workspaces.length) {
       return;
@@ -277,6 +282,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   logout: () => {
     get().setToken(null);
     get().setActiveWorkspace(null);
+    usePaywallStore.getState().resetPaywall();
     safeStorage.removeItem('access_token');
     safeStorage.removeItem('active_workspace_id');
     safeStorage.removeItem('active_brand_id');

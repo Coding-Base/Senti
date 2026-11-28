@@ -11,8 +11,8 @@ class IsWorkspaceAdmin(permissions.BasePermission):
         if not request.user or not request.user.is_authenticated:
             return False
 
-        # 2. Superusers, staff, platform admins, or system ADMIN users have full write access
-        if request.user.is_superuser or request.user.is_staff or getattr(request.user, 'role', None) == 'ADMIN' or getattr(request.user, 'is_platform_admin', False):
+        # 2. Platform superusers, staff, and platform admins have full write access
+        if request.user.is_superuser or request.user.is_staff or getattr(request.user, 'is_platform_admin', False):
             return True
 
         # 3. Allow all safe HTTP methods (GET, HEAD, OPTIONS)
@@ -63,7 +63,7 @@ class IsWorkspaceAdmin(permissions.BasePermission):
         if not request.user or not request.user.is_authenticated:
             return False
 
-        if request.user.is_superuser or request.user.is_staff or getattr(request.user, 'role', None) == 'ADMIN':
+        if request.user.is_superuser or request.user.is_staff or getattr(request.user, 'is_platform_admin', False):
             return True
 
         # For write methods, find the workspace associated with the object

@@ -29,6 +29,7 @@ export function useCurrentUser() {
     enabled: isHydrated && Boolean(token),
     staleTime: 1000 * 60 * 5, // 5 minutes
     gcTime: 1000 * 60 * 30, // 30 minutes
+    refetchOnWindowFocus: (query) => query.state.data?.is_email_verified === false,
     retry: false,
   });
 }

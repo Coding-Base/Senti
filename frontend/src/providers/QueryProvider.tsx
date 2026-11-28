@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   QueryClient,
   QueryClientProvider,
@@ -9,6 +9,8 @@ import {
   isServer,
 } from '@tanstack/react-query';
 import { toast } from '@/lib/toast';
+import { ApiError, InsufficientCreditsError } from '@/lib/api';
+import { useAuthStore } from '@/stores/authStore';
 
 // Lazy-load DevTools strictly in development - eliminates production bundle bloat and build failures
 const ReactQueryDevtools =
@@ -22,6 +24,13 @@ const ReactQueryDevtools =
 
 function shouldRetry(failureCount: number, error: unknown): boolean {
   if (failureCount >= 1) return false;
+  if (error instanceof InsufficientCreditsError) return false;
+  if (error instanceof ApiError && [400, 401, 402, 403, 404, 422, 429].includes(error.status)) {
+    return false;
+  }
+  if ((error as any)?.status === 402 || (error as any)?.code === 'INSUFFICIENT_CREDITS') {
+    return false;
+  }
   if (error instanceof Error) {
     const msg = error.message.toLowerCase();
     // Do not retry 401 (handled by redirect), 403, or 404
@@ -39,7 +48,8 @@ function makeQueryClient(): QueryClient {
         // Guard against SSR execution to prevent hydration mismatch
         if (isServer) return;
         if (query.meta?.suppressGlobalError) return;
-        // Suppress toasts for 401s handled by redirect
+        // Suppress toasts for 401s (handled by redirect) and 402s (handled by PaywallModal)
+        if ((error as any)?.status === 402 || (error as any)?.code === 'INSUFFICIENT_CREDITS') return;
         if (error.message?.includes('Session expired') || error.message?.includes('401')) return;
         toast.error(query.meta?.errorMessage || error.message || 'An error occurred while fetching data.');
       },
@@ -48,6 +58,7 @@ function makeQueryClient(): QueryClient {
       onError: (error, _variables, _context, mutation) => {
         if (isServer) return;
         if (mutation.meta?.suppressGlobalError) return;
+        if ((error as any)?.status === 402 || (error as any)?.code === 'INSUFFICIENT_CREDITS') return;
         if (error.message?.includes('Session expired') || error.message?.includes('401')) return;
         toast.error(mutation.meta?.errorMessage || error.message || 'Action failed. Please try again.');
       },
@@ -82,6 +93,10 @@ export function getQueryClient(): QueryClient {
 
 export function QueryProvider({ children }: { children: React.ReactNode }) {
   const queryClient = getQueryClient();
+
+  useEffect(() => {
+    useAuthStore.getState().initSession();
+  }, []);
 
   return (
     <QueryClientProvider client={queryClient}>

@@ -64,6 +64,7 @@ TASK_QUEUE_MAP = {
     'tasks.influencer_tasks.fetch_global_influencer_task': 'fetch',
     'tasks.influencer_tasks.refresh_global_influencer_task': 'fetch',
     'tasks.influencer_tasks.check_stale_influencers_scheduled': 'fetch',
+    'apps.billing.tasks.expire_lapsed_subscriptions': 'scheduled',
 }
 
 

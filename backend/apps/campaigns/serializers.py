@@ -76,7 +76,33 @@ class CampaignCreateSerializer(serializers.ModelSerializer):
         )
 
     def validate(self, data):
+        workspace = data.get('workspace')
+        brand = data.get('brand')
+        if workspace and brand and brand.workspace_id != workspace.id:
+            raise serializers.ValidationError({'brand': 'Selected brand does not belong to this workspace.'})
+
         influencers = data.get('influencers', [])
+        if workspace and influencers:
+            from apps.influencers.models import GlobalInfluencer, Influencer
+            inf_ids = [item.get('influencer_id') for item in influencers if item.get('influencer_id')]
+            global_ids = [item.get('global_influencer_id') for item in influencers if item.get('global_influencer_id')]
+
+            for item in influencers:
+                if not item.get('influencer_id') and not item.get('global_influencer_id'):
+                    raise serializers.ValidationError({
+                        'influencers': 'Each creator entry must specify either influencer_id or global_influencer_id.'
+                    })
+
+            if inf_ids:
+                valid_count = Influencer.objects.filter(id__in=inf_ids, workspace=workspace).distinct().count()
+                if valid_count != len(set(inf_ids)):
+                    raise serializers.ValidationError({'influencers': 'One or more influencers do not belong to this workspace.'})
+
+            if global_ids:
+                valid_global = GlobalInfluencer.objects.filter(id__in=global_ids).distinct().count()
+                if valid_global != len(set(global_ids)):
+                    raise serializers.ValidationError({'influencers': 'One or more global creators were not found in the catalog.'})
+
         for item in influencers:
             post_url = item.get('post_url')
             if post_url:
@@ -88,41 +114,55 @@ class CampaignCreateSerializer(serializers.ModelSerializer):
         return data
 
     def create(self, validated_data):
+        from django.db import transaction
+        from apps.influencers.models import GlobalInfluencer
+        from apps.influencers.utils import link_global_influencer_to_workspace
+
         influencers_data = validated_data.pop('influencers', [])
         if 'status' not in validated_data:
             validated_data['status'] = Campaign.Statuses.PROPOSAL
-        campaign = Campaign.objects.create(**validated_data)
-        
-        # Link assigned influencers
-        for item in influencers_data:
-            ci = CampaignInfluencer.objects.create(
-                campaign=campaign,
-                influencer_id=item['influencer_id'],
-                fee=item.get('fee', 0.00)
-            )
-            
-            # If post_url is provided, create TrackedPost immediately
-            post_url = item.get('post_url')
-            if post_url:
-                parsed = IntegrationRouter.parse_url(post_url)
-                if parsed and parsed['type'] == 'post':
-                    post_status = 'MONITORING' if campaign.status in ['ACTIVE', 'APPROVED'] else 'PAUSED'
-                    post = TrackedPost.objects.create(
-                        campaign_inf=ci,
-                        platform=parsed['platform'],
-                        post_url=post_url,
-                        status=post_status,
-                        consecutive_fetch_failures=0
-                    )
-                    if post_status == 'MONITORING':
-                        from tasks.fetch_tasks import fetch_tracked_post_metrics_task
-                        fetch_tracked_post_metrics_task.delay(post.id)
-            
-        # Compute and attach Stage 1 proposal KPI projections
-        if influencers_data:
-            from apps.campaigns.services.proposal_engine import ProposalEngine
-            ProposalEngine.apply_projections_to_campaign(campaign, influencers_data)
-            
+
+        resolved_items = []
+        with transaction.atomic():
+            campaign = Campaign.objects.create(**validated_data)
+
+            # Link assigned influencers (auto-linking global catalog selections into workspace)
+            for item in influencers_data:
+                inf_id = item.get('influencer_id')
+                if not inf_id and item.get('global_influencer_id'):
+                    gi = GlobalInfluencer.objects.get(pk=item['global_influencer_id'])
+                    linked_inf = link_global_influencer_to_workspace(campaign.workspace, gi)
+                    inf_id = linked_inf.id
+
+                ci = CampaignInfluencer.objects.create(
+                    campaign=campaign,
+                    influencer_id=inf_id,
+                    fee=item.get('fee', 0.00)
+                )
+                resolved_items.append({**item, 'influencer_id': inf_id})
+
+                # If post_url is provided, create TrackedPost immediately
+                post_url = item.get('post_url')
+                if post_url:
+                    parsed = IntegrationRouter.parse_url(post_url)
+                    if parsed and parsed['type'] == 'post':
+                        post_status = 'MONITORING' if campaign.status in ['ACTIVE', 'APPROVED'] else 'PAUSED'
+                        post = TrackedPost.objects.create(
+                            campaign_inf=ci,
+                            platform=parsed['platform'],
+                            post_url=post_url,
+                            status=post_status,
+                            consecutive_fetch_failures=0
+                        )
+                        if post_status == 'MONITORING':
+                            from tasks.fetch_tasks import fetch_tracked_post_metrics_task
+                            transaction.on_commit(lambda pid=post.id: fetch_tracked_post_metrics_task.delay(pid))
+
+            # Compute and attach Stage 1 proposal KPI projections
+            if resolved_items:
+                from apps.campaigns.services.proposal_engine import ProposalEngine
+                ProposalEngine.apply_projections_to_campaign(campaign, resolved_items)
+
         return campaign
 
 

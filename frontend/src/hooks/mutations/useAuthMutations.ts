@@ -26,10 +26,14 @@ export function useLogin() {
 
   return useMutation({
     mutationFn: async (credentials: LoginCredentials) => {
-      return api.post<TokenResponse>('/auth/token/', {
-        email: credentials.email.trim(),
-        password: credentials.password,
-      });
+      return api.post<TokenResponse>(
+        '/auth/token/',
+        {
+          email: credentials.email.trim(),
+          password: credentials.password,
+        },
+        { skipAuth: true }
+      );
     },
     onSuccess: (data) => {
       if (data?.access) {
@@ -50,13 +54,17 @@ export function useLogin() {
 export function useRegister() {
   return useMutation({
     mutationFn: async (payload: RegisterPayload) => {
-      return api.post<RegisterResponse>('/auth/register/', {
-        email: payload.email.trim(),
-        password: payload.password,
-        role: payload.role || 'ADMIN',
-        workspace_name: payload.workspace_name.trim(),
-        workspace_type: payload.workspace_type || 'AGENCY',
-      });
+      return api.post<RegisterResponse>(
+        '/auth/register/',
+        {
+          email: payload.email.trim(),
+          password: payload.password,
+          role: payload.role || 'ADMIN',
+          workspace_name: payload.workspace_name.trim(),
+          workspace_type: payload.workspace_type || 'AGENCY',
+        },
+        { skipAuth: true }
+      );
     },
   });
 }

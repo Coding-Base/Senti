@@ -12,7 +12,11 @@ import { PublicHeader } from '@/components/layout/PublicHeader';
 function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectTarget = searchParams.get('redirect') || '/dashboard';
+  const rawRedirect = searchParams.get('redirect') || '/dashboard';
+  const redirectTarget =
+    rawRedirect.startsWith('/') && !rawRedirect.startsWith('//') && !rawRedirect.startsWith('/\\')
+      ? rawRedirect
+      : '/dashboard';
   const loginMutation = useLogin();
 
   const [email, setEmail] = useState('');
