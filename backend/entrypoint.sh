@@ -12,6 +12,16 @@ case "$1" in
         echo "Collecting static files..."
         python manage.py collectstatic --noinput 2>/dev/null || true
 
+        if [ "${SEED_PLANS:-true}" = "true" ]; then
+            echo "Seeding billing plans..."
+            python manage.py seed_plans
+        fi
+
+        if [ "${SEED_DEMO_DATA:-false}" = "true" ]; then
+            echo "Seeding demo data..."
+            python manage.py seed_demo_data
+        fi
+
         if [ "${RUN_CELERY_IN_WEB:-false}" = "true" ]; then
             echo "Starting Celery worker and beat in background..."
             celery -A sentimentri worker --loglevel=info --concurrency="${CELERY_CONCURRENCY:-2}" -Q fetch,sentiment,scoring,reports,scheduled &
