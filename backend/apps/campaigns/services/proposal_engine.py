@@ -3,7 +3,7 @@ import logging
 from typing import List, Dict, Any
 from decimal import Decimal
 from django.db.models import Q
-from apps.influencers.models import Influencer, PlatformMetrics
+from apps.influencers.models import GlobalInfluencer, Influencer, PlatformMetrics
 from apps.scoring.services.metrics_engine import MetricsEngine
 
 logger = logging.getLogger(__name__)
@@ -71,23 +71,34 @@ class ProposalEngine:
 
         for item in items_data:
             inf_id = item.get('influencer_id')
+            global_inf_id = item.get('global_influencer_id')
             fee_val = item.get('fee', 0.00)
             try:
                 fee = Decimal(str(fee_val))
             except Exception:
                 fee = Decimal('0.00')
-                
-            try:
-                inf = Influencer.objects.get(pk=inf_id)
-            except Influencer.DoesNotExist:
+
+            inf = None
+            global_inf = None
+            if inf_id:
+                inf = Influencer.objects.select_related('global_influencer').filter(pk=inf_id).first()
+                global_inf = inf.global_influencer if inf else None
+            elif global_inf_id:
+                global_inf = GlobalInfluencer.objects.filter(pk=global_inf_id).first()
+
+            target = inf or global_inf
+            if target is None:
                 continue
 
-            if inf.global_influencer:
+            if global_inf and inf:
                 metrics = PlatformMetrics.objects.filter(
-                    Q(influencer=inf) | Q(global_influencer=inf.global_influencer)
-                )
+                    Q(influencer=inf) | Q(global_influencer=global_inf)
+                ).distinct()
+            elif global_inf:
+                metrics = PlatformMetrics.objects.filter(global_influencer=global_inf)
             else:
                 metrics = PlatformMetrics.objects.filter(influencer=inf)
+
             inf_followers = sum(m.followers for m in metrics)
             inf_views = sum(m.avg_views for m in metrics)
             inf_eng = sum(
@@ -105,15 +116,16 @@ class ProposalEngine:
 
             creator_tier = get_creator_tier(inf_followers)
             followers_formatted = format_followers_short(inf_followers)
-            senti_rating = get_senti_rating(inf.senti_score)
+            senti_rating = get_senti_rating(target.senti_score)
 
             influencers_breakdown.append({
-                "influencer_id": inf.id,
-                "display_name": inf.display_name,
-                "avatar_url": inf.avatar_url,
-                "niche": inf.niche or "General",
-                "senti_score": inf.senti_score,
-                "senti_label": inf.senti_label or senti_rating.upper(),
+                "influencer_id": inf.id if inf else None,
+                "global_influencer_id": global_inf.id if global_inf else None,
+                "display_name": target.display_name,
+                "avatar_url": target.avatar_url,
+                "niche": target.niche or "General",
+                "senti_score": target.senti_score,
+                "senti_label": target.senti_label or senti_rating.upper(),
                 "senti_rating": senti_rating,
                 "creator_tier": creator_tier,
                 "followers_formatted": followers_formatted,
@@ -128,16 +140,16 @@ class ProposalEngine:
                 "estimated_re": inf_re,
                 "cpe": round(cpe, 4),
                 "cpm": round(cpm, 2),
-                "ig_handle": inf.ig_handle,
-                "tiktok_handle": inf.tiktok_handle,
-                "x_handle": inf.x_handle
+                "ig_handle": target.ig_handle,
+                "tiktok_handle": target.tiktok_handle,
+                "x_handle": target.x_handle
             })
 
             total_fee += fee
             total_reach += inf_followers
             total_views += inf_views
             total_eng += inf_eng
-            senti_scores_sum += inf.senti_score
+            senti_scores_sum += target.senti_score
             valid_influencers_count += 1
 
         # Calculate macro campaign projected KPIs

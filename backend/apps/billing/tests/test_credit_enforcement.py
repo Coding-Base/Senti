@@ -191,7 +191,8 @@ class CreditEnforcementTests(TestCase):
 
         add_credits(self.user, 5, CreditLedger.EntryType.TOPUP, 'Topup')
         with patch('tasks.fetch_tasks.fetch_influencer_profile_task.delay') as mock_fetch:
-            res_ok = self.client.post(f'/api/v1/influencers/{inf.id}/refresh/')
+            with self.captureOnCommitCallbacks(execute=True):
+                res_ok = self.client.post(f'/api/v1/influencers/{inf.id}/refresh/')
         self.assertEqual(res_ok.status_code, 200)
         mock_fetch.assert_called_once()
         self.assertEqual(get_balance(self.user), 4)

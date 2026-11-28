@@ -12,14 +12,22 @@ from apps.billing.models import SubscriptionPlan, CreditTopUpConfig, CreditTopUp
 class Command(BaseCommand):
     help = 'Seed default subscription plans, top-up config, and preset micro-packs.'
 
+    def add_arguments(self, parser):
+        parser.add_argument(
+            '--force',
+            action='store_true',
+            help='Overwrite existing plan prices, top-up rates, and pack states with factory defaults.',
+        )
+
     def handle(self, *args, **options):
+        force = bool(options.get('force'))
         self.stdout.write(self.style.MIGRATE_HEADING('Seeding Subscription Plans...'))
-        self._seed_plans()
+        self._seed_plans(force=force)
         self.stdout.write(self.style.MIGRATE_HEADING('Seeding Credit Top-Up Config & Packs...'))
-        self._seed_topup_config()
+        self._seed_topup_config(force=force)
         self.stdout.write(self.style.SUCCESS('✓ Billing seed data complete.'))
 
-    def _seed_plans(self):
+    def _seed_plans(self, force: bool = False):
         plans = [
             {
                 'slug': 'free-trial',
@@ -84,14 +92,20 @@ class Command(BaseCommand):
         ]
 
         for plan_data in plans:
-            obj, created = SubscriptionPlan.objects.update_or_create(
-                slug=plan_data['slug'],
-                defaults=plan_data['defaults'],
-            )
-            action = 'Created' if created else 'Updated'
+            if force:
+                obj, created = SubscriptionPlan.objects.update_or_create(
+                    slug=plan_data['slug'],
+                    defaults=plan_data['defaults'],
+                )
+            else:
+                obj, created = SubscriptionPlan.objects.get_or_create(
+                    slug=plan_data['slug'],
+                    defaults=plan_data['defaults'],
+                )
+            action = 'Created' if created else ('Updated' if force else 'Preserved')
             self.stdout.write(f"  {action}: {obj.name} — ₦{obj.price_ngn:,.0f} ({obj.credits_per_cycle} credits)")
 
-    def _seed_topup_config(self):
+    def _seed_topup_config(self, force: bool = False):
         existing = CreditTopUpConfig.get_active()
         defaults = {
             'rate_per_credit_kobo': 1400,       # ₦14 per credit
@@ -102,14 +116,17 @@ class Command(BaseCommand):
             'is_active': True,
         }
         if existing:
-            for key, val in defaults.items():
-                setattr(existing, key, val)
-            existing.save()
-            config, created = existing, False
+            if force:
+                for key, val in defaults.items():
+                    setattr(existing, key, val)
+                existing.save()
+                action = 'Updated'
+            else:
+                action = 'Preserved'
+            config = existing
         else:
             config = CreditTopUpConfig.objects.create(**defaults)
-            created = True
-        action = 'Created' if created else 'Updated'
+            action = 'Created'
         self.stdout.write(f"  {action}: Top-Up Config — ₦{config.rate_per_credit_kobo / 100:.2f}/credit")
 
         # Preset micro-packs
@@ -122,15 +139,23 @@ class Command(BaseCommand):
         ]
 
         for pack_data in packs:
-            obj, created = CreditTopUpPack.objects.update_or_create(
-                name=pack_data['name'],
-                config=config,
-                defaults={
-                    'credits': pack_data['credits'],
-                    'sort_order': pack_data['sort_order'],
-                    'is_active': True,
-                },
-            )
+            pack_defaults = {
+                'credits': pack_data['credits'],
+                'sort_order': pack_data['sort_order'],
+                'is_active': True,
+            }
+            if force:
+                obj, created = CreditTopUpPack.objects.update_or_create(
+                    name=pack_data['name'],
+                    config=config,
+                    defaults=pack_defaults,
+                )
+            else:
+                obj, created = CreditTopUpPack.objects.get_or_create(
+                    name=pack_data['name'],
+                    config=config,
+                    defaults=pack_defaults,
+                )
             price_ngn = obj.price_ngn
-            action = 'Created' if created else 'Updated'
-            self.stdout.write(f"  {action}: {obj.name} — ₦{price_ngn:,.0f}")
+            pack_action = 'Created' if created else ('Updated' if force else 'Preserved')
+            self.stdout.write(f"  {pack_action}: {obj.name} — ₦{price_ngn:,.0f}")

@@ -34,10 +34,17 @@ backend/media/
 media/
 *.pdf
 
-# environment files
+# environment files & local docker overrides
 .env*
 *.backup
 !.env.example
+docker-compose.override.yml
+
+# django static & celery runtime state
+backend/staticfiles/
+staticfiles/
+backend/celerybeat-schedule*
+celerybeat-schedule*
 
 # misc & OS
 .DS_Store

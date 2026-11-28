@@ -458,16 +458,16 @@ export default function AdminUsersPage() {
               value={inviteEmail}
               onChange={(e) => setInviteEmail(e.target.value)}
               placeholder="operator@sentimetri.com"
-              className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-200 placeholder-slate-600 focus:outline-none focus:border-purple-500"
+              className="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-600 focus:outline-none focus:border-purple-500"
             />
           </div>
 
           <div>
-            <label className="text-xs text-slate-400 font-medium block mb-1">Designated Admin Role</label>
+            <label className="text-xs text-slate-500 dark:text-slate-400 font-medium block mb-1">Designated Admin Role</label>
             <select
               value={inviteRole}
               onChange={(e) => setInviteRole(e.target.value as any)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-purple-500 cursor-pointer"
+              className="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-200 focus:outline-none focus:border-purple-500 cursor-pointer"
             >
               <option value="SUPPORT">Support — Read-only auditing & basic operations</option>
               <option value="DEVELOPER">Developer — Full scraper diagnostics & technical tools</option>
@@ -500,7 +500,7 @@ export default function AdminUsersPage() {
             <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
               Are you sure you want to permanently delete user{' '}
               <span className="font-bold text-slate-900 dark:text-white">{userToDelete.email}</span>?
-              All associated session tokens, workspace memberships, and preferences will be permanently wiped.
+              Accounts with billing or credit ledger history cannot be hard-deleted (use Suspend instead).
             </p>
             <div className="flex items-center justify-end gap-3 pt-3">
               <Button type="button" variant="secondary" onClick={() => setUserToDelete(null)} className="text-xs">

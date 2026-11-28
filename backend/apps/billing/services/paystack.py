@@ -117,6 +117,12 @@ class PaystackClient:
             raise PaystackError("Subscription code is required.")
         return self._request('GET', f"/subscription/{quote(subscription_code, safe='')}")
 
+    def list_subscriptions_for_customer(self, customer_code: str = '') -> Any:
+        path = '/subscription'
+        if customer_code:
+            path += f"?customer={quote(str(customer_code), safe='')}"
+        return self._request('GET', path)
+
     def disable_subscription(self, subscription_code: str, email_token: str) -> Dict[str, Any]:
         return self._request('POST', '/subscription/disable', {
             'code': subscription_code,

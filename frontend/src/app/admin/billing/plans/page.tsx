@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useAdminAuthStore } from '@/stores/adminAuthStore';
 import { useAdminThemeStore } from '@/stores/adminThemeStore';
+import { formatCurrency } from '@/lib/currency';
 import { StatCard } from '@/components/admin/StatCard';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -385,7 +386,10 @@ export default function AdminBillingPlansPage() {
       <div className={`rounded-2xl border overflow-hidden ${cardSurface}`}>
         <div className="px-5 py-4 border-b border-slate-200 dark:border-white/[0.06] flex items-center justify-between">
           <h2 className="text-sm font-extrabold">Subscription Plans ({plans.length})</h2>
-          <span className="text-[11px] text-slate-500">1 Credit = ₦14 NGN base valuation</span>
+          <span className="text-[11px] text-slate-500">
+            1 Credit = {formatCurrency((topupConfig?.rate_per_credit_kobo ?? 1400) / 100, topupConfig?.currency || 'NGN', 0)}{' '}
+            {topupConfig?.currency || 'NGN'} base valuation
+          </span>
         </div>
 
         <div className="overflow-x-auto">
@@ -816,7 +820,7 @@ export default function AdminBillingPlansPage() {
                 required
                 value={planForm.name}
                 onChange={(e) => setPlanForm({ ...planForm, name: e.target.value })}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-slate-900 dark:text-white"
               />
             </div>
             <div>
@@ -825,7 +829,7 @@ export default function AdminBillingPlansPage() {
                 required
                 value={planForm.slug}
                 onChange={(e) => setPlanForm({ ...planForm, slug: e.target.value })}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white font-mono"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-slate-900 dark:text-white font-mono"
               />
             </div>
             <div>
@@ -838,7 +842,7 @@ export default function AdminBillingPlansPage() {
                 disabled={Boolean(planForm.is_free_trial)}
                 value={planForm.price_ngn}
                 onChange={(e) => setPlanForm({ ...planForm, price_ngn: e.target.value })}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white font-mono disabled:opacity-60"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-slate-900 dark:text-white font-mono disabled:opacity-60"
               />
             </div>
             <div>
@@ -852,7 +856,7 @@ export default function AdminBillingPlansPage() {
                 disabled={Boolean(planForm.is_free_trial)}
                 value={planForm.price_usd ?? '0'}
                 onChange={(e) => setPlanForm({ ...planForm, price_usd: e.target.value })}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white font-mono disabled:opacity-60"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-slate-900 dark:text-white font-mono disabled:opacity-60"
               />
             </div>
             <div>
@@ -863,18 +867,18 @@ export default function AdminBillingPlansPage() {
                 required
                 value={planForm.credits_per_cycle}
                 onChange={(e) => setPlanForm({ ...planForm, credits_per_cycle: Number(e.target.value) })}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white font-mono"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-slate-900 dark:text-white font-mono"
               />
             </div>
             <div>
               <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Cycle Days</label>
               <input
                 type="number"
-                min={1}
+                min={planForm.is_free_trial ? 0 : 1}
                 required
                 value={planForm.cycle_days ?? 30}
                 onChange={(e) => setPlanForm({ ...planForm, cycle_days: Number(e.target.value) })}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white font-mono"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-slate-900 dark:text-white font-mono"
               />
             </div>
           </div>
@@ -885,7 +889,7 @@ export default function AdminBillingPlansPage() {
               min={0}
               value={planForm.sort_order ?? 0}
               onChange={(e) => setPlanForm({ ...planForm, sort_order: Number(e.target.value) })}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white font-mono"
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-slate-900 dark:text-white font-mono"
             />
           </div>
           <div>
@@ -894,11 +898,11 @@ export default function AdminBillingPlansPage() {
               rows={2}
               value={planForm.description || ''}
               onChange={(e) => setPlanForm({ ...planForm, description: e.target.value })}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-slate-900 dark:text-white"
             />
           </div>
           <div className="flex flex-wrap items-center gap-4">
-            <label className="flex items-center gap-2 text-slate-300 cursor-pointer">
+            <label className="flex items-center gap-2 text-slate-700 dark:text-slate-300 cursor-pointer">
               <input
                 type="checkbox"
                 checked={Boolean(planForm.is_active)}
@@ -908,7 +912,7 @@ export default function AdminBillingPlansPage() {
               Active on pricing page
             </label>
             {editingPlan && !editingPlan.is_free_trial && (
-              <label className="flex items-center gap-2 text-slate-300 cursor-pointer">
+              <label className="flex items-center gap-2 text-slate-700 dark:text-slate-300 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={Boolean(planForm.is_archived)}
@@ -953,7 +957,7 @@ export default function AdminBillingPlansPage() {
               placeholder="e.g., 75 Credits Boost"
               value={packForm.name}
               onChange={(e) => setPackForm({ ...packForm, name: e.target.value })}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-slate-900 dark:text-white"
             />
           </div>
           <div className="grid grid-cols-2 gap-3">
@@ -966,7 +970,7 @@ export default function AdminBillingPlansPage() {
                 required
                 value={packForm.credits}
                 onChange={(e) => setPackForm({ ...packForm, credits: Number(e.target.value) })}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white font-mono"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-slate-900 dark:text-white font-mono"
               />
             </div>
             <div>
@@ -976,7 +980,7 @@ export default function AdminBillingPlansPage() {
                 min={0}
                 value={packForm.sort_order}
                 onChange={(e) => setPackForm({ ...packForm, sort_order: Number(e.target.value) })}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white font-mono"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-slate-900 dark:text-white font-mono"
               />
             </div>
           </div>

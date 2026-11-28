@@ -79,10 +79,23 @@ export interface GlobalInfluencerSearchResult {
   tiktok_handle?: string;
   x_handle?: string;
   senti_score: number;
+  centi_score?: number;
   senti_label: string;
+  fake_follower_score?: number;
+  consistency_score?: number;
+  reach_score?: number;
+  authenticity_confidence?: string;
+  authenticity_risk_flags?: AuthenticityRiskFlag[];
+  platform_metrics?: PlatformMetrics[];
   total_followers: number;
   data_freshness: 'fresh' | 'stale' | 'never_scraped';
+  is_data_stale?: boolean;
+  age_hours?: number | null;
+  age_display?: string;
+  last_scraped_at?: string | null;
+  scrape_in_progress?: boolean;
   is_in_workspace: boolean;
+  workspace_influencer_id?: number | null;
 }
 
 
@@ -169,6 +182,7 @@ export interface Influencer {
   last_fetch_attempt_at?: string;
   last_fetch_error?: string;
   refresh_queued?: boolean;
+  scrape_in_progress?: boolean;
   is_stale?: boolean;
   stale_message?: string;
   age_display?: string;
@@ -635,6 +649,10 @@ export interface UserWallet {
   current_period_start: string | null;
   current_period_end: string | null;
   cancelled_at: string | null;
+  workspace_id?: number | null;
+  workspace_name?: string | null;
+  is_workspace_owner?: boolean;
+  billing_owner_email?: string;
   created_at: string;
   updated_at: string;
 }

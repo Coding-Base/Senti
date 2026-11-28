@@ -22,24 +22,28 @@ from django.conf import settings
 
 logger = logging.getLogger(__name__)
 
-FRONTEND_URL = getattr(settings, "FRONTEND_URL", "http://localhost:3000")
-DEFAULT_FROM = getattr(settings, "DEFAULT_FROM_EMAIL", "Sentimentri <noreply@sentimentri.com>")
-MAILGUN_API_KEY = getattr(settings, "MAILGUN_API_KEY", "")
-MAILGUN_DOMAIN = getattr(settings, "MAILGUN_DOMAIN", "")
-MAILGUN_BASE_URL = getattr(settings, "MAILGUN_BASE_URL", "https://api.mailgun.net").rstrip("/")
+def _get_email_settings():
+    return {
+        "frontend_url": getattr(settings, "FRONTEND_URL", "http://localhost:3000").rstrip("/"),
+        "default_from": getattr(settings, "DEFAULT_FROM_EMAIL", "Sentimentri <noreply@sentimentri.com>"),
+        "mailgun_api_key": getattr(settings, "MAILGUN_API_KEY", ""),
+        "mailgun_domain": getattr(settings, "MAILGUN_DOMAIN", ""),
+        "mailgun_base_url": getattr(settings, "MAILGUN_BASE_URL", "https://api.mailgun.net").rstrip("/"),
+    }
 
 
-def _send_via_mailgun(subject, html_body, txt_body, recipient_email):
+def _send_via_mailgun(subject, html_body, txt_body, recipient_email, cfg=None):
     """
     Sends email directly via Mailgun's Messages REST API.
     """
-    endpoint = f"{MAILGUN_BASE_URL}/v3/{MAILGUN_DOMAIN}/messages"
+    cfg = cfg or _get_email_settings()
+    endpoint = f"{cfg['mailgun_base_url']}/v3/{cfg['mailgun_domain']}/messages"
     try:
         response = requests.post(
             endpoint,
-            auth=("api", MAILGUN_API_KEY),
+            auth=("api", cfg["mailgun_api_key"]),
             data={
-                "from": DEFAULT_FROM,
+                "from": cfg["default_from"],
                 "to": [recipient_email],
                 "subject": subject,
                 "text": txt_body,
@@ -62,14 +66,15 @@ def _send(subject, html_template, txt_template, context, recipient_email):
     """
     Internal dispatch: renders both HTML and plaintext templates.
     If Mailgun credentials are configured, sends via Mailgun REST API.
-    Otherwise falls back to Django's standard send_mail (e.g. console backend).
+    Otherwise falls back to Django's standard send_mail (Mailjet SMTP or console backend).
     """
     try:
+        cfg = _get_email_settings()
         html_body = render_to_string(html_template, context)
         txt_body = render_to_string(txt_template, context)
 
-        if MAILGUN_API_KEY and MAILGUN_DOMAIN:
-            success = _send_via_mailgun(subject, html_body, txt_body, recipient_email)
+        if cfg["mailgun_api_key"] and cfg["mailgun_domain"]:
+            success = _send_via_mailgun(subject, html_body, txt_body, recipient_email, cfg=cfg)
             if success:
                 return True
             logger.warning("Mailgun send failed; falling back to Django send_mail...")
@@ -77,7 +82,7 @@ def _send(subject, html_template, txt_template, context, recipient_email):
         send_mail(
             subject=subject,
             message=txt_body,
-            from_email=DEFAULT_FROM,
+            from_email=cfg["default_from"],
             recipient_list=[recipient_email],
             html_message=html_body,
             fail_silently=False,
@@ -96,15 +101,13 @@ def send_workspace_invitation(invitation):
     Sends a workspace join invitation email.
     invitation: WorkspaceInvitation instance
     """
-    accept_url = f"{FRONTEND_URL}/invite/accept?token={invitation.token}"
+    frontend_url = _get_email_settings()["frontend_url"]
+    accept_url = f"{frontend_url}/invite/accept?token={invitation.token}"
     logger.info(
-        "\n%s\n[SENTRIMETRI WORKSPACE INVITATION]\nRecipient: %s\nWorkspace: %s (%s)\nDirect Accept URL: %s\n%s",
-        "=" * 80,
+        "[SENTRIMETRI WORKSPACE INVITATION] recipient=%s workspace=%s role=%s",
         invitation.email,
         invitation.workspace.name,
         invitation.role,
-        accept_url,
-        "=" * 80,
     )
     context = {
         "inviter_name": invitation.invited_by.get_full_name() or invitation.invited_by.email,
@@ -112,7 +115,7 @@ def send_workspace_invitation(invitation):
         "role": invitation.role.title(),
         "accept_url": accept_url,
         "expires_in_hours": 72,
-        "frontend_url": FRONTEND_URL,
+        "frontend_url": frontend_url,
     }
     return _send(
         subject=f"You've been invited to join {invitation.workspace.name} on Sentimentri",
@@ -130,7 +133,8 @@ def send_admin_invitation(invitation):
     Sends a Sentimentri platform admin invitation email.
     invitation: AdminInvitation instance
     """
-    accept_url = f"{FRONTEND_URL}/admin/invite/accept?token={invitation.token}"
+    frontend_url = _get_email_settings()["frontend_url"]
+    accept_url = f"{frontend_url}/admin/invite/accept?token={invitation.token}"
     role_display = {
         "SUPER_ADMIN": "Super Admin",
         "DEVELOPER": "Developer",
@@ -138,12 +142,9 @@ def send_admin_invitation(invitation):
     }.get(invitation.admin_role, invitation.admin_role.title())
 
     logger.info(
-        "\n%s\n[SENTRIMETRI ADMIN INVITATION]\nRecipient: %s\nRole: %s\nDirect Accept URL: %s\n%s",
-        "=" * 80,
+        "[SENTRIMETRI ADMIN INVITATION] recipient=%s role=%s",
         invitation.email,
         role_display,
-        accept_url,
-        "=" * 80,
     )
 
     context = {
@@ -151,7 +152,7 @@ def send_admin_invitation(invitation):
         "role": role_display,
         "accept_url": accept_url,
         "expires_in_hours": 72,
-        "frontend_url": FRONTEND_URL,
+        "frontend_url": frontend_url,
     }
     return _send(
         subject=f"You've been invited as {role_display} on Sentimentri Platform",

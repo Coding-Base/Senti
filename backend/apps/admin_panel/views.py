@@ -65,6 +65,17 @@ class AdminRegisterView(APIView):
     permission_classes = (permissions.AllowAny,)
 
     def post(self, request):
+        from apps.billing.services.anti_abuse import check_rate_limit, get_client_ip
+
+        ip = get_client_ip(request) or 'unknown'
+        allowed, _rem, retry_after = check_rate_limit(f'rl:admin_register:{ip}', limit=10, window_seconds=3600)
+        if not allowed:
+            return Response(
+                {'detail': 'Too many registration attempts. Please try again later.'},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+                headers={'Retry-After': str(retry_after)},
+            )
+
         serializer = AdminRegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
@@ -97,6 +108,17 @@ class AdminAcceptInviteView(APIView):
     permission_classes = (permissions.AllowAny,)
 
     def post(self, request):
+        from apps.billing.services.anti_abuse import check_rate_limit, get_client_ip
+
+        ip = get_client_ip(request) or 'unknown'
+        allowed, _rem, retry_after = check_rate_limit(f'rl:admin_invite_accept:{ip}', limit=15, window_seconds=3600)
+        if not allowed:
+            return Response(
+                {'detail': 'Too many invitation acceptance attempts. Please try again later.'},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+                headers={'Retry-After': str(retry_after)},
+            )
+
         serializer = AcceptAdminInvitationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
@@ -196,6 +218,17 @@ class AdminLoginView(APIView):
     permission_classes = (permissions.AllowAny,)
 
     def post(self, request):
+        from apps.billing.services.anti_abuse import check_rate_limit, get_client_ip
+
+        ip = get_client_ip(request) or 'unknown'
+        allowed, _rem, retry_after = check_rate_limit(f'rl:admin_login:{ip}', limit=15, window_seconds=60)
+        if not allowed:
+            return Response(
+                {'detail': 'Too many login attempts. Please wait a minute before trying again.'},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+                headers={'Retry-After': str(retry_after)},
+            )
+
         serializer = AdminLoginSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = serializer.validated_data['user']
@@ -429,17 +462,23 @@ class AdminNotificationView(APIView):
         })
 
     def post(self, request):
-        """Mark notification(s) as read."""
+        """Mark notification(s) as read (scoped by admin role on bulk mark-read)."""
         notif_id = request.data.get('id')
+        role = getattr(request.user, 'admin_role', '')
+        qs = AdminNotification.objects.all()
+        if role == User.AdminRoles.DEVELOPER:
+            qs = qs.filter(category__in=['SCRAPER_ERROR', 'SYSTEM'])
+        elif role == User.AdminRoles.SUPPORT:
+            qs = qs.filter(category__in=['CAMPAIGN', 'USER'])
+
         if notif_id:
-            AdminNotification.objects.filter(pk=notif_id).update(
+            qs.filter(pk=notif_id).update(
                 is_read=True,
                 read_by=request.user,
                 read_at=timezone.now()
             )
         else:
-            # Mark all as read
-            AdminNotification.objects.filter(is_read=False).update(
+            qs.filter(is_read=False).update(
                 is_read=True,
                 read_by=request.user,
                 read_at=timezone.now()
@@ -490,21 +529,44 @@ class AdminUserViewSet(viewsets.ModelViewSet):
 
         return qs
 
+    def perform_update(self, serializer):
+        updated = serializer.save()
+        AdminAuditLog.log_action(
+            admin_user=self.request.user,
+            action=AdminAuditLog.Actions.UPDATE,
+            entity_type='User',
+            entity_id=updated.id,
+            description=f"Updated user account {updated.email} (active={updated.is_active}, platform_admin={updated.is_platform_admin}, role={updated.admin_role})",
+            request=self.request,
+        )
+
     def perform_destroy(self, instance):
         # SUPER ADMIN PROTECTION: No admin can delete the Super Admin account
         if instance.is_superuser or instance.admin_role == User.AdminRoles.SUPER_ADMIN:
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied("The Super Admin account cannot be deleted.")
 
-        AdminAuditLog.log_action(
-            admin_user=self.request.user,
-            action=AdminAuditLog.Actions.DELETE,
-            entity_type='User',
-            entity_id=instance.id,
-            description=f"Deleted user account {instance.email}",
-            request=self.request
-        )
-        instance.delete()
+        from django.db import transaction
+        from django.db.models.deletion import ProtectedError
+        from rest_framework.exceptions import ValidationError
+
+        user_id = instance.id
+        user_email = instance.email
+        try:
+            with transaction.atomic():
+                instance.delete()
+                AdminAuditLog.log_action(
+                    admin_user=self.request.user,
+                    action=AdminAuditLog.Actions.DELETE,
+                    entity_type='User',
+                    entity_id=user_id,
+                    description=f"Deleted user account {user_email}",
+                    request=self.request,
+                )
+        except ProtectedError:
+            raise ValidationError({
+                'detail': 'This user has immutable billing/credit ledger records and cannot be deleted. Suspend the account instead.'
+            })
 
     @action(detail=True, methods=['post'], url_path='toggle-active')
     def toggle_active(self, request, pk=None):
@@ -790,6 +852,11 @@ class AdminWorkspaceViewSet(viewsets.ModelViewSet):
     serializer_class = AdminWorkspaceSerializer
     pagination_class = StandardAdminPagination
 
+    def get_permissions(self):
+        if self.action == 'destroy':
+            return [IsPlatformAdmin(), RequireDeveloperOrAbove()]
+        return [IsPlatformAdmin(), RequireSupportOrAbove()]
+
     def perform_destroy(self, instance):
         AdminAuditLog.log_action(
             admin_user=self.request.user,
@@ -819,6 +886,11 @@ class AdminCampaignViewSet(viewsets.ModelViewSet):
     queryset = Campaign.objects.all().select_related('workspace', 'brand').order_by('-created_at')
     serializer_class = AdminCampaignSerializer
     pagination_class = StandardAdminPagination
+
+    def get_permissions(self):
+        if self.action in ['destroy', 'force_restart']:
+            return [IsPlatformAdmin(), RequireDeveloperOrAbove()]
+        return [IsPlatformAdmin(), RequireSupportOrAbove()]
 
     def perform_destroy(self, instance):
         AdminAuditLog.log_action(
@@ -877,7 +949,7 @@ class AdminCampaignViewSet(viewsets.ModelViewSet):
 
         from tasks.fetch_tasks import fetch_tracked_post_metrics_task
         for post in posts:
-            fetch_tracked_post_metrics_task.delay(post.id)
+            fetch_tracked_post_metrics_task.delay(post.id, charge_credits=False)
 
         AdminAuditLog.log_action(
             admin_user=request.user,
@@ -896,6 +968,11 @@ class AdminInfluencerViewSet(viewsets.ModelViewSet):
     queryset = GlobalInfluencer.objects.all().prefetch_related('platform_metrics', 'workspace_links').order_by('-created_at')
     serializer_class = AdminGlobalInfluencerSerializer
     pagination_class = StandardAdminPagination
+
+    def get_permissions(self):
+        if self.action == 'destroy':
+            return [IsPlatformAdmin(), RequireDeveloperOrAbove()]
+        return [IsPlatformAdmin(), RequireSupportOrAbove()]
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -1111,6 +1188,11 @@ class AdminReportViewSet(mixins.DestroyModelMixin, viewsets.ReadOnlyModelViewSet
     serializer_class = AdminReportSerializer
     pagination_class = StandardAdminPagination
 
+    def get_permissions(self):
+        if self.action == 'destroy':
+            return [IsPlatformAdmin(), RequireDeveloperOrAbove()]
+        return [IsPlatformAdmin(), RequireSupportOrAbove()]
+
     def get_queryset(self):
         qs = super().get_queryset()
         report_type = self.request.query_params.get('report_type')
@@ -1288,7 +1370,7 @@ class RetryJobView(APIView):
             fetch_influencer_profile_task.delay(job.entity_id)
         elif job.entity_type == 'POST':
             from tasks.fetch_tasks import fetch_tracked_post_metrics_task
-            fetch_tracked_post_metrics_task.delay(job.entity_id)
+            fetch_tracked_post_metrics_task.delay(job.entity_id, charge_credits=False)
 
         job.status = FetchJob.Statuses.PENDING
         job.error_message = None
@@ -1350,7 +1432,7 @@ class RetryPostView(APIView):
         post.save()
 
         from tasks.fetch_tasks import fetch_tracked_post_metrics_task
-        fetch_tracked_post_metrics_task.delay(post.id)
+        fetch_tracked_post_metrics_task.delay(post.id, charge_credits=False)
 
         AdminAuditLog.log_action(
             admin_user=request.user,

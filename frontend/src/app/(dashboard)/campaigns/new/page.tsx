@@ -7,8 +7,9 @@ import { ChevronLeft, ChevronRight, Check, Sparkles, User, BarChart3, ShieldAler
 import { Panel, PanelHeader, Pill, buttonClass, cx, scoreTier } from '@/components/ui/kit';
 import { useAuthStore } from '@/stores/authStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
-import { api } from '@/lib/api';
-import { Influencer, Brand } from '@/lib/types';
+import { api, BASE_URL, InsufficientCreditsError } from '@/lib/api';
+import { Influencer, Brand, GlobalInfluencerSearchResult } from '@/lib/types';
+import { usePaywallStore } from '@/stores/paywallStore';
 
 const INPUT = 'h-10 w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] outline-none transition-colors placeholder:text-[var(--muted)] focus:border-[var(--accent)]';
 const LABEL = 'mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[var(--muted)]';
@@ -31,12 +32,15 @@ export default function CreateCampaignWizard() {
   const [endDate, setEndDate] = useState('');
   const [goal, setGoal] = useState('');
 
-  // Step 2: Creator Roster & Lineup Selection
-  const [roster, setRoster] = useState<Influencer[]>([]);
+  // Step 2: Creator Lineup Selection — from Global Catalog
+  const [catalogCreators, setCatalogCreators] = useState<GlobalInfluencerSearchResult[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedBadgeFilter, setSelectedBadgeFilter] = useState<string>('ALL');
+  const [catalogLoading, setCatalogLoading] = useState(false);
+  const [catalogLocked, setCatalogLocked] = useState(false);
   const [selectedCreators, setSelectedCreators] = useState<{ 
     influencer_id: number; 
+    global_influencer_id: number;
     name: string; 
     avatar_url?: string;
     fee: string; 
@@ -60,40 +64,58 @@ export default function CreateCampaignWizard() {
   const currentCurrency = currencies.find(c => c.code === currency) || { code: 'NGN', symbol: '₦' };
   const currencySymbol = currentCurrency.symbol;
 
-  // Load creator roster
+  // Load creators from global catalog — shared across all workspaces
   useEffect(() => {
-    async function loadRoster() {
+    async function loadGlobalCatalog() {
       if (!activeWorkspace) return;
       try {
-        const data = await api.get<Influencer[]>('/influencers/', {
-          params: { workspace_id: activeWorkspace.id }
+        setCatalogLoading(true);
+        setCatalogLocked(false);
+        const data = await api.get<any>('/influencers/global-catalog/', {
+          params: { workspace_id: activeWorkspace.id },
+          suppressPaywall: true,
         });
-        setRoster(data);
-        const initialFees: { [key: number]: string } = {};
-        data.forEach(inf => {
-          initialFees[inf.id] = '50000';
+        const list: GlobalInfluencerSearchResult[] = Array.isArray(data) ? data : data?.results || [];
+        setCatalogCreators(list);
+        const defaultFee = currency === 'NGN' ? '50000' : '500';
+        setTempFeeInputs(prev => {
+          const next = { ...prev };
+          list.forEach(inf => {
+            if (!(inf.id in next)) {
+              next[inf.id] = defaultFee;
+            }
+          });
+          return next;
         });
-        setTempFeeInputs(initialFees);
       } catch (err) {
-        console.error('Failed to load roster:', err);
+        if (err instanceof InsufficientCreditsError) {
+          setCatalogLocked(true);
+          setCatalogCreators([]);
+        } else {
+          console.error('Failed to load global catalog:', err);
+        }
+      } finally {
+        setCatalogLoading(false);
       }
     }
-    loadRoster();
+    loadGlobalCatalog();
   }, [activeWorkspace]);
 
-  // Update default fees when currency changes
+  // Update default fees when currency changes (only reset on currency change, not catalog reload)
   useEffect(() => {
     const defaultFee = currency === 'NGN' ? '50000' : '500';
-    const initialFees: { [key: number]: string } = {};
-    roster.forEach(inf => {
-      initialFees[inf.id] = defaultFee;
+    setTempFeeInputs(prev => {
+      const next: { [key: number]: string } = { ...prev };
+      catalogCreators.forEach(inf => {
+        next[inf.id] = defaultFee;
+      });
+      return next;
     });
-    setTempFeeInputs(initialFees);
     setSelectedCreators(prev => prev.map(c => ({
       ...c,
       fee: defaultFee
     })));
-  }, [currency, roster]);
+  }, [currency]);
 
   // Compute live projections for sidebar
   const liveProjections = useMemo(() => {
@@ -136,28 +158,30 @@ export default function CreateCampaignWizard() {
     };
   }, [selectedCreators, budget]);
 
-  const getCreatorMetrics = (inf: Influencer) => {
+  const getGlobalCreatorMetrics = (inf: GlobalInfluencerSearchResult) => {
     let reach = 0;
     let views = 0;
     let eng = 0;
-    if (inf.platform_metrics) {
+    if (inf.platform_metrics && inf.platform_metrics.length > 0) {
       inf.platform_metrics.forEach(m => {
         reach += m.followers || 0;
         views += m.avg_views || Math.round((m.followers || 0) * 0.15);
         eng += (m.avg_likes || 0) + (m.avg_comments || 0) + (m.avg_shares || 0) + (m.avg_saves || 0) + (m.avg_reposts || 0);
       });
+    } else {
+      reach = inf.total_followers || 0;
     }
     const score = inf.senti_score ?? inf.centi_score ?? 0;
     return { reach, views, engagement: eng, re: score };
   };
 
-  const handleToggleCreator = (inf: Influencer) => {
-    const isSelected = selectedCreators.some(c => c.influencer_id === inf.id);
+  const handleToggleCreator = (inf: GlobalInfluencerSearchResult) => {
+    const isSelected = selectedCreators.some(c => c.global_influencer_id === inf.id);
     if (isSelected) {
-      setSelectedCreators(selectedCreators.filter(c => c.influencer_id !== inf.id));
+      setSelectedCreators(selectedCreators.filter(c => c.global_influencer_id !== inf.id));
     } else {
-      const metrics = getCreatorMetrics(inf);
-      const score = inf.senti_score ?? inf.centi_score ?? 0;
+      const metrics = getGlobalCreatorMetrics(inf);
+      const score = inf.senti_score ?? 0;
       let label = inf.senti_label || 'AVERAGE';
       if (score >= 90) label = 'ELITE';
       else if (score >= 75) label = 'STRONG';
@@ -170,6 +194,7 @@ export default function CreateCampaignWizard() {
         ...selectedCreators,
         {
           influencer_id: inf.id,
+          global_influencer_id: inf.id,
           name: inf.display_name,
           avatar_url: inf.avatar_url,
           fee: tempFeeInputs[inf.id] || defaultFee,
@@ -183,16 +208,19 @@ export default function CreateCampaignWizard() {
 
   const handleFeeChange = (id: number, val: string) => {
     setTempFeeInputs(prev => ({ ...prev, [id]: val }));
-    setSelectedCreators(prev => prev.map(c => c.influencer_id === id ? { ...c, fee: val } : c));
+    setSelectedCreators(prev => prev.map(c => c.global_influencer_id === id ? { ...c, fee: val } : c));
   };
 
-  // Filter roster for Step 2
-  const filteredRoster = useMemo(() => {
-    return roster.filter(inf => {
+  // Filter catalog for Step 2
+  const filteredCatalog = useMemo(() => {
+    return catalogCreators.filter(inf => {
       const nameMatch = inf.display_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (inf.niche && inf.niche.toLowerCase().includes(searchQuery.toLowerCase()));
+        (inf.niche && inf.niche.toLowerCase().includes(searchQuery.toLowerCase())) ||
+        (inf.ig_handle && inf.ig_handle.toLowerCase().includes(searchQuery.toLowerCase())) ||
+        (inf.tiktok_handle && inf.tiktok_handle.toLowerCase().includes(searchQuery.toLowerCase())) ||
+        (inf.x_handle && inf.x_handle.toLowerCase().includes(searchQuery.toLowerCase()));
       
-      const score = inf.senti_score ?? inf.centi_score ?? 0;
+      const score = inf.senti_score ?? 0;
       let label = 'BELOW';
       if (score >= 90) label = 'ELITE';
       else if (score >= 75) label = 'STRONG';
@@ -201,7 +229,7 @@ export default function CreateCampaignWizard() {
       const badgeMatch = selectedBadgeFilter === 'ALL' || label === selectedBadgeFilter;
       return nameMatch && badgeMatch;
     });
-  }, [roster, searchQuery, selectedBadgeFilter]);
+  }, [catalogCreators, searchQuery, selectedBadgeFilter]);
 
   const handleNext = () => {
     if (step === 1) {
@@ -242,7 +270,7 @@ export default function CreateCampaignWizard() {
         brandId = newBrand.id;
       }
 
-      // Submit campaign with PROPOSAL status
+      // Submit campaign with PROPOSAL status — backend atomically links global creators into workspace
       const created = await api.post('/campaigns/', {
         workspace: activeWorkspace.id,
         name,
@@ -253,8 +281,8 @@ export default function CreateCampaignWizard() {
         end_date: endDate || null,
         goal,
         status: 'PROPOSAL',
-        influencers: selectedCreators.map(c => ({
-          influencer_id: c.influencer_id,
+        influencers: selectedCreators.map((c) => ({
+          global_influencer_id: c.global_influencer_id,
           fee: Number(c.fee) || 0,
           post_url: undefined
         }))
@@ -479,7 +507,7 @@ export default function CreateCampaignWizard() {
                 <div>
                   <h3 className="text-base font-semibold text-[var(--text)]">Creator Lineup Selection</h3>
                   <p className="text-xs text-[var(--muted)] mt-0.5">
-                    Select verified creators from your workspace. Senti Scores reflect real-time trust and sentiment resonance.
+                    Select verified creators from the global catalog. Senti Scores reflect real-time trust and sentiment resonance.
                   </p>
                 </div>
                 <div>
@@ -520,20 +548,47 @@ export default function CreateCampaignWizard() {
                 </div>
               </div>
 
-              {/* Creator Roster Grid */}
+              {/* Global Creator Catalog Grid */}
               <div className="space-y-2.5 max-h-[480px] overflow-y-auto pr-1">
-                {filteredRoster.length === 0 ? (
+                {catalogLoading ? (
                   <div className="text-center py-10 border border-dashed border-[var(--line)] rounded-xl">
-                    <User className="mx-auto text-[var(--muted)] mb-2 opacity-40" size={28} />
-                    <p className="text-sm font-medium text-[var(--text)]">No matching creators found</p>
-                    <p className="text-xs text-[var(--muted)] mt-0.5">Try adjusting your filters or search keywords.</p>
+                    <p className="text-sm text-[var(--muted)]">Loading global creator catalog…</p>
+                  </div>
+                ) : catalogLocked ? (
+                  <div className="text-center py-10 px-4 border border-dashed border-[var(--line)] rounded-xl space-y-3">
+                    <ShieldAlert className="mx-auto text-amber-500" size={28} />
+                    <div>
+                      <p className="text-sm font-medium text-[var(--text)]">Credits required to unlock global creator catalog</p>
+                      <p className="text-xs text-[var(--muted)] mt-0.5">Verify your email for 50 free trial credits or top up to browse and select creators.</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => usePaywallStore.getState().openPaywall({
+                        requiredCredits: 1,
+                        availableCredits: 0,
+                        action: 'access the global creator catalog',
+                      })}
+                      className={buttonClass({ variant: 'primary', size: 'sm' })}
+                    >
+                      <Zap size={14} /> Unlock Creator Catalog
+                    </button>
+                  </div>
+                ) : filteredCatalog.length === 0 ? (
+                  <div className="text-center py-10 px-4 border border-dashed border-[var(--line)] rounded-xl space-y-2.5">
+                    <User className="mx-auto text-[var(--muted)] mb-1 opacity-40" size={28} />
+                    <p className="text-sm font-medium text-[var(--text)]">No matching creators found in catalog</p>
+                    <p className="text-xs text-[var(--muted)] mt-0.5">Try adjusting your filters or request a new creator to add them globally.</p>
+                    <Link href="/influencers" className={buttonClass({ variant: 'secondary', size: 'sm' })}>
+                      <Plus size={14} /> Request new creator
+                    </Link>
                   </div>
                 ) : (
-                  filteredRoster.map((inf) => {
-                    const isSelected = selectedCreators.some(c => c.influencer_id === inf.id);
-                    const score = inf.senti_score ?? inf.centi_score ?? 0;
+                  filteredCatalog.map((inf) => {
+                    const isSelected = selectedCreators.some(c => c.global_influencer_id === inf.id);
+                    const score = inf.senti_score ?? 0;
                     const tier = scoreTier(score);
-                    const metrics = getCreatorMetrics(inf);
+                    const metrics = getGlobalCreatorMetrics(inf);
+                    const proxyUrl = `${BASE_URL}/influencers/global/${inf.id}/avatar/`;
 
                     return (
                       <div 
@@ -550,7 +605,16 @@ export default function CreateCampaignWizard() {
                           {/* Avatar */}
                           <div className="relative w-10 h-10 rounded-full overflow-hidden shrink-0 bg-[var(--surface-hover)] border border-[var(--line)] flex items-center justify-center">
                             {inf.avatar_url ? (
-                              <img src={inf.avatar_url} alt={inf.display_name} className="w-full h-full object-cover" />
+                              <img
+                                src={inf.avatar_url}
+                                referrerPolicy="no-referrer"
+                                onError={(e) => {
+                                  const t = e.target as HTMLImageElement;
+                                  if (t.src !== proxyUrl) t.src = proxyUrl;
+                                }}
+                                alt={inf.display_name}
+                                className="w-full h-full object-cover"
+                              />
                             ) : (
                               <User size={18} className="text-[var(--muted)]" />
                             )}

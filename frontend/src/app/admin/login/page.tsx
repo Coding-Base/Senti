@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Mail, Lock, Eye, EyeOff, ArrowRight, ShieldAlert, Activity, Database } from 'lucide-react';
-import { adminApi } from '@/lib/adminApi';
+import { useAdminLogin } from '@/hooks/mutations/useAdminBillingMutations';
 import { useAdminAuthStore } from '@/stores/adminAuthStore';
 import { SentiMark } from '@/components/brand/SentiLogo';
 import { PublicHeader } from '@/components/layout/PublicHeader';
@@ -12,20 +12,21 @@ import { PublicHeader } from '@/components/layout/PublicHeader';
 export default function AdminLoginPage() {
   const router = useRouter();
   const { login } = useAdminAuthStore();
+  const adminLoginMutation = useAdminLogin();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  const isLoading = adminLoginMutation.isPending;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
-    setIsLoading(true);
 
     try {
-      const res = await adminApi.post<{ access: string; user: any }>('/auth/login/', {
+      const res = await adminLoginMutation.mutateAsync({
         email: email.trim(),
         password,
       });
@@ -34,8 +35,6 @@ export default function AdminLoginPage() {
       router.push('/admin');
     } catch (err: any) {
       setErrorMsg(err.message || 'Invalid administrator credentials. Access logged.');
-    } finally {
-      setIsLoading(false);
     }
   };
 

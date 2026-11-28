@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { useParams } from "next/navigation";
+import React, { Suspense, useState, useEffect } from "react";
+import { useParams, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
-  Activity, AlertTriangle, CheckCircle2, ChevronLeft, Eye, Heart, Lock, MessageSquare, Pencil, RefreshCw, ShieldAlert, TrendingUp,
+  Activity, AlertTriangle, CheckCircle2, ChevronLeft, Eye, Heart, Lock, MessageSquare, Pencil, RefreshCw, ShieldAlert, TrendingUp, Zap,
 } from "lucide-react";
 import {
   AreaChart, Area, RadarChart, Radar, PolarGrid, PolarAngleAxis, Tooltip, Legend, ResponsiveContainer, CartesianGrid, XAxis, YAxis,
@@ -12,11 +12,13 @@ import {
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import {
-  AUTH_BAR, AUTH_LABEL, AUTH_TEXT, EmptyState, PLATFORM_META, Panel, PanelHeader, PlatformDot, Pill, authTone, cx, scoreTier,
+  AUTH_BAR, AUTH_LABEL, AUTH_TEXT, EmptyState, PLATFORM_META, Panel, PanelHeader, PlatformDot, Pill, authTone, buttonClass, cx, scoreTier,
 } from "@/components/ui/kit";
-import { api, BASE_URL } from "@/lib/api";
+import { api, BASE_URL, InsufficientCreditsError } from "@/lib/api";
 import { Influencer } from "@/lib/types";
 import { useToastStore } from "@/stores/toastStore";
+import { useAuthStore } from "@/stores/authStore";
+import { usePaywallStore } from "@/stores/paywallStore";
 
 const INPUT = "h-10 w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] outline-none transition-colors placeholder:text-[var(--muted)] focus:border-[var(--accent)]";
 const LABEL = "mb-1.5 block text-[13px] text-[var(--muted)]";
@@ -63,13 +65,18 @@ function Bar({ value, className }: { value: number; className?: string }) {
   );
 }
 
-export default function InfluencerDetail() {
+function InfluencerDetailContent() {
   const { id } = useParams();
+  const searchParams = useSearchParams();
+  const isGlobal = searchParams.get("global") === "true";
+  const apiBase = isGlobal ? `/influencers/global/${id}` : `/influencers/${id}`;
+  const { activeWorkspace } = useAuthStore();
   const { addToast } = useToastStore();
   const [influencer, setInfluencer] = useState<Influencer | null>(null);
   const [sentiHistory, setSentiHistory] = useState<{ month: string; score: number }[]>(defaultSentiHistory);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
+  const [isCreditLocked, setIsCreditLocked] = useState(false);
 
   // Handle editing state
   const [isEditingHandles, setIsEditingHandles] = useState(false);
@@ -91,12 +98,13 @@ export default function InfluencerDetail() {
   const [workspaceShowAuth, setWorkspaceShowAuth] = useState(false);
 
   const handleToggleVisibility = async () => {
-    if (!influencer?.workspace) return;
+    const targetWsId = influencer?.workspace || activeWorkspace?.id;
+    if (!targetWsId) return;
     const newState = !showAuthenticity;
     setShowAuthenticity(newState);
     try {
       await api.post(`/influencers/workspace-settings/`, { 
-        workspace_id: influencer.workspace, 
+        workspace_id: targetWsId, 
         show_authenticity_scores: newState 
       });
       setWorkspaceShowAuth(newState);
@@ -110,14 +118,15 @@ export default function InfluencerDetail() {
     if (!influencer) return;
     try {
       setIsRefreshing(true);
-      await api.post(`/influencers/${influencer.id}/refresh/`, {});
-      const data = await api.get<Influencer>(`/influencers/${influencer.id}/`);
+      const wsParams = activeWorkspace?.id ? { workspace_id: activeWorkspace.id } : undefined;
+      await api.post(`${apiBase}/refresh/`, wsParams || {});
+      const data = await api.get<Influencer>(`${apiBase}/`, { params: wsParams, suppressPaywall: true });
       setInfluencer(data);
       
-      const benchmarksData = await api.get<any[]>(`/influencers/${influencer.id}/benchmarks/`);
+      const benchmarksData = await api.get<any[]>(`${apiBase}/benchmarks/`, { params: wsParams, suppressPaywall: true });
       setBenchmarks(benchmarksData);
     } catch (err: any) {
-      setErrorMsg(err.message || "Failed to trigger profile resync and Senti Score calculation");
+      addToast(err.message || "Failed to trigger profile resync and Senti Score calculation", 'error');
     } finally {
       setIsRefreshing(false);
     }
@@ -129,20 +138,22 @@ export default function InfluencerDetail() {
       (!influencer.consecutive_fetch_failures || influencer.consecutive_fetch_failures === 0) &&
       (!influencer.last_successful_fetch_at ||
         new Date(influencer.last_fetch_attempt_at) > new Date(influencer.last_successful_fetch_at))) ||
-    influencer?.refresh_queued
+    influencer?.refresh_queued ||
+    (influencer as any)?.scrape_in_progress
   );
 
   useEffect(() => {
     let interval: NodeJS.Timeout;
     if (isSyncing && id) {
+      const wsParams = activeWorkspace?.id ? { workspace_id: activeWorkspace.id } : undefined;
       interval = setInterval(async () => {
         try {
-          const data = await api.get<Influencer>(`/influencers/${id}/`);
+          const data = await api.get<Influencer>(`${apiBase}/`, { params: wsParams, suppressPaywall: true });
           setInfluencer(data);
 
           // Update organic post benchmarks and comments in real-time
           try {
-            const benchmarksData = await api.get<any[]>(`/influencers/${id}/benchmarks/`);
+            const benchmarksData = await api.get<any[]>(`${apiBase}/benchmarks/`, { params: wsParams, suppressPaywall: true });
             setBenchmarks(benchmarksData);
           } catch (benchErr) {
             // silent catch during polling
@@ -161,7 +172,7 @@ export default function InfluencerDetail() {
           ) {
             // Also refresh score history trend
             try {
-              const hist = await api.get<any[]>(`/influencers/${id}/centi_history/`);
+              const hist = await api.get<any[]>(`${apiBase}/centi_history/`, { params: wsParams, suppressPaywall: true });
               if (hist && hist.length > 0) {
                 setSentiHistory(hist.map((h, idx) => ({
                   month: new Date(h.calculated_at).toLocaleDateString([], { month: 'short' }) || `M${idx+1}`,
@@ -178,13 +189,16 @@ export default function InfluencerDetail() {
       }, 3500);
     }
     return () => clearInterval(interval);
-  }, [isSyncing, id]);
+  }, [isSyncing, id, apiBase, activeWorkspace?.id]);
 
   useEffect(() => {
     const fetchInfluencer = async () => {
+      const wsParams = activeWorkspace?.id ? { workspace_id: activeWorkspace.id } : undefined;
       try {
         setIsLoading(true);
-        const data = await api.get<any>(`/influencers/${id}/`);
+        setIsCreditLocked(false);
+        setErrorMsg("");
+        const data = await api.get<any>(`${apiBase}/`, { params: wsParams });
         setInfluencer(data);
         if (data.is_stale && data.refresh_queued) {
           addToast(
@@ -201,9 +215,10 @@ export default function InfluencerDetail() {
         else if (data.ig_handle) setActiveTab("IG");
         else if (data.tiktok_handle) setActiveTab("TT");
 
-        if (data.workspace) {
+        const targetWsId = data.workspace || activeWorkspace?.id;
+        if (targetWsId) {
           try {
-            const wsData = await api.get<any>(`/influencers/workspace-settings/?workspace_id=${data.workspace}`);
+            const wsData = await api.get<any>(`/influencers/workspace-settings/?workspace_id=${targetWsId}`);
             setWorkspaceShowAuth(wsData.show_authenticity_scores);
             setShowAuthenticity(wsData.show_authenticity_scores);
           } catch (e) {
@@ -213,7 +228,7 @@ export default function InfluencerDetail() {
 
         // Try loading historical score trend
         try {
-          const hist = await api.get<any[]>(`/influencers/${id}/centi_history/`);
+          const hist = await api.get<any[]>(`${apiBase}/centi_history/`, { params: wsParams });
           if (hist && hist.length > 0) {
             setSentiHistory(hist.map((h, idx) => ({
               month: new Date(h.calculated_at).toLocaleDateString([], { month: 'short' }) || `M${idx+1}`,
@@ -224,19 +239,23 @@ export default function InfluencerDetail() {
           // Keep default trend
         }
       } catch (err: any) {
+        if (err instanceof InsufficientCreditsError) {
+          setIsCreditLocked(true);
+        }
         setErrorMsg(err.message || "Failed to load influencer details");
       } finally {
         setIsLoading(false);
       }
     };
     if (id) fetchInfluencer();
-  }, [id]);
+  }, [id, apiBase, activeWorkspace?.id]);
 
   useEffect(() => {
     const fetchBenchmarks = async () => {
+      const wsParams = activeWorkspace?.id ? { workspace_id: activeWorkspace.id } : undefined;
       try {
         setIsLoadingBenchmarks(true);
-        const data = await api.get<any[]>(`/influencers/${id}/benchmarks/`);
+        const data = await api.get<any[]>(`${apiBase}/benchmarks/`, { params: wsParams, suppressPaywall: true });
         setBenchmarks(data);
       } catch (err) {
         console.error("Failed to load benchmarks:", err);
@@ -245,7 +264,7 @@ export default function InfluencerDetail() {
       }
     };
     if (id) fetchBenchmarks();
-  }, [id]);
+  }, [id, apiBase, activeWorkspace?.id]);
 
   const filteredBenchmarks = benchmarks.filter((b) => b.platform === activeTab);
 
@@ -367,7 +386,8 @@ export default function InfluencerDetail() {
 
     try {
       setIsSavingHandles(true);
-      const updated = await api.patch<Influencer>(`/influencers/${id}/`, {
+      const updated = await api.patch<Influencer>(`${apiBase}/`, {
+        workspace_id: activeWorkspace?.id,
         ig_handle: cleanedIg ? `@${cleanedIg}` : null,
         tiktok_handle: cleanedTt ? `@${cleanedTt}` : null,
         x_handle: cleanedX ? `@${cleanedX}` : null,
@@ -399,9 +419,25 @@ export default function InfluencerDetail() {
     return (
       <div className="mx-auto max-w-md py-24">
         <EmptyState
-          title="Could not open this creator"
+          title={isCreditLocked ? "Credits required to inspect creator" : "Could not open this creator"}
           text={errorMsg || "Creator profile not found."}
-          action={<Link href="/influencers" className="text-sm font-medium text-[var(--accent-text)] hover:underline">Back to roster</Link>}
+          action={
+            isCreditLocked ? (
+              <Button
+                onClick={() =>
+                  usePaywallStore.getState().openPaywall({
+                    requiredCredits: 1,
+                    availableCredits: 0,
+                    action: "inspect creator intelligence profile",
+                  })
+                }
+              >
+                <Zap size={14} /> Unlock Creator Profile
+              </Button>
+            ) : (
+              <Link href="/influencers" className="text-sm font-medium text-[var(--accent-text)] hover:underline">Back to roster</Link>
+            )
+          }
         />
       </div>
     );
@@ -410,9 +446,10 @@ export default function InfluencerDetail() {
   const score = influencer.senti_score ?? influencer.centi_score ?? 0;
   const authScore = influencer.fake_follower_score || 0;
   const aTone = authTone(authScore);
+  const proxyAvatarSrc = `${BASE_URL}${apiBase}/avatar/`;
   const avatarSrc = influencer.avatar_url && !influencer.avatar_url.includes('/api/v1')
     ? influencer.avatar_url
-    : `${BASE_URL}/influencers/${influencer.id}/avatar/`;
+    : proxyAvatarSrc;
   const tier = scoreTier(score);
   const tierDesc = TIER_GUIDE[tier.label];
 
@@ -845,5 +882,19 @@ export default function InfluencerDetail() {
         </div>
       </Modal>
     </div>
+  );
+}
+
+export default function InfluencerDetail() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex items-center justify-center gap-2.5 py-24 text-sm text-[var(--muted)]">
+          <RefreshCw className="animate-spin text-[var(--accent)]" size={18} /> Loading creator profile…
+        </div>
+      }
+    >
+      <InfluencerDetailContent />
+    </Suspense>
   );
 }

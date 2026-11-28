@@ -14,13 +14,18 @@ from apps.billing.models import CreditLedger, UserSubscription
 logger = logging.getLogger(__name__)
 
 
-@shared_task(name='apps.billing.tasks.expire_lapsed_subscriptions')
+@shared_task(name='apps.billing.tasks.expire_lapsed_subscriptions', queue='scheduled')
 def expire_lapsed_subscriptions() -> int:
     """
-    Find paid subscriptions whose `current_period_end` has passed and mark them EXPIRED,
+    Find lapsed subscriptions whose `current_period_end` has passed and mark them EXPIRED,
     forfeiting unused `subscription_credits` while preserving `topup_credits`.
+    - CANCELLED subscriptions expire immediately when `current_period_end < now`.
+    - ACTIVE / PAST_DUE subscriptions wait for a 24h webhook/retry grace window before expiring.
     """
     now = timezone.now()
+    recurring_cutoff = now - timezone.timedelta(hours=24)
+    from django.db.models import Q
+
     eligible_statuses = [
         UserSubscription.SubscriptionStatus.ACTIVE,
         UserSubscription.SubscriptionStatus.CANCELLED,
@@ -28,10 +33,21 @@ def expire_lapsed_subscriptions() -> int:
     ]
     lapsed_ids = list(
         UserSubscription.objects.filter(
-            subscription_status__in=eligible_statuses,
             current_period_end__isnull=False,
-            current_period_end__lt=now,
-            plan__is_free_trial=False,
+        ).exclude(
+            plan__is_free_trial=True,
+        ).filter(
+            Q(
+                subscription_status=UserSubscription.SubscriptionStatus.CANCELLED,
+                current_period_end__lt=now,
+            )
+            | Q(
+                subscription_status__in=[
+                    UserSubscription.SubscriptionStatus.ACTIVE,
+                    UserSubscription.SubscriptionStatus.PAST_DUE,
+                ],
+                current_period_end__lt=recurring_cutoff,
+            )
         ).values_list('id', flat=True)
     )
 

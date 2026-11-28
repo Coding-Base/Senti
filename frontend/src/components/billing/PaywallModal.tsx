@@ -14,7 +14,6 @@ import {
   useResendVerification,
 } from '@/hooks/mutations/useBillingMutations';
 import {
-  formatPlanPrice,
   formatSubunits,
   getTopUpBounds,
   isPackEligible,
@@ -129,7 +128,7 @@ export function PaywallModal() {
               </div>
             </div>
             {resendOkMsg && (
-              <div className="flex items-center gap-1.5 text-emerald-400 font-semibold">
+              <div className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400 font-semibold">
                 <CheckCircle2 size={13} />
                 <span>{resendOkMsg}</span>
               </div>
@@ -148,7 +147,7 @@ export function PaywallModal() {
         )}
 
         {checkoutError && (
-          <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-400 font-semibold">
+          <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-400 font-semibold">
             {checkoutError}
           </div>
         )}
@@ -179,7 +178,7 @@ export function PaywallModal() {
                         {pack.credits} Credits
                       </div>
                       <div className="text-[11px] font-mono text-[var(--accent-text)] mt-0.5">
-                        {formatPlanPrice({ currency, price_ngn: pack.price_ngn, price_usd: pack.price_ngn })}
+                        {formatSubunits(pack.price_kobo, currency, true)}
                       </div>
                     </button>
                   ))}

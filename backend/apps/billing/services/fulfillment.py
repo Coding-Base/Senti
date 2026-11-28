@@ -150,6 +150,9 @@ def _fulfill_atomic(reference: str, paystack_data: Dict) -> Tuple[PaymentTransac
                     reference=reference,
                 )
 
+        previous_sub_code = sub.paystack_subscription_code
+        previous_plan_id = sub.plan_id
+
         cycle_days = plan.cycle_days if plan.cycle_days > 0 else 30
         sub.plan = plan
         sub.subscription_status = UserSubscription.SubscriptionStatus.ACTIVE
@@ -164,6 +167,23 @@ def _fulfill_atomic(reference: str, paystack_data: Dict) -> Tuple[PaymentTransac
         ) or ''
         if sub_code:
             sub.paystack_subscription_code = sub_code
+        elif previous_plan_id and previous_plan_id != plan.id:
+            # Switching to a different plan invalidates the prior subscription code binding
+            sub.paystack_subscription_code = ''
+
+        if previous_sub_code and previous_plan_id and previous_plan_id != plan.id and previous_sub_code != sub_code:
+            def _disable_prior_subscription(old_code=previous_sub_code):
+                try:
+                    from apps.billing.services.paystack import PaystackClient, PaystackError
+                    client = PaystackClient()
+                    details = client.fetch_subscription(old_code)
+                    email_token = (details.get('email_token') or '').strip()
+                    if email_token:
+                        client.disable_subscription(old_code, email_token)
+                except PaystackError as exc:
+                    logger.warning("Failed to disable superseded Paystack subscription %s: %s", old_code, exc)
+
+            transaction.on_commit(_disable_prior_subscription)
 
         if field_encryptor.is_configured():
             cust_code = (paystack_data.get('customer') or {}).get('customer_code', '')

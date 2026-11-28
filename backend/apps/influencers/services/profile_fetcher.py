@@ -68,7 +68,8 @@ class ProfileFetcher:
         logger.info(f"Starting SociaVault fetch for GlobalInfluencer: {global_inf.display_name}")
         global_inf.last_fetch_attempt_at = timezone.now()
         global_inf.scrape_in_progress = True
-        global_inf.save(update_fields=['last_fetch_attempt_at', 'scrape_in_progress'])
+        global_inf.last_fetch_error = None
+        global_inf.save(update_fields=['last_fetch_attempt_at', 'scrape_in_progress', 'last_fetch_error'])
 
         fetch_job = FetchJob.objects.create(
             entity_type='GLOBAL_INFLUENCER',
@@ -91,15 +92,16 @@ class ProfileFetcher:
             if global_inf.x_handle:
                 self._fetch_twitter(global_inf)
 
-            # 4. Calculate Senti Score
-            SentiScoreCalculator.calculate_global_influencer_senti_score(global_inf.id)
+            global_inf.refresh_from_db(fields=['last_fetch_error'])
+            fresh_metrics_count = PlatformMetrics.objects.filter(
+                global_influencer=global_inf,
+                fetched_at__gte=fetch_job.created_at,
+            ).count()
+            if fresh_metrics_count == 0 and global_inf.last_fetch_error:
+                raise RuntimeError(global_inf.last_fetch_error)
 
-            # 4.5. Run Audience Authenticity Audit
-            try:
-                from apps.scoring.services.fake_follower import FakeFollowerDetector
-                FakeFollowerDetector.analyze_authenticity_for_global(global_inf.id)
-            except Exception as auth_err:
-                logger.warning(f"Authenticity audit error for GlobalInfluencer {global_inf.id}: {auth_err}")
+            # 4. Calculate Senti Score (also runs FakeFollowerDetector authenticity audit internally)
+            SentiScoreCalculator.calculate_global_influencer_senti_score(global_inf.id)
 
             # 5. DeepSeek Creator Analysis & Cache
             try:
@@ -109,13 +111,19 @@ class ProfileFetcher:
 
             # 6. Mark data fresh (expires in 24h)
             global_inf.mark_scraped()
+            global_inf.refresh_from_db()
 
             # 7. Mirror scores to linked legacy records if any exist
             Influencer.objects.filter(global_influencer=global_inf).update(
+                display_name=global_inf.display_name,
                 senti_score=global_inf.senti_score,
                 senti_label=global_inf.senti_label,
                 centi_score=global_inf.senti_score,
                 fake_follower_score=global_inf.fake_follower_score,
+                consistency_score=global_inf.consistency_score,
+                reach_score=global_inf.reach_score,
+                authenticity_confidence=global_inf.authenticity_confidence,
+                authenticity_risk_flags=global_inf.authenticity_risk_flags,
                 avatar_url=global_inf.avatar_url or '',
                 last_successful_fetch_at=timezone.now(),
                 consecutive_fetch_failures=0,

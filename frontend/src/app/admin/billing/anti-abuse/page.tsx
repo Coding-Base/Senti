@@ -443,7 +443,7 @@ export default function AdminAntiAbusePage() {
               placeholder="e.g., throwawaymail.xyz"
               value={domainForm.domain}
               onChange={(e) => setDomainForm({ ...domainForm, domain: e.target.value })}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white font-mono"
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-slate-900 dark:text-white font-mono"
             />
           </div>
           <div>
@@ -451,7 +451,7 @@ export default function AdminAntiAbusePage() {
             <input
               value={domainForm.reason}
               onChange={(e) => setDomainForm({ ...domainForm, reason: e.target.value })}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-slate-900 dark:text-white"
             />
           </div>
           <div className="flex justify-end gap-2 pt-2">
@@ -483,7 +483,7 @@ export default function AdminAntiAbusePage() {
               placeholder="198.51.100.42"
               value={ipForm.ip_address}
               onChange={(e) => setIpForm({ ...ipForm, ip_address: e.target.value })}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white font-mono"
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-slate-900 dark:text-white font-mono"
             />
           </div>
           <div>
@@ -494,7 +494,7 @@ export default function AdminAntiAbusePage() {
               placeholder="198.51.100.0/24"
               value={ipForm.cidr_range}
               onChange={(e) => setIpForm({ ...ipForm, cidr_range: e.target.value })}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white font-mono"
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-slate-900 dark:text-white font-mono"
             />
           </div>
           <div>
@@ -505,7 +505,7 @@ export default function AdminAntiAbusePage() {
               type="datetime-local"
               value={ipForm.expires_at}
               onChange={(e) => setIpForm({ ...ipForm, expires_at: e.target.value })}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-slate-900 dark:text-white"
             />
           </div>
           <div>
@@ -514,7 +514,7 @@ export default function AdminAntiAbusePage() {
               placeholder="Automated trial abuse / botnet"
               value={ipForm.reason}
               onChange={(e) => setIpForm({ ...ipForm, reason: e.target.value })}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-slate-900 dark:text-white"
             />
           </div>
           <div className="flex justify-end gap-2 pt-2">

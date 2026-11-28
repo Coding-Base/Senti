@@ -5,6 +5,7 @@ import { adminApi } from '@/lib/adminApi';
 import { queryKeys } from '@/lib/queryKeys';
 import {
   AdminBillingOverview,
+  AdminDashboardData,
   AdminInvitation,
   AdminSubscriptionPlan,
   AdminUser,
@@ -182,4 +183,15 @@ export function useAdminUsers(filters: {
 
 export function useAdminInvitations(enabled = true) {
   return useQuery(adminInvitationsOptions(enabled));
+}
+
+export const adminOverviewOptions = () =>
+  queryOptions<AdminDashboardData>({
+    queryKey: queryKeys.admin.overview,
+    queryFn: ({ signal }) => adminApi.get<AdminDashboardData>('/dashboard/overview/', { signal }),
+    staleTime: 30 * 1000,
+  });
+
+export function useAdminOverview() {
+  return useQuery(adminOverviewOptions());
 }

@@ -338,10 +338,12 @@ class CreditLedger(models.Model):
         TOPUP = 'topup', 'Credit Top-Up'
         INFLUENCER_PULL = 'influencer_pull', 'Influencer Profile Pull'
         CAMPAIGN_POLL = 'campaign_poll', 'Campaign Post Polling'
+        AI_INSIGHTS = 'ai_insights', 'AI Insights Generation'
         ADMIN_GRANT = 'admin_grant', 'Admin Manual Grant'
         ADMIN_DEDUCT = 'admin_deduct', 'Admin Manual Deduction'
         ROLLOVER = 'rollover', 'Credit Rollover'
         EXPIRY_FORFEIT = 'expiry_forfeit', 'Expiry/Cancellation Forfeit'
+        REFUND = 'refund', 'Credit Refund'
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,

@@ -92,6 +92,49 @@ def get_workspace_billing_owner(workspace):
     return getattr(workspace, 'owner', None) if workspace is not None else None
 
 
+def resolve_workspace_billing_context(request, workspace_id=None):
+    """
+    Resolve (billing_user, workspace) for a request.
+    When an active workspace is specified (via param or X-Workspace-ID header) and the
+    authenticated user owns or belongs to it, returns (workspace.owner, workspace) so
+    all workspace members consume the workspace owner's plan and credits.
+    Otherwise returns (request.user, None).
+    """
+    from apps.accounts.models import Workspace
+
+    user = getattr(request, 'user', None)
+    if not user or not getattr(user, 'is_authenticated', False):
+        return None, None
+
+    ws_id = workspace_id
+    if ws_id is None or str(ws_id).strip() == '':
+        ws_id = request.query_params.get('workspace_id') if hasattr(request, 'query_params') else None
+    if ws_id is None or str(ws_id).strip() == '':
+        ws_id = request.headers.get('X-Workspace-ID') if hasattr(request, 'headers') else None
+
+    if ws_id is None or str(ws_id).strip() == '':
+        return user, None
+
+    workspace = Workspace.objects.select_related('owner').filter(id=ws_id).first()
+    if workspace is None:
+        return user, None
+
+    is_admin = bool(
+        getattr(user, 'is_superuser', False)
+        or getattr(user, 'is_staff', False)
+        or getattr(user, 'is_platform_admin', False)
+    )
+    has_membership = (
+        is_admin
+        or workspace.owner_id == user.id
+        or workspace.memberships.filter(user=user).exists()
+    )
+    if not has_membership:
+        return user, None
+
+    return (workspace.owner or user), workspace
+
+
 def require_workspace_credits(workspace, required: int, action: str) -> Response | None:
     """
     Fail-closed credit pre-check for API endpoints whose underlying action does not

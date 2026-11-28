@@ -173,3 +173,132 @@ class BillingPublicAndInitViewsTests(TestCase):
         self.assertTrue(ok_res.data['cancelled'])
         self.assertEqual(ok_res.data['subscription_status'], 'cancelled')
         self.assertEqual(ok_res.data['credit_balance'], pro.credits_per_cycle)
+
+
+class FullBranchHardeningRegressionTests(TestCase):
+    """Regression coverage for tri-review security, RBAC, and billing lifecycle fixes."""
+
+    @classmethod
+    def setUpTestData(cls):
+        call_command('seed_plans')
+
+    def setUp(self):
+        from apps.accounts.models import Workspace, WorkspaceMembership
+
+        self.client = APIClient()
+        self.owner = User.objects.create_user(
+            username='owner_u', email='owner@example.com', password='Password123!',
+            role=User.Roles.ADMIN, is_email_verified=True,
+        )
+        self.viewer = User.objects.create_user(
+            username='viewer_u', email='viewer@example.com', password='Password123!',
+            role=User.Roles.ADMIN, is_email_verified=True,
+        )
+        self.outsider = User.objects.create_user(
+            username='outsider_u', email='outsider@example.com', password='Password123!',
+            role=User.Roles.ADMIN, is_email_verified=True,
+        )
+        self.ws = Workspace.objects.create(name='Owner WS', type='AGENCY', owner=self.owner)
+        WorkspaceMembership.objects.create(workspace=self.ws, user=self.owner, role=WorkspaceMembership.Roles.ADMIN)
+        WorkspaceMembership.objects.create(workspace=self.ws, user=self.viewer, role=WorkspaceMembership.Roles.VIEWER)
+
+    def test_cross_tenant_brand_create_and_viewer_write_blocked(self):
+        # Outsider cannot create Brand in owner's workspace
+        self.client.force_authenticate(user=self.outsider)
+        res = self.client.post(
+            '/api/v1/auth/brands/',
+            {'workspace': self.ws.id, 'name': 'HijackBrand'},
+            format='json',
+        )
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+        # VIEWER member (even with User.role='ADMIN') cannot create Brand in shared workspace
+        self.client.force_authenticate(user=self.viewer)
+        res_v = self.client.post(
+            '/api/v1/auth/brands/',
+            {'workspace': self.ws.id, 'name': 'ViewerBrand'},
+            format='json',
+        )
+        self.assertEqual(res_v.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_admin_delete_user_with_ledger_returns_400_without_audit_entry(self):
+        from apps.admin_panel.models import AdminAuditLog
+        add_credits(self.owner, 50, 'free_trial', 'Trial')
+        admin = User.objects.create_user(
+            username='super_a', email='super_a@example.com', password='Password123!',
+            is_platform_admin=True, is_staff=True, admin_role=User.AdminRoles.SUPER_ADMIN,
+        )
+        self.client.force_authenticate(user=admin)
+        before_logs = AdminAuditLog.objects.filter(entity_type='User', action=AdminAuditLog.Actions.DELETE).count()
+        res = self.client.delete(f'/api/v1/admin/users/{self.owner.id}/')
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        after_logs = AdminAuditLog.objects.filter(entity_type='User', action=AdminAuditLog.Actions.DELETE).count()
+        self.assertEqual(before_logs, after_logs)
+        self.assertTrue(User.objects.filter(pk=self.owner.id).exists())
+
+    def test_seed_plans_preserves_custom_admin_edits_by_default(self):
+        pro = SubscriptionPlan.objects.get(slug='pro')
+        pro.price_ngn = '99000.00'
+        pro.save(update_fields=['price_ngn'])
+
+        call_command('seed_plans')
+        pro.refresh_from_db()
+        self.assertEqual(str(pro.price_ngn), '99000.00')
+
+        call_command('seed_plans', force=True)
+        pro.refresh_from_db()
+        self.assertEqual(str(pro.price_ngn), '70000.00')
+
+    def test_expire_lapsed_subscriptions_task_uses_scheduled_queue_and_grace(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from apps.billing.models import UserSubscription
+        from apps.billing.tasks import expire_lapsed_subscriptions
+
+        self.assertEqual(expire_lapsed_subscriptions.queue, 'scheduled')
+        pro = SubscriptionPlan.objects.get(slug='pro')
+        sub = UserSubscription.objects.create(
+            user=self.owner, plan=pro, subscription_status='active',
+            credit_balance=500, subscription_credits=500, topup_credits=0,
+            current_period_end=timezone.now() - timedelta(hours=2),  # within 24h grace window
+        )
+        expire_lapsed_subscriptions()
+        sub.refresh_from_db()
+        self.assertEqual(sub.subscription_status, 'active')
+
+        sub.subscription_status = 'cancelled'
+        sub.save(update_fields=['subscription_status'])
+        expire_lapsed_subscriptions()
+        sub.refresh_from_db()
+        self.assertEqual(sub.subscription_status, 'expired')
+        self.assertEqual(sub.credit_balance, 0)
+
+    def test_generate_insights_deducts_and_refunds_on_failure(self):
+        from apps.accounts.models import Brand
+        from apps.campaigns.models import Campaign
+        from apps.billing.models import CreditLedger, UserSubscription
+
+        add_credits(self.owner, 2, 'topup', 'Top-up')
+        brand = Brand.objects.create(workspace=self.ws, name='B1')
+        camp = Campaign.objects.create(workspace=self.ws, brand=brand, name='C1', budget=1000, goal='AWARENESS')
+
+        self.client.force_authenticate(user=self.owner)
+        with patch('apps.sentiment.services.llm_service.LLMService.generate_proposal_insights', return_value={'summary': 'ok'}):
+            ok_res = self.client.post(f'/api/v1/campaigns/{camp.id}/generate_insights/')
+        self.assertEqual(ok_res.status_code, status.HTTP_200_OK)
+        sub = UserSubscription.objects.get(user=self.owner)
+        self.assertEqual(sub.credit_balance, 1)
+
+        with patch('apps.sentiment.services.llm_service.LLMService.generate_proposal_insights', side_effect=RuntimeError('boom')):
+            with self.assertRaises(RuntimeError):
+                self.client.post(f'/api/v1/campaigns/{camp.id}/generate_insights/')
+        sub.refresh_from_db()
+        self.assertEqual(sub.credit_balance, 1)
+        self.assertTrue(CreditLedger.objects.filter(user=self.owner, entry_type='refund').exists())
+
+    def test_verify_email_templates_render_cleanly(self):
+        from django.template.loader import render_to_string
+        html = render_to_string('emails/verify_email.html', {'verify_url': 'http://localhost:3000/verify-email?token=t1', 'trial_credits': 50, 'expires_hours': 24})
+        txt = render_to_string('emails/verify_email.txt', {'verify_url': 'http://localhost:3000/verify-email?token=t1', 'trial_credits': 50, 'expires_hours': 24})
+        self.assertIn('token=t1', html)
+        self.assertIn('token=t1', txt)

@@ -34,6 +34,7 @@ export class InsufficientCreditsError extends Error {
 interface RequestOptions extends RequestInit {
   params?: Record<string, string | number | boolean | undefined | null>;
   skipAuth?: boolean;
+  suppressPaywall?: boolean;
 }
 
 export function createApiClient(baseUrl: string, tokenKey: string, loginRedirect: string) {
@@ -41,7 +42,7 @@ export function createApiClient(baseUrl: string, tokenKey: string, loginRedirect
     path: string,
     options: RequestOptions = {}
   ): Promise<T> {
-    const { params, headers, skipAuth, ...restOptions } = options;
+    const { params, headers, skipAuth, suppressPaywall, ...restOptions } = options;
 
     let url = `${baseUrl}${path.startsWith('/') ? path : `/${path}`}`;
     if (params) {
@@ -62,6 +63,12 @@ export function createApiClient(baseUrl: string, tokenKey: string, loginRedirect
       const token = localStorage.getItem(tokenKey);
       if (token) {
         defaultHeaders['Authorization'] = `Bearer ${token}`;
+      }
+      if (tokenKey === 'access_token') {
+        const activeWsId = localStorage.getItem('active_workspace_id');
+        if (activeWsId) {
+          defaultHeaders['X-Workspace-ID'] = activeWsId;
+        }
       }
     }
 
@@ -94,7 +101,7 @@ export function createApiClient(baseUrl: string, tokenKey: string, loginRedirect
           const detailStr = String(
             data?.detail || `Insufficient credits to ${actionStr}. Required: ${reqCr}, Available: ${availCr}.`
           );
-          if (typeof window !== 'undefined' && tokenKey === 'access_token') {
+          if (!suppressPaywall && typeof window !== 'undefined' && tokenKey === 'access_token') {
             usePaywallStore.getState().openPaywall({
               requiredCredits: reqCr,
               availableCredits: availCr,

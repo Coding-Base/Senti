@@ -10,6 +10,7 @@ import json
 import logging
 import uuid
 from django.conf import settings
+from django.db import transaction
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_exempt
@@ -96,13 +97,29 @@ class PublicTopUpConfigView(APIView):
 class WalletView(APIView):
     """
     GET /billing/wallet/
-    Returns the user's subscription status, credit balance, and active plan.
+    Returns the active workspace owner's subscription status, credit balance, and plan
+    (when workspace_id / X-Workspace-ID is provided and user is a member), or the
+    user's own wallet otherwise.
     """
     permission_classes = (permissions.IsAuthenticated,)
 
     def get(self, request):
-        sub = wallet.get_or_create_subscription(request.user)
-        return Response(UserWalletSerializer(sub).data)
+        from apps.billing.services.enforcement import resolve_workspace_billing_context
+
+        billing_user, workspace = resolve_workspace_billing_context(request)
+        sub = wallet.get_or_create_subscription(billing_user or request.user)
+        data = dict(UserWalletSerializer(sub).data)
+        if workspace is not None:
+            data['workspace_id'] = workspace.id
+            data['workspace_name'] = workspace.name
+            data['is_workspace_owner'] = workspace.owner_id == request.user.id
+            data['billing_owner_email'] = workspace.owner.email if workspace.owner else request.user.email
+        else:
+            data['workspace_id'] = None
+            data['workspace_name'] = None
+            data['is_workspace_owner'] = True
+            data['billing_owner_email'] = request.user.email
+        return Response(data)
 
 
 class LedgerPagination(PageNumberPagination):
@@ -405,8 +422,9 @@ class CancelSubscriptionView(APIView):
     """
     permission_classes = (permissions.IsAuthenticated,)
 
+    @transaction.atomic
     def post(self, request):
-        sub = wallet.get_or_create_subscription(request.user)
+        sub = wallet._lock_subscription(request.user)
         if (
             sub.subscription_status != UserSubscription.SubscriptionStatus.ACTIVE
             or not sub.plan
@@ -417,21 +435,44 @@ class CancelSubscriptionView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        if sub.paystack_subscription_code:
+        sub_code = (sub.paystack_subscription_code or '').strip()
+        email_token = (request.data.get('email_token') or '').strip()
+
+        # Fallback: look up active Paystack subscription for customer if webhook hasn't populated sub_code yet
+        if not sub_code and getattr(settings, 'PAYSTACK_SECRET_KEY', '') and sub.paystack_customer_code_encrypted:
+            try:
+                from apps.billing.encryption import field_encryptor, DecryptionError
+                if field_encryptor.is_configured():
+                    cust_code = field_encryptor.decrypt(sub.paystack_customer_code_encrypted)
+                    subs = PaystackClient().list_subscriptions_for_customer(cust_code)
+                    if isinstance(subs, list):
+                        for item in subs:
+                            if item.get('status') in ('active', 'non-renewing') and item.get('subscription_code'):
+                                sub_code = item['subscription_code']
+                                email_token = email_token or (item.get('email_token') or '').strip()
+                                break
+            except (PaystackError, DecryptionError) as exc:
+                logger.warning("Paystack subscription lookup failed during cancel for %s: %s", request.user.email, exc)
+                return Response(
+                    {'detail': 'Unable to verify subscription state with Paystack. Please try again.'},
+                    status=status.HTTP_502_BAD_GATEWAY,
+                )
+
+        if sub_code:
             client = PaystackClient()
-            email_token = (request.data.get('email_token') or '').strip()
             try:
                 if not email_token:
-                    sub_details = client.fetch_subscription(sub.paystack_subscription_code)
+                    sub_details = client.fetch_subscription(sub_code)
                     email_token = (sub_details.get('email_token') or '').strip()
                 if not email_token:
                     return Response(
                         {'detail': 'Unable to retrieve Paystack cancellation token. Please try again shortly.'},
                         status=status.HTTP_502_BAD_GATEWAY,
                     )
-                client.disable_subscription(sub.paystack_subscription_code, email_token)
+                client.disable_subscription(sub_code, email_token)
+                sub.paystack_subscription_code = sub_code
             except PaystackError as exc:
-                logger.warning("Paystack disable_subscription failed for %s: %s", sub.paystack_subscription_code, exc)
+                logger.warning("Paystack disable_subscription failed for %s: %s", sub_code, exc)
                 return Response(
                     {'detail': 'Unable to cancel recurring billing with Paystack. Please try again.'},
                     status=status.HTTP_502_BAD_GATEWAY,
@@ -439,7 +480,7 @@ class CancelSubscriptionView(APIView):
 
         sub.subscription_status = UserSubscription.SubscriptionStatus.CANCELLED
         sub.cancelled_at = timezone.now()
-        sub.save(update_fields=['subscription_status', 'cancelled_at', 'updated_at'])
+        sub.save(update_fields=['subscription_status', 'cancelled_at', 'paystack_subscription_code', 'updated_at'])
         return Response({
             'cancelled': True,
             'subscription_status': sub.subscription_status,
@@ -496,10 +537,16 @@ class PaystackWebhookView(APIView):
         elif event == 'subscription.create':
             sub_code = data.get('subscription_code') or ''
             customer_email = (data.get('customer') or {}).get('email', '').strip().lower()
+            plan_code = (
+                (data.get('plan') or {}).get('plan_code')
+                if isinstance(data.get('plan'), dict)
+                else data.get('plan')
+            ) or ''
             if sub_code and customer_email:
-                UserSubscription.objects.filter(
-                    user__email__iexact=customer_email
-                ).update(paystack_subscription_code=sub_code)
+                qs = UserSubscription.objects.filter(user__email__iexact=customer_email)
+                if plan_code:
+                    qs = qs.filter(plan__paystack_plan_code=plan_code)
+                qs.update(paystack_subscription_code=sub_code)
 
         elif event == 'subscription.disable':
             sub_code = data.get('subscription_code') or ''
@@ -514,5 +561,58 @@ class PaystackWebhookView(APIView):
                     subscription_status=UserSubscription.SubscriptionStatus.CANCELLED,
                     cancelled_at=timezone.now(),
                 )
+
+        elif event == 'invoice.payment_failed':
+            sub_code = (
+                (data.get('subscription') or {}).get('subscription_code')
+                if isinstance(data.get('subscription'), dict)
+                else data.get('subscription_code')
+            ) or ''
+            if sub_code:
+                UserSubscription.objects.filter(
+                    paystack_subscription_code=sub_code,
+                    subscription_status=UserSubscription.SubscriptionStatus.ACTIVE,
+                ).update(subscription_status=UserSubscription.SubscriptionStatus.PAST_DUE)
+
+        elif event in ('refund.processed', 'charge.dispute.create'):
+            reference = data.get('transaction_reference') or data.get('reference') or ''
+            if reference:
+                with transaction.atomic():
+                    txn = (
+                        PaymentTransaction.objects.select_for_update()
+                        .select_related('user', 'plan')
+                        .filter(
+                            reference=reference,
+                            status=PaymentTransaction.TransactionStatus.SUCCESS,
+                        )
+                        .first()
+                    )
+                    if txn:
+                        txn.status = PaymentTransaction.TransactionStatus.REVERSED
+                        txn.save(update_fields=['status'])
+
+                        credits_to_revoke = int(txn.credits_purchased or 0)
+                        if credits_to_revoke > 0 and txn.user_id:
+                            avail = wallet.get_balance(txn.user)
+                            revoke_amt = min(credits_to_revoke, avail)
+                            if revoke_amt > 0:
+                                wallet.deduct_credits(
+                                    user=txn.user,
+                                    amount=revoke_amt,
+                                    entry_type=CreditLedger.EntryType.REFUND,
+                                    description=f"Payment reversal ({event}) for reference {reference}",
+                                    reference=f"reversal_{reference}",
+                                )
+                        if txn.transaction_type == PaymentTransaction.TransactionType.SUBSCRIPTION and txn.user_id:
+                            UserSubscription.objects.filter(
+                                user=txn.user,
+                                subscription_status__in=[
+                                    UserSubscription.SubscriptionStatus.ACTIVE,
+                                    UserSubscription.SubscriptionStatus.PAST_DUE,
+                                ],
+                            ).update(
+                                subscription_status=UserSubscription.SubscriptionStatus.CANCELLED,
+                                cancelled_at=timezone.now(),
+                            )
 
         return Response({'status': 'ok'}, status=status.HTTP_200_OK)

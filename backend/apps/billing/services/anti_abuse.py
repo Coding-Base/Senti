@@ -133,26 +133,36 @@ def _domain_has_mx(domain: str) -> bool:
         return False
 
 
+_RATE_LIMIT_LUA = """
+local current = redis.call('INCR', KEYS[1])
+if current == 1 then
+    redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1]))
+    return {current, tonumber(ARGV[1])}
+end
+local ttl = redis.call('TTL', KEYS[1])
+if ttl < 0 then
+    redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1]))
+    ttl = tonumber(ARGV[1])
+end
+return {current, ttl}
+"""
+
+
 def check_rate_limit(key: str, limit: int, window_seconds: int) -> Tuple[bool, int, int]:
     """
-    Redis fixed-window rate limiter using atomic INCR + EXPIRE.
+    Redis fixed-window rate limiter using atomic Lua INCR + EXPIRE.
     Returns (allowed: bool, remaining: int, retry_after_seconds: int).
     Fails open with a warning if Redis is unavailable.
     """
     try:
         r = get_redis_client()
-        pipe = r.pipeline()
-        pipe.incr(key)
-        pipe.ttl(key)
-        count, ttl = pipe.execute()
-
-        if count == 1 or ttl == -1:
-            r.expire(key, window_seconds)
-            ttl = window_seconds
+        count, ttl = r.eval(_RATE_LIMIT_LUA, 1, key, int(window_seconds))
+        count = int(count)
+        ttl = max(1, int(ttl))
 
         if count > limit:
-            return False, 0, max(1, int(ttl))
-        return True, max(0, limit - int(count)), 0
+            return False, 0, ttl
+        return True, max(0, limit - count), 0
     except Exception as exc:
         logger.warning("Rate limiter Redis error for key %s: %s", key, exc)
         return True, limit, 0

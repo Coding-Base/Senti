@@ -41,10 +41,16 @@ class AdminRegisterSerializer(serializers.Serializer):
         attrs['resolved_admin_role'] = matched_role
         return attrs
 
-    def validate_email(self, value):
-        if User.objects.filter(email__iexact=value).exists():
-            raise serializers.ValidationError("An account with this email address already exists.")
+    def validate_password(self, value):
+        from django.contrib.auth.password_validation import validate_password
+        validate_password(value)
         return value
+
+    def validate_email(self, value):
+        normalized = value.strip().lower()
+        if User.objects.filter(email__iexact=normalized).exists():
+            raise serializers.ValidationError("An account with this email address already exists.")
+        return normalized
 
     def create(self, validated_data):
         email = validated_data['email'].lower()
@@ -211,6 +217,8 @@ class AdminUserUpdateSerializer(serializers.ModelSerializer):
 
     def update(self, instance, validated_data):
         password = validated_data.pop('password', None)
+        if validated_data.get('is_platform_admin') is True:
+            validated_data['is_staff'] = True
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
         if password:

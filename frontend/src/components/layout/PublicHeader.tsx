@@ -55,6 +55,9 @@ export const PublicHeader: React.FC = () => {
           <Link href="/#stories" className="px-3.5 py-1 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors">
             Stories
           </Link>
+          <Link href="/pricing" className="px-3.5 py-1 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors">
+            Pricing
+          </Link>
           <Link href="/#faq" className="px-3.5 py-1 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors">
             FAQ
           </Link>

@@ -122,6 +122,10 @@ class AdminSubscriptionPlanViewSet(viewsets.ModelViewSet):
     def update(self, request, *args, **kwargs):
         partial = kwargs.pop('partial', False)
         instance = self.get_object()
+        old_price = instance.price_ngn
+        old_cycle = instance.cycle_days
+        old_currency = instance.currency
+
         serializer = self.get_serializer(instance, data=request.data, partial=partial)
         serializer.is_valid(raise_exception=True)
         try:
@@ -131,6 +135,14 @@ class AdminSubscriptionPlanViewSet(viewsets.ModelViewSet):
                 {'slug': ['A subscription plan with this slug already exists.']},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+
+        if (
+            plan.paystack_plan_code
+            and (plan.price_ngn != old_price or plan.cycle_days != old_cycle or plan.currency != old_currency)
+        ):
+            plan.paystack_plan_code = ''
+            plan.save(update_fields=['paystack_plan_code', 'updated_at'])
+
         AdminAuditLog.log_action(
             admin_user=request.user,
             action=AdminAuditLog.Actions.UPDATE,

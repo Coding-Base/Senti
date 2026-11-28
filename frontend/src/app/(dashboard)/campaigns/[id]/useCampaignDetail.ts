@@ -7,6 +7,7 @@ import { useToastStore } from '@/stores/toastStore';
 import {
   Campaign,
   Influencer,
+  GlobalInfluencerSearchResult,
   CampaignInfluencer,
   CampaignComment,
   CampaignAnalyticsData,
@@ -25,7 +26,7 @@ export function useCampaignDetail() {
   const [hasSetDefaultTab, setHasSetDefaultTab] = useState(false);
 
   const [campaign, setCampaign] = useState<Campaign | null>(null);
-  const [workspaceInfluencers, setWorkspaceInfluencers] = useState<Influencer[]>([]);
+  const [workspaceInfluencers, setWorkspaceInfluencers] = useState<(Influencer | GlobalInfluencerSearchResult)[]>([]);
   const [recentComments, setRecentComments] = useState<CampaignComment[]>([]);
   const [analyticsData, setAnalyticsData] = useState<CampaignAnalyticsData | null>(null);
 
@@ -140,12 +141,18 @@ export function useCampaignDetail() {
       const wsId = data.workspace || activeWorkspace?.id;
       if (wsId) {
         try {
-          const infs = await api.get<any>('/influencers/', {
-            params: { workspace_id: wsId }
+          const infs = await api.get<any>('/influencers/global-catalog/', {
+            params: { workspace_id: wsId },
+            suppressPaywall: true,
           });
           setWorkspaceInfluencers(Array.isArray(infs) ? infs : (infs.results || []));
         } catch (e) {
-          console.error('Failed to load workspace influencers:', e);
+          try {
+            const wsInfs = await api.get<any>('/influencers/', { params: { workspace_id: wsId } });
+            setWorkspaceInfluencers(Array.isArray(wsInfs) ? wsInfs : (wsInfs.results || []));
+          } catch (fallbackErr) {
+            console.error('Failed to load creators:', fallbackErr);
+          }
         }
       }
 
@@ -232,12 +239,14 @@ export function useCampaignDetail() {
 
   const creatorOptions = useMemo(() => {
     const assignedIds = new Set<number>();
+    const assignedGlobalIds = new Set<number>();
     const options: { 
       id: string; 
       name: string; 
       isAssigned: boolean; 
       campaignInfId?: number; 
-      influencerId?: number 
+      influencerId?: number;
+      globalInfluencerId?: number;
     }[] = [];
 
     const currencySymbol = {
@@ -252,6 +261,9 @@ export function useCampaignDetail() {
       campaign.campaign_influencers.forEach(ci => {
         if (ci && ci.influencer) {
           assignedIds.add(ci.influencer.id);
+          if ((ci.influencer as any).global_influencer_id) {
+            assignedGlobalIds.add((ci.influencer as any).global_influencer_id);
+          }
           options.push({
             id: `ci_${ci.id}`,
             name: `${ci.influencer.display_name} (Assigned - fee: ${currencySymbol}${ci.fee})`,
@@ -263,7 +275,18 @@ export function useCampaignDetail() {
     }
 
     workspaceInfluencers.forEach(inf => {
-      if (!assignedIds.has(inf.id)) {
+      const wsInfId = 'workspace_influencer_id' in inf ? inf.workspace_influencer_id : null;
+      const isGlobalItem = 'is_in_workspace' in inf;
+      if (isGlobalItem) {
+        if (!assignedGlobalIds.has(inf.id) && !(wsInfId && assignedIds.has(wsInfId))) {
+          options.push({
+            id: `gl_${inf.id}`,
+            name: `${inf.display_name} (Global Catalog - Assign & capture)`,
+            isAssigned: false,
+            globalInfluencerId: inf.id,
+          });
+        }
+      } else if (!assignedIds.has(inf.id)) {
         options.push({
           id: `inf_${inf.id}`,
           name: `${inf.display_name} (Roster - Assign & capture)`,
@@ -366,6 +389,12 @@ export function useCampaignDetail() {
 
       if (selected.isAssigned && selected.campaignInfId) {
         targetCampaignInfId = selected.campaignInfId;
+      } else if (selected.globalInfluencerId) {
+        const added = await api.post<CampaignInfluencer>(`/campaigns/${id}/add_influencer/`, {
+          global_influencer_id: selected.globalInfluencerId,
+          fee: 0.0
+        });
+        targetCampaignInfId = added.id;
       } else if (selected.influencerId) {
         const added = await api.post<CampaignInfluencer>(`/campaigns/${id}/add_influencer/`, {
           influencer_id: selected.influencerId,

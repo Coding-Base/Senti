@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 _NON_EXPIRING_ENTRY_TYPES = frozenset({
     CreditLedger.EntryType.TOPUP,
     CreditLedger.EntryType.ADMIN_GRANT,
+    CreditLedger.EntryType.REFUND,
 })
 
 

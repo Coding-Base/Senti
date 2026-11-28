@@ -52,13 +52,15 @@ function getSubscriptionStatusDisplay(wallet?: UserWallet): {
     : '';
 
   if (status === 'active') {
+    if (wallet?.plan?.is_free_trial) {
+      return {
+        tone: 'pos',
+        periodLabel: formattedDate ? `Trial ends ${formattedDate}` : 'One-time free trial',
+      };
+    }
     return {
       tone: 'pos',
-      periodLabel: formattedDate
-        ? wallet?.plan?.is_free_trial
-          ? `Trial ends ${formattedDate}`
-          : `Renews ${formattedDate}`
-        : 'Active monthly billing',
+      periodLabel: formattedDate ? `Renews ${formattedDate}` : 'Active monthly billing',
     };
   }
   if (status === 'cancelled') {
@@ -153,7 +155,15 @@ function BillingContent() {
     }
   }, [topupParamRaw, topupConfig, minFloorCredits, maxCredits]);
 
-  // One-time Paystack return callback verification (guarded against StrictMode double-invoke)
+  // One-time Paystack return callback verification (StrictMode-safe mountedRef + single shared handler)
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   const verifiedRef = useRef<string | null>(null);
   const callbackReference = (
     searchParams.get('reference') ||
@@ -173,6 +183,7 @@ function BillingContent() {
 
       verifyFn(reference)
         .then((res) => {
+          if (!mountedRef.current) return;
           const newBalance = res.credit_balance ?? res.wallet?.credit_balance ?? 0;
           const addedCredits = res.credits_added ?? res.wallet?.plan?.credits_per_cycle ?? 0;
           setBanner({
@@ -184,6 +195,7 @@ function BillingContent() {
           router.replace('/billing');
         })
         .catch((err: any) => {
+          if (!mountedRef.current) return;
           setBanner({
             type: 'err',
             text: err?.message || 'Unable to verify Paystack transaction.',
@@ -197,36 +209,8 @@ function BillingContent() {
   useEffect(() => {
     if (!callbackReference || verifiedRef.current === callbackReference) return;
     verifiedRef.current = callbackReference;
-    let active = true;
-    const verifyFn =
-      callbackType === 'subscription' ? verifySub.mutateAsync : verifyTopUp.mutateAsync;
-
-    verifyFn(callbackReference)
-      .then((res) => {
-        if (!active) return;
-        const newBalance = res.credit_balance ?? res.wallet?.credit_balance ?? 0;
-        const addedCredits = res.credits_added ?? res.wallet?.plan?.credits_per_cycle ?? 0;
-        setBanner({
-          type: 'ok',
-          text: res.already_processed
-            ? `Payment ${res.reference} verified (balance: ${newBalance.toLocaleString()} credits).`
-            : `Payment successful! Added ${addedCredits.toLocaleString()} credits (new balance: ${newBalance.toLocaleString()}).`,
-        });
-        router.replace('/billing');
-      })
-      .catch((err: any) => {
-        if (!active) return;
-        setBanner({
-          type: 'err',
-          text: err?.message || 'Unable to verify Paystack transaction.',
-          canRetryVerify: true,
-        });
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [callbackReference, callbackType, router, verifySub.mutateAsync, verifyTopUp.mutateAsync]);
+    runVerification(callbackReference, callbackType);
+  }, [callbackReference, callbackType, runVerification]);
 
   const isVerified = Boolean(user?.is_email_verified);
   const parsedCustomCredits = customCreditsInput.trim() === '' ? 0 : Number(customCreditsInput);
@@ -333,7 +317,7 @@ function BillingContent() {
       </div>
 
       {(verifyTopUp.isPending || verifySub.isPending) && (
-        <div className="rounded-2xl border border-indigo-500/35 bg-indigo-500/10 p-4 text-xs font-semibold text-indigo-300 flex items-center gap-2.5">
+        <div className="rounded-2xl border border-indigo-500/35 bg-indigo-500/10 p-4 text-xs font-semibold text-indigo-700 dark:text-indigo-300 flex items-center gap-2.5">
           <Loader2 size={16} className="animate-spin shrink-0" />
           <span>Verifying Paystack payment ({callbackReference})...</span>
         </div>
@@ -343,8 +327,8 @@ function BillingContent() {
         <div
           className={`rounded-2xl border p-4 text-xs font-semibold flex flex-wrap items-center justify-between gap-3 ${
             banner.type === 'ok'
-              ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-400'
-              : 'border-rose-500/35 bg-rose-500/10 text-rose-400'
+              ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+              : 'border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-400'
           }`}
         >
           <div className="flex items-start gap-2.5">
@@ -370,7 +354,7 @@ function BillingContent() {
 
       {/* Wallet Overview */}
       {walletError ? (
-        <Panel className="flex items-center justify-between gap-4 border-rose-500/35 bg-rose-500/10 text-xs text-rose-400">
+        <Panel className="flex items-center justify-between gap-4 border-rose-500/35 bg-rose-500/10 text-xs text-rose-700 dark:text-rose-400">
           <span>Unable to load wallet summary. Please retry.</span>
           <Button type="button" variant="secondary" onClick={() => refetchWallet()} className="text-xs">
             Retry
@@ -419,7 +403,7 @@ function BillingContent() {
                 type="button"
                 disabled={cancelSub.isPending}
                 onClick={() => setCancelModalOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 px-3.5 py-2 text-xs font-bold cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-400 px-3.5 py-2 text-xs font-bold cursor-pointer disabled:opacity-50"
               >
                 <XCircle size={14} />
                 <span>{cancelSub.isPending ? 'Cancelling...' : 'Cancel Renewal'}</span>
@@ -459,7 +443,7 @@ function BillingContent() {
                     </div>
                     <div className="mt-2 flex items-center justify-between text-xs font-mono font-bold text-[var(--accent-text)]">
                       <span>
-                        {formatPlanPrice({ currency, price_ngn: pack.price_ngn, price_usd: pack.price_ngn })}
+                        {formatSubunits(pack.price_kobo, currency, true)}
                       </span>
                       <ArrowRight size={13} />
                     </div>
@@ -521,7 +505,7 @@ function BillingContent() {
         />
 
         {showForfeitNotice && (
-          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-900 dark:text-amber-200">
             Note: Subscribing from a Free Trial or previously cancelled plan replaces remaining non-purchased plan credits ({wallet?.subscription_credits?.toLocaleString()}) with your new monthly allocation. Permanent top-up credits are always preserved.
           </div>
         )}
@@ -529,7 +513,7 @@ function BillingContent() {
         {plansLoading ? (
           <div className="py-8 text-center text-xs text-[var(--muted)]">Loading plans...</div>
         ) : plansError ? (
-          <div className="py-6 text-center text-xs text-rose-400 space-y-2">
+          <div className="py-6 text-center text-xs text-rose-700 dark:text-rose-400 space-y-2">
             <div>Unable to load subscription plans right now.</div>
             <Button type="button" variant="secondary" onClick={() => refetchPlans()} className="text-xs">
               Retry
@@ -574,12 +558,12 @@ function BillingContent() {
                     </div>
                     <ul className="space-y-1.5 text-[11px] text-[var(--muted)]">
                       <li className="flex items-center gap-1.5">
-                        <Check size={12} className="text-emerald-400 shrink-0" />
+                        <Check size={12} className="text-emerald-700 dark:text-emerald-400 shrink-0" />
                         <span>0 credits on global cache hits</span>
                       </li>
                       {!plan.is_free_trial && (
                         <li className="flex items-center gap-1.5">
-                          <Check size={12} className="text-emerald-400 shrink-0" />
+                          <Check size={12} className="text-emerald-700 dark:text-emerald-400 shrink-0" />
                           <span>Monthly rollover while active</span>
                         </li>
                       )}
@@ -630,8 +614,10 @@ function BillingContent() {
             <option value="rollover">Credit Rollover</option>
             <option value="influencer_pull">Influencer Profile Pull</option>
             <option value="campaign_poll">Campaign Post Polling</option>
+            <option value="ai_insights">AI Insights Generation</option>
             <option value="admin_grant">Admin Credit Grant</option>
             <option value="admin_deduct">Admin Credit Deduction</option>
+            <option value="refund">Credit Refund</option>
             <option value="expiry_forfeit">Expiry/Cancellation Forfeit</option>
           </select>
         </div>
@@ -656,7 +642,7 @@ function BillingContent() {
                 </tr>
               ) : ledgerError ? (
                 <tr>
-                  <td colSpan={5} className="py-8 text-center text-rose-400">
+                  <td colSpan={5} className="py-8 text-center text-rose-700 dark:text-rose-400">
                     Unable to load credit ledger.{' '}
                     <button
                       type="button"
@@ -683,7 +669,7 @@ function BillingContent() {
                     <td className="py-2.5 px-3 text-[var(--muted)]">{entry.description}</td>
                     <td
                       className={`py-2.5 px-3 text-right font-mono font-bold ${
-                        entry.credits_change >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                        entry.credits_change >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'
                       }`}
                     >
                       {entry.credits_change >= 0

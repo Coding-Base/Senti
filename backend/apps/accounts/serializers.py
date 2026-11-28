@@ -208,19 +208,28 @@ class SendWorkspaceInvitationSerializer(serializers.Serializer):
         return value
 
     def validate_email(self, value):
+        from apps.billing.services.anti_abuse import validate_email_domain
+        from django.core.exceptions import ValidationError as DjangoValidationError
+
+        normalized = value.strip().lower()
+        try:
+            validate_email_domain(normalized)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages[0] if getattr(exc, 'messages', None) else str(exc))
+
         workspace = self.context.get('workspace')
         if not workspace:
-            return value
+            return normalized
 
         # Owner cannot be invited to their own workspace
-        if workspace.owner.email.lower() == value.lower():
+        if workspace.owner.email.lower() == normalized:
             raise serializers.ValidationError("This user is already the owner of this workspace.")
 
         # Check if user is already an active member
-        if WorkspaceMembership.objects.filter(workspace=workspace, user__email__iexact=value).exists():
+        if WorkspaceMembership.objects.filter(workspace=workspace, user__email__iexact=normalized).exists():
             raise serializers.ValidationError("This user is already a member of this workspace.")
 
-        return value
+        return normalized
 
 
 class AcceptWorkspaceInvitationSerializer(serializers.Serializer):

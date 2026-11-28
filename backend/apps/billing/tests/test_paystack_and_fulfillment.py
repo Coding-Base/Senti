@@ -178,7 +178,8 @@ class TopUpAndSubscriptionFlowTests(TestCase):
         self.assertEqual(field_encryptor.decrypt(sub.paystack_authorization_code_encrypted), 'AUTH_secret_456')
 
         # Cancel & expire -> subscription_credits forfeited, topup_credits preserved
-        cancel_res = self.client.post('/api/v1/billing/subscribe/cancel/')
+        with patch('apps.billing.views.PaystackClient.list_subscriptions_for_customer', return_value=[]):
+            cancel_res = self.client.post('/api/v1/billing/subscribe/cancel/')
         self.assertEqual(cancel_res.status_code, status.HTTP_200_OK)
         sub.refresh_from_db()
         self.assertEqual(sub.subscription_status, UserSubscription.SubscriptionStatus.CANCELLED)

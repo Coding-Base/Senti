@@ -7,20 +7,55 @@ from apps.scoring.models import AuthenticityScoreHistory
 
 class FakeFollowerDetector:
     @classmethod
+    def compute_authenticity_for_global_readonly(cls, gi):
+        """Pure read-only computation of authenticity breakdown without DB writes."""
+        metrics = list(PlatformMetrics.objects.filter(global_influencer=gi).distinct())
+        organic_comments = OrganicComment.objects.filter(organic_post__global_influencer=gi)
+        campaign_comments = Comment.objects.filter(tracked_post__campaign_inf__influencer__global_influencer=gi)
+        benchmarks = OrganicBenchmark.objects.filter(global_influencer=gi)
+        return cls._compute_authenticity_payload(metrics, organic_comments, campaign_comments, benchmarks)
+
+    @classmethod
     def analyze_authenticity_for_global(cls, global_influencer_id):
         """
-        Runs authenticity audit for all workspace instances of a GlobalInfluencer.
+        Compute authenticity signals directly for a GlobalInfluencer (even when
+        zero workspace Influencer records exist yet) and mirror to linked records.
         """
+        from django.utils import timezone
         from apps.influencers.models import GlobalInfluencer, Influencer
         try:
             gi = GlobalInfluencer.objects.get(id=global_influencer_id)
         except GlobalInfluencer.DoesNotExist:
             return None
 
+        metrics = list(PlatformMetrics.objects.filter(global_influencer=gi).distinct())
+        organic_comments = OrganicComment.objects.filter(organic_post__global_influencer=gi)
+        campaign_comments = Comment.objects.filter(tracked_post__campaign_inf__influencer__global_influencer=gi)
+        benchmarks = OrganicBenchmark.objects.filter(global_influencer=gi)
+
+        res = cls._compute_authenticity_payload(metrics, organic_comments, campaign_comments, benchmarks)
+
+        gi.fake_follower_score = res['overall_score']
+        gi.authenticity_confidence = res['confidence']
+        gi.authenticity_risk_flags = res['risk_flags']
+        gi.save(update_fields=['fake_follower_score', 'authenticity_confidence', 'authenticity_risk_flags'])
+
+        now = timezone.now()
         infs = list(Influencer.objects.filter(global_influencer=gi))
-        res = None
         for inf in infs:
-            res = cls.analyze_authenticity(inf.id)
+            inf.fake_follower_score = res['overall_score']
+            inf.authenticity_confidence = res['confidence']
+            inf.authenticity_risk_flags = res['risk_flags']
+            inf.save(update_fields=['fake_follower_score', 'authenticity_confidence', 'authenticity_risk_flags'])
+            AuthenticityScoreHistory.objects.create(
+                influencer=inf,
+                overall_score=res['overall_score'],
+                confidence=res['confidence'],
+                platform_scores=res['platform_scores'],
+                signal_breakdown=res['signal_breakdown'],
+                risk_flags=res['risk_flags'],
+            )
+        res['calculated_at'] = res.get('calculated_at') or now
         return res
 
     @classmethod
@@ -34,8 +69,67 @@ class FakeFollowerDetector:
             metrics = list(PlatformMetrics.objects.filter(
                 Q(influencer=influencer) | Q(global_influencer=influencer.global_influencer)
             ).distinct())
+            organic_comments = OrganicComment.objects.filter(organic_post__global_influencer=influencer.global_influencer)
+            benchmarks = OrganicBenchmark.objects.filter(
+                Q(influencer=influencer) | Q(global_influencer=influencer.global_influencer)
+            )
         else:
             metrics = list(PlatformMetrics.objects.filter(influencer=influencer))
+            organic_comments = OrganicComment.objects.filter(organic_post__influencer=influencer)
+            benchmarks = OrganicBenchmark.objects.filter(influencer=influencer)
+
+        campaign_comments = Comment.objects.filter(tracked_post__campaign_inf__influencer=influencer)
+        res = cls._compute_authenticity_payload(metrics, organic_comments, campaign_comments, benchmarks)
+        final_score = res['overall_score']
+        confidence = res['confidence']
+        platform_scores_dict = res['platform_scores']
+        signal_scores = res['signal_breakdown']
+        risk_flags = res['risk_flags']
+
+        history = AuthenticityScoreHistory.objects.create(
+            influencer=influencer,
+            overall_score=final_score,
+            confidence=confidence,
+            platform_scores=platform_scores_dict,
+            signal_breakdown=signal_scores,
+            risk_flags=risk_flags
+        )
+
+        influencer.fake_follower_score = final_score
+        influencer.authenticity_confidence = confidence
+        influencer.authenticity_risk_flags = risk_flags
+        influencer.save(update_fields=['fake_follower_score', 'authenticity_confidence', 'authenticity_risk_flags'])
+
+        if influencer.global_influencer:
+            influencer.global_influencer.fake_follower_score = final_score
+            influencer.global_influencer.authenticity_confidence = confidence
+            influencer.global_influencer.authenticity_risk_flags = risk_flags
+            influencer.global_influencer.save(
+                update_fields=['fake_follower_score', 'authenticity_confidence', 'authenticity_risk_flags']
+            )
+
+            other_infs = Influencer.objects.filter(
+                global_influencer=influencer.global_influencer
+            ).exclude(id=influencer.id)
+            for o_inf in other_infs:
+                o_inf.fake_follower_score = final_score
+                o_inf.authenticity_confidence = confidence
+                o_inf.authenticity_risk_flags = risk_flags
+                o_inf.save(update_fields=['fake_follower_score', 'authenticity_confidence', 'authenticity_risk_flags'])
+                AuthenticityScoreHistory.objects.create(
+                    influencer=o_inf,
+                    overall_score=final_score,
+                    confidence=confidence,
+                    platform_scores=platform_scores_dict,
+                    signal_breakdown=signal_scores,
+                    risk_flags=risk_flags
+                )
+
+        res['calculated_at'] = history.calculated_at
+        return res
+
+    @classmethod
+    def _compute_authenticity_payload(cls, metrics, organic_comments, campaign_comments, benchmarks):
 
         signal_scores = {
             'S1': {'score': 50, 'weight': 0.25, 'label': 'Engagement Rate Anomaly', 'detail': 'No Data', 'grade': 'N/A'},
@@ -147,13 +241,6 @@ class FakeFollowerDetector:
             signal_scores['S4']['grade'] = 'Good' if signal_scores['S4']['score'] >= 80 else ('Average' if signal_scores['S4']['score'] >= 50 else 'Poor')
 
         # S3: Comment Quality Signal (checks both OrganicComment and Campaign Comment)
-        if influencer.global_influencer:
-            organic_comments = OrganicComment.objects.filter(organic_post__global_influencer=influencer.global_influencer)
-        else:
-            organic_comments = OrganicComment.objects.filter(organic_post__influencer=influencer)
-
-        campaign_comments = Comment.objects.filter(tracked_post__campaign_inf__influencer=influencer)
-
         total_comments = organic_comments.count() + campaign_comments.count()
         has_comments = False
         if total_comments > 0:
@@ -196,12 +283,6 @@ class FakeFollowerDetector:
                 signal_scores['S3']['grade'] = 'Average'
 
         # S5: Engagement Consistency
-        if influencer.global_influencer:
-            benchmarks = OrganicBenchmark.objects.filter(
-                Q(influencer=influencer) | Q(global_influencer=influencer.global_influencer)
-            )
-        else:
-            benchmarks = OrganicBenchmark.objects.filter(influencer=influencer)
         has_benchmarks = False
         if benchmarks.count() >= 3:
             has_benchmarks = benchmarks.count() >= 5
@@ -261,49 +342,10 @@ class FakeFollowerDetector:
         else:
             confidence = 'LOW'
 
-        # Update History for this influencer
-        history = AuthenticityScoreHistory.objects.create(
-            influencer=influencer,
-            overall_score=final_score,
-            confidence=confidence,
-            platform_scores=platform_scores_dict,
-            signal_breakdown=signal_scores,
-            risk_flags=risk_flags
-        )
-
-        # Update Influencer
-        influencer.fake_follower_score = final_score
-        influencer.authenticity_confidence = confidence
-        influencer.authenticity_risk_flags = risk_flags
-        influencer.save(update_fields=['fake_follower_score', 'authenticity_confidence', 'authenticity_risk_flags'])
-
-        if influencer.global_influencer:
-            influencer.global_influencer.fake_follower_score = final_score
-            influencer.global_influencer.save(update_fields=['fake_follower_score'])
-
-            # Mirror to all other workspace Influencer records linked to this GlobalInfluencer
-            other_infs = Influencer.objects.filter(
-                global_influencer=influencer.global_influencer
-            ).exclude(id=influencer.id)
-            for o_inf in other_infs:
-                o_inf.fake_follower_score = final_score
-                o_inf.authenticity_confidence = confidence
-                o_inf.authenticity_risk_flags = risk_flags
-                o_inf.save(update_fields=['fake_follower_score', 'authenticity_confidence', 'authenticity_risk_flags'])
-                AuthenticityScoreHistory.objects.create(
-                    influencer=o_inf,
-                    overall_score=final_score,
-                    confidence=confidence,
-                    platform_scores=platform_scores_dict,
-                    signal_breakdown=signal_scores,
-                    risk_flags=risk_flags
-                )
-
         return {
             'overall_score': final_score,
             'confidence': confidence,
             'platform_scores': platform_scores_dict,
             'signal_breakdown': signal_scores,
             'risk_flags': risk_flags,
-            'calculated_at': history.calculated_at
         }

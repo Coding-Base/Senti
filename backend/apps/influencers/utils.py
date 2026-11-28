@@ -126,18 +126,8 @@ def sanitize_social_handle(raw_handle: str) -> str:
 
 def extract_handle_from_input(url_or_handle: str):
     """Extract a clean handle string from a social URL or raw handle input."""
-    if not url_or_handle:
-        return None
-    val = str(url_or_handle).strip().rstrip('/')
-    if not val:
-        return None
-    if val.startswith('@'):
-        return val[1:] or None
-    if '/' in val:
-        parts = [p for p in val.split('/') if p]
-        if parts:
-            return parts[-1].lstrip('@') or None
-    return val
+    cleaned = sanitize_social_handle(url_or_handle)
+    return cleaned or None
 
 
 def find_global_influencer_by_handles(ig_handle=None, tiktok_handle=None, x_handle=None, lock: bool = False):
@@ -158,3 +148,41 @@ def find_global_influencer_by_handles(ig_handle=None, tiktok_handle=None, x_hand
     if lock:
         qs = qs.select_for_update()
     return qs.first()
+
+
+def link_global_influencer_to_workspace(workspace, global_inf, fallback_niche: str = ''):
+    """
+    Ensure a WorkspaceInfluencer link and workspace-scoped Influencer record exist
+    for the given GlobalInfluencer and Workspace, without duplicating external scrapes.
+    """
+    from apps.influencers.models import WorkspaceInfluencer, Influencer
+
+    WorkspaceInfluencer.objects.get_or_create(
+        workspace=workspace,
+        global_influencer=global_inf,
+    )
+    influencer, created = Influencer.objects.get_or_create(
+        workspace=workspace,
+        global_influencer=global_inf,
+        defaults={
+            'display_name': global_inf.display_name,
+            'niche': global_inf.niche or fallback_niche,
+            'ig_handle': global_inf.ig_handle,
+            'tiktok_handle': global_inf.tiktok_handle,
+            'x_handle': global_inf.x_handle,
+            'avatar_url': global_inf.avatar_url,
+            'senti_score': global_inf.senti_score,
+            'centi_score': global_inf.senti_score,
+            'senti_label': global_inf.senti_label,
+            'fake_follower_score': global_inf.fake_follower_score,
+            'consistency_score': global_inf.consistency_score,
+            'reach_score': global_inf.reach_score,
+            'authenticity_confidence': global_inf.authenticity_confidence,
+            'authenticity_risk_flags': global_inf.authenticity_risk_flags or [],
+            'last_successful_fetch_at': global_inf.last_scraped_at,
+        },
+    )
+    if not created and fallback_niche and not influencer.niche:
+        influencer.niche = fallback_niche
+        influencer.save(update_fields=['niche'])
+    return influencer

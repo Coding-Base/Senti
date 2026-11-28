@@ -83,8 +83,11 @@ class AdminPlanWriteSerializer(serializers.ModelSerializer):
                     'price_ngn': 'Paid plans must be at least ₦100 (Paystack checkout minimum).'
                 })
 
-        if cycle_days < 1:
-            raise serializers.ValidationError({'cycle_days': 'Billing cycle must be at least 1 day.'})
+        min_cycle = 0 if is_free_trial else 1
+        if cycle_days < min_cycle:
+            raise serializers.ValidationError({
+                'cycle_days': f'Billing cycle must be at least {min_cycle} day(s).'
+            })
 
         if is_archived and is_active:
             if 'is_archived' in attrs and 'is_active' not in attrs:

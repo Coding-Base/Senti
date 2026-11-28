@@ -61,8 +61,11 @@ class GlobalInfluencerSerializer(serializers.ModelSerializer):
 
 
 class GlobalInfluencerSearchResultSerializer(serializers.ModelSerializer):
+    platform_metrics = PlatformMetricsSerializer(many=True, read_only=True)
     total_followers = serializers.SerializerMethodField()
     is_in_workspace = serializers.SerializerMethodField()
+    workspace_influencer_id = serializers.SerializerMethodField()
+    centi_score = serializers.IntegerField(source='senti_score', read_only=True)
     data_freshness = serializers.ReadOnlyField()
     is_data_stale = serializers.ReadOnlyField()
     age_hours = serializers.ReadOnlyField()
@@ -73,18 +76,111 @@ class GlobalInfluencerSearchResultSerializer(serializers.ModelSerializer):
         fields = (
             'id', 'display_name', 'niche', 'avatar_url',
             'ig_handle', 'tiktok_handle', 'x_handle',
-            'senti_score', 'senti_label', 'total_followers',
-            'data_freshness', 'is_data_stale', 'age_hours', 'age_display', 'is_in_workspace',
+            'senti_score', 'centi_score', 'senti_label',
+            'fake_follower_score', 'consistency_score', 'reach_score',
+            'authenticity_confidence', 'authenticity_risk_flags',
+            'platform_metrics', 'total_followers',
+            'data_freshness', 'is_data_stale', 'age_hours', 'age_display',
+            'last_scraped_at', 'scrape_in_progress', 'last_fetch_error', 'consecutive_fetch_failures',
+            'is_in_workspace', 'workspace_influencer_id',
         )
 
     def get_total_followers(self, obj):
         return sum(m.followers for m in obj.platform_metrics.all())
 
     def get_is_in_workspace(self, obj):
+        in_ws_ids = self.context.get('in_workspace_ids')
+        if in_ws_ids is not None:
+            return obj.id in in_ws_ids
         workspace_id = self.context.get('workspace_id')
         if not workspace_id:
             return False
         return WorkspaceInfluencer.objects.filter(workspace_id=workspace_id, global_influencer=obj).exists()
+
+    def get_workspace_influencer_id(self, obj):
+        ws_inf_map = self.context.get('workspace_influencer_map')
+        if ws_inf_map is not None:
+            return ws_inf_map.get(obj.id)
+        workspace_id = self.context.get('workspace_id')
+        if not workspace_id:
+            return None
+        return Influencer.objects.filter(workspace_id=workspace_id, global_influencer=obj).values_list('id', flat=True).first()
+
+
+class GlobalInfluencerDetailSerializer(GlobalInfluencerSearchResultSerializer):
+    """Full telemetry serializer for inspecting any GlobalInfluencer directly."""
+    global_influencer_id = serializers.IntegerField(source='id', read_only=True)
+    workspace = serializers.SerializerMethodField()
+    sentiment_rating = serializers.SerializerMethodField()
+    senti_components = serializers.SerializerMethodField()
+    authenticity_breakdown = serializers.SerializerMethodField()
+    is_stale = serializers.ReadOnlyField(source='is_data_stale')
+
+    class Meta(GlobalInfluencerSearchResultSerializer.Meta):
+        fields = GlobalInfluencerSearchResultSerializer.Meta.fields + (
+            'global_influencer_id', 'workspace', 'sentiment_rating',
+            'senti_components', 'authenticity_breakdown', 'is_stale',
+            'last_fetch_attempt_at', 'last_successful_fetch_at',
+            'created_at', 'updated_at',
+        )
+
+    def get_workspace(self, obj):
+        ws_id = self.context.get('workspace_id')
+        try:
+            return int(ws_id) if ws_id is not None else None
+        except (TypeError, ValueError):
+            return None
+
+    def get_sentiment_rating(self, obj):
+        score = obj.senti_score or 0
+        if score >= 70:
+            return 'POSITIVE'
+        if score >= 50:
+            return 'NEUTRAL'
+        if score > 0:
+            return 'NEGATIVE'
+        return obj.sentiment_rating or 'NEUTRAL'
+
+    def get_senti_components(self, obj):
+        from apps.scoring.models import SentiScoreHistory
+        latest = SentiScoreHistory.objects.filter(influencer__global_influencer=obj).order_by('-calculated_at').first()
+        if latest:
+            return latest.components
+        metrics = list(obj.platform_metrics.all())
+        if not metrics:
+            return None
+        from apps.scoring.services.metrics_engine import MetricsEngine
+        total_followers = sum(m.followers for m in metrics)
+        total_views = sum(m.avg_views for m in metrics)
+        total_eng = sum(
+            MetricsEngine.engagement_total(m.avg_likes, m.avg_comments, m.avg_shares, m.avg_saves, m.avg_reposts)
+            for m in metrics
+        )
+        c2 = MetricsEngine.c2_resonance_efficiency(total_views, total_followers, total_eng)
+        return {
+            'c1_net_sentiment': {'score': obj.senti_score or 0, 'grade': 'Catalog Baseline', 'weight': 0.30},
+            'c2_resonance_efficiency': c2,
+            'c3_comment_quality': {'score': obj.senti_score or 0, 'grade': 'Estimated', 'weight': 0.20},
+            'c4_posting_consistency': {'score': obj.consistency_score or 0, 'grade': 'Cached', 'weight': 0.20},
+        }
+
+    def get_authenticity_breakdown(self, obj):
+        from apps.scoring.models import AuthenticityScoreHistory
+        latest = AuthenticityScoreHistory.objects.filter(influencer__global_influencer=obj).order_by('-calculated_at').first()
+        if latest:
+            return {
+                'overall_score': latest.overall_score,
+                'confidence': latest.confidence,
+                'platform_scores': latest.platform_scores,
+                'signal_breakdown': latest.signal_breakdown,
+                'risk_flags': latest.risk_flags,
+                'calculated_at': latest.calculated_at,
+            }
+        try:
+            from apps.scoring.services.fake_follower import FakeFollowerDetector
+            return FakeFollowerDetector.compute_authenticity_for_global_readonly(obj)
+        except Exception:
+            return None
 
 
 class AddFromCatalogSerializer(serializers.Serializer):
@@ -303,8 +399,8 @@ class AddInfluencerSerializer(serializers.Serializer):
         tiktok_handle = extract_handle_from_input(validated_data.get('tiktok_url', ''))
         x_handle = extract_handle_from_input(validated_data.get('x_url', ''))
 
-        # 1. Search Global Catalog for matching handle
-        global_inf = find_global_influencer_by_handles(ig_handle, tiktok_handle, x_handle)
+        # 1. Search Global Catalog for matching handle under row lock when in a transaction
+        global_inf = find_global_influencer_by_handles(ig_handle, tiktok_handle, x_handle, lock=True)
 
         if global_inf:
             # Found in global catalog!
@@ -332,24 +428,32 @@ class AddInfluencerSerializer(serializers.Serializer):
             if global_inf.is_data_stale and not global_inf.scrape_in_progress:
                 global_inf.scrape_in_progress = True
                 global_inf.save(update_fields=['scrape_in_progress'])
+                from django.db import transaction
                 from tasks.influencer_tasks import refresh_global_influencer_task
-                refresh_global_influencer_task.delay(global_inf.id)
+                transaction.on_commit(lambda gid=global_inf.id: refresh_global_influencer_task.delay(gid))
 
             return influencer
 
-        # 2. Not found in catalog — create new GlobalInfluencer
+        # 2. Not found in catalog — create new GlobalInfluencer safely (race-safe savepoint)
+        from django.db import IntegrityError, transaction
         resolved_name = display_name or ig_handle or tiktok_handle or x_handle or 'Unknown'
-        global_inf = GlobalInfluencer.objects.create(
-            display_name=resolved_name,
-            niche=niche,
-            ig_handle=ig_handle,
-            tiktok_handle=tiktok_handle,
-            x_handle=x_handle,
-            avatar_url='https://abs.twimg.com/sticky/default_profile_images/default_profile_normal.png',
-            scrape_in_progress=True,
-        )
+        try:
+            with transaction.atomic():
+                global_inf = GlobalInfluencer.objects.create(
+                    display_name=resolved_name,
+                    niche=niche,
+                    ig_handle=ig_handle,
+                    tiktok_handle=tiktok_handle,
+                    x_handle=x_handle,
+                    avatar_url='https://abs.twimg.com/sticky/default_profile_images/default_profile_normal.png',
+                    scrape_in_progress=True,
+                )
+        except IntegrityError:
+            global_inf = find_global_influencer_by_handles(ig_handle, tiktok_handle, x_handle, lock=True)
+            if not global_inf:
+                raise
 
-        WorkspaceInfluencer.objects.create(
+        WorkspaceInfluencer.objects.get_or_create(
             workspace_id=workspace_id,
             global_influencer=global_inf
         )
@@ -365,7 +469,10 @@ class AddInfluencerSerializer(serializers.Serializer):
             avatar_url=global_inf.avatar_url,
         )
 
-        # 3. Synchronous fast-poll attempt via SociaVault (near-instant)
+        if self.context.get('defer_fetch'):
+            return influencer
+
+        # 3. Synchronous fast-poll attempt via SociaVault (when not deferred by view)
         from apps.influencers.services.profile_fetcher import ProfileFetcher
         try:
             fetcher = ProfileFetcher()
@@ -376,7 +483,6 @@ class AddInfluencerSerializer(serializers.Serializer):
         except Exception:
             pass
 
-        # If synchronous call didn't finish or failed, queue in Celery
         from tasks.influencer_tasks import fetch_global_influencer_task
         fetch_global_influencer_task.delay(global_inf.id)
 

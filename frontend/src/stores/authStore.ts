@@ -194,7 +194,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       currentActive?.name === validActive?.name;
     const isSameUser = currentUser?.id === user?.id &&
       currentUser?.email === user?.email &&
-      currentUser?.is_email_verified === user?.is_email_verified;
+      currentUser?.is_email_verified === user?.is_email_verified &&
+      currentUser?.first_name === user?.first_name &&
+      currentUser?.last_name === user?.last_name &&
+      currentUser?.role === user?.role;
 
     if (isSameActive && isSameUser && get().workspaces.length === workspaces.length) {
       return;

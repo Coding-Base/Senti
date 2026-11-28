@@ -235,17 +235,41 @@ PAYSTACK_WEBHOOK_ALLOWLIST_ENABLED = env.bool('PAYSTACK_WEBHOOK_ALLOWLIST_ENABLE
 FIELD_ENCRYPTION_KEY = env('FIELD_ENCRYPTION_KEY', default='')
 
 # Trusted reverse proxy headers for client IP extraction
+TRUSTED_PROXY_IPS = env.list('TRUSTED_PROXY_IPS', default=[])
 TRUSTED_PROXY_DEPTH = env.int('TRUSTED_PROXY_DEPTH', default=1)
 TRUST_CLOUDFLARE_HEADERS = env.bool('TRUST_CLOUDFLARE_HEADERS', default=False)
 EMAIL_MX_CHECK_ENABLED = env.bool('EMAIL_MX_CHECK_ENABLED', default=True)
+WEBHOOK_SECRET = env('WEBHOOK_SECRET', default='')
 
 # Credit pricing defaults (overridden via Admin CreditTopUpConfig)
 CREDIT_RATE_PER_CREDIT_KOBO = 1400  # ₦14 per credit
 FREE_TRIAL_CREDITS = 50
 
-# ─── Email Configuration (Mailgun) ───────────────────────────────────────────────
-EMAIL_BACKEND = env('EMAIL_BACKEND', default='django.core.mail.backends.console.EmailBackend')
-DEFAULT_FROM_EMAIL = env('DEFAULT_FROM_EMAIL', default='Sentimentri <noreply@sentimentri.com>')
+# ─── Email Configuration (Mailjet SMTP / Mailgun / Console Fallback) ──────────
+MAILJET_API_KEY = env('MAILJET_API_KEY', default='')
+MAILJET_SECRET_KEY = env('MAILJET_SECRET_KEY', default='')
+MAILJET_SENDER_EMAIL = env('MAILJET_SENDER_EMAIL', default='')
+MAILJET_SENDER_NAME = env('MAILJET_SENDER_NAME', default='Senti')
+
+_default_email_backend = (
+    'django.core.mail.backends.smtp.EmailBackend'
+    if (MAILJET_API_KEY and MAILJET_SECRET_KEY)
+    else 'django.core.mail.backends.console.EmailBackend'
+)
+EMAIL_BACKEND = env('EMAIL_BACKEND', default='') or _default_email_backend
+_default_from_email = (
+    f"{MAILJET_SENDER_NAME} <{MAILJET_SENDER_EMAIL}>"
+    if MAILJET_SENDER_EMAIL
+    else 'Sentimentri <noreply@sentimentri.com>'
+)
+DEFAULT_FROM_EMAIL = env('DEFAULT_FROM_EMAIL', default='') or _default_from_email
+
+EMAIL_HOST = env('EMAIL_HOST', default='in-v3.mailjet.com')
+EMAIL_PORT = env.int('EMAIL_PORT', default=587)
+EMAIL_USE_TLS = env.bool('EMAIL_USE_TLS', default=True)
+EMAIL_HOST_USER = env('EMAIL_HOST_USER', default=MAILJET_API_KEY)
+EMAIL_HOST_PASSWORD = env('EMAIL_HOST_PASSWORD', default=MAILJET_SECRET_KEY)
+
 MAILGUN_API_KEY = env('MAILGUN_API_KEY', default='')
 MAILGUN_DOMAIN = env('MAILGUN_DOMAIN', default='')
 MAILGUN_BASE_URL = env('MAILGUN_BASE_URL', default='https://api.mailgun.net')

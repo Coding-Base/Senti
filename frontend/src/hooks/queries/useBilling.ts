@@ -32,10 +32,14 @@ export const publicTopUpConfigOptions = () =>
     meta: { suppressGlobalError: true },
   });
 
-export const walletOptions = (enabled: boolean) =>
+export const walletOptions = (enabled: boolean, workspaceId?: number | null) =>
   queryOptions<UserWallet>({
-    queryKey: queryKeys.billing.wallet,
-    queryFn: ({ signal }) => api.get<UserWallet>('/billing/wallet/', { signal }),
+    queryKey: queryKeys.billing.walletByWorkspace(workspaceId),
+    queryFn: ({ signal }) =>
+      api.get<UserWallet>('/billing/wallet/', {
+        params: workspaceId ? { workspace_id: workspaceId } : undefined,
+        signal,
+      }),
     enabled,
     staleTime: 30 * 1000,
   });
@@ -69,7 +73,8 @@ export function usePublicTopUpConfig() {
 export function useWallet() {
   const token = useAuthStore((s) => s.token);
   const isHydrated = useAuthStore((s) => s.isHydrated);
-  return useQuery(walletOptions(isHydrated && Boolean(token)));
+  const activeWorkspace = useAuthStore((s) => s.activeWorkspace);
+  return useQuery(walletOptions(isHydrated && Boolean(token), activeWorkspace?.id));
 }
 
 export function useCreditLedger(filters: { page?: number; entry_type?: string } = {}) {
