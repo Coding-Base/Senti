@@ -32,6 +32,9 @@ class InsufficientCreditsError(Exception):
         )
 
 
+MAX_CREDIT_BALANCE = 2_000_000_000
+
+
 def _validate_int_amount(amount: int, name: str = 'amount', allow_zero: bool = False) -> None:
     if isinstance(amount, bool) or not isinstance(amount, int):
         raise TypeError(f"{name} must be an integer, got {type(amount).__name__}")
@@ -40,6 +43,8 @@ def _validate_int_amount(amount: int, name: str = 'amount', allow_zero: bool = F
             raise ValueError(f"{name} must be non-negative, got {amount}")
     elif amount <= 0:
         raise ValueError(f"{name} must be positive, got {amount}")
+    if amount > MAX_CREDIT_BALANCE:
+        raise ValueError(f"{name} exceeds maximum permitted credit ceiling ({MAX_CREDIT_BALANCE}).")
 
 
 def get_or_create_subscription(user) -> UserSubscription:
@@ -125,6 +130,8 @@ def add_credits(
         sub.subscription_credits += amount
 
     new_balance = sub.subscription_credits + sub.topup_credits
+    if new_balance > MAX_CREDIT_BALANCE:
+        raise ValueError(f"Resulting balance exceeds maximum credit ceiling ({MAX_CREDIT_BALANCE}).")
     sub.credit_balance = new_balance
     sub.save(update_fields=['credit_balance', 'subscription_credits', 'topup_credits', 'updated_at'])
 
@@ -206,38 +213,52 @@ def deduct_credits(
 def set_balance(
     user,
     new_balance: int,
-    entry_type: str,
+    entry_type: str | None = None,
     description: str = '',
     reference: str = '',
     metadata: dict = None,
 ) -> int:
     """
     Atomically set a user's balance to an exact non-negative value (admin override).
-    Creates a ledger entry with the computed delta.
+    Preserves expiring subscription_credits where possible instead of converting them
+    into non-expiring topup_credits, and computes delta & entry_type under row lock.
     """
     _validate_int_amount(new_balance, name='new_balance', allow_zero=True)
 
     sub = _lock_subscription(user)
-    delta = new_balance - sub.credit_balance
+    prev_balance = sub.credit_balance
+    delta = new_balance - prev_balance
 
-    # Admin override assigns balance to non-expiring topup_credits and zeroes subscription_credits
-    sub.subscription_credits = 0
-    sub.topup_credits = new_balance
+    if delta == 0:
+        return new_balance
+
+    if new_balance >= sub.subscription_credits:
+        sub.topup_credits = new_balance - sub.subscription_credits
+    else:
+        sub.subscription_credits = new_balance
+        sub.topup_credits = 0
+
     sub.credit_balance = new_balance
     sub.save(update_fields=['credit_balance', 'subscription_credits', 'topup_credits', 'updated_at'])
 
+    resolved_entry_type = entry_type or (
+        CreditLedger.EntryType.ADMIN_GRANT if delta >= 0 else CreditLedger.EntryType.ADMIN_DEDUCT
+    )
+    merged_meta = dict(metadata or {})
+    merged_meta.setdefault('previous_balance', prev_balance)
+
     CreditLedger.objects.create(
         user=user,
-        entry_type=entry_type,
+        entry_type=resolved_entry_type,
         credits_change=delta,
         balance_after=new_balance,
         description=description,
         reference=reference,
-        metadata=metadata or {},
+        metadata=merged_meta,
     )
 
     logger.info(
         f"Set balance for {user.email} to {new_balance} "
-        f"(delta {delta:+d}, {entry_type})"
+        f"(delta {delta:+d}, {resolved_entry_type})"
     )
     return new_balance

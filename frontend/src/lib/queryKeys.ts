@@ -83,9 +83,36 @@ export const queryKeys = {
     metrics: ['admin', 'metrics'] as const,
     polling: ['admin', 'polling'] as const,
     scraperJobs: ['admin', 'scraper-jobs'] as const,
+    usersAll: ['admin', 'users'] as const,
     users: (filters?: Record<string, unknown>) => ['admin', 'users', filters] as const,
+    invitations: ['admin', 'invitations'] as const,
+    userWallet: (userId: number | string) => ['admin', 'users', String(userId), 'wallet'] as const,
     workspaces: ['admin', 'workspaces'] as const,
     invite: (token: string) => ['admin', 'invite', token] as const,
+    billing: {
+      all: ['admin', 'billing'] as const,
+      overview: ['admin', 'billing', 'overview'] as const,
+      plans: ['admin', 'billing', 'plans'] as const,
+      topupConfig: ['admin', 'billing', 'topup-config'] as const,
+      transactionsAll: ['admin', 'billing', 'transactions'] as const,
+      transactions: (filters?: Record<string, unknown>) =>
+        ['admin', 'billing', 'transactions', filters ?? {}] as const,
+      blockedDomainsAll: ['admin', 'billing', 'blocked-domains'] as const,
+      blockedDomains: (filters?: Record<string, unknown>) =>
+        ['admin', 'billing', 'blocked-domains', filters ?? {}] as const,
+      ipBlacklistAll: ['admin', 'billing', 'ip-blacklist'] as const,
+      ipBlacklist: (filters?: Record<string, unknown>) =>
+        ['admin', 'billing', 'ip-blacklist', filters ?? {}] as const,
+    },
+  },
+
+  // Public & Authenticated Billing Domain
+  billing: {
+    all: ['billing'] as const,
+    plans: ['billing', 'plans'] as const,
+    topupConfig: ['billing', 'topup-config'] as const,
+    wallet: ['billing', 'wallet'] as const,
+    ledger: (filters?: Record<string, unknown>) => ['billing', 'ledger', filters ?? {}] as const,
   },
 } as const;
 

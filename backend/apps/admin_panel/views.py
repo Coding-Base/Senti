@@ -454,13 +454,17 @@ class AdminNotificationView(APIView):
 class AdminUserViewSet(viewsets.ModelViewSet):
     """User management CMS. Mutating operations require Super Admin."""
     permission_classes = (IsPlatformAdmin,)
-    queryset = User.objects.all().order_by('-date_joined')
+    queryset = User.objects.select_related('subscription__plan').all().order_by('-date_joined')
     serializer_class = AdminUserSerializer
     pagination_class = StandardAdminPagination
 
     def get_permissions(self):
-        if self.action in ['create', 'update', 'partial_update', 'destroy', 'toggle_active', 'set_admin_role']:
-            return [RequireSuperAdmin()]
+        if self.action in [
+            'create', 'update', 'partial_update', 'destroy',
+            'toggle_active', 'set_admin_role',
+            'grant_credits', 'deduct_credits', 'set_credits',
+        ]:
+            return [IsPlatformAdmin(), RequireSuperAdmin()]
         return [IsPlatformAdmin()]
 
     def get_serializer_class(self):
@@ -546,6 +550,162 @@ class AdminUserViewSet(viewsets.ModelViewSet):
             request=request
         )
         return Response({'is_platform_admin': user.is_platform_admin, 'admin_role': user.admin_role})
+
+    @action(detail=True, methods=['get'], url_path='wallet')
+    def wallet_detail(self, request, pk=None):
+        """Returns user's wallet, subscription plan, recent ledger entries, and transactions."""
+        from apps.billing.models import CreditLedger, PaymentTransaction, UserSubscription
+        from apps.billing.serializers import (
+            UserWalletSerializer,
+            CreditLedgerSerializer,
+            PaymentTransactionSerializer,
+        )
+
+        user = self.get_object()
+        sub = UserSubscription.objects.filter(user=user).select_related('plan').first()
+        ledger = CreditLedger.objects.filter(user=user)[:25]
+        txns = PaymentTransaction.objects.filter(user=user)[:25]
+        if sub is None:
+            wallet_data = {
+                'id': None,
+                'email': user.email,
+                'plan': None,
+                'credit_balance': 0,
+                'free_trial_claimed': False,
+                'subscription_status': 'none',
+                'current_period_start': None,
+                'current_period_end': None,
+                'cancelled_at': None,
+                'created_at': user.date_joined.isoformat(),
+                'updated_at': user.date_joined.isoformat(),
+            }
+            sub_cr, top_cr = 0, 0
+        else:
+            wallet_data = UserWalletSerializer(sub).data
+            sub_cr, top_cr = sub.subscription_credits, sub.topup_credits
+
+        return Response({
+            'wallet': wallet_data,
+            'subscription_credits': sub_cr,
+            'topup_credits': top_cr,
+            'ledger': CreditLedgerSerializer(ledger, many=True).data,
+            'transactions': PaymentTransactionSerializer(txns, many=True).data,
+        })
+
+    @action(detail=True, methods=['post'], url_path='credits/grant')
+    def grant_credits(self, request, pk=None):
+        """Super Admin: atomically grant credits to a user's wallet."""
+        from django.db import transaction
+        from apps.admin_panel.billing_serializers import AdminCreditGrantSerializer
+        from apps.billing.models import CreditLedger
+        from apps.billing.services import wallet
+        from apps.billing.services.enforcement import make_ledger_ref
+
+        user = self.get_object()
+        serializer = AdminCreditGrantSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        amount = serializer.validated_data['credits']
+        reason = serializer.validated_data['reason'].strip()
+
+        with transaction.atomic():
+            try:
+                new_balance = wallet.add_credits(
+                    user=user,
+                    amount=amount,
+                    entry_type=CreditLedger.EntryType.ADMIN_GRANT,
+                    description=f"Admin grant by {request.user.email}: {reason}",
+                    reference=make_ledger_ref('admin_grant', request.user.id),
+                    metadata={'admin_id': request.user.id, 'reason': reason},
+                )
+            except ValueError as exc:
+                return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+            AdminAuditLog.log_action(
+                admin_user=request.user,
+                action=AdminAuditLog.Actions.UPDATE,
+                entity_type='UserWallet',
+                entity_id=user.id,
+                description=f"Granted +{amount} credits to {user.email} (balance={new_balance}). Reason: {reason}",
+                request=request,
+            )
+        return Response({'credit_balance': new_balance, 'credits_added': amount})
+
+    @action(detail=True, methods=['post'], url_path='credits/deduct')
+    def deduct_credits(self, request, pk=None):
+        """Super Admin: atomically deduct credits from a user's wallet."""
+        from django.db import transaction
+        from apps.admin_panel.billing_serializers import AdminCreditGrantSerializer
+        from apps.billing.models import CreditLedger
+        from apps.billing.services import wallet
+        from apps.billing.services.enforcement import make_ledger_ref
+
+        user = self.get_object()
+        serializer = AdminCreditGrantSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        amount = serializer.validated_data['credits']
+        reason = serializer.validated_data['reason'].strip()
+
+        with transaction.atomic():
+            ok, balance = wallet.deduct_credits(
+                user=user,
+                amount=amount,
+                entry_type=CreditLedger.EntryType.ADMIN_DEDUCT,
+                description=f"Admin deduct by {request.user.email}: {reason}",
+                reference=make_ledger_ref('admin_deduct', request.user.id),
+                metadata={'admin_id': request.user.id, 'reason': reason},
+            )
+            if not ok:
+                return Response(
+                    {'detail': f"User only has {balance} credits; cannot deduct {amount}."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            AdminAuditLog.log_action(
+                admin_user=request.user,
+                action=AdminAuditLog.Actions.UPDATE,
+                entity_type='UserWallet',
+                entity_id=user.id,
+                description=f"Deducted -{amount} credits from {user.email} (balance={balance}). Reason: {reason}",
+                request=request,
+            )
+        return Response({'credit_balance': balance, 'credits_deducted': amount})
+
+    @action(detail=True, methods=['post'], url_path='credits/set')
+    def set_credits(self, request, pk=None):
+        """Super Admin: override a user's exact credit balance atomically."""
+        from django.db import transaction
+        from apps.admin_panel.billing_serializers import AdminCreditSetSerializer
+        from apps.billing.services import wallet
+        from apps.billing.services.enforcement import make_ledger_ref
+
+        user = self.get_object()
+        serializer = AdminCreditSetSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        target = serializer.validated_data['credits']
+        reason = serializer.validated_data['reason'].strip()
+
+        with transaction.atomic():
+            try:
+                new_balance = wallet.set_balance(
+                    user=user,
+                    new_balance=target,
+                    entry_type=None,
+                    description=f"Admin balance override by {request.user.email}: {reason}",
+                    reference=make_ledger_ref('admin_set', request.user.id),
+                    metadata={'admin_id': request.user.id, 'reason': reason},
+                )
+            except ValueError as exc:
+                return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+            AdminAuditLog.log_action(
+                admin_user=request.user,
+                action=AdminAuditLog.Actions.UPDATE,
+                entity_type='UserWallet',
+                entity_id=user.id,
+                description=f"Set balance for {user.email} to {new_balance}. Reason: {reason}",
+                request=request,
+            )
+        return Response({'credit_balance': new_balance})
 
 
 class AdminInvitationViewSet(viewsets.ModelViewSet):

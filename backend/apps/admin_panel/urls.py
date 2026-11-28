@@ -32,6 +32,15 @@ from apps.admin_panel.views import (
     CeleryMetricsView,
     DjangoPerformanceMetricsView,
 )
+from apps.admin_panel.billing_views import (
+    AdminSubscriptionPlanViewSet,
+    AdminTopUpConfigView,
+    AdminTopUpPackViewSet,
+    AdminBillingOverviewView,
+    AdminBillingTransactionsView,
+    AdminBlockedDomainViewSet,
+    AdminIPBlacklistViewSet,
+)
 
 router = DefaultRouter()
 router.register('users', AdminUserViewSet, basename='admin-users')
@@ -41,6 +50,10 @@ router.register('campaigns', AdminCampaignViewSet, basename='admin-campaigns')
 router.register('influencers', AdminInfluencerViewSet, basename='admin-influencers')
 router.register('reports', AdminReportViewSet, basename='admin-reports')
 router.register('configs', SystemConfigViewSet, basename='admin-configs')
+router.register('billing/plans', AdminSubscriptionPlanViewSet, basename='admin-billing-plans')
+router.register('billing/topup-packs', AdminTopUpPackViewSet, basename='admin-billing-topup-packs')
+router.register('billing/blocked-domains', AdminBlockedDomainViewSet, basename='admin-billing-blocked-domains')
+router.register('billing/ip-blacklist', AdminIPBlacklistViewSet, basename='admin-billing-ip-blacklist')
 
 urlpatterns = [
     # Auth & Invitations
@@ -74,6 +87,11 @@ urlpatterns = [
     # Configurations & Audit
     path('system/environment/', EnvironmentConfigView.as_view(), name='admin-environment'),
     path('audit-logs/', AuditLogsView.as_view(), name='admin-audit-logs'),
+
+    # Billing, Plans & Anti-Abuse Management
+    path('billing/overview/', AdminBillingOverviewView.as_view(), name='admin-billing-overview'),
+    path('billing/transactions/', AdminBillingTransactionsView.as_view(), name='admin-billing-transactions'),
+    path('billing/topup-config/', AdminTopUpConfigView.as_view(), name='admin-billing-topup-config'),
 
     # Router CRUD endpoints
     path('', include(router.urls)),

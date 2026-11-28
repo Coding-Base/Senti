@@ -43,11 +43,8 @@ class AdminAuditLog(models.Model):
     def log_action(cls, admin_user, action, entity_type, entity_id=None, description='', metadata=None, request=None):
         ip = None
         if request:
-            x_forwarded_for = request.META.get('HTTP_X_FORWARDED_FOR')
-            if x_forwarded_for:
-                ip = x_forwarded_for.split(',')[0].strip()
-            else:
-                ip = request.META.get('REMOTE_ADDR')
+            from apps.billing.services.anti_abuse import get_client_ip
+            ip = get_client_ip(request)
 
         return cls.objects.create(
             admin_user=admin_user if getattr(admin_user, 'is_authenticated', False) else None,

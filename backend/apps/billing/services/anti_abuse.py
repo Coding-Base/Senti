@@ -43,6 +43,15 @@ def get_client_ip(request) -> str:
         return ''
 
     meta = getattr(request, 'META', {})
+    remote_ip = _normalize_ip(meta.get('REMOTE_ADDR') or '')
+
+    # If TRUSTED_PROXY_IPS is explicitly configured, only trust forwarded headers when
+    # the direct peer (REMOTE_ADDR) is a known reverse proxy.
+    trusted_proxies = getattr(settings, 'TRUSTED_PROXY_IPS', None)
+    if trusted_proxies:
+        allowed_peers = {_normalize_ip(p) for p in trusted_proxies if p}
+        if remote_ip not in allowed_peers:
+            return remote_ip
 
     if getattr(settings, 'TRUST_CLOUDFLARE_HEADERS', False):
         cf_ip = _normalize_ip(meta.get('HTTP_CF_CONNECTING_IP') or '')
@@ -60,7 +69,7 @@ def get_client_ip(request) -> str:
             if candidate:
                 return candidate
 
-    return _normalize_ip(meta.get('REMOTE_ADDR') or '')
+    return remote_ip
 
 
 def validate_email_domain(email: str) -> None:

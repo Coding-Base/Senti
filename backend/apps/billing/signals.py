@@ -5,6 +5,7 @@ Syncs IPBlacklist entries to Redis for O(1) middleware lookups.
 
 import logging
 from django.db import transaction
+from django.db.models import F
 from django.db.models.signals import post_save, post_delete
 from django.dispatch import receiver
 from django.utils import timezone
@@ -17,6 +18,7 @@ logger = logging.getLogger(__name__)
 def _sync_entry_to_redis(ip_address: str, cidr_range: str, is_deleted: bool = False):
     """
     Reconcile Redis state for a given IP or CIDR range based on active, non-expired DB rows.
+    Always queries active DB rows so deleting one duplicate row never erases another active rule.
     """
     try:
         from apps.billing.models import IPBlacklist
@@ -25,24 +27,29 @@ def _sync_entry_to_redis(ip_address: str, cidr_range: str, is_deleted: bool = Fa
         now = timezone.now()
 
         if cidr_range:
-            # Check if any active, non-expired entry exists for this CIDR
-            active_cidr = IPBlacklist.objects.filter(
-                cidr_range=cidr_range, is_active=True
-            ).exclude(expires_at__lte=now).order_by('-expires_at').first()
+            # Permanent rules (expires_at IS NULL) take precedence over expiring ones
+            active_cidr = (
+                IPBlacklist.objects.filter(cidr_range=cidr_range, is_active=True)
+                .exclude(expires_at__lte=now)
+                .order_by(F('expires_at').desc(nulls_first=True))
+                .first()
+            )
 
-            if active_cidr and not is_deleted:
+            if active_cidr:
                 expiry_epoch = str(int(active_cidr.expires_at.timestamp())) if active_cidr.expires_at else '0'
                 r.hset('senti:ip_blacklist_cidrs', cidr_range, expiry_epoch)
             else:
                 r.hdel('senti:ip_blacklist_cidrs', cidr_range)
         else:
-            # Single IP ban stored as key senti:ip_ban:{ip} with optional EX TTL
-            active_ip = IPBlacklist.objects.filter(
-                ip_address=ip_address, cidr_range='', is_active=True
-            ).exclude(expires_at__lte=now).order_by('-expires_at').first()
+            active_ip = (
+                IPBlacklist.objects.filter(ip_address=ip_address, cidr_range='', is_active=True)
+                .exclude(expires_at__lte=now)
+                .order_by(F('expires_at').desc(nulls_first=True))
+                .first()
+            )
 
             key = f'senti:ip_ban:{ip_address}'
-            if active_ip and not is_deleted:
+            if active_ip:
                 if active_ip.expires_at:
                     ttl = int((active_ip.expires_at - now).total_seconds())
                     if ttl > 0:
