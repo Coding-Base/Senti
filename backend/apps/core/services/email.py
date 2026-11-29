@@ -15,6 +15,7 @@ never requires touching invitation business logic.
 """
 
 import logging
+from email.utils import parseaddr
 import requests
 from django.core.mail import send_mail
 from django.template.loader import render_to_string
@@ -26,10 +27,53 @@ def _get_email_settings():
     return {
         "frontend_url": getattr(settings, "FRONTEND_URL", "http://localhost:3000").rstrip("/"),
         "default_from": getattr(settings, "DEFAULT_FROM_EMAIL", "Sentimentri <noreply@sentimentri.com>"),
+        "mailjet_api_key": getattr(settings, "MAILJET_API_KEY", ""),
+        "mailjet_secret_key": getattr(settings, "MAILJET_SECRET_KEY", ""),
+        "mailjet_sender_email": getattr(settings, "MAILJET_SENDER_EMAIL", ""),
+        "mailjet_sender_name": getattr(settings, "MAILJET_SENDER_NAME", "Senti"),
         "mailgun_api_key": getattr(settings, "MAILGUN_API_KEY", ""),
         "mailgun_domain": getattr(settings, "MAILGUN_DOMAIN", ""),
         "mailgun_base_url": getattr(settings, "MAILGUN_BASE_URL", "https://api.mailgun.net").rstrip("/"),
     }
+
+
+def _send_via_mailjet_api(subject, html_body, txt_body, recipient_email, cfg=None):
+    """
+    Sends email via Mailjet's HTTPS v3.1 Send API (port 443, works on platforms that block SMTP).
+    """
+    cfg = cfg or _get_email_settings()
+    parsed_name, parsed_email = parseaddr(cfg["default_from"])
+    sender_email = cfg["mailjet_sender_email"] or parsed_email
+    sender_name = cfg["mailjet_sender_name"] or parsed_name or "Senti"
+    if not sender_email:
+        logger.error("Mailjet API skipped: no sender email configured.")
+        return False
+
+    try:
+        response = requests.post(
+            "https://api.mailjet.com/v3.1/send",
+            auth=(cfg["mailjet_api_key"], cfg["mailjet_secret_key"]),
+            json={
+                "Messages": [
+                    {
+                        "From": {"Email": sender_email, "Name": sender_name},
+                        "To": [{"Email": recipient_email}],
+                        "Subject": subject,
+                        "TextPart": txt_body,
+                        "HTMLPart": html_body,
+                    }
+                ]
+            },
+            timeout=10,
+        )
+        if 200 <= response.status_code < 300:
+            logger.info("Mailjet API sent email '%s' to %s", subject, recipient_email)
+            return True
+        logger.error("Mailjet API returned HTTP %s for '%s' to %s: %s", response.status_code, subject, recipient_email, response.text)
+        return False
+    except Exception as exc:
+        logger.error("Error communicating with Mailjet API for '%s' to %s: %s", subject, recipient_email, exc)
+        return False
 
 
 def _send_via_mailgun(subject, html_body, txt_body, recipient_email, cfg=None):
@@ -77,7 +121,13 @@ def _send(subject, html_template, txt_template, context, recipient_email):
             success = _send_via_mailgun(subject, html_body, txt_body, recipient_email, cfg=cfg)
             if success:
                 return True
-            logger.warning("Mailgun send failed; falling back to Django send_mail...")
+            logger.warning("Mailgun send failed; falling back...")
+
+        if cfg["mailjet_api_key"] and cfg["mailjet_secret_key"]:
+            success = _send_via_mailjet_api(subject, html_body, txt_body, recipient_email, cfg=cfg)
+            if success:
+                return True
+            logger.warning("Mailjet API send failed; falling back to Django send_mail...")
 
         send_mail(
             subject=subject,
