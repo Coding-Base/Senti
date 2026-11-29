@@ -28,7 +28,7 @@ case "$1" in
 
         if [ "${RUN_CELERY_IN_WEB:-false}" = "true" ]; then
             echo "Starting Celery worker and beat in background..."
-            celery -A sentimentri worker --loglevel=info --concurrency="${CELERY_CONCURRENCY:-2}" -Q fetch,sentiment,scoring,reports,scheduled &
+            celery -A sentimentri worker --loglevel=info --pool="${CELERY_POOL:-prefork}" --concurrency="${CELERY_CONCURRENCY:-1}" -Q fetch,sentiment,scoring,reports,scheduled &
             celery -A sentimentri beat --loglevel=info -s /tmp/celerybeat-schedule &
         fi
         ;;
