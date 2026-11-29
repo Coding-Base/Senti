@@ -1,10 +1,14 @@
 #!/bin/sh
 set -e
 
-# Only run migrations and collectstatic for the web backend (gunicorn or runserver)
+# Run migrations, collectstatic, and seeds for web containers (skip only for standalone celery worker/beat containers)
 case "$1" in
-    gunicorn*|*runserver*|*manage.py*)
-        echo "=== Sentimentri Backend Entrypoint ==="
+    celery*)
+        echo "=== Sentimentri Worker/Beat Entrypoint ($@) ==="
+        # Workers skip migrate and collectstatic
+        ;;
+    *)
+        echo "=== Sentimentri Backend Entrypoint ($@) ==="
         echo "Running database migrations..."
         python manage.py migrate --noinput
         echo "Migrations complete."
@@ -27,10 +31,6 @@ case "$1" in
             celery -A sentimentri worker --loglevel=info --concurrency="${CELERY_CONCURRENCY:-2}" -Q fetch,sentiment,scoring,reports,scheduled &
             celery -A sentimentri beat --loglevel=info -s /tmp/celerybeat-schedule &
         fi
-        ;;
-    *)
-        echo "=== Sentimentri Worker/Beat Entrypoint ($@) ==="
-        # Workers skip migrate and collectstatic
         ;;
 esac
 
