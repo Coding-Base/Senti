@@ -737,6 +737,7 @@ export function useCampaignDetail() {
 
   // PDF Report Download
   const handleDownloadPDF = async (reportType: string = 'CAMPAIGN_PERFORMANCE') => {
+    if (isCompilingReport) return;
     setDownloadReportType(reportType);
     setDownloadProgress(8);
     setDownloadStage('Initiating PDF report compilation on server...');
@@ -777,13 +778,19 @@ export function useCampaignDetail() {
       if (report && report.id) {
         let attempts = 0;
         let consecutiveErrors = 0;
+        let isPolling = false;
+        let isHandled = false;
         const maxAttempts = 180;
         const pollInterval = setInterval(async () => {
+          if (isHandled || isPolling) return;
+          isPolling = true;
           attempts++;
           try {
             const statusRes = await fetchReportStatus(report.id);
+            if (isHandled) return;
             consecutiveErrors = 0;
             if (statusRes.status === 'READY' || statusRes.status === 'COMPLETED') {
+              isHandled = true;
               clearInterval(pollInterval);
               clearInterval(timerInterval);
               activeIntervalsRef.current = activeIntervalsRef.current.filter(
@@ -840,6 +847,7 @@ export function useCampaignDetail() {
                 setDownloadModalOpen(false);
               }, 2200);
             } else if (statusRes.status === 'FAILED' || attempts >= maxAttempts) {
+              isHandled = true;
               clearInterval(pollInterval);
               clearInterval(timerInterval);
               activeIntervalsRef.current = activeIntervalsRef.current.filter(
@@ -856,6 +864,7 @@ export function useCampaignDetail() {
             consecutiveErrors++;
             console.warn(`Transient polling hiccup (${consecutiveErrors}/5):`, e);
             if (consecutiveErrors >= 5) {
+              isHandled = true;
               clearInterval(pollInterval);
               clearInterval(timerInterval);
               activeIntervalsRef.current = activeIntervalsRef.current.filter(
@@ -867,6 +876,8 @@ export function useCampaignDetail() {
                 e.message || 'Network error while checking compilation status.'
               );
             }
+          } finally {
+            isPolling = false;
           }
         }, 1200);
         activeIntervalsRef.current.push(pollInterval);

@@ -54,17 +54,24 @@ export default function ReportsPage() {
 
   // Compile PDF, then poll until it is ready
   const handleCompilePDF = async (campaignId: number) => {
+    if (compilingCampaignId !== null) return;
     try {
       setCompilingCampaignId(campaignId);
       const res = await compileReportMutation.mutateAsync({ campaign_id: campaignId });
       if (res && res.id) {
         let attempts = 0;
+        let isPolling = false;
+        let isHandled = false;
         const maxAttempts = 120; // 120 seconds max
         const pollInterval = setInterval(async () => {
+          if (isHandled || isPolling) return;
+          isPolling = true;
           attempts++;
           try {
             const statusRes = await fetchReportStatus(res.id);
+            if (isHandled) return;
             if (statusRes.status === 'COMPLETED' || statusRes.status === 'READY') {
+              isHandled = true;
               clearInterval(pollInterval);
               activeIntervalsRef.current = activeIntervalsRef.current.filter((i) => i !== pollInterval);
               setCompilingCampaignId(null);
@@ -78,6 +85,7 @@ export default function ReportsPage() {
               addToast('PDF compilation succeeded! Downloading report...', 'success');
               refetchReports();
             } else if (statusRes.status === 'FAILED' || attempts >= maxAttempts) {
+              isHandled = true;
               clearInterval(pollInterval);
               activeIntervalsRef.current = activeIntervalsRef.current.filter((i) => i !== pollInterval);
               setCompilingCampaignId(null);
@@ -87,11 +95,14 @@ export default function ReportsPage() {
           } catch (e) {
             // Allow transient network retry
             if (attempts >= maxAttempts) {
+              isHandled = true;
               clearInterval(pollInterval);
               activeIntervalsRef.current = activeIntervalsRef.current.filter((i) => i !== pollInterval);
               setCompilingCampaignId(null);
               addToast('Failed checking report compile status.', 'error');
             }
+          } finally {
+            isPolling = false;
           }
         }, 1000);
         activeIntervalsRef.current.push(pollInterval);

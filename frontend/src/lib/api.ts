@@ -163,7 +163,9 @@ export function createApiClient(baseUrl: string, tokenKey: string, loginRedirect
 
       return data as T;
     } catch (error: any) {
-      console.error(`API Request failed for ${path}:`, error);
+      if (error?.name !== 'AbortError') {
+        console.error(`API Request failed for ${path}:`, error);
+      }
       throw error;
     }
   }
