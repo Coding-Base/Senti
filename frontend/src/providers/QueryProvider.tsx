@@ -10,6 +10,7 @@ import {
 } from '@tanstack/react-query';
 import { toast } from '@/lib/toast';
 import { ApiError, InsufficientCreditsError } from '@/lib/api';
+import { queryKeys } from '@/lib/queryKeys';
 import { useAuthStore } from '@/stores/authStore';
 
 // Lazy-load DevTools strictly in development - eliminates production bundle bloat and build failures
@@ -55,6 +56,12 @@ function makeQueryClient(): QueryClient {
       },
     }),
     mutationCache: new MutationCache({
+      onSuccess: () => {
+        if (isServer) return;
+        const qc = getQueryClient();
+        qc.invalidateQueries({ queryKey: queryKeys.billing.wallet });
+        qc.invalidateQueries({ queryKey: queryKeys.billing.ledgerAll });
+      },
       onError: (error, _variables, _context, mutation) => {
         if (isServer) return;
         if (mutation.meta?.suppressGlobalError) return;
@@ -96,7 +103,13 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     useAuthStore.getState().initSession();
-  }, []);
+    const handleMutationSuccess = () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.billing.wallet });
+      queryClient.invalidateQueries({ queryKey: queryKeys.billing.ledgerAll });
+    };
+    window.addEventListener('senti:mutation-success', handleMutationSuccess);
+    return () => window.removeEventListener('senti:mutation-success', handleMutationSuccess);
+  }, [queryClient]);
 
   return (
     <QueryClientProvider client={queryClient}>

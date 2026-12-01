@@ -80,7 +80,13 @@ export function createApiClient(baseUrl: string, tokenKey: string, loginRedirect
         ...restOptions,
       });
 
+      const method = String(restOptions.method || 'GET').toUpperCase();
+      const isMutating = method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE';
+
       if (response.status === 204) {
+        if (isMutating && !skipAuth && tokenKey === 'access_token' && typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('senti:mutation-success'));
+        }
         return {} as T;
       }
 
@@ -149,6 +155,10 @@ export function createApiClient(baseUrl: string, tokenKey: string, loginRedirect
           }
         }
         throw new ApiError(errorMsg, response.status, data);
+      }
+
+      if (isMutating && !skipAuth && tokenKey === 'access_token' && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('senti:mutation-success'));
       }
 
       return data as T;
