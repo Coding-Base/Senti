@@ -187,7 +187,10 @@ Do not output markdown code blocks or extra text. Output pure JSON only.
         import time
         from django.utils import timezone
         api_key = getattr(settings, 'DEEP_SEEK_SECRET', None)
-        benchmarks = OrganicBenchmark.objects.filter(global_influencer=global_influencer).order_by('-likes')[:10]
+        from django.db.models import F
+        benchmarks = OrganicBenchmark.objects.filter(global_influencer=global_influencer).order_by(
+            F('post_created_at').desc(nulls_last=True), '-likes'
+        )[:10]
         sample_captions = [b.post_text[:200] for b in benchmarks if b.post_text]
         sample_text = "\n".join(sample_captions[:6]) or "Lifestyle, creative content, audience interactions."
 

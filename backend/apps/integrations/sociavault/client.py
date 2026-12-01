@@ -33,6 +33,7 @@ class SociaVaultClient:
         "tiktok_comments": 1,
         "twitter_profile": 1,
         "twitter_user_tweets": 1,
+        "twitter_user_tweets_all": 1,
         "twitter_tweet": 1,
         "twitter_comments": 1,
     }
@@ -346,6 +347,30 @@ class SociaVaultClient:
         except Exception as exc:
             self._log_cost(
                 "twitter_user_tweets", 0, False, error_message=str(exc),
+                cost_category=cat, **cost_kwargs
+            )
+            raise
+
+    def get_twitter_user_tweets_all(self, user_id, cursor=None, **cost_kwargs):
+        """
+        GET /twitter/user-tweets-all
+        Returns the user's chronological timeline tweets (most recent first).
+        Requires the numeric user_id (rest_id) from get_twitter_profile.
+        """
+        params = {"user_id": str(user_id).strip()}
+        if cursor:
+            params["cursor"] = cursor
+        cat = cost_kwargs.pop("cost_category", "SOCIAVAULT_POSTS")
+        try:
+            data, elapsed = self._get("/twitter/user-tweets-all", params=params)
+            self._log_cost(
+                "twitter_user_tweets_all", elapsed, True,
+                cost_category=cat, **cost_kwargs
+            )
+            return data
+        except Exception as exc:
+            self._log_cost(
+                "twitter_user_tweets_all", 0, False, error_message=str(exc),
                 cost_category=cat, **cost_kwargs
             )
             raise

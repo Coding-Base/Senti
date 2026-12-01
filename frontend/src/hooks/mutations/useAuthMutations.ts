@@ -13,8 +13,23 @@ import {
   AcceptInviteResponse,
   MarkNotificationReadPayload,
   NotificationsResponse,
+  GoogleAuthResult,
+  GoogleCompleteOnboardingPayload,
+  GoogleAuthResponse,
 } from '@/lib/types';
 import { useAuthStore, safeStorage } from '@/stores/authStore';
+
+function applyAuthenticatedSession(
+  queryClient: ReturnType<typeof useQueryClient>,
+  setToken: (token: string) => void,
+  access: string
+) {
+  queryClient.clear();
+  setToken(access);
+  queryClient.invalidateQueries({ queryKey: queryKeys.auth.me });
+  queryClient.invalidateQueries({ queryKey: queryKeys.workspaces.all });
+  queryClient.invalidateQueries({ queryKey: queryKeys.notifications.all });
+}
 
 /**
  * Mutation for authenticating user credentials.
@@ -37,11 +52,7 @@ export function useLogin() {
     },
     onSuccess: (data) => {
       if (data?.access) {
-        queryClient.clear();
-        setToken(data.access);
-        queryClient.invalidateQueries({ queryKey: queryKeys.auth.me });
-        queryClient.invalidateQueries({ queryKey: queryKeys.workspaces.all });
-        queryClient.invalidateQueries({ queryKey: queryKeys.notifications.all });
+        applyAuthenticatedSession(queryClient, setToken, data.access);
       }
     },
   });
@@ -202,6 +213,62 @@ export function useChangePassword() {
   return useMutation({
     mutationFn: async (payload: ChangePasswordPayload) => {
       return api.post<{ status: string; message?: string }>('/auth/change-password/', payload);
+    },
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Google OAuth Mutations
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Step 1 — Send Google credential (ID token) to backend.
+ * Returns either a full TokenResponse (existing or returning user) or a
+ * { status: "needs_workspace", google_token } object (brand-new user).
+ * Endpoint: POST /api/v1/auth/google/
+ */
+export function useGoogleAuth() {
+  const queryClient = useQueryClient();
+  const setToken = useAuthStore((s) => s.setToken);
+
+  return useMutation({
+    mutationFn: async (credential: string): Promise<GoogleAuthResult> => {
+      return api.post<GoogleAuthResult>(
+        '/auth/google/',
+        { credential },
+        { skipAuth: true }
+      );
+    },
+    onSuccess: (data) => {
+      // If this is a completed auth (not a "needs_workspace" intermediate)
+      if ('access' in data && data.access) {
+        applyAuthenticatedSession(queryClient, setToken, data.access);
+      }
+    },
+  });
+}
+
+/**
+ * Step 2 — Complete Google onboarding by supplying a workspace name.
+ * Uses the signed pending_token from step 1.
+ * Endpoint: POST /api/v1/auth/google/ (with pending_token + workspace_name)
+ */
+export function useGoogleCompleteOnboarding() {
+  const queryClient = useQueryClient();
+  const setToken = useAuthStore((s) => s.setToken);
+
+  return useMutation({
+    mutationFn: async (payload: GoogleCompleteOnboardingPayload): Promise<GoogleAuthResponse> => {
+      return api.post<GoogleAuthResponse>(
+        '/auth/google/',
+        payload,
+        { skipAuth: true }
+      );
+    },
+    onSuccess: (data) => {
+      if (data?.access) {
+        applyAuthenticatedSession(queryClient, setToken, data.access);
+      }
     },
   });
 }

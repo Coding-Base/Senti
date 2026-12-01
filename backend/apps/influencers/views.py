@@ -1,3 +1,4 @@
+from django.db.models import F, Q
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -643,7 +644,7 @@ class InfluencerViewSet(viewsets.ModelViewSet):
 
         benchmarks = OrganicBenchmark.objects.filter(
             Q(global_influencer_id=global_id) | Q(influencer__global_influencer_id=global_id)
-        ).distinct().order_by('-engagement_total', '-likes', '-views')
+        ).distinct().order_by(F('post_created_at').desc(nulls_last=True), '-id')
         serializer = OrganicBenchmarkSerializer(benchmarks, many=True)
         return Response(serializer.data)
 
@@ -916,11 +917,10 @@ class InfluencerViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['get'])
     def benchmarks(self, request, pk=None):
         influencer = self.get_object()
-        from django.db.models import Q
         benchmarks = OrganicBenchmark.objects.filter(
             Q(influencer=influencer) |
             (Q(global_influencer=influencer.global_influencer) if influencer.global_influencer else Q())
-        ).distinct().order_by('-engagement_total', '-likes', '-views')
+        ).distinct().order_by(F('post_created_at').desc(nulls_last=True), '-id')
         serializer = OrganicBenchmarkSerializer(benchmarks, many=True)
         return Response(serializer.data)
 

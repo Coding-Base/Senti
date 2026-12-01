@@ -37,6 +37,7 @@ x-common-env: &common-env
   PAYSTACK_WEBHOOK_IPS: ${PAYSTACK_WEBHOOK_IPS:-52.31.139.75,52.49.173.169,52.214.14.220}
   EMAIL_MX_CHECK_ENABLED: ${EMAIL_MX_CHECK_ENABLED:-True}
   FIELD_ENCRYPTION_KEY: ${FIELD_ENCRYPTION_KEY:-}
+  GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
 
 services:
   db:
@@ -200,6 +201,8 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${NEXT_PUBLIC_GOOGLE_CLIENT_ID:-}
     container_name: sentimentri_frontend
     restart: always
     ports:

@@ -18,3 +18,4 @@ prometheus-client>=0.20
 cryptography>=43.0
 disposable-email-domains>=0.0.100
 dnspython>=2.6
+google-auth>=2.29.0

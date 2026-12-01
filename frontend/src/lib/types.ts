@@ -525,6 +525,30 @@ export interface RegisterResponse {
   role: string;
 }
 
+// ── Google OAuth types ────────────────────────────────────────────────────────
+
+export interface GoogleAuthResponse {
+  access: string;
+  refresh: string;
+  is_new_user: boolean;
+  trial_granted: boolean;
+}
+
+export interface GoogleAuthPendingResponse {
+  status: 'needs_workspace';
+  google_token: string;
+  email: string;
+  display_name: string;
+}
+
+export type GoogleAuthResult = GoogleAuthResponse | GoogleAuthPendingResponse;
+
+export interface GoogleCompleteOnboardingPayload {
+  pending_token: string;
+  workspace_name: string;
+}
+
+
 export interface AcceptInvitePayload {
   token: string;
   password?: string;

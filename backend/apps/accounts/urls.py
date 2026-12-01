@@ -10,6 +10,7 @@ from apps.accounts.views import (
     BrandViewSet,
     AcceptWorkspaceInvitationView,
 )
+from apps.accounts.google_auth import GoogleAuthView
 
 router = DefaultRouter()
 router.register('workspaces', WorkspaceViewSet, basename='workspace')
@@ -17,6 +18,7 @@ router.register('brands', BrandViewSet, basename='brand')
 
 urlpatterns = [
     path('register/', RegisterView.as_view(), name='register'),
+    path('google/', GoogleAuthView.as_view(), name='google_auth'),
     path('verify-email/', VerifyEmailView.as_view(), name='verify_email'),
     path('resend-verification/', ResendVerificationView.as_view(), name='resend_verification'),
     path('me/', UserMeView.as_view(), name='user_me'),

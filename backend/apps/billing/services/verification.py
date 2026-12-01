@@ -123,7 +123,19 @@ def verify_email_token(raw_token: str) -> tuple:
     user.email_verification_token = None
     user.save(update_fields=['is_email_verified', 'email_verification_token'])
 
-    # Provision wallet & check canonical email hash for free-trial alias abuse
+    trial_granted, message = grant_free_trial_if_eligible(user, source="email_verification")
+    return user, trial_granted, message
+
+
+@transaction.atomic
+def grant_free_trial_if_eligible(user, source: str = "email_verification") -> tuple[bool, str]:
+    """
+    Atomically provision the 50-credit Free Trial for `user` ONLY if this
+    canonical email identity has not already claimed one.
+
+    Returns:
+        (trial_granted: bool, detail: str)
+    """
     canonical_hash = compute_canonical_hash(user.email)
     sub = wallet._lock_subscription(user)
 
@@ -145,11 +157,12 @@ def verify_email_token(raw_token: str) -> tuple:
     if sub.free_trial_claimed or already_claimed_by_alias:
         if already_claimed_by_alias:
             logger.warning(
-                "Blocked duplicate free-trial claim via email alias for %s (hash=%s)",
+                "Blocked duplicate free-trial claim via email alias for %s (hash=%s, source=%s)",
                 user.email,
                 canonical_hash[:12],
+                source,
             )
-        return user, False, "Email verified. Free trial was already claimed for this email identity."
+        return False, "Email verified. Free trial was already claimed for this email identity."
 
     # Grant 50-credit Free Trial atomically without clobbering an existing active paid plan
     trial_plan = SubscriptionPlan.objects.filter(
@@ -178,12 +191,14 @@ def verify_email_token(raw_token: str) -> tuple:
         ])
     sub.save(update_fields=update_fields)
 
+    ref_prefix = "free_trial_google" if source == "google" else "free_trial"
+    desc_suffix = "via Google sign-up" if source == "google" else "upon email verification"
     wallet.add_credits(
         user=user,
         amount=trial_credits,
         entry_type=CreditLedger.EntryType.FREE_TRIAL,
-        description=f"50-credit Free Trial granted upon email verification ({user.email})",
-        reference=f"free_trial_{user.id}",
+        description=f"{trial_credits}-credit Free Trial granted {desc_suffix} ({user.email})",
+        reference=f"{ref_prefix}_{user.id}",
     )
 
-    return user, True, f"Email verified! {trial_credits} free trial credits have been added to your account."
+    return True, f"Email verified! {trial_credits} free trial credits have been added to your account."

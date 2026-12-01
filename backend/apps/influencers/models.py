@@ -338,7 +338,7 @@ class OrganicBenchmark(models.Model):
     sentiment_neutral = models.IntegerField(default=0)
     sentiment_negative = models.IntegerField(default=0)
     post_text = models.TextField(blank=True, null=True)
-    post_created_at = models.DateTimeField(blank=True, null=True)
+    post_created_at = models.DateTimeField(blank=True, null=True, db_index=True)
     fetched_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):

@@ -167,6 +167,9 @@ CSRF_TRUSTED_ORIGINS = env.list('CSRF_TRUSTED_ORIGINS', default=[
     'http://127.0.0.1:3000',
 ])
 
+# Google OAuth2
+GOOGLE_OAUTH_CLIENT_ID = env('GOOGLE_OAUTH_CLIENT_ID', default='')
+
 # JWT Configuration
 from datetime import timedelta
 SIMPLE_JWT = {

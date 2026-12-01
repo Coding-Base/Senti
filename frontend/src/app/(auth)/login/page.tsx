@@ -4,10 +4,11 @@ import React, { useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Mail, Lock, Eye, EyeOff, ArrowRight, Target, BarChart3, FileText, Loader2 } from 'lucide-react';
-import { useLogin } from '@/hooks/mutations/useAuthMutations';
+import { useLogin, useGoogleAuth } from '@/hooks/mutations/useAuthMutations';
 import { Button } from '@/components/ui/Button';
 import { SentiMark } from '@/components/brand/SentiLogo';
 import { PublicHeader } from '@/components/layout/PublicHeader';
+import { GoogleSignInButton } from '@/components/auth/GoogleSignInButton';
 
 function LoginContent() {
   const router = useRouter();
@@ -18,6 +19,7 @@ function LoginContent() {
       ? rawRedirect
       : '/dashboard';
   const loginMutation = useLogin();
+  const googleAuthMutation = useGoogleAuth();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -37,6 +39,29 @@ function LoginContent() {
       router.replace(redirectTarget);
     } catch (err: any) {
       setErrorMsg(err.message || 'Invalid email or password. Please try again.');
+    }
+  };
+
+  const handleGoogleCredential = async (credential: string) => {
+    setErrorMsg('');
+    try {
+      const result = await googleAuthMutation.mutateAsync(credential);
+      if ('status' in result && result.status === 'needs_workspace') {
+        // Brand-new user — pass pending onboarding payload via sessionStorage (not URL)
+        sessionStorage.setItem(
+          'senti_google_onboarding',
+          JSON.stringify({
+            google_token: result.google_token,
+            display_name: result.display_name,
+            email: result.email,
+          })
+        );
+        router.replace('/onboarding');
+      } else {
+        router.replace(redirectTarget);
+      }
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Google sign-in failed. Please try again.');
     }
   };
 
@@ -164,7 +189,7 @@ function LoginContent() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     className="w-full bg-[var(--bg)] border border-[var(--line)] text-[var(--text)] text-sm rounded-xl pl-10 pr-4 py-3 focus:outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/15 transition-all placeholder-[var(--muted)]/60 font-medium font-sans disabled:opacity-50"
-                    placeholder="name@agency.com"
+                    placeholder="name@company.com"
                   />
                 </div>
               </div>
@@ -225,22 +250,32 @@ function LoginContent() {
               </Button>
             </form>
 
-            {/* Divider */}
-            <div className="flex items-center gap-4 pt-2">
-              <div className="h-[1px] flex-1 bg-[var(--line)]" />
-              <span className="text-xs uppercase font-bold text-[var(--muted)] tracking-wider font-sans">or</span>
-              <div className="h-[1px] flex-1 bg-[var(--line)]" />
-            </div>
+            {Boolean(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID) && (
+              <>
+                {/* Divider */}
+                <div className="flex items-center gap-4 pt-2">
+                  <div className="h-[1px] flex-1 bg-[var(--line)]" />
+                  <span className="text-xs uppercase font-bold text-[var(--muted)] tracking-wider font-sans">or</span>
+                  <div className="h-[1px] flex-1 bg-[var(--line)]" />
+                </div>
+
+                {/* Google Sign-In */}
+                <GoogleSignInButton
+                  onCredential={handleGoogleCredential}
+                  disabled={loginMutation.isPending || googleAuthMutation.isPending}
+                />
+              </>
+            )}
 
             {/* Toggle to Register */}
             <div className="text-center pt-1">
               <p className="text-xs text-[var(--muted)] font-sans">
-                Don&apos;t have an agency workspace yet?{' '}
+                Don&apos;t have a workspace yet?{' '}
                 <Link
                   href="/register"
                   className="text-[var(--accent)] hover:underline font-bold transition-colors inline-flex items-center gap-1 font-sans"
                 >
-                  Create agency workspace <ArrowRight size={13} />
+                  Create workspace <ArrowRight size={13} />
                 </Link>
               </p>
             </div>

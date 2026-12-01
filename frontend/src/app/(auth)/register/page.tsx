@@ -4,14 +4,16 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Mail, Lock, Eye, EyeOff, Building2, ArrowRight, CheckCircle2, ShieldCheck, Sparkles, Layers } from 'lucide-react';
-import { useRegister } from '@/hooks/mutations/useAuthMutations';
+import { useRegister, useGoogleAuth } from '@/hooks/mutations/useAuthMutations';
 import { Button } from '@/components/ui/Button';
 import { SentiMark } from '@/components/brand/SentiLogo';
 import { PublicHeader } from '@/components/layout/PublicHeader';
+import { GoogleSignInButton } from '@/components/auth/GoogleSignInButton';
 
 export default function RegisterPage() {
   const router = useRouter();
   const registerMutation = useRegister();
+  const googleAuthMutation = useGoogleAuth();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -57,6 +59,29 @@ export default function RegisterPage() {
     }
   };
 
+  const handleGoogleCredential = async (credential: string) => {
+    setErrorMsg('');
+    setSuccessMsg('');
+    try {
+      const result = await googleAuthMutation.mutateAsync(credential);
+      if ('status' in result && result.status === 'needs_workspace') {
+        sessionStorage.setItem(
+          'senti_google_onboarding',
+          JSON.stringify({
+            google_token: result.google_token,
+            display_name: result.display_name,
+            email: result.email,
+          })
+        );
+        router.replace('/onboarding');
+      } else {
+        router.replace('/dashboard');
+      }
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Google sign-up failed. Please try again.');
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] flex flex-col font-sans transition-colors">
       {/* Header from home page */}
@@ -91,7 +116,7 @@ export default function RegisterPage() {
                 Turn creator intelligence into verifiable revenue.
               </h1>
               <p className="text-sm sm:text-base text-slate-300/85 leading-relaxed font-sans max-w-xl">
-                Deploy a dedicated agency command workspace to manage multiple client rosters, monitor sentiment shifts, and export branded pitch reports.
+                Deploy a dedicated command workspace to manage multiple client rosters, monitor sentiment shifts, and export branded pitch reports.
               </p>
             </div>
 
@@ -102,9 +127,9 @@ export default function RegisterPage() {
                   <Building2 size={20} />
                 </div>
                 <div>
-                  <h2 className="text-sm font-bold text-white tracking-wide font-sans">Isolated Agency Workspace</h2>
+                  <h2 className="text-sm font-bold text-white tracking-wide font-sans">Isolated Workspace</h2>
                   <p className="text-xs text-slate-400 mt-1 leading-relaxed font-sans">
-                    Dedicated data silo for your agency team, clients, and custom influencer lists.
+                    Dedicated data silo for your team, clients, and custom influencer lists.
                   </p>
                 </div>
               </div>
@@ -155,7 +180,7 @@ export default function RegisterPage() {
                 New Workspace
               </span>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-[var(--text)] tracking-tight font-sans">
-                Create agency workspace
+                Create workspace
               </h2>
             </div>
 
@@ -176,7 +201,7 @@ export default function RegisterPage() {
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
                 <label className="text-xs font-bold text-[var(--text)] block mb-2 font-sans">
-                  Agency / Workspace Name
+                  Workspace Name
                 </label>
                 <div className="relative">
                   <Building2 size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--muted)] pointer-events-none" />
@@ -186,7 +211,7 @@ export default function RegisterPage() {
                     value={workspaceName}
                     onChange={(e) => setWorkspaceName(e.target.value)}
                     className="w-full bg-[var(--bg)] border border-[var(--line)] text-[var(--text)] text-sm rounded-xl pl-10 pr-4 py-3 focus:outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/15 transition-all placeholder-[var(--muted)]/60 font-medium font-sans"
-                    placeholder="e.g. Apex Media Agency or Zenith Brand Co"
+                    placeholder="e.g. Apex Media or Zenith Brand Co"
                   />
                 </div>
               </div>
@@ -203,7 +228,7 @@ export default function RegisterPage() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     className="w-full bg-[var(--bg)] border border-[var(--line)] text-[var(--text)] text-sm rounded-xl pl-10 pr-4 py-3 focus:outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/15 transition-all placeholder-[var(--muted)]/60 font-medium font-sans"
-                    placeholder="founder@agency.com"
+                    placeholder="founder@company.com"
                   />
                 </div>
               </div>
@@ -241,21 +266,32 @@ export default function RegisterPage() {
                 isLoading={registerMutation.isPending}
                 className="w-full py-3.5 text-sm font-bold rounded-xl shadow-lg shadow-indigo-500/20 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white transition-all flex items-center justify-center gap-2 mt-4 font-sans"
               >
-                Deploy Agency Workspace <ArrowRight size={16} />
+                Deploy Workspace <ArrowRight size={16} />
               </Button>
             </form>
 
-            {/* Divider */}
-            <div className="flex items-center gap-4 pt-2">
-              <div className="h-[1px] flex-1 bg-[var(--line)]" />
-              <span className="text-xs uppercase font-bold text-[var(--muted)] tracking-wider font-sans">or</span>
-              <div className="h-[1px] flex-1 bg-[var(--line)]" />
-            </div>
+            {Boolean(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID) && (
+              <>
+                {/* Divider */}
+                <div className="flex items-center gap-4 pt-2">
+                  <div className="h-[1px] flex-1 bg-[var(--line)]" />
+                  <span className="text-xs uppercase font-bold text-[var(--muted)] tracking-wider font-sans">or</span>
+                  <div className="h-[1px] flex-1 bg-[var(--line)]" />
+                </div>
+
+                {/* Google Sign-Up */}
+                <GoogleSignInButton
+                  onCredential={handleGoogleCredential}
+                  disabled={registerMutation.isPending || googleAuthMutation.isPending}
+                  label="Sign up with Google"
+                />
+              </>
+            )}
 
             {/* Toggle to Login */}
             <div className="text-center pt-1">
               <p className="text-xs text-[var(--muted)] font-sans">
-                Already have an agency account?{' '}
+                Already have an account?{' '}
                 <Link
                   href="/login"
                   className="text-[var(--accent)] hover:underline font-bold transition-colors inline-flex items-center gap-1 font-sans"

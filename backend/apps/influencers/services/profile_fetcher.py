@@ -1,4 +1,5 @@
 import logging
+from datetime import datetime, timezone as dt_timezone
 from django.utils import timezone
 from dateutil import parser as date_parser
 
@@ -39,6 +40,116 @@ def _extract_items(container):
     if isinstance(container, list):
         return [v for v in container if isinstance(v, dict)]
     return []
+
+
+def _parse_aware_datetime(val):
+    """Parses a unix timestamp (s or ms) or date string into a timezone-aware UTC datetime."""
+    if val is None or val == '' or isinstance(val, bool):
+        return None
+    try:
+        num = None
+        if isinstance(val, (int, float)):
+            num = float(val)
+        elif isinstance(val, str):
+            stripped = val.strip()
+            try:
+                num = float(stripped)
+            except ValueError:
+                num = None
+        if num is not None:
+            if num > 1e11:  # Millisecond epoch timestamp
+                num = num / 1000.0
+            return datetime.fromtimestamp(num, tz=dt_timezone.utc)
+        dt = date_parser.parse(str(val))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=dt_timezone.utc)
+        return dt
+    except Exception:
+        return None
+
+
+def _sort_newest_first(items, date_getter):
+    """Returns items sorted newest-first; items without a parseable date are placed last."""
+    epoch_min = datetime.min.replace(tzinfo=dt_timezone.utc)
+    return sorted(
+        items,
+        key=lambda item: (
+            (dt := date_getter(item)) is not None,
+            dt if dt is not None else epoch_min,
+        ),
+        reverse=True,
+    )
+
+
+def _extract_twitter_rest_id(profile_data, expected_handle=None):
+    """Extracts the numeric Twitter/X user rest_id from a SociaVault profile payload."""
+    if not isinstance(profile_data, dict):
+        return None
+    d = profile_data.get('data') if isinstance(profile_data.get('data'), dict) else profile_data
+    if not isinstance(d, dict):
+        return None
+    user_results = d.get('user_results') if isinstance(d.get('user_results'), dict) else {}
+    user_res = user_results.get('result') if isinstance(user_results.get('result'), dict) else {}
+    user_obj = d.get('user') if isinstance(d.get('user'), dict) else {}
+    leg = d.get('legacy') if isinstance(d.get('legacy'), dict) else {}
+
+    if expected_handle:
+        cached_handle = (
+            leg.get('screen_name')
+            or d.get('screen_name')
+            or d.get('username')
+            or user_obj.get('screen_name')
+            or user_obj.get('username')
+        )
+        if cached_handle and str(cached_handle).lstrip('@').strip().lower() != expected_handle.lstrip('@').strip().lower():
+            return None
+
+    for candidate in (
+        d.get('rest_id'),
+        d.get('id_str'),
+        user_res.get('rest_id'),
+        user_obj.get('rest_id'),
+        user_obj.get('id_str'),
+        leg.get('id_str'),
+        d.get('id'),
+    ):
+        if candidate is not None and not isinstance(candidate, bool) and str(candidate).strip().isdigit():
+            return str(candidate).strip()
+    return None
+
+
+def _extract_twitter_items(tweets_resp):
+    """Extracts valid tweet dicts from a SociaVault user-tweets or user-tweets-all response."""
+    if not tweets_resp:
+        return []
+    t_data = tweets_resp.get('data') if isinstance(tweets_resp, dict) else tweets_resp
+    raw_items = None
+    if isinstance(t_data, dict):
+        raw_items = t_data.get('tweets') or t_data.get('timeline') or t_data.get('items')
+        if raw_items is None and isinstance(t_data.get('data'), (dict, list)):
+            raw_items = t_data['data']
+    elif isinstance(t_data, list):
+        raw_items = t_data
+
+    tweets = []
+    for item in (_extract_items(raw_items) if raw_items else []):
+        entry_id = str(item.get('entryId') or '')
+        if item.get('cursorType') or entry_id.startswith('cursor-'):
+            continue
+
+        t = item
+        if isinstance(item.get('tweet_results'), dict) and isinstance(item['tweet_results'].get('result'), dict):
+            t = item['tweet_results']['result']
+        elif isinstance(item.get('tweet'), dict):
+            t = item['tweet']
+
+        leg = t.get('legacy') if isinstance(t.get('legacy'), dict) else t
+        if (
+            leg.get('id_str') or leg.get('id') or t.get('id_str')
+            or t.get('id') or t.get('rest_id') or leg.get('full_text') or leg.get('text')
+        ):
+            tweets.append(t)
+    return tweets
 
 
 class ProfileFetcher:
@@ -342,10 +453,16 @@ class ProfileFetcher:
                 }
             )
 
-            # Store OrganicBenchmark (top 10 posts)
+            # Store OrganicBenchmark (top 10 newest posts)
             OrganicBenchmark.objects.filter(global_influencer=global_inf, platform='IG').delete()
             created_benchmarks = []
-            for p in posts[:10]:
+            sorted_posts = _sort_newest_first(
+                posts,
+                lambda p: _parse_aware_datetime(
+                    p.get('taken_at_timestamp') or p.get('taken_at') or p.get('timestamp') or p.get('created_at')
+                ),
+            )
+            for p in sorted_posts[:10]:
                 likes = p.get('edge_media_preview_like', {}).get('count') or p.get('like_count') or p.get('likes') or 0
                 comments = p.get('edge_media_to_comment', {}).get('count') or p.get('comment_count') or p.get('comments') or 0
                 shares = p.get('shares') or p.get('share_count') or 0
@@ -356,21 +473,9 @@ class ProfileFetcher:
 
                 shortcode = p.get('shortcode')
                 p_url = f"https://www.instagram.com/p/{shortcode}/" if shortcode else (p.get('url') or p.get('post_url') or f"https://www.instagram.com/{handle}/")
-                p_date = None
-                ts = p.get('taken_at_timestamp')
-                if ts:
-                    try:
-                        from datetime import datetime
-                        p_date = datetime.fromtimestamp(int(ts), tz=timezone.utc)
-                    except Exception:
-                        pass
-                if not p_date:
-                    date_val = p.get('taken_at') or p.get('timestamp') or p.get('created_at')
-                    if date_val:
-                        try:
-                            p_date = date_parser.parse(str(date_val))
-                        except Exception:
-                            pass
+                p_date = _parse_aware_datetime(
+                    p.get('taken_at_timestamp') or p.get('taken_at') or p.get('timestamp') or p.get('created_at')
+                )
 
                 # Extract caption text
                 caption_edges = p.get('edge_media_to_caption')
@@ -532,7 +637,13 @@ class ProfileFetcher:
 
             OrganicBenchmark.objects.filter(global_influencer=global_inf, platform='TT').delete()
             created_benchmarks = []
-            for v in videos[:10]:
+            sorted_videos = _sort_newest_first(
+                videos,
+                lambda v: _parse_aware_datetime(
+                    v.get('create_time') or v.get('createTimeISO') or v.get('createTime') or v.get('created_at')
+                ),
+            )
+            for v in sorted_videos[:10]:
                 st = v.get('statistics') or v.get('stats') or v
                 likes = st.get('digg_count') or st.get('diggCount') or st.get('likes') or 0
                 comments = st.get('comment_count') or st.get('commentCount') or st.get('comments') or 0
@@ -544,21 +655,9 @@ class ProfileFetcher:
 
                 v_id = v.get('aweme_id') or v.get('id')
                 v_url = v.get('share_url') or v.get('url') or (f"https://www.tiktok.com/@{handle}/video/{v_id}" if v_id else f"https://www.tiktok.com/@{handle}")
-                v_date = None
-                ct = v.get('create_time')
-                if ct:
-                    try:
-                        from datetime import datetime
-                        v_date = datetime.fromtimestamp(int(ct), tz=timezone.utc)
-                    except Exception:
-                        pass
-                if not v_date:
-                    date_val = v.get('createTimeISO') or v.get('createTime') or v.get('created_at')
-                    if date_val:
-                        try:
-                            v_date = date_parser.parse(str(date_val))
-                        except Exception:
-                            pass
+                v_date = _parse_aware_datetime(
+                    v.get('create_time') or v.get('createTimeISO') or v.get('createTime') or v.get('created_at')
+                )
 
                 bench = OrganicBenchmark.objects.create(
                     global_influencer=global_inf,
@@ -602,37 +701,52 @@ class ProfileFetcher:
                 logger.info(f"Using stored raw_api_response for @{handle} Twitter")
                 profile_data = existing_pm.raw_api_response
 
-            # 1. Fetch user tweets (1 credit) - provides tweets, engagement metrics, and embedded author profile
-            tweets = []
-            tweets_resp = None
-            try:
-                tweets_resp = sociavault_client.get_twitter_user_tweets(
-                    handle,
-                    global_influencer=global_inf,
-                    cost_category=ApiCostLog.CostCategories.SOCIAVAULT_POSTS
-                )
-                if tweets_resp:
-                    t_data = tweets_resp.get('data') if isinstance(tweets_resp, dict) else tweets_resp
-                    raw_items = None
-                    if isinstance(t_data, dict):
-                        raw_items = t_data.get('tweets') or t_data.get('timeline') or t_data.get('items')
-                        if raw_items is None and isinstance(t_data.get('data'), (dict, list)):
-                            raw_items = t_data['data']
-                    elif isinstance(t_data, list):
-                        raw_items = t_data
+            rest_id = _extract_twitter_rest_id(profile_data, expected_handle=handle)
+            profile_fetch_attempted = False
+            if not rest_id:
+                profile_fetch_attempted = True
+                try:
+                    profile_data = sociavault_client.get_twitter_profile(
+                        handle,
+                        global_influencer=global_inf,
+                        cost_category=ApiCostLog.CostCategories.SOCIAVAULT_PROFILE
+                    )
+                    rest_id = _extract_twitter_rest_id(profile_data, expected_handle=handle)
+                except Exception as api_err:
+                    err_text = str(api_err)
+                    logger.warning(f"SociaVault Twitter profile fetch failed for @{handle}: {api_err}")
+                    global_inf.last_fetch_error = f"Twitter Profile (@{handle}): {err_text}"
+                    global_inf.save(update_fields=['last_fetch_error'])
+                    Influencer.objects.filter(global_influencer=global_inf).update(last_fetch_error=f"Twitter Profile (@{handle}): {err_text}")
 
-                    candidate_list = _extract_items(raw_items) if raw_items else []
-                    for t in candidate_list:
-                        leg = t.get('legacy') or t
-                        # Only accept if it looks like an actual tweet
-                        if (leg.get('id_str') or leg.get('id') or t.get('id_str') or t.get('id') or t.get('rest_id') or leg.get('full_text') or leg.get('text')):
-                            tweets.append(t)
-            except Exception as t_err:
-                err_text = str(t_err)
-                logger.warning(f"Could not fetch Twitter tweets for @{handle}: {t_err}")
-                global_inf.last_fetch_error = f"Twitter (@{handle}): {err_text}"
-                global_inf.save(update_fields=['last_fetch_error'])
-                Influencer.objects.filter(global_influencer=global_inf).update(last_fetch_error=f"Twitter (@{handle}): {err_text}")
+            # 1. Fetch chronological timeline via /twitter/user-tweets-all when rest_id is available,
+            #    falling back to /twitter/user-tweets if needed.
+            tweets = []
+            if rest_id:
+                try:
+                    tweets_resp = sociavault_client.get_twitter_user_tweets_all(
+                        rest_id,
+                        global_influencer=global_inf,
+                        cost_category=ApiCostLog.CostCategories.SOCIAVAULT_POSTS
+                    )
+                    tweets = _extract_twitter_items(tweets_resp)
+                except Exception as t_err:
+                    logger.warning(f"Twitter user-tweets-all failed for @{handle} (rest_id={rest_id}), falling back: {t_err}")
+
+            if not tweets:
+                try:
+                    tweets_resp = sociavault_client.get_twitter_user_tweets(
+                        handle,
+                        global_influencer=global_inf,
+                        cost_category=ApiCostLog.CostCategories.SOCIAVAULT_POSTS
+                    )
+                    tweets = _extract_twitter_items(tweets_resp)
+                except Exception as t_err:
+                    err_text = str(t_err)
+                    logger.warning(f"Could not fetch Twitter tweets for @{handle}: {t_err}")
+                    global_inf.last_fetch_error = f"Twitter (@{handle}): {err_text}"
+                    global_inf.save(update_fields=['last_fetch_error'])
+                    Influencer.objects.filter(global_influencer=global_inf).update(last_fetch_error=f"Twitter (@{handle}): {err_text}")
 
             # 2. Extract followers and avatar from tweets or profile endpoint fallback
             followers = 0
@@ -640,13 +754,16 @@ class ProfileFetcher:
 
             if tweets:
                 first_t = tweets[0]
-                user_res = first_t.get('core', {}).get('user_results', {}).get('result', {})
-                user_leg = user_res.get('legacy') or first_t.get('user') or {}
+                core = first_t.get('core') if isinstance(first_t.get('core'), dict) else {}
+                user_results = core.get('user_results') if isinstance(core.get('user_results'), dict) else {}
+                user_res = user_results.get('result') if isinstance(user_results.get('result'), dict) else {}
+                user_leg = user_res.get('legacy') if isinstance(user_res.get('legacy'), dict) else (first_t.get('user') if isinstance(first_t.get('user'), dict) else {})
                 followers = _safe_int(user_leg.get('followers_count') or user_res.get('followers_count'))
-                avatar = user_leg.get('profile_image_url_https') or user_res.get('avatar', {}).get('image_url')
+                user_avatar_obj = user_res.get('avatar') if isinstance(user_res.get('avatar'), dict) else {}
+                avatar = user_leg.get('profile_image_url_https') or user_avatar_obj.get('image_url')
 
-            # Only fallback to get_twitter_profile if no followers were extracted and no cached profile exists
-            if followers == 0 and not profile_data:
+            # Only fallback to get_twitter_profile if no followers were extracted, no cached profile exists, and we haven't already tried
+            if followers == 0 and not profile_data and not profile_fetch_attempted:
                 try:
                     profile_data = sociavault_client.get_twitter_profile(
                         handle,
@@ -663,7 +780,7 @@ class ProfileFetcher:
             if profile_data:
                 d = profile_data.get('data') if isinstance(profile_data.get('data'), dict) else profile_data
                 if isinstance(d, dict):
-                    leg = d.get('legacy') or {}
+                    leg = d.get('legacy') if isinstance(d.get('legacy'), dict) else {}
                     if followers == 0:
                         followers = _safe_int(
                             leg.get('followers_count') or
@@ -672,8 +789,9 @@ class ProfileFetcher:
                             d.get('normal_followers_count') or 0
                         )
                     if not avatar:
+                        d_avatar_obj = d.get('avatar') if isinstance(d.get('avatar'), dict) else {}
                         avatar = (
-                            d.get('avatar', {}).get('image_url') or
+                            d_avatar_obj.get('image_url') or
                             leg.get('profile_image_url_https') or
                             d.get('profile_image_url_https') or
                             d.get('profile_image_url')
@@ -740,7 +858,11 @@ class ProfileFetcher:
 
             OrganicBenchmark.objects.filter(global_influencer=global_inf, platform='X').delete()
             created_benchmarks = []
-            for t in tweets[:10]:
+            sorted_tweets = _sort_newest_first(
+                tweets,
+                lambda t: _parse_aware_datetime((t.get('legacy') or t).get('created_at') or t.get('created_at')),
+            )
+            for t in sorted_tweets[:10]:
                 leg = t.get('legacy') or t
                 t_id = leg.get('id_str') or leg.get('id') or t.get('id_str') or t.get('id') or t.get('rest_id')
                 if not t_id:
@@ -756,13 +878,7 @@ class ProfileFetcher:
                     views = int((likes + replies + retweets) * 5)
 
                 t_url = f"https://x.com/{handle}/status/{t_id}"
-                t_date = None
-                date_val = leg.get('created_at') or t.get('created_at')
-                if date_val:
-                    try:
-                        t_date = date_parser.parse(str(date_val))
-                    except Exception:
-                        pass
+                t_date = _parse_aware_datetime(leg.get('created_at') or t.get('created_at'))
 
                 bench = OrganicBenchmark.objects.create(
                     global_influencer=global_inf,
