@@ -440,4 +440,86 @@ class TwitterTimelineIngestionTests(TestCase):
         self.assertIsNotNone(benchmarks[0].post_created_at)
         self.assertIn('/tt_new', benchmarks[0].post_url)
 
+    @patch('tasks.sentiment_tasks.analyze_organic_post_comments_task.delay')
+    @patch('apps.influencers.services.profile_fetcher.sociavault_client')
+    def test_fetch_twitter_parses_graphql_timeline_instructions(self, mock_sv, _mock_delay):
+        from apps.influencers.services.profile_fetcher import ProfileFetcher
+
+        gi = GlobalInfluencer.objects.create(display_name='Layi Wasabi', x_handle='layiwasabi')
+        mock_sv.get_twitter_profile.return_value = {
+            'data': {'rest_id': '1245136566680530948', 'legacy': {'followers_count': 500000}}
+        }
+        mock_sv.get_twitter_user_tweets_all.return_value = {
+            'success': True,
+            'data': {
+                'cursor': {'bottom': 'abc'},
+                'result': {
+                    'timeline': {
+                        'instructions': [
+                            {'type': 'TimelineClearCache'},
+                            {
+                                'type': 'TimelineAddEntries',
+                                'entries': [
+                                    {
+                                        'entryId': 'tweet-101',
+                                        'content': {
+                                            'itemContent': {
+                                                'tweet_results': {
+                                                    'result': {
+                                                        '__typename': 'Tweet',
+                                                        'rest_id': '101',
+                                                        'views': {'count': '5000'},
+                                                        'legacy': {
+                                                            'id_str': '101',
+                                                            'created_at': 'Sat Nov 28 08:08:11 +0000 2026',
+                                                            'full_text': 'Recent Nov 2026 tweet',
+                                                            'favorite_count': 120,
+                                                        },
+                                                    }
+                                                }
+                                            }
+                                        },
+                                    },
+                                    {
+                                        'entryId': 'tweet-102',
+                                        'content': {
+                                            'itemContent': {
+                                                'tweet_results': {
+                                                    'result': {
+                                                        '__typename': 'TweetWithVisibilityResults',
+                                                        'tweet': {
+                                                            'rest_id': '102',
+                                                            'legacy': {
+                                                                'id_str': '102',
+                                                                'created_at': 'Wed Nov 25 18:34:19 +0000 2026',
+                                                                'full_text': 'Wrapped tweet',
+                                                                'favorite_count': 80,
+                                                            },
+                                                        },
+                                                    }
+                                                }
+                                            }
+                                        },
+                                    },
+                                    {
+                                        'entryId': 'cursor-bottom-123',
+                                        'content': {'value': 'abc', 'cursorType': 'Bottom'},
+                                    },
+                                ],
+                            },
+                        ]
+                    }
+                },
+            },
+        }
+
+        ProfileFetcher()._fetch_twitter(gi)
+
+        mock_sv.get_twitter_user_tweets.assert_not_called()
+        benchmarks = list(OrganicBenchmark.objects.filter(global_influencer=gi, platform='X').order_by('-post_created_at'))
+        self.assertEqual(len(benchmarks), 2)
+        self.assertEqual(benchmarks[0].post_text, 'Recent Nov 2026 tweet')
+        self.assertEqual(benchmarks[1].post_text, 'Wrapped tweet')
+
+
 

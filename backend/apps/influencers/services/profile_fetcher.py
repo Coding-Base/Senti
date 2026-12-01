@@ -118,11 +118,96 @@ def _extract_twitter_rest_id(profile_data, expected_handle=None):
     return None
 
 
+def _unwrap_tweet_result(node):
+    """Unwraps Twitter GraphQL tweet_results / TweetWithVisibilityResults wrappers into a tweet dict."""
+    if not isinstance(node, dict):
+        return None
+    if isinstance(node.get('tweet_results'), dict):
+        node = node['tweet_results'].get('result')
+    if isinstance(node, dict) and node.get('__typename') == 'TweetWithVisibilityResults' and isinstance(node.get('tweet'), dict):
+        node = node['tweet']
+    if isinstance(node, dict) and isinstance(node.get('tweet'), dict) and 'legacy' not in node:
+        node = node['tweet']
+    return node if isinstance(node, dict) else None
+
+
+def _is_valid_tweet_dict(t):
+    if not isinstance(t, dict):
+        return False
+    leg = t.get('legacy') if isinstance(t.get('legacy'), dict) else t
+    return bool(
+        leg.get('id_str') or leg.get('id') or t.get('id_str')
+        or t.get('id') or t.get('rest_id') or leg.get('full_text') or leg.get('text')
+    )
+
+
 def _extract_twitter_items(tweets_resp):
-    """Extracts valid tweet dicts from a SociaVault user-tweets or user-tweets-all response."""
+    """
+    Extracts valid tweet dicts from either:
+      - SociaVault /twitter/user-tweets-all (GraphQL data.result.timeline.instructions)
+      - SociaVault /twitter/user-tweets (flat tweets/timeline/items list or dict)
+    """
     if not tweets_resp:
         return []
     t_data = tweets_resp.get('data') if isinstance(tweets_resp, dict) else tweets_resp
+
+    # 1. GraphQL timeline instructions (user-tweets-all)
+    instructions = None
+    if isinstance(t_data, dict):
+        result_obj = t_data.get('result') if isinstance(t_data.get('result'), dict) else {}
+        timeline_obj = (
+            result_obj.get('timeline')
+            if isinstance(result_obj.get('timeline'), dict)
+            else (t_data.get('timeline') if isinstance(t_data.get('timeline'), dict) else {})
+        )
+        if isinstance(timeline_obj.get('instructions'), list):
+            instructions = timeline_obj['instructions']
+        elif isinstance(t_data.get('instructions'), list):
+            instructions = t_data['instructions']
+
+    if instructions is not None:
+        tweets = []
+        seen_ids = set()
+        for ins in instructions:
+            if not isinstance(ins, dict):
+                continue
+            entries = []
+            if isinstance(ins.get('entries'), list):
+                entries.extend(ins['entries'])
+            if isinstance(ins.get('entry'), dict):
+                entries.append(ins['entry'])
+
+            for entry in entries:
+                if not isinstance(entry, dict):
+                    continue
+                entry_id = str(entry.get('entryId') or '')
+                if entry_id.startswith(('cursor-', 'promoted-tweet-', 'who-to-follow-')):
+                    continue
+                content = entry.get('content') if isinstance(entry.get('content'), dict) else {}
+                item_contents = []
+                if isinstance(content.get('itemContent'), dict):
+                    item_contents.append(content['itemContent'])
+                if isinstance(content.get('items'), list):
+                    for sub in content['items']:
+                        if isinstance(sub, dict):
+                            sub_item = sub.get('item') if isinstance(sub.get('item'), dict) else sub
+                            if isinstance(sub_item.get('itemContent'), dict):
+                                item_contents.append(sub_item['itemContent'])
+
+                for ic in item_contents:
+                    t = _unwrap_tweet_result(ic)
+                    if t and _is_valid_tweet_dict(t):
+                        leg = t.get('legacy') if isinstance(t.get('legacy'), dict) else t
+                        tid = str(leg.get('id_str') or t.get('rest_id') or leg.get('id') or '')
+                        if tid and tid in seen_ids:
+                            continue
+                        if tid:
+                            seen_ids.add(tid)
+                        tweets.append(t)
+        if tweets:
+            return tweets
+
+    # 2. Flat tweets / timeline / items list or dict (user-tweets fallback)
     raw_items = None
     if isinstance(t_data, dict):
         raw_items = t_data.get('tweets') or t_data.get('timeline') or t_data.get('items')
@@ -136,18 +221,8 @@ def _extract_twitter_items(tweets_resp):
         entry_id = str(item.get('entryId') or '')
         if item.get('cursorType') or entry_id.startswith('cursor-'):
             continue
-
-        t = item
-        if isinstance(item.get('tweet_results'), dict) and isinstance(item['tweet_results'].get('result'), dict):
-            t = item['tweet_results']['result']
-        elif isinstance(item.get('tweet'), dict):
-            t = item['tweet']
-
-        leg = t.get('legacy') if isinstance(t.get('legacy'), dict) else t
-        if (
-            leg.get('id_str') or leg.get('id') or t.get('id_str')
-            or t.get('id') or t.get('rest_id') or leg.get('full_text') or leg.get('text')
-        ):
+        t = _unwrap_tweet_result(item) or item
+        if _is_valid_tweet_dict(t):
             tweets.append(t)
     return tweets
 
