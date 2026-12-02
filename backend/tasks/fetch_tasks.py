@@ -12,6 +12,101 @@ from apps.integrations.router import IntegrationRouter
 logger = logging.getLogger(__name__)
 
 
+def _safe_int(val):
+    """Coerce an API metric value to a non-negative integer, returning 0 on invalid/missing input."""
+    if val is None or isinstance(val, bool):
+        return 0
+    try:
+        return max(0, int(val))
+    except (ValueError, TypeError, OverflowError):
+        return 0
+
+
+def _extract_ig_post_metrics(data):
+    """Extract normalized likes, comments, shares, saves, views, and publish timestamp from SociaVault IG payload."""
+    cur = data
+    if isinstance(cur, dict) and isinstance(cur.get('data'), dict):
+        cur = cur['data']
+    if isinstance(cur, dict) and isinstance(cur.get('data'), dict):
+        cur = cur['data']
+
+    media = None
+    if isinstance(cur, dict):
+        for key in ('xdt_shortcode_media', 'shortcode_media', 'media'):
+            candidate = cur.get(key)
+            if isinstance(candidate, dict):
+                media = candidate
+                break
+        if media is None and isinstance(cur.get('items'), list) and cur['items']:
+            if isinstance(cur['items'][0], dict):
+                media = cur['items'][0]
+        if media is None:
+            media = cur
+    elif isinstance(cur, list) and cur and isinstance(cur[0], dict):
+        media = cur[0]
+
+    if not isinstance(media, dict):
+        return None
+    if media.get('error') and not any(
+        k in media for k in ('edge_media_preview_like', 'edge_liked_by', 'like_count', 'likes', 'video_play_count', 'ig_play_count')
+    ):
+        return None
+
+    edge_likes = media.get('edge_media_preview_like') or media.get('edge_liked_by')
+    if isinstance(edge_likes, dict) and 'count' in edge_likes:
+        likes = _safe_int(edge_likes.get('count'))
+    else:
+        likes = _safe_int(media.get('like_count') or media.get('likes') or media.get('likesCount'))
+
+    edge_comments = media.get('edge_media_to_parent_comment') or media.get('edge_media_to_comment')
+    if isinstance(edge_comments, dict) and 'count' in edge_comments:
+        comments_count = _safe_int(edge_comments.get('count'))
+    else:
+        comments_count = _safe_int(media.get('comment_count') or media.get('comments') or media.get('commentsCount'))
+
+    shares = _safe_int(
+        media.get('reshare_count')
+        or media.get('share_count')
+        or media.get('shares')
+        or media.get('sharesCount')
+    )
+    saves = _safe_int(
+        media.get('saved_count')
+        or media.get('save_count')
+        or media.get('saves')
+        or media.get('savesCount')
+    )
+
+    views = _safe_int(
+        media.get('video_play_count')
+        or media.get('video_view_count')
+        or media.get('ig_play_count')
+        or media.get('fb_play_count')
+        or media.get('play_count')
+        or media.get('views')
+        or media.get('view_count')
+        or media.get('viewsCount')
+    )
+    # Instagram photo/carousel posts omit play counts; mirror ProfileFetcher's reach estimate
+    if views == 0 and (likes + comments_count) > 0:
+        views = int((likes + comments_count) * 5)
+
+    pub_date_str = (
+        media.get('taken_at_timestamp')
+        or media.get('taken_at')
+        or media.get('timestamp')
+        or media.get('created_at')
+    )
+    return {
+        'likes': likes,
+        'comments_count': comments_count,
+        'shares': shares,
+        'saves': saves,
+        'views': views,
+        'pub_date_str': pub_date_str,
+    }
+
+
 @shared_task(queue='fetch')
 def fetch_influencer_profile_task(influencer_id):
     """Celery task to fetch influencer profile and build organic benchmarks."""
@@ -126,41 +221,15 @@ def fetch_tracked_post_metrics_task(tracked_post_id, charge_credits: bool = True
             data = sociavault_client.get_instagram_post_info(post.post_url, **cost_kwargs)
             if data:
                 post.raw_api_response = data
-                cur = data
-                if isinstance(cur, dict) and 'data' in cur and isinstance(cur['data'], dict):
-                    cur = cur['data']
-                if isinstance(cur, dict) and 'data' in cur and isinstance(cur['data'], dict):
-                    cur = cur['data']
-                media = cur.get('xdt_shortcode_media') if isinstance(cur, dict) else None
-                if not media and isinstance(cur, dict):
-                    media = cur
+                extracted = _extract_ig_post_metrics(data)
+                if extracted:
+                    post.likes = extracted['likes']
+                    post.comments_count = extracted['comments_count']
+                    post.shares = extracted['shares']
+                    post.saves = extracted['saves']
+                    post.views = extracted['views']
 
-                if isinstance(media, dict):
-                    # Likes
-                    edge_likes = media.get('edge_media_preview_like') or media.get('edge_liked_by')
-                    if isinstance(edge_likes, dict):
-                        post.likes = edge_likes.get('count', 0)
-                    else:
-                        post.likes = media.get('like_count') or media.get('likes') or media.get('likesCount') or 0
-
-                    # Comments count
-                    edge_comments = media.get('edge_media_to_parent_comment') or media.get('edge_media_to_comment')
-                    if isinstance(edge_comments, dict):
-                        post.comments_count = edge_comments.get('count', 0)
-                    else:
-                        post.comments_count = media.get('comment_count') or media.get('comments') or media.get('commentsCount') or 0
-
-                    # Views / Plays
-                    post.views = (media.get('video_play_count') or 
-                                  media.get('video_view_count') or 
-                                  media.get('play_count') or 
-                                  media.get('views') or 
-                                  media.get('view_count') or 0)
-
-                    pub_date_str = (media.get('taken_at_timestamp') or 
-                                    media.get('taken_at') or 
-                                    media.get('timestamp') or 
-                                    media.get('created_at'))
+                    pub_date_str = extracted['pub_date_str']
                     if pub_date_str:
                         try:
                             from dateutil import parser as date_parser
