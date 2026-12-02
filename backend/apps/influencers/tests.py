@@ -521,5 +521,77 @@ class TwitterTimelineIngestionTests(TestCase):
         self.assertEqual(benchmarks[0].post_text, 'Recent Nov 2026 tweet')
         self.assertEqual(benchmarks[1].post_text, 'Wrapped tweet')
 
+    @patch('apps.sentiment.services.llm_service.LLMService.generate_global_influencer_analysis')
+    @patch('apps.scoring.services.calculator.SentiScoreCalculator.calculate_global_influencer_senti_score')
+    @patch('apps.influencers.services.profile_fetcher.sociavault_client')
+    def test_fetch_syncs_official_display_name_with_platform_priority(self, mock_sv, _mock_calc, _mock_llm):
+        from apps.influencers.services.profile_fetcher import ProfileFetcher, _normalize_display_name
+
+        self.assertIsNone(_normalize_display_name('   '))
+        self.assertIsNone(_normalize_display_name(None))
+        self.assertEqual(_normalize_display_name('  Layi   Wasabi  '), 'Layi Wasabi')
+        self.assertEqual(len(_normalize_display_name('A' * 300)), 255)
+
+        gi = GlobalInfluencer.objects.create(
+            display_name='layiwasabi',
+            ig_handle='layiwasabi',
+            tiktok_handle='layiwasabi',
+            x_handle='layiwasabi',
+        )
+        owner = User.objects.create_user(username='syncowner', email='sync@example.com', password='pw')
+        ws = Workspace.objects.create(name='Sync WS', owner=owner)
+        linked = Influencer.objects.create(
+            workspace=ws,
+            global_influencer=gi,
+            display_name='layiwasabi',
+            ig_handle='layiwasabi',
+        )
+
+        mock_sv.get_instagram_profile.return_value = {
+            'data': {'user': {'full_name': 'Layi Wasabi (Official)', 'follower_count': 120000}}
+        }
+        mock_sv.get_instagram_posts.return_value = {'data': []}
+        mock_sv.get_tiktok_profile.return_value = {
+            'data': {'user': {'nickname': 'Layi TikTok'}, 'stats': {'followerCount': 80000}}
+        }
+        mock_sv.get_tiktok_videos.return_value = {'data': {'aweme_list': []}}
+        mock_sv.get_twitter_profile.return_value = {
+            'data': {'rest_id': '999', 'legacy': {'name': 'Layi X', 'followers_count': 50000}}
+        }
+        mock_sv.get_twitter_user_tweets_all.return_value = {'data': {}}
+        mock_sv.get_twitter_user_tweets.return_value = {'data': {}}
+
+        ok = ProfileFetcher().fetch_and_benchmark_global_influencer(gi.id)
+        self.assertTrue(ok)
+
+        gi.refresh_from_db()
+        linked.refresh_from_db()
+        # Instagram full_name takes priority over TikTok/X
+        self.assertEqual(gi.display_name, 'Layi Wasabi (Official)')
+        self.assertEqual(linked.display_name, 'Layi Wasabi (Official)')
+
+    @patch('apps.influencers.services.profile_fetcher.sociavault_client')
+    def test_fetch_tiktok_and_twitter_update_display_name(self, mock_sv):
+        from apps.influencers.services.profile_fetcher import ProfileFetcher
+
+        gi_tt = GlobalInfluencer.objects.create(display_name='tt_handle', tiktok_handle='tt_handle')
+        mock_sv.get_tiktok_profile.return_value = {
+            'data': {'user': {'nickname': 'Real TikTok Name'}, 'stats': {'followerCount': 1000}}
+        }
+        mock_sv.get_tiktok_videos.return_value = {'data': {'aweme_list': []}}
+        ProfileFetcher()._fetch_tiktok(gi_tt)
+        gi_tt.refresh_from_db()
+        self.assertEqual(gi_tt.display_name, 'Real TikTok Name')
+
+        gi_x = GlobalInfluencer.objects.create(display_name='x_handle', x_handle='x_handle')
+        mock_sv.get_twitter_profile.return_value = {
+            'data': {'rest_id': '123', 'legacy': {'name': 'Real X Name', 'followers_count': 2000}}
+        }
+        mock_sv.get_twitter_user_tweets_all.return_value = {'data': {}}
+        mock_sv.get_twitter_user_tweets.return_value = {'data': {}}
+        ProfileFetcher()._fetch_twitter(gi_x)
+        gi_x.refresh_from_db()
+        self.assertEqual(gi_x.display_name, 'Real X Name')
+
 
 

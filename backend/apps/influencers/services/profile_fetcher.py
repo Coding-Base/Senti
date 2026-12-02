@@ -1,4 +1,5 @@
 import logging
+import re
 from datetime import datetime, timezone as dt_timezone
 from django.utils import timezone
 from dateutil import parser as date_parser
@@ -31,6 +32,31 @@ def _safe_int(val, default=0):
     except (ValueError, TypeError):
         pass
     return default
+
+
+_UNSAFE_DISPLAY_NAME_RE = re.compile(r'[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069]')
+
+
+def _normalize_display_name(raw_name):
+    """Returns a cleaned, control-char-free, length-bounded display name or None if empty."""
+    if not isinstance(raw_name, str):
+        return None
+    sanitized = _UNSAFE_DISPLAY_NAME_RE.sub('', raw_name)
+    cleaned = ' '.join(sanitized.split()).strip()
+    if not cleaned:
+        return None
+    return cleaned[:255]
+
+
+def _apply_official_display_name(global_inf: GlobalInfluencer, raw_name) -> bool:
+    """Persists the creator's official social account name onto GlobalInfluencer."""
+    cleaned = _normalize_display_name(raw_name)
+    if not cleaned:
+        return False
+    if global_inf.display_name != cleaned:
+        global_inf.display_name = cleaned
+        global_inf.save(update_fields=['display_name'])
+    return True
 
 
 def _extract_items(container):
@@ -266,17 +292,19 @@ class ProfileFetcher:
         )
 
         try:
+            name_resolved = False
+
             # 1. Instagram
             if global_inf.ig_handle:
-                self._fetch_instagram(global_inf)
+                name_resolved = self._fetch_instagram(global_inf, update_display_name=not name_resolved) or name_resolved
 
             # 2. TikTok
             if global_inf.tiktok_handle:
-                self._fetch_tiktok(global_inf)
+                name_resolved = self._fetch_tiktok(global_inf, update_display_name=not name_resolved) or name_resolved
 
             # 3. Twitter / X
             if global_inf.x_handle:
-                self._fetch_twitter(global_inf)
+                name_resolved = self._fetch_twitter(global_inf, update_display_name=not name_resolved) or name_resolved
 
             global_inf.refresh_from_db(fields=['last_fetch_error'])
             fresh_metrics_count = PlatformMetrics.objects.filter(
@@ -384,13 +412,15 @@ class ProfileFetcher:
     # INSTAGRAM (SociaVault)
     # ─────────────────────────────────────────────────────────────────────────
 
-    def _fetch_instagram(self, global_inf: GlobalInfluencer):
+    def _fetch_instagram(self, global_inf: GlobalInfluencer, update_display_name: bool = True) -> bool:
         from apps.influencers.utils import sanitize_social_handle
         raw_handle = global_inf.ig_handle or ''
         handle = sanitize_social_handle(raw_handle)
         if not handle:
             logger.warning(f"Skipping Instagram fetch: Invalid or empty handle '{raw_handle}'")
-            return
+            return False
+        name_updated = False
+        used_cached_profile = False
         try:
             profile_data = None
             try:
@@ -409,10 +439,11 @@ class ProfileFetcher:
                 if existing_pm and existing_pm.raw_api_response:
                     logger.info(f"Using stored raw_api_response for @{handle} Instagram")
                     profile_data = existing_pm.raw_api_response
+                    used_cached_profile = True
 
             if not profile_data:
                 logger.warning(f"No Instagram profile returned for @{handle}")
-                return
+                return False
 
             # Robust extraction of user dictionary
             user = profile_data
@@ -445,6 +476,10 @@ class ProfileFetcher:
             if avatar and (not global_inf.avatar_url or 'default_profile' in global_inf.avatar_url):
                 global_inf.avatar_url = avatar
                 global_inf.save(update_fields=['avatar_url'])
+
+            if update_display_name and not used_cached_profile:
+                official_name = user.get('full_name') or user.get('name')
+                name_updated = _apply_official_display_name(global_inf, official_name)
 
             # Extract posts from profile response
             posts = []
@@ -587,18 +622,21 @@ class ProfileFetcher:
 
         except Exception as e:
             logger.error(f"SociaVault IG error for @{handle}: {e}")
+        return name_updated
 
     # ─────────────────────────────────────────────────────────────────────────
     # TIKTOK (SociaVault)
     # ─────────────────────────────────────────────────────────────────────────
 
-    def _fetch_tiktok(self, global_inf: GlobalInfluencer):
+    def _fetch_tiktok(self, global_inf: GlobalInfluencer, update_display_name: bool = True) -> bool:
         from apps.influencers.utils import sanitize_social_handle
         raw_handle = global_inf.tiktok_handle or ''
         handle = sanitize_social_handle(raw_handle)
         if not handle:
             logger.warning(f"Skipping TikTok fetch: Invalid or empty handle '{raw_handle}'")
-            return
+            return False
+        name_updated = False
+        used_cached_profile = False
         try:
             profile_data = None
             try:
@@ -617,10 +655,11 @@ class ProfileFetcher:
                 if existing_pm and existing_pm.raw_api_response:
                     logger.info(f"Using stored raw_api_response for @{handle} TikTok")
                     profile_data = existing_pm.raw_api_response
+                    used_cached_profile = True
 
             if not profile_data:
                 logger.warning(f"No TikTok profile returned for @{handle}")
-                return
+                return False
 
             d = profile_data.get('data') if isinstance(profile_data.get('data'), dict) else profile_data
             stats = d.get('stats') or d.get('statsV2') or {}
@@ -640,6 +679,16 @@ class ProfileFetcher:
             if avatar and (not global_inf.avatar_url or 'default_profile' in global_inf.avatar_url):
                 global_inf.avatar_url = avatar
                 global_inf.save(update_fields=['avatar_url'])
+
+            if update_display_name and not used_cached_profile:
+                tt_user = d.get('user') if isinstance(d.get('user'), dict) else {}
+                official_name = (
+                    tt_user.get('nickname') or
+                    d.get('nickname') or
+                    tt_user.get('name') or
+                    d.get('name')
+                )
+                name_updated = _apply_official_display_name(global_inf, official_name)
 
             # Fetch videos
             videos = []
@@ -757,24 +806,28 @@ class ProfileFetcher:
 
         except Exception as e:
             logger.error(f"SociaVault TikTok error for @{handle}: {e}")
+        return name_updated
 
     # ─────────────────────────────────────────────────────────────────────────
     # TWITTER / X (SociaVault)
     # ─────────────────────────────────────────────────────────────────────────
 
-    def _fetch_twitter(self, global_inf: GlobalInfluencer):
+    def _fetch_twitter(self, global_inf: GlobalInfluencer, update_display_name: bool = True) -> bool:
         from apps.influencers.utils import sanitize_social_handle
         raw_handle = global_inf.x_handle or ''
         handle = sanitize_social_handle(raw_handle)
         if not handle:
             logger.warning(f"Skipping Twitter fetch: Invalid or empty handle '{raw_handle}'")
-            return
+            return False
+        name_updated = False
+        used_cached_profile = False
         try:
             profile_data = None
             existing_pm = PlatformMetrics.objects.filter(global_influencer=global_inf, platform='X').first()
             if existing_pm and existing_pm.raw_api_response:
                 logger.info(f"Using stored raw_api_response for @{handle} Twitter")
                 profile_data = existing_pm.raw_api_response
+                used_cached_profile = True
 
             rest_id = _extract_twitter_rest_id(profile_data, expected_handle=handle)
             profile_fetch_attempted = False
@@ -786,6 +839,7 @@ class ProfileFetcher:
                         global_influencer=global_inf,
                         cost_category=ApiCostLog.CostCategories.SOCIAVAULT_PROFILE
                     )
+                    used_cached_profile = False
                     rest_id = _extract_twitter_rest_id(profile_data, expected_handle=handle)
                 except Exception as api_err:
                     err_text = str(api_err)
@@ -823,9 +877,10 @@ class ProfileFetcher:
                     global_inf.save(update_fields=['last_fetch_error'])
                     Influencer.objects.filter(global_influencer=global_inf).update(last_fetch_error=f"Twitter (@{handle}): {err_text}")
 
-            # 2. Extract followers and avatar from tweets or profile endpoint fallback
+            # 2. Extract followers, avatar, and official name from tweets or profile endpoint fallback
             followers = 0
             avatar = None
+            official_name = None
 
             if tweets:
                 first_t = tweets[0]
@@ -833,9 +888,11 @@ class ProfileFetcher:
                 user_results = core.get('user_results') if isinstance(core.get('user_results'), dict) else {}
                 user_res = user_results.get('result') if isinstance(user_results.get('result'), dict) else {}
                 user_leg = user_res.get('legacy') if isinstance(user_res.get('legacy'), dict) else (first_t.get('user') if isinstance(first_t.get('user'), dict) else {})
+                user_core = user_res.get('core') if isinstance(user_res.get('core'), dict) else {}
                 followers = _safe_int(user_leg.get('followers_count') or user_res.get('followers_count'))
                 user_avatar_obj = user_res.get('avatar') if isinstance(user_res.get('avatar'), dict) else {}
                 avatar = user_leg.get('profile_image_url_https') or user_avatar_obj.get('image_url')
+                official_name = user_leg.get('name') or user_core.get('name') or user_res.get('name')
 
             # Only fallback to get_twitter_profile if no followers were extracted, no cached profile exists, and we haven't already tried
             if followers == 0 and not profile_data and not profile_fetch_attempted:
@@ -845,6 +902,7 @@ class ProfileFetcher:
                         global_influencer=global_inf,
                         cost_category=ApiCostLog.CostCategories.SOCIAVAULT_PROFILE
                     )
+                    used_cached_profile = False
                 except Exception as api_err:
                     err_text = str(api_err)
                     logger.warning(f"SociaVault Twitter profile fetch failed for @{handle}: {api_err}")
@@ -871,6 +929,12 @@ class ProfileFetcher:
                             d.get('profile_image_url_https') or
                             d.get('profile_image_url')
                         )
+                    if not official_name and not used_cached_profile:
+                        d_core = d.get('core') if isinstance(d.get('core'), dict) else {}
+                        official_name = leg.get('name') or d_core.get('name') or d.get('name')
+
+            if update_display_name and official_name:
+                name_updated = _apply_official_display_name(global_inf, official_name)
 
             if avatar:
                 avatar = avatar.replace('_normal', '_400x400')
@@ -978,3 +1042,4 @@ class ProfileFetcher:
 
         except Exception as e:
             logger.error(f"SociaVault Twitter error for @{handle}: {e}")
+        return name_updated

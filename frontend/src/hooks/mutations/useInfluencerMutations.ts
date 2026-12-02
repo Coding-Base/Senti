@@ -7,7 +7,7 @@ import { Influencer } from '@/lib/types';
 
 export interface CreateInfluencerPayload {
   workspace_id: number;
-  display_name: string;
+  display_name?: string;
   niche?: string;
   ig_url?: string;
   tiktok_url?: string;

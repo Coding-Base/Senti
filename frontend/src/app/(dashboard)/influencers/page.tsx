@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { Plus, RefreshCw, Search, X, Sparkles, Check, ChevronDown, Lock, Zap } from 'lucide-react';
@@ -81,7 +81,6 @@ export default function InfluencersRoster() {
 
   // Add / Scrape modal state
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [displayName, setDisplayName] = useState('');
   const [niche, setNiche] = useState<string>(NICHE_CATEGORIES[0]);
   const [igUrl, setIgUrl] = useState('');
   const [tiktokUrl, setTiktokUrl] = useState('');
@@ -89,6 +88,7 @@ export default function InfluencersRoster() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [noticeMsg, setNoticeMsg] = useState('');
+  const lastAutoOpenedSearchRef = useRef<string | null>(null);
 
   // Fetch influencers from the global catalog — shared across all workspaces
   const loadInfluencers = async () => {
@@ -160,11 +160,6 @@ export default function InfluencersRoster() {
       return;
     }
 
-    if (!displayName.trim()) {
-      setErrorMsg('Please enter creator name.');
-      return;
-    }
-
     if (!igUrl.trim() && !tiktokUrl.trim() && !xUrl.trim()) {
       setErrorMsg('Please provide at least one platform handle or profile link (Instagram, TikTok, or X).');
       return;
@@ -177,7 +172,6 @@ export default function InfluencersRoster() {
     try {
       const resp = await api.post<any>('/influencers/', {
         workspace_id: activeWorkspace.id,
-        display_name: displayName.trim(),
         niche: niche,
         ig_url: igUrl.trim(),
         tiktok_url: tiktokUrl.trim(),
@@ -192,18 +186,20 @@ export default function InfluencersRoster() {
         useToastStore.getState().addToast(procMsg, 'info', 5000);
         setNoticeMsg(procMsg);
       } else {
+        const addedName = resp?.influencer?.display_name || resp?.display_name || 'Creator';
         useToastStore.getState().addToast(
-          `Creator ${displayName} successfully added and analyzed!`,
+          `${addedName} successfully added and analyzed!`,
           'success',
           4000
         );
       }
 
-      setDisplayName('');
       setNiche(NICHE_CATEGORIES[0]);
       setIgUrl('');
       setTiktokUrl('');
       setXUrl('');
+      setSearch('');
+      lastAutoOpenedSearchRef.current = null;
       setIsModalOpen(false);
 
       await loadInfluencers();
@@ -270,12 +266,46 @@ export default function InfluencersRoster() {
     setSentiRange([0, 100]);
   };
 
-  const openAddModalWithSearch = () => {
-    if (search.trim()) {
-      setDisplayName(search.trim());
+  const trimmedSearch = search.trim();
+  const hasSearchMatchInCatalog = useMemo(() => {
+    const q = trimmedSearch.toLowerCase();
+    if (!q) return true;
+    return influencers.some((i) =>
+      i.display_name?.toLowerCase().includes(q) ||
+      (i.niche && i.niche.toLowerCase().includes(q)) ||
+      (i.ig_handle && i.ig_handle.toLowerCase().includes(q)) ||
+      (i.tiktok_handle && i.tiktok_handle.toLowerCase().includes(q)) ||
+      (i.x_handle && i.x_handle.toLowerCase().includes(q))
+    );
+  }, [influencers, trimmedSearch]);
+
+  const openRequestModal = () => {
+    if (trimmedSearch) {
+      lastAutoOpenedSearchRef.current = trimmedSearch;
     }
+    setErrorMsg('');
     setIsModalOpen(true);
   };
+
+  // Automatically route unmatched creator search to the request modal (debounced to avoid popping mid-typing)
+  useEffect(() => {
+    if (!trimmedSearch) {
+      lastAutoOpenedSearchRef.current = null;
+      return;
+    }
+    if (isLoading || catalogLocked || isModalOpen) return;
+    if (hasSearchMatchInCatalog) {
+      lastAutoOpenedSearchRef.current = null;
+      return;
+    }
+    if (lastAutoOpenedSearchRef.current === trimmedSearch) return;
+
+    const timer = setTimeout(() => {
+      openRequestModal();
+    }, 750);
+
+    return () => clearTimeout(timer);
+  }, [trimmedSearch, isLoading, catalogLocked, isModalOpen, hasSearchMatchInCatalog]);
 
   return (
     <div className="mx-auto max-w-[1240px] space-y-6 pb-16">
@@ -297,7 +327,7 @@ export default function InfluencersRoster() {
             <RefreshCw size={15} className={cx(isRefreshingAll && 'animate-spin text-[var(--accent)]')} />
             {isRefreshingAll ? 'Recalculating…' : 'Recalculate all'}
           </Button>
-          <Button onClick={() => setIsModalOpen(true)}>
+          <Button onClick={openRequestModal}>
             <Plus size={16} strokeWidth={2} /> Request creator
           </Button>
         </div>
@@ -312,6 +342,12 @@ export default function InfluencersRoster() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && trimmedSearch && !isLoading && !catalogLocked && !hasSearchMatchInCatalog) {
+                e.preventDefault();
+                openRequestModal();
+              }
+            }}
             placeholder="Search creator by name, handle, or niche…"
             aria-label="Search creators"
             className={cx(INPUT, 'pl-10')}
@@ -320,6 +356,7 @@ export default function InfluencersRoster() {
             <button
               type="button"
               onClick={() => setSearch('')}
+              aria-label="Clear search"
               className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--muted)] hover:text-[var(--text)]"
             >
               <X size={14} />
@@ -442,11 +479,11 @@ export default function InfluencersRoster() {
             <Search size={24} />
           </div>
           <h3 className="text-lg font-medium text-[var(--text)]">
-            {search ? `No creator found for "${search}"` : 'No creators found'}
+            {search ? `No matching creators for "${search}"` : 'No creators found'}
           </h3>
           <p className="mx-auto mt-1 max-w-md text-sm text-[var(--muted)]">
             {search
-              ? 'This creator is not yet in our database. You can request and analyze them immediately using their social handles.'
+              ? 'Adjust your search or filters, or request a new creator to analyze.'
               : 'Try clearing filters or add a new creator to begin tracking.'}
           </p>
           <div className="mt-6 flex justify-center gap-3">
@@ -455,8 +492,8 @@ export default function InfluencersRoster() {
                 Reset filters
               </button>
             )}
-            <Button onClick={openAddModalWithSearch}>
-              <Plus size={16} /> Request & analyze &ldquo;{search || 'new creator'}&rdquo;
+            <Button onClick={openRequestModal}>
+              <Plus size={16} /> Request creator
             </Button>
           </div>
         </div>
@@ -474,7 +511,7 @@ export default function InfluencersRoster() {
               const parts = clean.split(/\s+/);
               return ((parts[0]?.[0] || '') + (parts[1]?.[0] || parts[0]?.[1] || '')).toUpperCase() || 'CR';
             })();
-            const fallbackSvg = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160"><rect width="160" height="160" rx="80" fill="%2318181b"/><text x="50%" y="54%" font-family="system-ui,-apple-system,sans-serif" font-size="52" font-weight="700" fill="%23fafafa" text-anchor="middle" dominant-baseline="middle">${initials}</text></svg>`;
+            const fallbackSvg = `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160"><rect width="160" height="160" rx="80" fill="#18181b"/><text x="50%" y="54%" font-family="system-ui,-apple-system,sans-serif" font-size="52" font-weight="700" fill="#fafafa" text-anchor="middle" dominant-baseline="middle">${initials}</text></svg>`)}`;
 
             return (
               <Link
@@ -548,7 +585,6 @@ export default function InfluencersRoster() {
         isOpen={isModalOpen}
         onClose={() => {
           setIsModalOpen(false);
-          setDisplayName('');
           setErrorMsg('');
         }}
         title="Request & profile creator"
@@ -556,7 +592,7 @@ export default function InfluencersRoster() {
       >
         <form onSubmit={handleAddInfluencer} className="space-y-4">
           <p className="text-xs text-[var(--muted)] leading-relaxed">
-            Provide the creator&apos;s name, niche, and social media handles. Our system will automatically fetch their public profile, posts, and audience comments to calculate their official Senti score.
+            Provide the creator&apos;s niche and social media handles. Our system will automatically fetch their official name, public profile, posts, and audience comments to calculate their Senti score.
           </p>
 
           {errorMsg && (
@@ -564,21 +600,6 @@ export default function InfluencersRoster() {
               {errorMsg}
             </div>
           )}
-
-          <div>
-            <label htmlFor="c-name" className={LABEL}>
-              Creator display name *
-            </label>
-            <input
-              id="c-name"
-              type="text"
-              required
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              placeholder="e.g. Tayo Aina, Layi Wasabi"
-              className={INPUT}
-            />
-          </div>
 
           <div>
             <label htmlFor="c-niche" className={LABEL}>
@@ -599,11 +620,13 @@ export default function InfluencersRoster() {
             </p>
 
             <div>
-              <label className={cx(LABEL, 'flex items-center gap-2')}>
+              <label htmlFor="c-ig" className={cx(LABEL, 'flex items-center gap-2')}>
                 <PlatformDot img="/instagram.png" bg="bg-pink-500" label="Instagram" size={16} /> Instagram handle or URL
               </label>
               <input
+                id="c-ig"
                 type="text"
+                autoFocus
                 value={igUrl}
                 onChange={(e) => setIgUrl(e.target.value)}
                 placeholder="@handle or instagram.com/handle"
@@ -612,10 +635,11 @@ export default function InfluencersRoster() {
             </div>
 
             <div>
-              <label className={cx(LABEL, 'flex items-center gap-2')}>
+              <label htmlFor="c-tiktok" className={cx(LABEL, 'flex items-center gap-2')}>
                 <PlatformDot img="/tiktok.png" bg="bg-cyan-400" label="TikTok" size={16} /> TikTok handle or URL
               </label>
               <input
+                id="c-tiktok"
                 type="text"
                 value={tiktokUrl}
                 onChange={(e) => setTiktokUrl(e.target.value)}
@@ -625,10 +649,11 @@ export default function InfluencersRoster() {
             </div>
 
             <div>
-              <label className={cx(LABEL, 'flex items-center gap-2')}>
+              <label htmlFor="c-x" className={cx(LABEL, 'flex items-center gap-2')}>
                 <PlatformDot img="/twitter.png" bg="bg-white" label="X (Twitter)" size={16} /> X (Twitter) handle or URL
               </label>
               <input
+                id="c-x"
                 type="text"
                 value={xUrl}
                 onChange={(e) => setXUrl(e.target.value)}
