@@ -191,7 +191,7 @@ class GlobalCreatorCatalogTests(TestCase):
         self.assertEqual(res_refresh.status_code, 200)
         self.assertEqual(res_refresh.data['status'], 'refresh_started')
         mock_delay.assert_called_once_with(self.global_inf.id)
-        self.assertEqual(get_balance(self.user_b), 8)
+        self.assertEqual(get_balance(self.user_b), 4)
 
     def test_campaign_creation_and_add_influencer_auto_link_global_creator(self):
         add_credits(self.user_b, 10, CreditLedger.EntryType.TOPUP, 'Credits B')
@@ -286,7 +286,7 @@ class GlobalCreatorCatalogTests(TestCase):
                     format='json',
                 )
         self.assertEqual(res_refresh.status_code, 200)
-        self.assertEqual(get_balance(self.user_a), 8)
+        self.assertEqual(get_balance(self.user_a), 4)
         self.assertEqual(get_balance(self.user_b), 50)
 
 

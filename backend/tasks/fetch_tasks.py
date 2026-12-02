@@ -79,20 +79,25 @@ def fetch_tracked_post_metrics_task(tracked_post_id, charge_credits: bool = True
     from apps.billing.models import CreditLedger
     from apps.billing.services import wallet
     from apps.billing.services.enforcement import (
+        CREDITS_PER_POST_COMMENTS_POLL,
+        CREDITS_PER_POST_METRICS_POLL,
         check_and_deduct_for_workspace,
         get_workspace_billing_owner,
         make_ledger_ref,
         pause_post_for_insufficient_credits,
     )
 
+    prev_comments_count = post.comments_count or 0
+    had_successful_fetch = post.last_successful_fetch_at is not None
+
     poll_ref = make_ledger_ref('post_poll', post.id)
     credited_deducted = False
     if charge_credits:
         ok, _avail = check_and_deduct_for_workspace(
             workspace=workspace,
-            required_credits=1,
+            required_credits=CREDITS_PER_POST_METRICS_POLL,
             entry_type=CreditLedger.EntryType.CAMPAIGN_POLL,
-            description=f"Scheduled poll for tracked post #{post.id}",
+            description=f"Scheduled metrics poll for tracked post #{post.id}",
             reference=poll_ref,
         )
         if not ok:
@@ -262,14 +267,37 @@ def fetch_tracked_post_metrics_task(tracked_post_id, charge_credits: bool = True
             post.status = TrackedPost.Statuses.MONITORING
         post.save()
 
+        total_poll_credits = CREDITS_PER_POST_METRICS_POLL if credited_deducted else 0
+        new_comments_count = post.comments_count or 0
+        should_fetch_comments = new_comments_count > 0 and (
+            not had_successful_fetch or new_comments_count != prev_comments_count
+        )
+
+        if should_fetch_comments:
+            comments_ok = True
+            if charge_credits:
+                comments_ok, _avail = check_and_deduct_for_workspace(
+                    workspace=workspace,
+                    required_credits=CREDITS_PER_POST_COMMENTS_POLL,
+                    entry_type=CreditLedger.EntryType.CAMPAIGN_POLL,
+                    description=f"Comment sentiment poll for tracked post #{post.id}",
+                    reference=f"{poll_ref}_comments",
+                )
+                if comments_ok:
+                    total_poll_credits += CREDITS_PER_POST_COMMENTS_POLL
+                else:
+                    logger.warning(
+                        "Skipping comment fetch for tracked post %s due to insufficient credits.",
+                        post.id,
+                    )
+            if comments_ok:
+                from tasks.sentiment_tasks import analyze_post_comments_task
+                analyze_post_comments_task.delay(post.id)
+
         fetch_job.status = FetchJob.Statuses.DONE
-        fetch_job.cost_credits = 1.0
+        fetch_job.cost_credits = float(total_poll_credits)
         fetch_job.completed_at = success_now
         fetch_job.save(update_fields=['status', 'cost_credits', 'completed_at'])
-
-        # Trigger Sentiment analysis task for this post comments
-        from tasks.sentiment_tasks import analyze_post_comments_task
-        analyze_post_comments_task.delay(post.id)
 
         # Decay polling schedule
         update_post_polling_schedule(post)

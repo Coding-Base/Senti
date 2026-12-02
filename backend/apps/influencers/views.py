@@ -266,8 +266,8 @@ class InfluencerViewSet(viewsets.ModelViewSet):
         from apps.billing.models import CreditLedger
         from apps.billing.services.enforcement import (
             build_insufficient_credits_response,
+            calculate_profile_pull_credits,
             check_and_deduct_for_workspace,
-            count_platforms,
             make_ledger_ref,
             user_can_access_workspace,
         )
@@ -303,11 +303,11 @@ class InfluencerViewSet(viewsets.ModelViewSet):
             )
             if needs_fresh_pull:
                 if existing_global is not None:
-                    required = count_platforms(
+                    required = calculate_profile_pull_credits(
                         existing_global.ig_handle, existing_global.tiktok_handle, existing_global.x_handle
                     )
                 else:
-                    required = count_platforms(ig_handle, tiktok_handle, x_handle)
+                    required = calculate_profile_pull_credits(ig_handle, tiktok_handle, x_handle)
                 ok, available = check_and_deduct_for_workspace(
                     workspace=workspace,
                     required_credits=required,
@@ -581,8 +581,8 @@ class InfluencerViewSet(viewsets.ModelViewSet):
         from apps.billing.models import CreditLedger
         from apps.billing.services.enforcement import (
             build_insufficient_credits_response,
+            calculate_profile_pull_credits,
             check_and_deduct_for_workspace,
-            count_platforms,
             make_ledger_ref,
             user_can_access_workspace,
         )
@@ -603,7 +603,7 @@ class InfluencerViewSet(viewsets.ModelViewSet):
             if target.scrape_in_progress:
                 return Response({'status': 'already_in_progress'})
 
-            required = count_platforms(target.ig_handle, target.tiktok_handle, target.x_handle)
+            required = calculate_profile_pull_credits(target.ig_handle, target.tiktok_handle, target.x_handle)
             ok, available = check_and_deduct_for_workspace(
                 workspace=workspace,
                 required_credits=required,
@@ -745,12 +745,12 @@ class InfluencerViewSet(viewsets.ModelViewSet):
             if is_stale and not locked_gi.scrape_in_progress:
                 from apps.billing.models import CreditLedger
                 from apps.billing.services.enforcement import (
+                    calculate_profile_pull_credits,
                     check_and_deduct_for_workspace,
-                    count_platforms,
                     make_ledger_ref,
                 )
 
-                required = count_platforms(
+                required = calculate_profile_pull_credits(
                     locked_gi.ig_handle, locked_gi.tiktok_handle, locked_gi.x_handle
                 )
                 ok, _avail = check_and_deduct_for_workspace(
@@ -793,8 +793,8 @@ class InfluencerViewSet(viewsets.ModelViewSet):
         from apps.billing.models import CreditLedger
         from apps.billing.services.enforcement import (
             InsufficientCreditsAPIException,
+            calculate_profile_pull_credits,
             check_and_deduct_for_workspace,
-            count_platforms,
             make_ledger_ref,
         )
         from apps.influencers.utils import sanitize_social_handle
@@ -812,7 +812,7 @@ class InfluencerViewSet(viewsets.ModelViewSet):
             sanitize_social_handle(vdata.get('x_handle', old_instance.x_handle) or ''),
         )
         if old_handles != candidate_handles:
-            required = count_platforms(*candidate_handles)
+            required = calculate_profile_pull_credits(*candidate_handles)
             ok, available = check_and_deduct_for_workspace(
                 workspace=old_instance.workspace,
                 required_credits=required,
@@ -855,8 +855,8 @@ class InfluencerViewSet(viewsets.ModelViewSet):
         from apps.billing.models import CreditLedger
         from apps.billing.services.enforcement import (
             build_insufficient_credits_response,
+            calculate_profile_pull_credits,
             check_and_deduct_for_workspace,
-            count_platforms,
             make_ledger_ref,
         )
         from apps.influencers.models import GlobalInfluencer
@@ -870,7 +870,7 @@ class InfluencerViewSet(viewsets.ModelViewSet):
             else:
                 target = influencer
 
-            required = count_platforms(target.ig_handle, target.tiktok_handle, target.x_handle)
+            required = calculate_profile_pull_credits(target.ig_handle, target.tiktok_handle, target.x_handle)
             ok, available = check_and_deduct_for_workspace(
                 workspace=influencer.workspace,
                 required_credits=required,

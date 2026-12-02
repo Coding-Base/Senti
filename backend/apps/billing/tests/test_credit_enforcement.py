@@ -54,7 +54,7 @@ class CreditEnforcementTests(TestCase):
         }, format='json')
         self.assertEqual(res.status_code, 402)
         self.assertEqual(res.data['code'], 'INSUFFICIENT_CREDITS')
-        self.assertEqual(res.data['required_credits'], 2)
+        self.assertEqual(res.data['required_credits'], 6)
         self.assertEqual(res.data['available_credits'], 0)
 
     def test_fresh_influencer_pull_deducts_per_platform(self):
@@ -67,7 +67,7 @@ class CreditEnforcementTests(TestCase):
                 'x_url': 'https://x.com/puma',
             }, format='json')
         self.assertIn(res.status_code, (201, 202))
-        self.assertEqual(get_balance(self.user), 7)
+        self.assertEqual(get_balance(self.user), 1)
 
     def test_global_catalog_cache_hit_costs_zero_credits(self):
         GlobalInfluencer.objects.create(
@@ -145,10 +145,20 @@ class CreditEnforcementTests(TestCase):
         )
         mock_payload = {'data': {'xdt_shortcode_media': {'like_count': 10, 'comment_count': 2, 'video_view_count': 50}}}
         with patch('apps.integrations.sociavault.client.sociavault_client.get_instagram_post_info', return_value=mock_payload), \
-             patch('tasks.sentiment_tasks.analyze_post_comments_task.delay'):
+             patch('tasks.sentiment_tasks.analyze_post_comments_task.delay') as mock_comments:
             result = fetch_tracked_post_metrics_task(post.id)
         self.assertTrue(result)
-        self.assertEqual(get_balance(self.user), 2)
+        mock_comments.assert_called_once_with(post.id)
+        # 1 credit for post metrics + 1 credit for changed/new comments = 2 credits (3 -> 1)
+        self.assertEqual(get_balance(self.user), 1)
+
+        # Second poll with unchanged comment_count=2 skips comment fetch and deducts only 1 credit (1 -> 0)
+        with patch('apps.integrations.sociavault.client.sociavault_client.get_instagram_post_info', return_value=mock_payload), \
+             patch('tasks.sentiment_tasks.analyze_post_comments_task.delay') as mock_comments_2:
+            result2 = fetch_tracked_post_metrics_task(post.id)
+        self.assertTrue(result2)
+        mock_comments_2.assert_not_called()
+        self.assertEqual(get_balance(self.user), 0)
 
     def test_poll_active_posts_scheduled_pauses_zero_credit_owner(self):
         inf = Influencer.objects.create(workspace=self.workspace, display_name='Creator')
@@ -195,7 +205,7 @@ class CreditEnforcementTests(TestCase):
                 res_ok = self.client.post(f'/api/v1/influencers/{inf.id}/refresh/')
         self.assertEqual(res_ok.status_code, 200)
         mock_fetch.assert_called_once()
-        self.assertEqual(get_balance(self.user), 4)
+        self.assertEqual(get_balance(self.user), 2)
 
     def test_add_from_catalog_skips_deduction_when_scrape_in_progress(self):
         add_credits(self.user, 5, CreditLedger.EntryType.TOPUP, 'Topup')

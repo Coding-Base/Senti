@@ -61,10 +61,23 @@ def user_can_access_workspace(user, workspace) -> bool:
     ).exists()
 
 
+CREDITS_PER_PROFILE_PLATFORM = 3
+CREDITS_PER_POST_METRICS_POLL = 1
+CREDITS_PER_POST_COMMENTS_POLL = 1
+
+
 def count_platforms(*handles, minimum: int = 1) -> int:
-    """Count non-empty social platform handles/URLs (1 credit per platform)."""
+    """Count non-empty social platform handles/URLs."""
     count = sum(1 for h in handles if h and str(h).strip())
     return max(minimum, count)
+
+
+def calculate_profile_pull_credits(*handles, minimum_platforms: int = 1) -> int:
+    """
+    Calculate total credits required to pull a creator profile across active platforms.
+    Each platform costs CREDITS_PER_PROFILE_PLATFORM (3) credits (profile + posts + organic comments).
+    """
+    return count_platforms(*handles, minimum=minimum_platforms) * CREDITS_PER_PROFILE_PLATFORM
 
 
 def build_insufficient_credits_response(required: int, available: int, action: str) -> Response:
