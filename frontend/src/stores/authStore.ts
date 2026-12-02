@@ -32,6 +32,58 @@ export const safeStorage = {
 };
 
 let storageListenerRegistered = false;
+let expiryListenerRegistered = false;
+let expiryTimer: ReturnType<typeof setTimeout> | null = null;
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
+function getTokenExpiryMs(token: string): number | null {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    const payload = JSON.parse(atob(padded));
+    if (typeof payload?.exp === 'number' && Number.isFinite(payload.exp)) {
+      return payload.exp * 1000;
+    }
+  } catch {
+    // Non-JWT or malformed token
+  }
+  return null;
+}
+
+function isTokenExpired(token: string): boolean {
+  const expMs = getTokenExpiryMs(token);
+  if (expMs === null) return false;
+  return Date.now() >= expMs;
+}
+
+function clearExpiryTimer() {
+  if (expiryTimer !== null) {
+    clearTimeout(expiryTimer);
+    expiryTimer = null;
+  }
+}
+
+function scheduleExpiryLogout(token: string | null, onExpire: () => void) {
+  clearExpiryTimer();
+  if (!token || typeof window === 'undefined') return;
+  const expMs = getTokenExpiryMs(token);
+  if (expMs === null) return;
+  const remaining = expMs - Date.now();
+  if (remaining <= 0) {
+    onExpire();
+    return;
+  }
+  if (remaining > MAX_TIMEOUT_MS) {
+    expiryTimer = setTimeout(() => scheduleExpiryLogout(token, onExpire), MAX_TIMEOUT_MS);
+  } else {
+    expiryTimer = setTimeout(() => {
+      expiryTimer = null;
+      onExpire();
+    }, remaining);
+  }
+}
 
 interface AuthState {
   token: string | null;
@@ -76,17 +128,45 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   initSession: () => {
     if (typeof window === 'undefined') return;
-    const token = safeStorage.getItem('access_token');
+    const rawToken = safeStorage.getItem('access_token');
     const storedWsId = safeStorage.getItem('active_workspace_id');
     const activeWorkspaceId = storedWsId ? Number(storedWsId) : null;
 
-    set({
-      token,
-      activeWorkspaceId,
-      isAuthenticated: Boolean(token),
-      isHydrated: true,
-      isLoading: !token ? false : get().isLoading,
-    });
+    if (rawToken && isTokenExpired(rawToken)) {
+      get().logout();
+      set({ isHydrated: true });
+    } else {
+      set({
+        token: rawToken,
+        activeWorkspaceId,
+        isAuthenticated: Boolean(rawToken),
+        isHydrated: true,
+        isLoading: !rawToken ? false : get().isLoading,
+      });
+      if (rawToken) {
+        scheduleExpiryLogout(rawToken, () => get().logout());
+      }
+    }
+
+    // Check expiry on tab wake/focus & listen for 401 expiry events from api.ts
+    if (!expiryListenerRegistered) {
+      expiryListenerRegistered = true;
+      const checkExpiry = () => {
+        const currentToken = get().token || safeStorage.getItem('access_token');
+        if (currentToken && isTokenExpired(currentToken)) {
+          get().logout();
+        }
+      };
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') checkExpiry();
+      });
+      window.addEventListener('focus', checkExpiry);
+      window.addEventListener('senti:auth-expired', () => {
+        if (get().token || safeStorage.getItem('access_token')) {
+          get().logout();
+        }
+      });
+    }
 
     // Multi-tab synchronization
     if (!storageListenerRegistered) {
@@ -94,9 +174,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       window.addEventListener('storage', (event) => {
         if (event.key === 'access_token') {
           const newToken = event.newValue;
-          set({ token: newToken, isAuthenticated: Boolean(newToken) });
-          if (!newToken) {
+          if (!newToken || isTokenExpired(newToken)) {
             get().logout();
+          } else {
+            set({ token: newToken, isAuthenticated: true });
+            scheduleExpiryLogout(newToken, () => get().logout());
           }
         } else if (event.key === 'active_workspace_id') {
           const newWsId = event.newValue ? Number(event.newValue) : null;
@@ -109,12 +191,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   setToken: (token) => {
+    if (token && isTokenExpired(token)) {
+      get().logout();
+      return;
+    }
     if (token) {
       safeStorage.setItem('access_token', token);
     } else {
       safeStorage.removeItem('access_token');
     }
     set({ token, isAuthenticated: Boolean(token) });
+    scheduleExpiryLogout(token, () => get().logout());
   },
 
   setUser: (user) => {
@@ -280,12 +367,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   logout: () => {
-    get().setToken(null);
-    get().setActiveWorkspace(null);
-    usePaywallStore.getState().resetPaywall();
+    clearExpiryTimer();
     safeStorage.removeItem('access_token');
     safeStorage.removeItem('active_workspace_id');
     safeStorage.removeItem('active_brand_id');
+    usePaywallStore.getState().resetPaywall();
     try {
       const qc = getQueryClient();
       qc.cancelQueries();
@@ -298,6 +384,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       isLoadingBrands: false,
     });
     set({
+      token: null,
       user: null,
       workspaces: [],
       activeWorkspace: null,
