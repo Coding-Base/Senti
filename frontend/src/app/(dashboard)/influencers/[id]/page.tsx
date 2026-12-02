@@ -4,7 +4,7 @@ import React, { Suspense, useState, useEffect } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
-  Activity, AlertTriangle, CheckCircle2, ChevronLeft, Eye, Heart, Lock, MessageSquare, Pencil, RefreshCw, ShieldAlert, TrendingUp, Zap,
+  Activity, AlertTriangle, BadgeCheck, BarChart3, CheckCircle2, ChevronLeft, Eye, Heart, Layers, Lightbulb, LineChart, Lock, MessageCircle, MessageSquare, Music, Pencil, RefreshCw, ShieldAlert, Sparkles, Tag, TrendingUp, Trophy, Users, Zap,
 } from "lucide-react";
 import {
   AreaChart, Area, RadarChart, Radar, PolarGrid, PolarAngleAxis, Tooltip, Legend, ResponsiveContainer, CartesianGrid, XAxis, YAxis,
@@ -48,20 +48,105 @@ const SECTIONS: { value: Section; label: string }[] = [
 ];
 
 /* ---------- Small local components ---------- */
-function Stat({ label, value, tone }: { label: string; value: React.ReactNode; tone?: string }) {
+const CARD_SURFACE =
+  "rounded-2xl border border-[#dce6fb]/90 bg-white/95 shadow-[0_6px_28px_-8px_rgba(37,99,235,0.09)] backdrop-blur-sm transition-all duration-200 dark:border-[var(--line)] dark:bg-[var(--surface)]/95 dark:shadow-[0_6px_24px_-8px_rgba(0,0,0,0.45)]";
+
+function Stat({ label, value, tone, icon: Icon }: { label: string; value: React.ReactNode; tone?: string; icon?: React.ComponentType<{ size?: number; className?: string }> }) {
   return (
-    <div className="rounded-xl bg-[var(--surface-hover)] px-3.5 py-3">
-      <div className="text-[13px] text-[var(--muted)]">{label}</div>
-      <div className={cx("mt-0.5 text-lg font-medium tabular-nums", tone)}>{value}</div>
+    <div className="rounded-xl border border-[#e7eefb] bg-[#f7faff]/90 px-3.5 py-2.5 transition-colors dark:border-[var(--line)]/60 dark:bg-[var(--surface-hover)]">
+      <div className="flex items-center gap-1.5 text-[12px] font-medium text-[var(--muted)]">
+        {Icon && <Icon size={13} className="shrink-0 text-[#5b76b8] dark:text-[var(--muted)]" />}
+        <span className="truncate">{label}</span>
+      </div>
+      <div className={cx("mt-1 text-lg font-semibold tracking-tight tabular-nums text-[var(--text)]", tone)}>{value}</div>
     </div>
   );
 }
 
 function Bar({ value, className }: { value: number; className?: string }) {
   return (
-    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--line)]">
-      <div className={cx("h-full rounded-full bg-[var(--accent)]", className)} style={{ width: `${Math.min(Math.max(value, 0), 100)}%` }} />
+    <div className="h-2 w-full overflow-hidden rounded-full bg-[#e6eefc] dark:bg-[var(--line)]">
+      <div
+        className={cx(
+          "h-full rounded-full bg-gradient-to-r from-[#3b82f6] via-[#6366f1] to-[#8b5cf6] transition-all duration-500 ease-out motion-reduce:transition-none",
+          className
+        )}
+        style={{ width: `${Math.min(Math.max(value, 0), 100)}%` }}
+      />
     </div>
+  );
+}
+
+function SentiScoreGauge({ score }: { score: number }) {
+  const clamped = Math.min(Math.max(Number(score) || 0, 0), 100);
+  const r = 56;
+  const cxPos = 72;
+  const cyPos = 68;
+  const arcLen = Math.PI * r;
+  const filledLen = (arcLen * clamped) / 100;
+
+  return (
+    <div className="relative flex flex-col items-center justify-center" aria-hidden="true">
+      <svg width="144" height="84" viewBox="0 0 144 84" className="overflow-visible">
+        <defs>
+          <linearGradient id="sentiGaugeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#3b82f6" />
+            <stop offset="55%" stopColor="#6366f1" />
+            <stop offset="100%" stopColor="#8b5cf6" />
+          </linearGradient>
+        </defs>
+        <path
+          d={`M ${cxPos - r} ${cyPos} A ${r} ${r} 0 0 1 ${cxPos + r} ${cyPos}`}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="11"
+          strokeLinecap="round"
+          className="text-[#e6eefc] dark:text-[var(--line)]"
+        />
+        <path
+          d={`M ${cxPos - r} ${cyPos} A ${r} ${r} 0 0 1 ${cxPos + r} ${cyPos}`}
+          fill="none"
+          stroke="url(#sentiGaugeGrad)"
+          strokeWidth="11"
+          strokeLinecap="round"
+          strokeDasharray={`${filledLen} ${arcLen}`}
+          className="transition-all duration-700 ease-out motion-reduce:transition-none"
+        />
+      </svg>
+      <div className="absolute bottom-2 flex h-8 w-8 items-center justify-center rounded-full bg-amber-50 text-amber-500 shadow-xs ring-1 ring-amber-200/70 dark:bg-amber-950/50 dark:text-amber-400 dark:ring-amber-800/50">
+        <Sparkles size={15} />
+      </div>
+    </div>
+  );
+}
+
+function PlatformBrandBadge({ platform }: { platform: "IG" | "TT" | "X" }) {
+  if (platform === "IG") {
+    return (
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-tr from-[#f58529] via-[#dd2a7b] to-[#8134af] text-white shadow-sm">
+        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="2.5" y="2.5" width="19" height="19" rx="5.5" />
+          <circle cx="12" cy="12" r="4.2" />
+          <circle cx="17.4" cy="6.6" r="1" fill="currentColor" stroke="none" />
+        </svg>
+      </span>
+    );
+  }
+  if (platform === "TT") {
+    return (
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0f172a] text-white shadow-sm ring-1 ring-cyan-400/30">
+        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor">
+          <path d="M16.6 5.82s.51.5 0 0A4.28 4.28 0 0 1 15.54 3h-3.09v12.4a2.59 2.59 0 0 1-2.59 2.5c-1.42 0-2.6-1.16-2.6-2.6 0-1.72 1.66-3.01 3.37-2.48V9.66c-3.45-.46-6.47 2.22-6.47 5.64 0 3.33 2.76 5.7 5.69 5.7 3.14 0 5.69-2.55 5.69-5.7V9.01a7.35 7.35 0 0 0 4.3 1.38V7.3s-1.88.09-3.24-1.48z" />
+        </svg>
+      </span>
+    );
+  }
+  return (
+    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0f172a] text-white shadow-sm dark:bg-zinc-900 dark:ring-1 dark:ring-white/15">
+      <svg viewBox="0 0 24 24" className="h-4.5 w-4.5" fill="currentColor">
+        <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+      </svg>
+    </span>
   );
 }
 
@@ -458,7 +543,7 @@ function InfluencerDetailContent() {
   const components = [
     { key: "C1", name: "Net sentiment", weight: 30, score: comps.c1_net_sentiment?.score ?? 0, icon: Heart },
     { key: "C2", name: "Resonance efficiency", weight: 30, score: comps.c2_resonance_efficiency?.score ?? 0, icon: Activity },
-    { key: "C3", name: "Comment quality", weight: 20, score: comps.c3_comment_quality?.score ?? 0, icon: MessageSquare },
+    { key: "C3", name: "Comment quality", weight: 20, score: comps.c3_comment_quality?.score ?? 0, icon: MessageCircle },
     { key: "C4", name: "Posting consistency", weight: 20, score: comps.c4_posting_consistency?.score ?? 0, icon: TrendingUp },
   ];
 
@@ -486,130 +571,284 @@ function InfluencerDetailContent() {
     return "";
   };
 
+  const NicheIcon = influencer.niche?.toLowerCase().includes("music") ? Music : Tag;
+
   return (
-    <div className="mx-auto max-w-[1240px] space-y-6 pb-16">
-      <Link href="/influencers" className="inline-flex items-center gap-1 text-sm text-[var(--muted)] transition-colors hover:text-[var(--text)]">
-        <ChevronLeft size={16} /> Creator roster
-      </Link>
+    <div className="relative -mx-4 -my-6 min-h-[calc(100vh-4rem)] overflow-x-clip bg-[#f4f7ff] px-4 py-6 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 dark:bg-[#0d111c]">
+      {/* Scoped subtle blue & indigo ambient radial gradients */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_80%_55%_at_12%_-8%,rgba(59,130,246,0.16),transparent_60%),radial-gradient(ellipse_65%_50%_at_92%_6%,rgba(99,102,241,0.13),transparent_58%),radial-gradient(ellipse_75%_45%_at_50%_95%,rgba(147,197,253,0.14),transparent_65%)] dark:bg-[radial-gradient(ellipse_80%_55%_at_12%_-8%,rgba(59,130,246,0.12),transparent_60%),radial-gradient(ellipse_65%_50%_at_92%_6%,rgba(99,102,241,0.10),transparent_58%)]"
+      />
 
-      {/* Profile header */}
-      <Panel className="flex flex-wrap items-center justify-between gap-5">
-        <div className="flex min-w-0 items-center gap-4">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={avatarSrc}
-            referrerPolicy="no-referrer"
-            alt={influencer.display_name}
-            className="h-20 w-20 shrink-0 rounded-2xl border border-[var(--line)] object-cover"
-            onError={(e) => {
-              const clean = (influencer.display_name || 'Creator').trim();
-              const parts = clean.split(/\s+/);
-              const initials = ((parts[0]?.[0] || '') + (parts[1]?.[0] || parts[0]?.[1] || '')).toUpperCase() || 'CR';
-              (e.target as HTMLImageElement).src = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160"><rect width="160" height="160" rx="80" fill="%2318181b"/><text x="50%" y="54%" font-family="system-ui,-apple-system,sans-serif" font-size="52" font-weight="700" fill="%23fafafa" text-anchor="middle" dominant-baseline="middle">${initials}</text></svg>`;
-            }}
-          />
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="truncate text-[28px] font-medium leading-[34px] tracking-[-0.02em]">{influencer.display_name}</h1>
-              {isSyncing ? (
-                <Pill tone="accent"><RefreshCw size={12} className="animate-spin" /> Syncing data</Pill>
-              ) : (
-                <Pill tone="pos"><CheckCircle2 size={12} /> Verified profile</Pill>
-              )}
-            </div>
-            <div className="mt-1.5 flex flex-wrap items-center gap-2.5 text-sm text-[var(--muted)]">
-              {influencer.niche && <Pill>{influencer.niche}</Pill>}
-              <span>Audience pool <b className="font-medium text-[var(--text)]">{influencer.total_followers ? influencer.total_followers.toLocaleString() : "0"}</b> followers</span>
-            </div>
-          </div>
-        </div>
-        <div className="flex gap-2.5">
-          <Button variant="secondary" onClick={() => setIsEditingHandles(true)}><Pencil size={15} /> Edit social links</Button>
-          <Button onClick={handleRefresh} disabled={isSyncing || isRefreshing} title="Sync metrics and recalculate Senti score">
-            <RefreshCw size={15} className={cx((isSyncing || isRefreshing) && "animate-spin")} />
-            {isSyncing || isRefreshing ? "Recalculating…" : "Recalculate score"}
-          </Button>
-        </div>
-      </Panel>
+      <div className="relative mx-auto max-w-[1240px] space-y-6 pb-16">
+        <Link
+          href="/influencers"
+          className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 -ml-2 text-sm font-medium text-[#4b5e87] transition-colors hover:bg-white/70 hover:text-[var(--text)] dark:text-[var(--muted)] dark:hover:bg-white/5"
+        >
+          <ChevronLeft size={16} /> Creator roster
+        </Link>
 
-      {/* Score and components */}
-      <div className="grid gap-3.5 lg:grid-cols-[1fr_1.6fr]">
-        <Panel className="flex flex-col justify-between gap-5">
-          <div className="flex items-center justify-between">
-            <span className="text-sm text-[var(--muted)]">Senti score</span>
-            <Pill tone={tier.tone}>{tier.label} tier</Pill>
-          </div>
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-[80px] font-medium leading-none tracking-[-0.04em] tabular-nums">{score}</span>
-            <span className="text-xl text-[var(--muted)]">/100</span>
-          </div>
-          <p className="rounded-xl bg-[var(--surface-hover)] px-4 py-3 text-[13px] leading-relaxed">
-            <span className="mb-0.5 block text-[var(--muted)]">Activation guidance</span>
-            {tierDesc}
-          </p>
-        </Panel>
-
-        <Panel>
-          <PanelHeader title="Score components" subtitle="Weighted across the last 10 organic posts and 30-day posting velocity." />
-          <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
-            {components.map((c) => (
-              <div key={c.key} className="space-y-2">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="flex items-center gap-2 font-medium"><c.icon size={15} className="text-[var(--muted)]" />{c.name} <span className="font-normal text-[var(--muted)]">{c.weight}%</span></span>
-                  <span className="tabular-nums">{c.score}<span className="text-[var(--muted)]">/100</span></span>
-                </div>
-                <Bar value={c.score} />
+        {/* Profile header */}
+        <section className={cx(CARD_SURFACE, "p-5 sm:p-6")}>
+          <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex min-w-0 flex-col gap-5 sm:flex-row sm:items-center sm:gap-7">
+              <div className="relative h-32 w-32 shrink-0 sm:h-44 sm:w-44 lg:h-48 lg:w-48">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={avatarSrc}
+                  referrerPolicy="no-referrer"
+                  alt={influencer.display_name}
+                  className="h-full w-full rounded-[28px] border border-[#dce6fb] object-cover shadow-[0_18px_40px_-12px_rgba(59,130,246,0.38)] ring-4 ring-white dark:border-[var(--line)] dark:ring-[var(--surface)]"
+                  onError={(e) => {
+                    const clean = (influencer.display_name || 'Creator').trim();
+                    const parts = clean.split(/\s+/);
+                    const initials = ((parts[0]?.[0] || '') + (parts[1]?.[0] || parts[0]?.[1] || '')).toUpperCase() || 'CR';
+                    (e.target as HTMLImageElement).src = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160"><rect width="160" height="160" rx="80" fill="%2318181b"/><text x="50%" y="54%" font-family="system-ui,-apple-system,sans-serif" font-size="52" font-weight="700" fill="%23fafafa" text-anchor="middle" dominant-baseline="middle">${initials}</text></svg>`;
+                  }}
+                />
+                {isSyncing && (
+                  <span
+                    title="Syncing profile data"
+                    className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-white shadow-sm ring-2 ring-white dark:bg-[var(--surface)] dark:ring-[var(--surface)]"
+                  >
+                    <span className="h-3 w-3 animate-pulse rounded-full bg-[#4f46e5]" />
+                  </span>
+                )}
               </div>
-            ))}
-          </div>
-          <p className="mt-5 border-t border-[var(--line)] pt-3 text-xs text-[var(--muted)]">
-            Score = C1 × 0.3 + C2 × 0.3 + C3 × 0.2 + C4 × 0.2. Sentiment uses English and Pidgin contextual models.
-          </p>
-        </Panel>
-      </div>
 
-      {/* Platforms */}
-      <section>
-        <PanelHeader title="Platform resonance and efficiency" subtitle="Cross-platform benchmark analysis" />
-        {platformCards.length === 0 ? (
-          <EmptyState title="No social profiles linked" text="Use “Edit social links” to connect this creator’s accounts." />
-        ) : (
-          <div className="grid gap-3.5 md:grid-cols-3">
-            {platformCards.map((pm) => {
-              const meta = PLATFORM_META[pm.platform as "IG" | "TT" | "X"];
-              return (
-                <Panel key={pm.platform} className="space-y-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <PlatformDot img={meta.img} bg={meta.bg} label={pm.name} size={28} />
-                      <div className="min-w-0">
-                        <div className="text-sm font-medium">{pm.name}</div>
-                        <div className="truncate text-xs text-[var(--muted)]">@{String(pm.handle || "").replace(/^@/, "") || "verified_handle"}</div>
+              <div className="min-w-0 space-y-2.5">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h1 className="truncate text-2xl font-bold leading-tight tracking-[-0.025em] text-[var(--text)] sm:text-[30px]">
+                    {influencer.display_name}
+                  </h1>
+                  <BadgeCheck
+                    size={22}
+                    className="shrink-0 text-[#3b82f6] dark:text-[#60a5fa]"
+                    aria-label="Verified profile"
+                  />
+                  {isSyncing ? (
+                    <span className="inline-flex h-7 items-center gap-1.5 rounded-full border border-indigo-200/80 bg-[#eef2ff] px-3 text-xs font-medium text-[#4338ca] dark:border-indigo-500/30 dark:bg-indigo-950/60 dark:text-indigo-300">
+                      <RefreshCw size={12} className="animate-spin" /> Syncing data
+                    </span>
+                  ) : (
+                    <Pill tone="pos" className="h-7 px-3">
+                      <CheckCircle2 size={12} /> Verified profile
+                    </Pill>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 text-sm text-[var(--muted)]">
+                  {influencer.niche && (
+                    <span className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[#dce6fb] bg-[#f4f7ff] px-3 text-xs font-medium text-[#3b5598] dark:border-[var(--line)] dark:bg-[var(--surface-hover)] dark:text-[var(--text)]">
+                      <NicheIcon size={13} className="text-[#4f46e5] dark:text-[var(--accent)]" />
+                      {influencer.niche}
+                    </span>
+                  )}
+                  <span className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[#dce6fb] bg-[#f8faff] px-3 text-xs text-[var(--muted)] dark:border-[var(--line)] dark:bg-[var(--surface-hover)]">
+                    <Users size={13} className="text-[#3b82f6] dark:text-[#60a5fa]" />
+                    <span>Audience pool:</span>
+                    <b className="font-semibold tabular-nums text-[var(--text)]">
+                      {influencer.total_followers ? influencer.total_followers.toLocaleString() : "0"}
+                    </b>
+                    <span>followers</span>
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5 lg:shrink-0">
+              <Button
+                variant="secondary"
+                onClick={() => setIsEditingHandles(true)}
+                className="border-[#d8e3f9] bg-white hover:bg-[#f4f7ff] dark:border-[var(--line)] dark:bg-[var(--surface)]"
+              >
+                <Pencil size={15} /> Edit social links
+              </Button>
+              <Button
+                onClick={handleRefresh}
+                disabled={isSyncing || isRefreshing}
+                title="Sync metrics and recalculate Senti score"
+                sx={{
+                  background: "linear-gradient(135deg, #3b82f6 0%, #4f46e5 55%, #6366f1 100%)",
+                  color: "#ffffff",
+                  boxShadow: "0 6px 18px -4px rgba(79, 70, 229, 0.42)",
+                  "&:hover": {
+                    background: "linear-gradient(135deg, #2563eb 0%, #4338ca 55%, #4f46e5 100%)",
+                  },
+                }}
+              >
+                <RefreshCw size={15} className={cx((isSyncing || isRefreshing) && "animate-spin")} />
+                {isSyncing || isRefreshing ? "Recalculating…" : "Recalculate score"}
+              </Button>
+            </div>
+          </div>
+        </section>
+
+        {/* Score and components */}
+        <div className="grid gap-4 lg:grid-cols-[1fr_1.55fr]">
+          <section className={cx(CARD_SURFACE, "flex flex-col justify-between gap-5 p-5 sm:p-6")}>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#eef2ff] text-[#4f46e5] dark:bg-indigo-950/60 dark:text-indigo-300">
+                  <BarChart3 size={16} />
+                </span>
+                <span className="text-base font-semibold tracking-tight text-[var(--text)]">Senti score</span>
+              </div>
+              <Pill tone={tier.tone} className="h-7 gap-1.5 border border-current/15 px-3 font-semibold">
+                <Trophy size={13} />
+                {tier.label} tier
+              </Pill>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-4 py-1">
+              <div className="flex items-baseline gap-1.5">
+                <span className="text-6xl font-bold leading-none tracking-[-0.04em] tabular-nums text-[var(--text)] sm:text-[72px]">
+                  {score}
+                </span>
+                <span className="text-xl font-medium text-[var(--muted)]">/100</span>
+              </div>
+              <SentiScoreGauge score={score} />
+            </div>
+
+            <div className="flex items-start gap-3 rounded-xl border border-[#dce6fb] bg-gradient-to-br from-[#eff4ff] to-[#f4f2ff] px-4 py-3.5 text-[13px] leading-relaxed dark:border-[var(--line)] dark:from-[#161f35] dark:to-[#1c1a33]">
+              <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white text-amber-500 shadow-xs ring-1 ring-amber-200/70 dark:bg-[var(--surface)] dark:ring-amber-800/40">
+                <Lightbulb size={15} />
+              </span>
+              <div className="min-w-0">
+                <span className="mb-0.5 block font-semibold text-[#1e2d52] dark:text-[var(--text)]">Activation guidance</span>
+                <span className="text-[#4a5b82] dark:text-[var(--muted)]">{tierDesc}</span>
+              </div>
+            </div>
+          </section>
+
+          <section className={cx(CARD_SURFACE, "flex flex-col justify-between p-5 sm:p-6")}>
+            <div>
+              <div className="mb-5 flex items-start gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#3b82f6] to-[#4f46e5] text-white shadow-sm">
+                  <TrendingUp size={17} />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-base font-semibold tracking-tight text-[var(--text)]">Score components</h2>
+                  <p className="mt-0.5 text-[13px] text-[var(--muted)]">
+                    Weighted across the last 10 organic posts and 30-day posting velocity.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
+                {components.map((c) => (
+                  <div key={c.key} className="space-y-2.5 rounded-xl border border-transparent p-1 transition-colors hover:border-[#e6eefc] hover:bg-[#f9fbff] dark:hover:border-[var(--line)] dark:hover:bg-[var(--surface-hover)]/40">
+                    <div className="flex items-center justify-between gap-2 text-sm">
+                      <span className="flex min-w-0 items-center gap-2 font-medium text-[var(--text)]">
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#eef3ff] text-[#4f46e5] dark:bg-indigo-950/60 dark:text-indigo-300">
+                          <c.icon size={13} />
+                        </span>
+                        <span className="truncate">{c.name}</span>
+                        <span className="shrink-0 rounded-md bg-[#f1f5fe] px-1.5 py-0.5 text-[11px] font-medium text-[#526799] dark:bg-[var(--surface-hover)] dark:text-[var(--muted)]">
+                          {c.weight}%
+                        </span>
+                      </span>
+                      <span className="shrink-0 font-semibold tabular-nums text-[var(--text)]">
+                        {c.score}
+                        <span className="font-normal text-[var(--muted)]">/100</span>
+                      </span>
+                    </div>
+                    <Bar value={c.score} />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+        </div>
+
+        {/* Platforms */}
+        <section className="space-y-4 pt-1">
+          <div className="flex items-center gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#eef2ff] text-[#4f46e5] ring-1 ring-[#dce6fb] dark:bg-indigo-950/60 dark:text-indigo-300 dark:ring-indigo-800/40">
+              <Layers size={17} />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-base font-semibold tracking-tight text-[var(--text)]">Platform resonance and efficiency</h2>
+              <p className="text-[13px] text-[var(--muted)]">Cross-platform benchmark analysis</p>
+            </div>
+          </div>
+
+          {platformCards.length === 0 ? (
+            <EmptyState title="No social profiles linked" text="Use “Edit social links” to connect this creator’s accounts." />
+          ) : (
+            <div className="grid gap-4 md:grid-cols-3">
+              {platformCards.map((pm) => {
+                const platKey = pm.platform as "IG" | "TT" | "X";
+                const rePillClass =
+                  platKey === "IG"
+                    ? "border-pink-200/80 bg-pink-50 text-pink-700 dark:border-pink-800/50 dark:bg-pink-950/50 dark:text-pink-300"
+                    : platKey === "TT"
+                      ? "border-cyan-200/80 bg-cyan-50 text-cyan-700 dark:border-cyan-800/50 dark:bg-cyan-950/50 dark:text-cyan-300"
+                      : "border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200";
+                const topAccentClass =
+                  platKey === "IG"
+                    ? "from-[#f58529] via-[#dd2a7b] to-[#8134af]"
+                    : platKey === "TT"
+                      ? "from-cyan-400 via-slate-900 to-pink-500"
+                      : "from-slate-700 via-slate-900 to-slate-700 dark:from-slate-400 dark:to-slate-600";
+
+                return (
+                  <div
+                    key={pm.platform}
+                    className={cx(
+                      CARD_SURFACE,
+                      "group relative overflow-hidden p-5 hover:-translate-y-0.5 hover:shadow-[0_14px_32px_-10px_rgba(59,130,246,0.16)] motion-reduce:hover:translate-y-0"
+                    )}
+                  >
+                    <div className={cx("absolute inset-x-0 top-0 h-1 bg-gradient-to-r opacity-85", topAccentClass)} />
+
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <PlatformBrandBadge platform={platKey} />
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold text-[var(--text)]">{pm.name}</div>
+                          <div className="truncate text-xs text-[var(--muted)]">
+                            @{String(pm.handle || "").replace(/^@/, "") || "verified_handle"}
+                          </div>
+                        </div>
+                      </div>
+                      <span className={cx("inline-flex h-6 shrink-0 items-center rounded-full border px-2.5 text-xs font-semibold tabular-nums", rePillClass)}>
+                        RE {pm.re}
+                      </span>
+                    </div>
+
+                    <div className="mt-4 grid grid-cols-2 gap-2.5">
+                      <Stat label="Followers" value={pm.followers} icon={Users} />
+                      <Stat label="Engagement" value={pm.eng} tone="text-[var(--pos)]" icon={LineChart} />
+                      <Stat label="Attention (AAR)" value={pm.aar} icon={Eye} />
+                      <Stat label="Comments (CR)" value={pm.cr} icon={MessageCircle} />
+                    </div>
+
+                    <div className="mt-4 grid grid-cols-3 border-t border-[#e7eefb] pt-3.5 text-center text-xs text-[var(--muted)] dark:border-[var(--line)]">
+                      <div>
+                        Avg views
+                        <b className="mt-0.5 block text-sm font-semibold tabular-nums text-[var(--text)]">{pm.views}</b>
+                      </div>
+                      <div>
+                        Avg likes
+                        <b className="mt-0.5 block text-sm font-semibold tabular-nums text-[var(--text)]">{pm.likes}</b>
+                      </div>
+                      <div>
+                        Avg comments
+                        <b className="mt-0.5 block text-sm font-semibold tabular-nums text-[var(--text)]">{pm.comments}</b>
                       </div>
                     </div>
-                    <Pill tone="accent">RE {pm.re}</Pill>
                   </div>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <Stat label="Followers" value={pm.followers} />
-                    <Stat label="Engagement" value={pm.eng} tone="text-[var(--pos)]" />
-                    <Stat label="Attention (AAR)" value={pm.aar} />
-                    <Stat label="Comments (CR)" value={pm.cr} />
-                  </div>
-                  <div className="grid grid-cols-3 border-t border-[var(--line)] pt-3 text-center text-xs text-[var(--muted)]">
-                    <div>Avg views<b className="mt-0.5 block text-sm font-medium tabular-nums text-[var(--text)]">{pm.views}</b></div>
-                    <div>Avg likes<b className="mt-0.5 block text-sm font-medium tabular-nums text-[var(--text)]">{pm.likes}</b></div>
-                    <div>Avg comments<b className="mt-0.5 block text-sm font-medium tabular-nums text-[var(--text)]">{pm.comments}</b></div>
-                  </div>
-                </Panel>
-              );
-            })}
-          </div>
-        )}
-      </section>
+                );
+              })}
+            </div>
+          )}
+        </section>
 
       {/* Deep dive: one section at a time */}
-      <section>
-        <div role="tablist" aria-label="Creator analysis" className="mb-4 flex gap-6 overflow-x-auto border-b border-[var(--line)]">
+      <section className="pt-1">
+        <div role="tablist" aria-label="Creator analysis" className="mb-4 flex gap-2 overflow-x-auto border-b border-[#dce6fb] pb-2 dark:border-[var(--line)]">
           {SECTIONS.map((s) => (
             <button
               key={s.value}
@@ -618,8 +857,10 @@ function InfluencerDetailContent() {
               aria-selected={section === s.value}
               onClick={() => setSection(s.value)}
               className={cx(
-                "-mb-px whitespace-nowrap border-b-2 pb-3 text-sm font-medium transition-colors",
-                section === s.value ? "border-[var(--accent)] text-[var(--text)]" : "border-transparent text-[var(--muted)] hover:text-[var(--text)]"
+                "whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-medium transition-all",
+                section === s.value
+                  ? "bg-white text-[#4f46e5] shadow-xs ring-1 ring-[#dce6fb] dark:bg-[var(--surface)] dark:text-[var(--accent-text)] dark:ring-[var(--line)]"
+                  : "text-[var(--muted)] hover:bg-white/60 hover:text-[var(--text)] dark:hover:bg-white/5"
               )}
             >
               {s.label}
@@ -628,7 +869,7 @@ function InfluencerDetailContent() {
         </div>
 
         {section === "trend" && (
-          <Panel>
+          <Panel className="border-[#dce6fb]/90 bg-white/95 shadow-[0_6px_28px_-8px_rgba(37,99,235,0.09)] dark:border-[var(--line)] dark:bg-[var(--surface)]/95">
             <PanelHeader title="Senti score history" action={<span className="text-[13px] text-[var(--pos)]">{trendSubtitle}</span>} />
             {sentiHistory.length === 0 ? (
               <EmptyState title="No history yet" text="Scores are recorded each time the profile is recalculated." />
@@ -881,6 +1122,7 @@ function InfluencerDetailContent() {
           </div>
         </div>
       </Modal>
+      </div>
     </div>
   );
 }
