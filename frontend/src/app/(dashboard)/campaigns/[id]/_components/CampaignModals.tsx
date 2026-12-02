@@ -1,18 +1,21 @@
 'use client';
 
 import React from 'react';
-import { AlertTriangle, ExternalLink, RefreshCw } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ExternalLink, RefreshCw, UserPlus } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { PLATFORM_META, Pill, Select, cx } from '@/components/ui/kit';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { ReportProgressModal } from '@/components/reports/ReportProgressModal';
 import { INPUT, LABEL } from './shared';
 import type { CampaignCtx } from './shared';
 
 export function CampaignModals({ c }: { c: CampaignCtx }) {
   const {
-    campaign, creatorOptions, influencerList,
-    isModalOpen, setIsModalOpen, errorMsg, handleCaptureLink, campaignInfId, setCampaignInfId, postUrl, setPostUrl, isSubmitting,
+    campaign, assignedCreatorOptions, unassignedCreatorOptions, influencerList, currencySymbol,
+    isModalOpen, setIsModalOpen, errorMsg, handleCaptureLink, campaignInfId, setCampaignInfId,
+    isAddingNewCreator, toggleAddNewCreatorMode, newCreatorFee, setNewCreatorFee,
+    postUrl, setPostUrl, isSubmitting,
     selectedPostIdForCompare, setSelectedPostIdForCompare, comparisonData, setComparisonData, isLoadingCompare,
     isStopConfirmOpen, setIsStopConfirmOpen, executeStopCampaign, isTogglingStatus,
     sentimentModalOpen, setSentimentModalOpen, sentimentModalType, sentimentModalInfluencerId, sentimentModalComments,
@@ -36,23 +39,93 @@ export function CampaignModals({ c }: { c: CampaignCtx }) {
       <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title="Add a sponsored post link">
         {errorMsg && <div role="alert" className="mb-4 rounded-xl bg-[var(--neg-soft)] px-4 py-3 text-sm text-[var(--neg)]">{errorMsg}</div>}
         <form onSubmit={handleCaptureLink} className="space-y-4">
-          <div>
-            <label className={LABEL}>Creator *</label>
-            <Select
-              className="w-full [&>button]:w-full [&>button]:justify-between"
-              value={campaignInfId}
-              onChange={setCampaignInfId}
-              options={[{ value: '', label: 'Select a creator from the roster' }, ...creatorOptions.map((o: any) => ({ value: String(o.id), label: o.name }))]}
-            />
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface-hover)] px-3.5 py-2.5">
+            <span className="text-xs font-medium text-[var(--muted)]">
+              {isAddingNewCreator
+                ? 'Search workspace roster to assign & capture'
+                : `${assignedCreatorOptions.length} assigned campaign ${assignedCreatorOptions.length === 1 ? 'creator' : 'creators'}`}
+            </span>
+            {isAddingNewCreator ? (
+              assignedCreatorOptions.length > 0 && (
+                <Button type="button" size="small" variant="ghost" onClick={toggleAddNewCreatorMode}>
+                  <ArrowLeft size={14} /> Back to assigned
+                </Button>
+              )
+            ) : (
+              unassignedCreatorOptions.length > 0 && (
+                <Button type="button" size="small" variant="secondary" onClick={toggleAddNewCreatorMode}>
+                  <UserPlus size={14} /> Add another influencer
+                </Button>
+              )
+            )}
           </div>
+
+          {!isAddingNewCreator ? (
+            <div>
+              <label className={LABEL}>Assigned creator *</label>
+              <Select
+                className="w-full [&>button]:w-full [&>button]:justify-between"
+                value={campaignInfId}
+                onChange={setCampaignInfId}
+                options={
+                  assignedCreatorOptions.length > 0
+                    ? assignedCreatorOptions.map((o) => ({ value: String(o.id), label: o.name }))
+                    : [{ value: '', label: 'No creators assigned to this campaign yet' }]
+                }
+              />
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div>
+                <label className={LABEL}>Search & assign influencer from roster *</label>
+                {unassignedCreatorOptions.length === 0 ? (
+                  <p className="rounded-xl border border-[var(--line)] bg-[var(--surface-hover)] px-3.5 py-2.5 text-xs text-[var(--muted)]">
+                    {assignedCreatorOptions.length === 0
+                      ? 'Your workspace roster has no influencers yet. Add a creator on the Influencer Roster page first.'
+                      : 'All influencers in your workspace roster are already assigned to this campaign.'}
+                  </p>
+                ) : (
+                  <SearchableSelect
+                    required
+                    value={campaignInfId}
+                    onChange={setCampaignInfId}
+                    placeholder="Type a creator name or handle…"
+                    options={unassignedCreatorOptions.map((o) => ({
+                      value: o.id,
+                      label: o.name,
+                      sublabel: o.sublabel,
+                    }))}
+                  />
+                )}
+              </div>
+              {unassignedCreatorOptions.length > 0 && (
+                <div>
+                  <label htmlFor="new-creator-fee" className={LABEL}>Creator fee ({currencySymbol})</label>
+                  <input
+                    id="new-creator-fee"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={newCreatorFee}
+                    onChange={(e) => setNewCreatorFee(e.target.value)}
+                    placeholder="0.00"
+                    className={INPUT}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
           <div>
             <label htmlFor="post-url" className={LABEL}>Post URL (Instagram, TikTok or X) *</label>
             <input id="post-url" type="url" required value={postUrl} onChange={(e) => setPostUrl(e.target.value)} placeholder="https://www.instagram.com/p/…" className={INPUT} />
-            <p className="mt-1.5 text-xs text-[var(--muted)]">Senti starts collecting engagement metrics and ingesting comments for sentiment analysis as soon as you save.</p>
+            <p className="mt-1.5 text-xs text-[var(--muted)]">Senti automatically starts polling engagement metrics and ingesting comments as soon as you save.</p>
           </div>
           <div className="flex justify-end gap-2.5 border-t border-[var(--line)] pt-4">
             <Button type="button" variant="secondary" onClick={() => setIsModalOpen(false)}>Cancel</Button>
-            <Button type="submit" isLoading={isSubmitting} disabled={!campaignInfId || !postUrl}>Save and monitor</Button>
+            <Button type="submit" isLoading={isSubmitting} disabled={!campaignInfId || !postUrl}>
+              {isAddingNewCreator ? 'Assign, save & monitor' : 'Save and monitor'}
+            </Button>
           </div>
         </form>
       </Modal>

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, RefreshCw } from 'lucide-react';
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { Button } from '@/components/ui/Button';
 import { EmptyState, PLATFORM_META, Panel, PanelHeader, PlatformDot, Pill, buttonClass, cx } from '@/components/ui/kit';
@@ -215,10 +215,21 @@ export function ExecutionTab({ c }: { c: CampaignCtx }) {
                 const eng = (p.likes || 0) + (p.comments_count || 0) + (p.shares || 0) + (p.saves || 0) + (p.retweets || 0);
                 const er = p.views > 0 ? (eng / p.views) * 100 : 0;
                 const meta = platformMeta(p.platform);
+                const isSyncingPost =
+                  p.status === 'MONITORING' &&
+                  !p.last_successful_fetch_at &&
+                  !(p.consecutive_fetch_failures && p.consecutive_fetch_failures > 0);
                 return (
                   <tr key={p.id}>
                     <td className="whitespace-nowrap py-3.5 pl-6 pr-4 text-sm">
-                      <a href={p.post_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-medium text-[var(--accent-text)] hover:underline"><ExternalLink size={13} /> View post</a>
+                      <div className="flex items-center gap-2">
+                        <a href={p.post_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-medium text-[var(--accent-text)] hover:underline"><ExternalLink size={13} /> View post</a>
+                        {isSyncingPost && (
+                          <Pill tone="accent">
+                            <RefreshCw size={11} className="animate-spin" /> Syncing
+                          </Pill>
+                        )}
+                      </div>
                     </td>
                     <td className={`${TD} font-medium`}>{p.creator_name}</td>
                     <td className={TD}><span className="inline-flex items-center gap-2"><PlatformDot img={meta.img} bg={meta.bg} label={platformLabel(p.platform)} size={16} />{platformLabel(p.platform)}</span></td>

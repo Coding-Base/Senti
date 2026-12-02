@@ -1,47 +1,34 @@
-# Plan: Auto-Route Missing Creator Search to Modal & Sync Official Display Name
+# Plan: Instagram Tracked Post Metrics, Add Post Modal Flow & Auto-Polling
 
-Branch: `feat/creator-auto-route-and-name-sync`
+Branch: `fix/instagram-tracked-posts-and-modal-flow`
 
-## Overview
-1. **Auto-route unmatched creator search**: When a user searches for a creator in the Creator Roster and no matching creator is found in the catalog, automatically open the "Request & profile creator" modal instead of displaying `"This creator is not yet in our database..."`.
-2. **Fetch official creator display name**: Remove the manual `Creator display name *` input from the modal; automatically extract and persist the creator's actual account name from the fetched social profile data (Instagram, TikTok, or X) so Senti stays consistent with the creator's social account.
+## Root Causes & Scope
 
----
+### 1. Instagram Tracked Post `views = 0`, `shares = 0`, `saves = 0`, `ER = 0.00%`
+- **Root Cause**: In `backend/tasks/fetch_tasks.py` (`fetch_tracked_post_metrics_task`), the `IG` branch only checks `cur.get('xdt_shortcode_media')` (missing `shortcode_media`, `items[0]`, or `media` wrapper shapes), does not extract `shares` (`reshare_count`, `share_count`, `shares`) or `saves` (`saved_count`, `saves`), and only checks a subset of view keys (`video_play_count`, `video_view_count`, `play_count`, `views`, `view_count`). For Instagram photo/carousel posts (where Instagram's API does not return `video_play_count`) or responses with `ig_play_count`/`fb_play_count`, `post.views` remains `0`, which causes `ER = 0.00%` in the campaign table even when likes & comments are high. Notably, `ProfileFetcher._fetch_instagram` already handles this by falling back to `int((likes + comments) * 5)` when `views == 0 and (likes + comments) > 0`.
+- **Fix**:
+  - Unwrap `xdt_shortcode_media`, `shortcode_media`, `media`, or `items[0]` cleanly in `fetch_tasks.py`.
+  - Extract `likes`, `comments_count`, `shares` (`reshare_count`, `share_count`, `shares`), `saves` (`saved_count`, `saves`), and `views` (`video_play_count`, `video_view_count`, `ig_play_count`, `fb_play_count`, `play_count`, `views`, `view_count`, plus `clips_metadata`/`video_versions` or dict-safe int parsing).
+  - When `post.views == 0 and (post.likes + post.comments_count) > 0`, apply the same `int((post.likes + post.comments_count) * 5)` fallback used in `ProfileFetcher` so Instagram image/carousel posts have consistent reach/ER metrics.
+  - Add unit tests in `backend/apps/campaigns/tests.py` covering Instagram video/reel (`video_play_count`), `items[0]` / `ig_play_count` payloads, photo/carousel fallback (`views = (likes + comments) * 5`), and `shares`/`saves` extraction.
 
-## Phase 1: Backend — Sync Official Creator Display Name from Social Profiles
-- **Target files**:
-  - `backend/apps/influencers/services/profile_fetcher.py`
-  - `backend/apps/influencers/serializers.py` (verify `display_name` optional handling)
-  - `backend/apps/influencers/tests.py`
-- **Tasks**:
-  1. Add a shared helper `_extract_official_display_name(raw_name)` / platform-specific name extraction in `profile_fetcher.py`:
-     - **Instagram**: `user.get('full_name')` or `user.get('name')`
-     - **TikTok**: `d.get('user', {}).get('nickname')` or `d.get('nickname')`
-     - **Twitter / X**: `user_leg.get('name')` / `user_res.get('core', {}).get('name')` / `d.get('core', {}).get('name')` / `leg.get('name')` / `d.get('name')`
-  2. In `ProfileFetcher.fetch_and_benchmark_global_influencer`, track whether an official name has been resolved during the run (priority: Instagram → TikTok → X) and update `global_inf.display_name` (stripped, max 255 chars).
-  3. Ensure mirrored `Influencer.display_name` records are updated (already handled at step 7 of `fetch_and_benchmark_global_influencer`).
-  4. Add unit tests verifying that `ProfileFetcher` updates `GlobalInfluencer.display_name` and linked `Influencer.display_name` from IG, TikTok, and X payloads, and respects priority/empty-name fallbacks.
+### 2. "Add a sponsored post link" Modal Flow
+- **Root Cause**: Currently, `useCampaignDetail.ts` (`creatorOptions`) mixes assigned campaign influencers and unassigned workspace roster influencers into one flat `Select` dropdown inside `CampaignModals.tsx`.
+- **Fix**:
+  - By default, the modal's Creator selector (`Select`) shows **only influencers already assigned to the campaign** (`assignedCreatorOptions`).
+  - Add a clear action button at the **top of the modal** (e.g., `+ Add another influencer` / `Back to assigned creators`) allowing the user to explicitly switch to searching/adding an unassigned workspace influencer via `SearchableSelect` (with optional fee input defaulting to `0`), and submit the post URL for capturing in the same single submit action.
+  - If the campaign has no assigned influencers yet, show a clear inline prompt / default to the search-and-assign mode.
 
-## Phase 2: Frontend — Remove Display Name Input & Auto-Route Unmatched Search
-- **Target files**:
-  - `frontend/src/app/(dashboard)/influencers/page.tsx`
-  - `frontend/src/hooks/mutations/useInfluencerMutations.ts`
-- **Tasks**:
-  1. Remove `displayName` state, the `Creator display name *` input (`#c-name`), and `!displayName.trim()` validation from `handleAddInfluencer`.
-  2. Update modal helper text to explain that Senti automatically fetches the creator's official name, profile, posts, and comments.
-  3. Update success toast in `handleAddInfluencer` to use `resp?.display_name || 'Creator'`.
-  4. Make `display_name` optional in `CreateInfluencerPayload` (`useInfluencerMutations.ts`).
-  5. Implement auto-routing to the modal when `search.trim().length > 0`, `filtered.length === 0`, `!isLoading`, and `!catalogLocked`:
-     - Debounce (~500ms) so the modal does not pop up mid-keystroke; also allow immediate open on `Enter` in the search input when `filtered.length === 0`.
-     - Track the last auto-opened search string (`lastAutoOpenedSearchRef`) so closing/cancelling the modal does not immediately re-open it for the same query.
-  6. Remove the `"This creator is not yet in our database..."` message and `"Request & analyze ..."` empty-state copy, keeping a clean neutral fallback if the user dismisses the modal.
+### 3. Automatic Metrics Polling After Adding a Post URL
+- **Root Cause**: `capture_link` queues `fetch_tracked_post_metrics_task.delay(post.id)` asynchronously in Celery. In `useCampaignMutations.ts`, `useCaptureLink.onSuccess` invalidates `campaigns.detail` once immediately—before Celery finishes—and `useCampaign` has no `refetchInterval`, forcing the user to manually refresh the page to see polled metrics.
+- **Fix**:
+  - In `useCampaignDetail.ts` (and `useCampaignMutations.ts`), automatically poll `campaigns.detail(campaignId)`, `campaigns.analytics(campaignId)`, and `campaigns.comments(campaignId)` every `3000ms` whenever any `MONITORING` tracked post in the campaign has not yet completed its initial fetch (`!last_successful_fetch_at && consecutive_fetch_failures === 0`) or during a short post-capture window (capped at ~60s to avoid infinite polling if a task fails).
+  - Show a subtle `"Syncing…"` indicator on pending posts in `ExecutionTab.tsx` so the user has immediate visual feedback while metrics are being polled.
 
-## Phase 3: Verification & Testing
-- Run backend influencer unit tests (`apps.influencers.tests`).
-- Run frontend TypeScript check (`npx tsc --noEmit`) and production build (`npm run build`).
-
-## Phase 4: Multi-Subagent Code Quality Evaluation
-- Spawn 3 independent subagents to review the implementation:
-  1. **Security Risk Reviewer**: input validation, XSS/injection, auth/workspace isolation, API payload handling.
-  2. **Architecture & Code Quality Reviewer**: modularity, duplication, error handling, state management, DB/ORM patterns.
-  3. **UI/UX Reviewer**: debounce timing, modal dismissal behavior, accessibility, copy clarity, edge cases.
+## Verification & Review Plan
+1. Implement Step 1 (Backend IG fix + unit tests) and run Django tests.
+2. Implement Step 2 & Step 3 (Frontend modal flow + auto-polling + pending indicator) and verify TypeScript/Next.js build.
+3. Spawn multiple subagents for a deep review from two perspectives:
+   - **Perspective 1**: Correctness, edge cases, dropped logic, and UX flow review.
+   - **Perspective 2**: Security, performance, race conditions, and API/error-handling review.
+4. Address any findings, re-verify tests/build, and merge `fix/instagram-tracked-posts-and-modal-flow` into `main`.

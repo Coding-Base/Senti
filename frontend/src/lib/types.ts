@@ -205,7 +205,7 @@ export interface TrackedPost {
   sentiment_negative: number;
   brand_sentiment_pos: number;
   brand_sentiment_neg: number;
-  status: 'MONITORING' | 'ARCHIVED';
+  status: 'MONITORING' | 'ARCHIVED' | 'ERROR';
   polling_tier: 'T1' | 'T2' | 'T3' | 'T4';
   next_poll_at?: string;
   published_at?: string;

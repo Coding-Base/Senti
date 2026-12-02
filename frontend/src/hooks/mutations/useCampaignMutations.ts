@@ -148,6 +148,7 @@ export function useCaptureLink(campaignId?: string | number) {
       const targetId = String(variables.campaignId || campaignId);
       queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.detail(targetId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.comments(targetId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.analytics(targetId) });
     },
   });
 }

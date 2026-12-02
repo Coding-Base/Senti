@@ -12,9 +12,13 @@ class TrackedPostSerializer(serializers.ModelSerializer):
             'views', 'likes', 'comments_count', 'shares', 'saves', 'retweets', 'watch_time_avg',
             'sentiment_positive', 'sentiment_neutral', 'sentiment_negative',
             'brand_sentiment_pos', 'brand_sentiment_neg', 'status', 'polling_tier',
-            'next_poll_at', 'created_at', 'last_fetched_at'
+            'next_poll_at', 'created_at', 'last_fetched_at',
+            'last_successful_fetch_at', 'consecutive_fetch_failures',
         )
-        read_only_fields = ('platform', 'status', 'polling_tier', 'next_poll_at', 'last_fetched_at')
+        read_only_fields = (
+            'platform', 'status', 'polling_tier', 'next_poll_at', 'last_fetched_at',
+            'last_successful_fetch_at', 'consecutive_fetch_failures',
+        )
 
 
 class CampaignInfluencerSerializer(serializers.ModelSerializer):

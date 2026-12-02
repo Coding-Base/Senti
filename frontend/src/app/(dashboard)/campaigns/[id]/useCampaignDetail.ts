@@ -137,8 +137,11 @@ export function useCampaignDetail() {
   const [isStopConfirmOpen, setIsStopConfirmOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [campaignInfId, setCampaignInfId] = useState('');
+  const [isAddingNewCreator, setIsAddingNewCreator] = useState(false);
+  const [newCreatorFee, setNewCreatorFee] = useState('0');
   const [postUrl, setPostUrl] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [isPollingNewPost, setIsPollingNewPost] = useState(false);
   const isSubmitting = captureLinkMutation.isPending || addInfluencerMutation.isPending;
 
   // Comparison benchmark modal state
@@ -336,21 +339,27 @@ export function useCampaignDetail() {
   }, [selectedExecLlmInfluencerId, campaign, isExecInsightsDirty]);
 
   // Options for creator select in modal
-  const creatorOptions = useMemo(() => {
+  const { assignedCreatorOptions, unassignedCreatorOptions, creatorOptions } = useMemo(() => {
     const assignedIds = new Set<number>();
-    const options: {
+    const assigned: {
       id: string;
       name: string;
-      isAssigned: boolean;
-      campaignInfId?: number;
-      influencerId?: number;
+      isAssigned: true;
+      campaignInfId: number;
+    }[] = [];
+    const unassigned: {
+      id: string;
+      name: string;
+      sublabel?: string;
+      isAssigned: false;
+      influencerId: number;
     }[] = [];
 
     if (campaign && campaign.campaign_influencers) {
       campaign.campaign_influencers.forEach((ci) => {
         if (ci && ci.influencer) {
           assignedIds.add(ci.influencer.id);
-          options.push({
+          assigned.push({
             id: `ci_${ci.id}`,
             name: `${ci.influencer.display_name} (Assigned - fee: ${currencySymbol}${ci.fee})`,
             isAssigned: true,
@@ -362,23 +371,53 @@ export function useCampaignDetail() {
 
     workspaceInfluencers.forEach((inf) => {
       if (!assignedIds.has(inf.id)) {
-        options.push({
+        const handles = [inf.ig_handle, inf.tiktok_handle, inf.x_handle].filter(Boolean).join(' · ');
+        unassigned.push({
           id: `inf_${inf.id}`,
-          name: `${inf.display_name} (Roster - Assign & capture)`,
+          name: inf.display_name,
+          sublabel: handles || inf.niche || undefined,
           isAssigned: false,
           influencerId: inf.id,
         });
       }
     });
 
-    return options;
+    return {
+      assignedCreatorOptions: assigned,
+      unassignedCreatorOptions: unassigned,
+      creatorOptions: [...assigned, ...unassigned],
+    };
   }, [campaign, workspaceInfluencers, currencySymbol]);
 
+  const wasModalOpenRef = useRef(false);
+
   useEffect(() => {
-    if (isModalOpen && !campaignInfId && creatorOptions.length > 0) {
-      setCampaignInfId(creatorOptions[0].id);
+    if (!isModalOpen) {
+      wasModalOpenRef.current = false;
+      setIsAddingNewCreator(false);
+      setNewCreatorFee('0');
+      setPostUrl('');
+      setCampaignInfId('');
+      setErrorMsg('');
+      return;
     }
-  }, [isModalOpen, creatorOptions, campaignInfId]);
+    if (!wasModalOpenRef.current) {
+      wasModalOpenRef.current = true;
+      if (assignedCreatorOptions.length === 0) {
+        setIsAddingNewCreator(true);
+        setCampaignInfId('');
+      } else {
+        setIsAddingNewCreator(false);
+        setCampaignInfId(assignedCreatorOptions[0].id);
+      }
+    }
+  }, [isModalOpen, assignedCreatorOptions]);
+
+  const toggleAddNewCreatorMode = () => {
+    setErrorMsg('');
+    setCampaignInfId('');
+    setIsAddingNewCreator((prev) => !prev);
+  };
 
   // Derived Execution & KPI calculations
   const allPosts = useMemo(() => {
@@ -601,6 +640,54 @@ export function useCampaignDetail() {
     }
   };
 
+  const hasPendingPosts = useMemo(
+    () =>
+      allPosts.some(
+        (p) =>
+          p.status === 'MONITORING' &&
+          !p.last_successful_fetch_at &&
+          !(p.consecutive_fetch_failures && p.consecutive_fetch_failures > 0)
+      ),
+    [allPosts]
+  );
+
+  const pollingDeadlineRef = useRef<number>(0);
+
+  // Automatically poll campaign data after a post is added or while posts are awaiting their first fetch
+  useEffect(() => {
+    if (!campaignId || (!hasPendingPosts && !isPollingNewPost)) {
+      pollingDeadlineRef.current = 0;
+      return;
+    }
+
+    if (pollingDeadlineRef.current === 0) {
+      pollingDeadlineRef.current = Date.now() + 60_000;
+    }
+
+    const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (Date.now() > pollingDeadlineRef.current) {
+        setIsPollingNewPost(false);
+        pollingDeadlineRef.current = 0;
+        clearInterval(interval);
+        return;
+      }
+      loadCampaign();
+      if (activeTab === 'analytics') {
+        loadCampaignAnalytics();
+      }
+    }, 3000);
+
+    return () => clearInterval(interval);
+  }, [campaignId, hasPendingPosts, isPollingNewPost, activeTab, loadCampaign, loadCampaignAnalytics]);
+
+  useEffect(() => {
+    if (isPollingNewPost && !hasPendingPosts && allPosts.length > 0) {
+      const timer = setTimeout(() => setIsPollingNewPost(false), 3500);
+      return () => clearTimeout(timer);
+    }
+  }, [isPollingNewPost, hasPendingPosts, allPosts.length]);
+
   const handleCaptureLink = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!campaignInfId) {
@@ -609,22 +696,24 @@ export function useCampaignDetail() {
     }
 
     setErrorMsg('');
+    let newlyAssignedCiId: number | null = null;
 
     try {
       let targetCampaignInfId: number;
       const selected = creatorOptions.find((o) => o.id === campaignInfId);
       if (!selected) throw new Error('Please select a valid creator.');
 
-      if (selected.isAssigned && selected.campaignInfId) {
+      if (selected.isAssigned) {
         targetCampaignInfId = selected.campaignInfId;
-      } else if (selected.influencerId) {
+      } else {
+        const rawFee = Number.parseFloat(newCreatorFee);
+        const parsedFee = Number.isFinite(rawFee) ? Math.max(0, rawFee) : 0;
         const added = await addInfluencerMutation.mutateAsync({
           influencer_id: selected.influencerId,
-          fee: 0.0,
+          fee: parsedFee,
         });
         targetCampaignInfId = added.id;
-      } else {
-        throw new Error('Invalid creator selected.');
+        newlyAssignedCiId = added.id;
       }
 
       await captureLinkMutation.mutateAsync({
@@ -634,9 +723,18 @@ export function useCampaignDetail() {
 
       setPostUrl('');
       setCampaignInfId('');
+      setNewCreatorFee('0');
+      setIsAddingNewCreator(false);
       setIsModalOpen(false);
-      addToast('Post link captured and scheduled for monitoring!', 'success');
+      pollingDeadlineRef.current = Date.now() + 60_000;
+      setIsPollingNewPost(true);
+      addToast('Post link captured! Polling live metrics automatically…', 'success');
     } catch (err: any) {
+      if (newlyAssignedCiId !== null) {
+        // Creator assignment succeeded before link capture failed; switch modal to assigned mode so retry works cleanly
+        setIsAddingNewCreator(false);
+        setCampaignInfId(`ci_${newlyAssignedCiId}`);
+      }
       setErrorMsg(err.message || 'Failed to capture post URL.');
     }
   };
@@ -941,6 +1039,14 @@ export function useCampaignDetail() {
     setMoreMenuOpen,
     campaignInfId,
     setCampaignInfId,
+    isAddingNewCreator,
+    setIsAddingNewCreator,
+    toggleAddNewCreatorMode,
+    newCreatorFee,
+    setNewCreatorFee,
+    assignedCreatorOptions,
+    unassignedCreatorOptions,
+    hasPendingPosts,
     postUrl,
     setPostUrl,
     isSubmitting,
