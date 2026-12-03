@@ -150,3 +150,259 @@ class WorkspaceActingUserCreditFallbackTests(TestCase):
         self.assertFalse(ok)
         self.assertEqual(avail, 0)
         self.assertEqual(wallet.get_balance(self.outsider), 10)
+
+
+class CampaignEditFeatureAPITests(TestCase):
+    def setUp(self):
+        from datetime import date, timedelta
+        from decimal import Decimal
+        from rest_framework.test import APIClient
+        from apps.accounts.models import Brand
+        from apps.campaigns.models import Campaign, CampaignInfluencer, TrackedPost
+        from apps.influencers.models import Influencer, PlatformMetrics
+
+        self.Campaign = Campaign
+        self.CampaignInfluencer = CampaignInfluencer
+        self.TrackedPost = TrackedPost
+        self.Decimal = Decimal
+
+        User = get_user_model()
+        self.admin = User.objects.create_user(
+            username="edit_admin", email="edit_admin@example.com", password="pw", is_email_verified=True
+        )
+        self.viewer = User.objects.create_user(
+            username="edit_viewer", email="edit_viewer@example.com", password="pw", is_email_verified=True
+        )
+        self.outsider = User.objects.create_user(
+            username="edit_outsider", email="edit_outsider@example.com", password="pw", is_email_verified=True
+        )
+
+        self.ws = Workspace.objects.create(name="Edit WS", owner=self.admin)
+        WorkspaceMembership.objects.create(
+            workspace=self.ws, user=self.viewer, role=WorkspaceMembership.Roles.VIEWER
+        )
+        self.other_ws = Workspace.objects.create(name="Other WS", owner=self.outsider)
+
+        self.brand1 = Brand.objects.create(workspace=self.ws, name="Brand One")
+        self.brand2 = Brand.objects.create(workspace=self.ws, name="Brand Two")
+        self.other_brand = Brand.objects.create(workspace=self.other_ws, name="Foreign Brand")
+
+        self.inf1 = Influencer.objects.create(workspace=self.ws, display_name="Creator One")
+        PlatformMetrics.objects.create(
+            influencer=self.inf1, platform="IG", followers=10000, avg_views=2500, avg_likes=200, avg_comments=25
+        )
+        self.inf2 = Influencer.objects.create(workspace=self.ws, display_name="Creator Two")
+        PlatformMetrics.objects.create(
+            influencer=self.inf2, platform="TT", followers=20000, avg_views=5000, avg_likes=400, avg_comments=50
+        )
+        self.other_inf = Influencer.objects.create(workspace=self.other_ws, display_name="Foreign Creator")
+
+        self.proposal_campaign = Campaign.objects.create(
+            workspace=self.ws,
+            name="Proposal Launch",
+            brand=self.brand1,
+            budget=Decimal("100000.00"),
+            currency="NGN",
+            start_date=date.today(),
+            end_date=date.today() + timedelta(days=14),
+            goal="Awareness and visibility",
+            status=Campaign.Statuses.PROPOSAL,
+        )
+        self.ci_prop = CampaignInfluencer.objects.create(
+            campaign=self.proposal_campaign, influencer=self.inf1, fee=Decimal("25000.00")
+        )
+
+        self.active_campaign = Campaign.objects.create(
+            workspace=self.ws,
+            name="Active Execution",
+            brand=self.brand1,
+            budget=Decimal("200000.00"),
+            currency="NGN",
+            goal="Engagement and community",
+            status=Campaign.Statuses.ACTIVE,
+        )
+        self.ci_active = CampaignInfluencer.objects.create(
+            campaign=self.active_campaign, influencer=self.inf1, fee=Decimal("50000.00")
+        )
+        self.tracked_post = TrackedPost.objects.create(
+            campaign_inf=self.ci_active,
+            platform=TrackedPost.Platforms.INSTAGRAM,
+            post_url="https://www.instagram.com/p/ABC123/",
+            status=TrackedPost.Statuses.MONITORING,
+        )
+
+        self.completed_campaign = Campaign.objects.create(
+            workspace=self.ws,
+            name="Done Campaign",
+            brand=self.brand1,
+            budget=Decimal("50000.00"),
+            status=Campaign.Statuses.COMPLETED,
+        )
+
+        self.client = APIClient()
+
+    def test_edit_campaign_details_in_proposal_and_execution(self):
+        self.client.force_authenticate(user=self.admin)
+        for camp in (self.proposal_campaign, self.active_campaign):
+            res = self.client.patch(
+                f"/api/v1/campaigns/{camp.id}/",
+                {
+                    "name": f"{camp.name} Updated",
+                    "brand": self.brand2.id,
+                    "budget": "350000.00",
+                    "currency": "USD",
+                    "goal": "Custom launch objective",
+                    "roi_estimate": "3.50",
+                    "status": "COMPLETED",  # must be ignored
+                },
+                format="json",
+            )
+            self.assertEqual(res.status_code, 200)
+            camp.refresh_from_db()
+            self.assertEqual(camp.name, f"{camp.name.replace(' Updated', '')} Updated")
+            self.assertEqual(camp.brand_id, self.brand2.id)
+            self.assertEqual(camp.budget, self.Decimal("350000.00"))
+            self.assertEqual(camp.currency, "USD")
+            self.assertEqual(camp.goal, "Custom launch objective")
+            self.assertEqual(camp.workspace_id, self.ws.id)
+            self.assertNotEqual(camp.status, self.Campaign.Statuses.COMPLETED)
+
+        # Attempting to move campaign to another workspace must be rejected
+        res = self.client.patch(
+            f"/api/v1/campaigns/{self.proposal_campaign.id}/",
+            {"workspace": self.other_ws.id},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 403)
+        self.proposal_campaign.refresh_from_db()
+        self.assertEqual(self.proposal_campaign.workspace_id, self.ws.id)
+
+    def test_edit_validation_and_security_boundaries(self):
+        self.client.force_authenticate(user=self.admin)
+        # Foreign brand rejected
+        res = self.client.patch(
+            f"/api/v1/campaigns/{self.proposal_campaign.id}/",
+            {"brand": self.other_brand.id},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 400)
+
+        # Negative budget rejected
+        res = self.client.patch(
+            f"/api/v1/campaigns/{self.proposal_campaign.id}/",
+            {"budget": "-500.00"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 400)
+
+        # Invalid date range rejected
+        res = self.client.patch(
+            f"/api/v1/campaigns/{self.proposal_campaign.id}/",
+            {"start_date": "2026-12-20", "end_date": "2026-12-10"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 400)
+
+        # Completed campaign cannot be edited
+        res = self.client.patch(
+            f"/api/v1/campaigns/{self.completed_campaign.id}/",
+            {"name": "Should Fail"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 400)
+
+        # Viewer cannot edit
+        self.client.force_authenticate(user=self.viewer)
+        res = self.client.patch(
+            f"/api/v1/campaigns/{self.proposal_campaign.id}/",
+            {"name": "Viewer Edit"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 403)
+
+        # Outsider cannot edit
+        self.client.force_authenticate(user=self.outsider)
+        res = self.client.patch(
+            f"/api/v1/campaigns/{self.proposal_campaign.id}/",
+            {"name": "Outsider Edit"},
+            format="json",
+        )
+        self.assertIn(res.status_code, (403, 404))
+
+    def test_add_update_and_remove_influencer_recalculates_projections(self):
+        self.client.force_authenticate(user=self.admin)
+
+        # Add inf2 to proposal
+        res = self.client.post(
+            f"/api/v1/campaigns/{self.proposal_campaign.id}/add_influencer/",
+            {"influencer_id": self.inf2.id, "fee": "40000.00"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 200)
+        self.proposal_campaign.refresh_from_db()
+        self.assertEqual(self.proposal_campaign.estimated_reach, 30000)
+        self.assertEqual(self.proposal_campaign.estimated_views, 7500)
+
+        # Update fee via update_influencer
+        res = self.client.patch(
+            f"/api/v1/campaigns/{self.proposal_campaign.id}/update_influencer/",
+            {"campaign_influencer_id": self.ci_prop.id, "fee": "35000.00"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 200)
+        self.ci_prop.refresh_from_db()
+        self.assertEqual(self.ci_prop.fee, self.Decimal("35000.00"))
+
+        # Negative fee rejected
+        res = self.client.patch(
+            f"/api/v1/campaigns/{self.proposal_campaign.id}/update_influencer/",
+            {"campaign_influencer_id": self.ci_prop.id, "fee": "-10"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 400)
+
+        # Missing fee rejected (must not silently overwrite with 0.00)
+        res = self.client.patch(
+            f"/api/v1/campaigns/{self.proposal_campaign.id}/update_influencer/",
+            {"campaign_influencer_id": self.ci_prop.id},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 400)
+        self.ci_prop.refresh_from_db()
+        self.assertEqual(self.ci_prop.fee, self.Decimal("35000.00"))
+
+        # Non-integer ID returns 400 instead of 500
+        res = self.client.post(
+            f"/api/v1/campaigns/{self.proposal_campaign.id}/add_influencer/",
+            {"influencer_id": "not-an-int", "fee": "100"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 400)
+
+        # Completed campaign blocks capture_link and update_influencer_insights
+        res = self.client.post(
+            f"/api/v1/campaigns/{self.completed_campaign.id}/capture_link/",
+            {"campaign_influencer_id": 999, "post_url": "https://www.instagram.com/p/XYZ123/"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 400)
+
+        # Foreign influencer rejected
+        res = self.client.post(
+            f"/api/v1/campaigns/{self.proposal_campaign.id}/add_influencer/",
+            {"influencer_id": self.other_inf.id, "fee": "1000"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 404)
+
+        # Remove creator in active execution stage by campaign_influencer_id (cascades TrackedPost)
+        res = self.client.post(
+            f"/api/v1/campaigns/{self.active_campaign.id}/remove_influencer/",
+            {"campaign_influencer_id": self.ci_active.id},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertFalse(self.CampaignInfluencer.objects.filter(pk=self.ci_active.id).exists())
+        self.assertFalse(self.TrackedPost.objects.filter(pk=self.tracked_post.id).exists())
+        self.active_campaign.refresh_from_db()
+        self.assertEqual(self.active_campaign.estimated_reach, 0)

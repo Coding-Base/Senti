@@ -2,9 +2,11 @@
 
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { BASE_URL } from '@/lib/api';
+import { BASE_URL, InsufficientCreditsError } from '@/lib/api';
 import { useToastStore } from '@/stores/toastStore';
 import { useAuthStore } from '@/stores/authStore';
+import { useWorkspaceStore } from '@/stores/workspaceStore';
+import { usePaywallStore } from '@/stores/paywallStore';
 import { compileReportApi } from '@/hooks/mutations/useReportMutations';
 import { fetchReportStatus } from '@/hooks/queries/useReports';
 import {
@@ -14,6 +16,7 @@ import {
   CampaignComment,
   CampaignAnalyticsData,
   TrackedPost,
+  UpdateCampaignPayload,
 } from '@/lib/types';
 import {
   useCampaign,
@@ -30,6 +33,9 @@ import {
   useStopCampaign,
   useCaptureLink,
   useAddInfluencer,
+  useUpdateCampaign,
+  useUpdateInfluencerFee,
+  useRemoveInfluencer,
   useGenerateInsights,
   useSaveInsights,
   useGenerateExecInsights,
@@ -90,14 +96,35 @@ export function useCampaignDetail() {
   const stopMutation = useStopCampaign(campaignId);
   const captureLinkMutation = useCaptureLink(campaignId);
   const addInfluencerMutation = useAddInfluencer(campaignId);
+  const updateCampaignMutation = useUpdateCampaign(campaignId);
+  const updateInfluencerFeeMutation = useUpdateInfluencerFee(campaignId);
+  const removeInfluencerMutation = useRemoveInfluencer(campaignId);
   const generateInsightsMutation = useGenerateInsights(campaignId);
   const saveInsightsMutation = useSaveInsights(campaignId);
   const generateExecInsightsMutation = useGenerateExecInsights(campaignId);
   const saveExecInsightsMutation = useSaveExecInsights(campaignId);
 
+  const { brands: workspaceBrands } = useWorkspaceStore();
   const isTogglingStatus = restartMutation.isPending || stopMutation.isPending;
   const isApproving = approveMutation.isPending;
   const [isCompilingReport, setIsCompilingReport] = useState(false);
+
+  // Edit Campaign & Roster Management Modal States
+  const [isEditCampaignOpen, setIsEditCampaignOpen] = useState(false);
+  const [isAddCreatorOpen, setIsAddCreatorOpen] = useState(false);
+  const [editingCreator, setEditingCreator] = useState<CampaignInfluencer | null>(null);
+  const [removingCreator, setRemovingCreator] = useState<CampaignInfluencer | null>(null);
+
+  const canManageCampaign = activeWorkspace?.user_role !== 'VIEWER';
+  const isCampaignEditable = Boolean(
+    canManageCampaign &&
+      campaign &&
+      ['PROPOSAL', 'DRAFT', 'APPROVED', 'ACTIVE', 'STOPPED'].includes(campaign.status)
+  );
+  const allocatedCreatorFees = useMemo(
+    () => (campaign?.campaign_influencers || []).reduce((sum, ci) => sum + Number(ci.fee || 0), 0),
+    [campaign?.campaign_influencers]
+  );
 
   // Filter States
   const [postTrackingFilter, setPostTrackingFilter] = useState('all');
@@ -739,6 +766,77 @@ export function useCampaignDetail() {
     }
   };
 
+  const handleUpdateCampaign = async (payload: UpdateCampaignPayload) => {
+    try {
+      await updateCampaignMutation.mutateAsync(payload);
+      setIsEditCampaignOpen(false);
+      addToast('Campaign details updated successfully.', 'success');
+    } catch (err: any) {
+      addToast(err?.message || 'Failed to update campaign details.', 'error');
+      throw err;
+    }
+  };
+
+  const handleAddCreatorToCampaign = async (payload: {
+    influencer_id?: number;
+    global_influencer_id?: number;
+    fee: number;
+  }) => {
+    try {
+      await addInfluencerMutation.mutateAsync(payload);
+      setIsAddCreatorOpen(false);
+      addToast('Creator added to campaign and projections updated.', 'success');
+    } catch (err: any) {
+      if (err instanceof InsufficientCreditsError) {
+        usePaywallStore.getState().openPaywall({
+          action: err.action || 'add creator to campaign',
+          requiredCredits: err.requiredCredits,
+          availableCredits: err.availableCredits,
+          detail: err.message,
+        });
+      } else {
+        addToast(err?.message || 'Failed to add creator to campaign.', 'error');
+      }
+      throw err;
+    }
+  };
+
+  const handleUpdateCreatorFee = async (campaignInfluencerId: number, fee: number) => {
+    try {
+      await updateInfluencerFeeMutation.mutateAsync({
+        campaign_influencer_id: campaignInfluencerId,
+        fee,
+      });
+      setEditingCreator(null);
+      addToast('Creator fee updated and projections recalculated.', 'success');
+    } catch (err: any) {
+      addToast(err?.message || 'Failed to update creator fee.', 'error');
+      throw err;
+    }
+  };
+
+  const handleRemoveCreatorFromCampaign = async (ci: CampaignInfluencer) => {
+    try {
+      await removeInfluencerMutation.mutateAsync({
+        campaign_influencer_id: ci.id,
+        influencer_id: ci.influencer?.id,
+      });
+      const removedInfIdStr = ci.influencer?.id ? String(ci.influencer.id) : null;
+      if (removedInfIdStr) {
+        if (postTrackingFilter === removedInfIdStr) setPostTrackingFilter('all');
+        if (sentimentLevelFilter === removedInfIdStr) setSentimentLevelFilter('all');
+        if (creatorPerformanceFilter === removedInfIdStr) setCreatorPerformanceFilter('all');
+      }
+      if (selectedLlmInfluencerId === ci.id) setSelectedLlmInfluencerId(null);
+      if (selectedExecLlmInfluencerId === ci.id) setSelectedExecLlmInfluencerId(null);
+      setRemovingCreator(null);
+      addToast(`${ci.influencer?.display_name || 'Creator'} removed from campaign.`, 'success');
+    } catch (err: any) {
+      addToast(err?.message || 'Failed to remove creator from campaign.', 'error');
+      throw err;
+    }
+  };
+
   const handleGenerateLLMInsights = async () => {
     try {
       const data = await generateInsightsMutation.mutateAsync();
@@ -1013,6 +1111,26 @@ export function useCampaignDetail() {
     isTogglingStatus,
     isApproving,
     isCompilingReport,
+    workspaceBrands,
+    canManageCampaign,
+    isCampaignEditable,
+    allocatedCreatorFees,
+    isEditCampaignOpen,
+    setIsEditCampaignOpen,
+    isAddCreatorOpen,
+    setIsAddCreatorOpen,
+    editingCreator,
+    setEditingCreator,
+    removingCreator,
+    setRemovingCreator,
+    isUpdatingCampaign: updateCampaignMutation.isPending,
+    isAddingCreatorToCampaign: addInfluencerMutation.isPending,
+    isUpdatingCreatorFee: updateInfluencerFeeMutation.isPending,
+    isRemovingCreator: removeInfluencerMutation.isPending,
+    handleUpdateCampaign,
+    handleAddCreatorToCampaign,
+    handleUpdateCreatorFee,
+    handleRemoveCreatorFromCampaign,
     postTrackingFilter,
     setPostTrackingFilter,
     contentLevelFilter,

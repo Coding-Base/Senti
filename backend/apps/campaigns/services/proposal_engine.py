@@ -75,6 +75,8 @@ class ProposalEngine:
             fee_val = item.get('fee', 0.00)
             try:
                 fee = Decimal(str(fee_val))
+                if not fee.is_finite() or fee < Decimal('0.00'):
+                    fee = Decimal('0.00')
             except Exception:
                 fee = Decimal('0.00')
 

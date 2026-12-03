@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Calendar, ChevronLeft, Copy, Download, Eye, Pause, Play, Plus, MoreHorizontal, CheckCircle2 } from 'lucide-react';
+import { Calendar, ChevronLeft, Copy, Download, Eye, Pause, Pencil, Play, Plus, MoreHorizontal, CheckCircle2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Dropdown, MenuItem, Panel, StatusPill } from '@/components/ui/kit';
 import type { CampaignCtx } from './shared';
@@ -10,10 +10,12 @@ import type { CampaignCtx } from './shared';
 export function CampaignHeader({ c }: { c: CampaignCtx }) {
   const {
     campaign, currencySymbol, router, addToast, isTogglingStatus, isApproving, isCompilingReport,
+    canManageCampaign, isCampaignEditable, setIsEditCampaignOpen,
     handleToggleCampaignStatus, handleApproveProposal, handleDownloadPDF, setIsModalOpen,
   } = c;
-  const isProposal = campaign.status === 'PROPOSAL';
+  const isProposal = campaign.status === 'PROPOSAL' || campaign.status === 'DRAFT';
   const isActive = campaign.status === 'ACTIVE';
+  const isStopped = campaign.status === 'STOPPED';
 
   return (
     <header className="space-y-4">
@@ -38,12 +40,21 @@ export function CampaignHeader({ c }: { c: CampaignCtx }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {isActive && (
+          {isCampaignEditable && (
+            <Button
+              variant="secondary"
+              onClick={() => setIsEditCampaignOpen(true)}
+              title="Edit campaign name, budget, dates, brand, or goal"
+            >
+              <Pencil size={14} /> Edit campaign
+            </Button>
+          )}
+          {canManageCampaign && isActive && (
             <Button variant="secondary" onClick={handleToggleCampaignStatus} disabled={isTogglingStatus} title="Pause automatic monitoring for this campaign">
               <Pause size={14} className="fill-current" /> {isTogglingStatus ? 'Pausing…' : 'Pause'}
             </Button>
           )}
-          {!isActive && !isProposal && (
+          {canManageCampaign && isStopped && (
             <Button variant="secondary" onClick={handleToggleCampaignStatus} disabled={isTogglingStatus} title="Resume automatic deliverable polling">
               <Play size={14} className="fill-current" /> {isTogglingStatus ? 'Resuming…' : 'Resume'}
             </Button>
@@ -61,13 +72,17 @@ export function CampaignHeader({ c }: { c: CampaignCtx }) {
           )}
 
           {isProposal ? (
-            <Button onClick={handleApproveProposal} isLoading={isApproving}>
-              <CheckCircle2 size={16} /> Approve and launch
-            </Button>
+            canManageCampaign && (
+              <Button onClick={handleApproveProposal} isLoading={isApproving}>
+                <CheckCircle2 size={16} /> Approve and launch
+              </Button>
+            )
           ) : (
-            <Button onClick={() => setIsModalOpen(true)}>
-              <Plus size={16} strokeWidth={2} /> Add post link
-            </Button>
+            isCampaignEditable && (
+              <Button onClick={() => setIsModalOpen(true)}>
+                <Plus size={16} strokeWidth={2} /> Add post link
+              </Button>
+            )
           )}
 
           <Dropdown
@@ -104,7 +119,7 @@ export function CampaignHeader({ c }: { c: CampaignCtx }) {
                   </MenuItem>
                 )}
 
-                {isProposal && (
+                {isProposal && isCampaignEditable && (
                   <MenuItem icon={<Plus size={16} />} onClick={() => { close(); setIsModalOpen(true); }}>Add post link</MenuItem>
                 )}
                 <MenuItem

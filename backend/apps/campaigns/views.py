@@ -1,17 +1,21 @@
+from decimal import Decimal, InvalidOperation
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.pagination import PageNumberPagination
 from django.utils import timezone
+from django.db import transaction
 from django.db.models import Q, Sum
 from apps.campaigns.models import Campaign, CampaignInfluencer, TrackedPost
 from apps.accounts.permissions import IsWorkspaceAdmin
 from apps.campaigns.serializers import (
     CampaignSerializer,
     CampaignCreateSerializer,
+    CampaignUpdateSerializer,
     CampaignInfluencerSerializer,
     LinkCaptureSerializer,
     TrackedPostSerializer,
+    EDITABLE_CAMPAIGN_STATUSES,
 )
 from apps.influencers.services.benchmark_engine import BenchmarkEngine
 from apps.campaigns.services.proposal_engine import ProposalEngine
@@ -38,9 +42,54 @@ class CampaignViewSet(viewsets.ModelViewSet):
     pagination_class = CampaignPagination
 
     def get_serializer_class(self):
-        if self.action in ['create', 'update', 'partial_update']:
+        if self.action == 'create':
             return CampaignCreateSerializer
+        if self.action in ['update', 'partial_update']:
+            return CampaignUpdateSerializer
         return CampaignSerializer
+
+    @staticmethod
+    def _ensure_campaign_editable(campaign):
+        if campaign.status not in EDITABLE_CAMPAIGN_STATUSES:
+            return Response(
+                {'error': f'Campaigns in {campaign.status} status cannot be edited.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return None
+
+    @staticmethod
+    def _parse_non_negative_decimal(value, field_name='fee', max_value=Decimal('99999999.99')):
+        try:
+            parsed = Decimal(str(value if value not in (None, '') else '0.00'))
+        except (InvalidOperation, ValueError, TypeError):
+            raise ValueError(f'Invalid {field_name} value.')
+        if not parsed.is_finite():
+            raise ValueError(f'Invalid {field_name} value.')
+        if parsed < Decimal('0.00'):
+            raise ValueError(f'{field_name.capitalize()} cannot be negative.')
+        if parsed > max_value:
+            raise ValueError(f'{field_name.capitalize()} exceeds maximum allowed value.')
+        return parsed.quantize(Decimal('0.01'))
+
+    @staticmethod
+    def _parse_positive_int(value, field_name='id'):
+        if isinstance(value, bool):
+            raise ValueError(f'Invalid {field_name}.')
+        try:
+            parsed = int(value)
+        except (TypeError, ValueError):
+            raise ValueError(f'Invalid {field_name}.')
+        if parsed <= 0:
+            raise ValueError(f'Invalid {field_name}.')
+        return parsed
+
+    @staticmethod
+    def _recalculate_campaign_projections(campaign):
+        items_data = [
+            {'influencer_id': ci.influencer_id, 'fee': ci.fee}
+            for ci in campaign.campaign_influencers.all()
+        ]
+        ProposalEngine.apply_projections_to_campaign(campaign, items_data)
 
     def get_queryset(self):
         workspace_id = self.request.query_params.get('workspace_id') or self.request.headers.get('X-Workspace-ID')
@@ -117,6 +166,21 @@ class CampaignViewSet(viewsets.ModelViewSet):
         
         response_serializer = CampaignSerializer(campaign)
         return Response(response_serializer.data, status=status.HTTP_201_CREATED)
+
+    def update(self, request, *args, **kwargs):
+        partial = kwargs.pop('partial', False)
+        campaign_pk = self.get_object().pk
+        with transaction.atomic():
+            campaign = Campaign.objects.select_for_update().get(pk=campaign_pk)
+            stage_err = self._ensure_campaign_editable(campaign)
+            if stage_err is not None:
+                return stage_err
+
+            serializer = self.get_serializer(campaign, data=request.data, partial=partial)
+            serializer.is_valid(raise_exception=True)
+            campaign = serializer.save()
+
+        return Response(CampaignSerializer(campaign).data, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['post'])
     def stop(self, request, pk=None):
@@ -281,6 +345,9 @@ class CampaignViewSet(viewsets.ModelViewSet):
     def update_influencer_insights(self, request, pk=None):
         """Updates LLM insights and qualitative adjustments for a specific CampaignInfluencer in this campaign."""
         campaign = self.get_object()
+        stage_err = self._ensure_campaign_editable(campaign)
+        if stage_err is not None:
+            return stage_err
         campaign_influencer_id = request.data.get('campaign_influencer_id')
         
         try:
@@ -381,6 +448,9 @@ class CampaignViewSet(viewsets.ModelViewSet):
     def update_influencer_execution_insights(self, request, pk=None):
         """Updates execution insights and qualitative adjustments for a specific CampaignInfluencer in this campaign."""
         campaign = self.get_object()
+        stage_err = self._ensure_campaign_editable(campaign)
+        if stage_err is not None:
+            return stage_err
         campaign_influencer_id = request.data.get('campaign_influencer_id')
         
         try:
@@ -444,56 +514,166 @@ class CampaignViewSet(viewsets.ModelViewSet):
         from apps.influencers.models import GlobalInfluencer, Influencer
         from apps.influencers.utils import link_global_influencer_to_workspace
 
-        campaign = self.get_object()
-        influencer_id = request.data.get('influencer_id')
-        global_influencer_id = request.data.get('global_influencer_id')
-        fee = request.data.get('fee', 0.00)
+        campaign_pk = self.get_object().pk
+        raw_influencer_id = request.data.get('influencer_id')
+        raw_global_id = request.data.get('global_influencer_id')
 
-        if not influencer_id and not global_influencer_id:
+        try:
+            fee = self._parse_non_negative_decimal(request.data.get('fee', '0.00'), field_name='fee')
+        except ValueError as exc:
+            return Response({'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        if not raw_influencer_id and not raw_global_id:
             return Response(
                 {'error': 'Either influencer_id or global_influencer_id is required'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        if global_influencer_id:
-            from apps.billing.services.enforcement import require_workspace_credits, should_use_personal_credits
-            gate = require_workspace_credits(
-                campaign.workspace,
-                1,
-                'add creator to campaign',
-                acting_user=request.user,
-                use_personal_credits=should_use_personal_credits(request),
-            )
-            if gate is not None:
-                return gate
-            global_inf = GlobalInfluencer.objects.filter(pk=global_influencer_id).first()
-            if not global_inf:
-                return Response({'error': 'Creator not found in global catalog.'}, status=status.HTTP_404_NOT_FOUND)
-            linked = link_global_influencer_to_workspace(campaign.workspace, global_inf)
-            influencer_id = linked.id
-        elif not Influencer.objects.filter(pk=influencer_id, workspace=campaign.workspace).exists():
-            return Response({'error': 'Influencer not found in this workspace.'}, status=status.HTTP_404_NOT_FOUND)
+        try:
+            influencer_id = self._parse_positive_int(raw_influencer_id, 'influencer_id') if raw_influencer_id else None
+            global_influencer_id = self._parse_positive_int(raw_global_id, 'global_influencer_id') if raw_global_id else None
+        except ValueError as exc:
+            return Response({'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
-        ci, created = CampaignInfluencer.objects.get_or_create(
-            campaign=campaign,
-            influencer_id=influencer_id,
-            defaults={'fee': fee}
-        )
-        if not created:
+        with transaction.atomic():
+            campaign = Campaign.objects.select_for_update().get(pk=campaign_pk)
+            stage_err = self._ensure_campaign_editable(campaign)
+            if stage_err is not None:
+                return stage_err
+
+            if global_influencer_id:
+                global_inf = GlobalInfluencer.objects.filter(pk=global_influencer_id).first()
+                if not global_inf:
+                    return Response({'error': 'Creator not found in global catalog.'}, status=status.HTTP_404_NOT_FOUND)
+
+                existing_local = Influencer.objects.filter(
+                    workspace=campaign.workspace,
+                    global_influencer=global_inf,
+                ).first()
+                if existing_local:
+                    influencer_id = existing_local.id
+                else:
+                    from apps.billing.models import CreditLedger
+                    from apps.billing.services.enforcement import (
+                        build_insufficient_credits_response,
+                        check_and_deduct_for_workspace,
+                        make_ledger_ref,
+                        should_use_personal_credits,
+                    )
+                    use_personal = should_use_personal_credits(request)
+                    ok, available = check_and_deduct_for_workspace(
+                        workspace=campaign.workspace,
+                        required_credits=1,
+                        entry_type=CreditLedger.EntryType.INFLUENCER_PULL,
+                        description=f"Link global creator #{global_inf.id} to campaign #{campaign.id}",
+                        reference=make_ledger_ref('campaign_add_global', f"{campaign.id}_{global_inf.id}"),
+                        acting_user=request.user,
+                        use_personal_credits=use_personal,
+                    )
+                    if not ok:
+                        return build_insufficient_credits_response(
+                            required=1,
+                            available=available,
+                            action='add creator to campaign',
+                        )
+                    linked = link_global_influencer_to_workspace(campaign.workspace, global_inf)
+                    influencer_id = linked.id
+            elif not Influencer.objects.filter(pk=influencer_id, workspace=campaign.workspace).exists():
+                return Response({'error': 'Influencer not found in this workspace.'}, status=status.HTTP_404_NOT_FOUND)
+
+            ci, created = CampaignInfluencer.objects.get_or_create(
+                campaign=campaign,
+                influencer_id=influencer_id,
+                defaults={'fee': fee}
+            )
+            if not created:
+                ci.fee = fee
+                ci.save(update_fields=['fee'])
+
+            self._recalculate_campaign_projections(campaign)
+            ci.refresh_from_db()
+
+        return Response(CampaignInfluencerSerializer(ci).data, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['patch'], url_path='update_influencer')
+    def update_influencer(self, request, pk=None):
+        campaign_pk = self.get_object().pk
+        raw_ci_id = request.data.get('campaign_influencer_id')
+        raw_inf_id = request.data.get('influencer_id')
+        if not raw_ci_id and not raw_inf_id:
+            return Response(
+                {'error': 'campaign_influencer_id or influencer_id is required.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if 'fee' not in request.data or request.data.get('fee') in (None, ''):
+            return Response({'error': 'fee is required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            ci_id = self._parse_positive_int(raw_ci_id, 'campaign_influencer_id') if raw_ci_id else None
+            inf_id = self._parse_positive_int(raw_inf_id, 'influencer_id') if raw_inf_id else None
+            fee = self._parse_non_negative_decimal(request.data.get('fee'), field_name='fee')
+        except ValueError as exc:
+            return Response({'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        with transaction.atomic():
+            campaign = Campaign.objects.select_for_update().get(pk=campaign_pk)
+            stage_err = self._ensure_campaign_editable(campaign)
+            if stage_err is not None:
+                return stage_err
+
+            qs = CampaignInfluencer.objects.filter(campaign=campaign)
+            ci = qs.filter(pk=ci_id).first() if ci_id else qs.filter(influencer_id=inf_id).first()
+            if not ci:
+                return Response({'error': 'Creator is not assigned to this campaign.'}, status=status.HTTP_404_NOT_FOUND)
+
             ci.fee = fee
-            ci.save()
+            ci.save(update_fields=['fee'])
+            self._recalculate_campaign_projections(campaign)
+            ci.refresh_from_db()
 
         return Response(CampaignInfluencerSerializer(ci).data, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['post'])
     def remove_influencer(self, request, pk=None):
-        campaign = self.get_object()
-        influencer_id = request.data.get('influencer_id') or request.data.get('campaign_influencer_id')
+        campaign_pk = self.get_object().pk
+        raw_ci_id = request.data.get('campaign_influencer_id')
+        raw_inf_id = request.data.get('influencer_id')
 
-        if not influencer_id:
-            return Response({'error': 'influencer_id is required'}, status=status.HTTP_400_BAD_REQUEST)
+        if not raw_ci_id and not raw_inf_id:
+            return Response(
+                {'error': 'campaign_influencer_id or influencer_id is required'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
-        CampaignInfluencer.objects.filter(campaign=campaign, influencer_id=influencer_id).delete()
+        try:
+            ci_id = self._parse_positive_int(raw_ci_id, 'campaign_influencer_id') if raw_ci_id else None
+            inf_id = self._parse_positive_int(raw_inf_id, 'influencer_id') if raw_inf_id else None
+        except ValueError as exc:
+            return Response({'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        with transaction.atomic():
+            campaign = Campaign.objects.select_for_update().get(pk=campaign_pk)
+            stage_err = self._ensure_campaign_editable(campaign)
+            if stage_err is not None:
+                return stage_err
+
+            qs = CampaignInfluencer.objects.filter(campaign=campaign)
+            ci = qs.filter(pk=ci_id).first() if ci_id else qs.filter(influencer_id=inf_id).first()
+            if not ci:
+                return Response(
+                    {'error': 'Creator is not assigned to this campaign.'},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+
+            # Stop any scheduled background polling before cascading delete
+            TrackedPost.objects.filter(campaign_inf=ci).update(
+                status=TrackedPost.Statuses.ARCHIVED,
+                next_poll_at=None,
+            )
+            ci.delete()
+            self._recalculate_campaign_projections(campaign)
+
         return Response({'success': True}, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['post'])
@@ -501,6 +681,9 @@ class CampaignViewSet(viewsets.ModelViewSet):
         from apps.billing.services.enforcement import require_workspace_credits, should_use_personal_credits
 
         campaign = self.get_object()
+        stage_err = self._ensure_campaign_editable(campaign)
+        if stage_err is not None:
+            return stage_err
         use_personal = should_use_personal_credits(request)
         serializer = LinkCaptureSerializer(
             data=request.data,

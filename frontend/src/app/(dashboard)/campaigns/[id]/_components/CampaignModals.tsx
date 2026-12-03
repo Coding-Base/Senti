@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/Button';
 import { PLATFORM_META, Pill, Select, cx } from '@/components/ui/kit';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { ReportProgressModal } from '@/components/reports/ReportProgressModal';
+import { EditCampaignModal } from './EditCampaignModal';
+import { RosterEditModals } from './RosterEditModals';
 import { INPUT, LABEL } from './shared';
 import type { CampaignCtx } from './shared';
 
@@ -249,6 +251,12 @@ export function CampaignModals({ c }: { c: CampaignCtx }) {
           <div className="flex justify-end border-t border-[var(--line)] pt-4"><Button onClick={() => setSentimentModalOpen(false)}>Close</Button></div>
         </div>
       </Modal>
+
+      {/* Edit campaign details */}
+      <EditCampaignModal c={c} />
+
+      {/* Add / Edit Fee / Remove creator modals */}
+      <RosterEditModals c={c} />
 
       {/* PDF compile progress */}
       <ReportProgressModal

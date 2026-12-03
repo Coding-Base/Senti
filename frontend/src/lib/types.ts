@@ -154,6 +154,7 @@ export interface AuthenticityBreakdown {
 export interface Influencer {
   id: number;
   workspace: number;
+  global_influencer?: number | null;
   display_name: string;
   niche?: string;
   avatar_url?: string;
@@ -290,6 +291,24 @@ export interface Campaign {
   execution_llm_positive_keywords?: string[];
   execution_llm_negative_keywords?: string[];
   created_at: string;
+}
+
+export interface UpdateCampaignPayload {
+  name?: string;
+  brand?: number;
+  budget?: number;
+  currency?: string;
+  start_date?: string | null;
+  end_date?: string | null;
+  goal?: string;
+  roi_estimate?: number;
+}
+
+export interface UpdateInfluencerFeePayload {
+  campaign_influencer_id?: number;
+  influencer_id?: number;
+  fee: number;
+  campaignId?: string | number;
 }
 
 export interface CampaignComment {

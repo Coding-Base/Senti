@@ -1,8 +1,9 @@
 'use client';
 
 import React from 'react';
-import { CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, Pencil, Trash2, UserPlus } from 'lucide-react';
 import { BASE_URL } from '@/lib/api';
+import { Button } from '@/components/ui/Button';
 import { Panel, PanelHeader, Pill, cx, scoreTier } from '@/components/ui/kit';
 import { InsightsPanel } from './InsightsPanel';
 import { DataTable, INPUT, LABEL, Metric, TH, TD, fmt } from './shared';
@@ -11,6 +12,7 @@ import type { CampaignCtx } from './shared';
 export function ProposalTab({ c }: { c: CampaignCtx }) {
   const {
     campaign, currencySymbol, router, activeWorkspace,
+    isCampaignEditable, allocatedCreatorFees, setIsAddCreatorOpen, setEditingCreator, setRemovingCreator,
     llmSummary, setLlmSummary, llmPublicOpinion, setLlmPublicOpinion, llmPrediction, setLlmPrediction,
     llmTopPositive, llmTopNegative, llmPositiveKeywords, setLlmPositiveKeywords, llmNegativeKeywords, setLlmNegativeKeywords,
     llmCreatorsAnalysis, selectedLlmInfluencerId, setSelectedLlmInfluencerId, isGeneratingInsights, isSavingInsights,
@@ -45,11 +47,33 @@ export function ProposalTab({ c }: { c: CampaignCtx }) {
       {/* Roster */}
       <Panel className="p-0">
         <div className="p-5 pb-3">
-          <PanelHeader title="Creator roster" subtitle="Creators on this proposal and their agreed fees." action={<Pill>{roster.length} creators</Pill>} />
+          <PanelHeader
+            title="Creator roster"
+            subtitle={`Creators on this proposal and their agreed fees. Allocated: ${currencySymbol}${allocatedCreatorFees.toLocaleString()} of ${currencySymbol}${Number(campaign.budget || 0).toLocaleString()} budget.`}
+            action={
+              <div className="flex items-center gap-2">
+                <Pill>{roster.length} creators</Pill>
+                {isCampaignEditable && (
+                  <Button size="small" variant="secondary" onClick={() => setIsAddCreatorOpen(true)}>
+                    <UserPlus size={14} /> Add creator
+                  </Button>
+                )}
+              </div>
+            }
+          />
         </div>
         <DataTable
           empty={roster.length === 0 ? <p className="rounded-xl bg-[var(--surface-hover)] px-4 py-8 text-center text-sm text-[var(--muted)]">No creators assigned yet. Add creators from the roster to build this proposal.</p> : undefined}
-          head={<><th className={`${TH} pl-6`}>Creator</th><th className={TH}>Senti score</th><th className={TH}>Authentic audience</th><th className={TH}>Agreed fee</th><th className={`${TH} pr-6 text-right`}>Projected impact</th></>}
+          head={
+            <>
+              <th className={`${TH} pl-6`}>Creator</th>
+              <th className={TH}>Senti score</th>
+              <th className={TH}>Authentic audience</th>
+              <th className={TH}>Agreed fee</th>
+              <th className={`${TH} text-right`}>Projected impact</th>
+              {isCampaignEditable && <th className={`${TH} pr-6 text-right`}>Actions</th>}
+            </>
+          }
         >
           {roster.map((ci) => {
             const inf = ci.influencer;
@@ -59,7 +83,19 @@ export function ProposalTab({ c }: { c: CampaignCtx }) {
               ? inf.avatar_url
               : `${BASE_URL}/influencers/${inf?.id || 1}/avatar/`;
             return (
-              <tr key={ci.id} onClick={() => router.push(`/influencers/${inf?.id}`)} className="cursor-pointer">
+              <tr
+                key={ci.id}
+                tabIndex={inf?.id ? 0 : undefined}
+                role={inf?.id ? 'link' : undefined}
+                onClick={() => { if (inf?.id) router.push(`/influencers/${inf.id}`); }}
+                onKeyDown={(e) => {
+                  if (inf?.id && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault();
+                    router.push(`/influencers/${inf.id}`);
+                  }
+                }}
+                className={inf?.id ? 'cursor-pointer' : undefined}
+              >
                 <td className="whitespace-nowrap py-3.5 pl-6 pr-4">
                   <div className="flex items-center gap-3">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -87,9 +123,33 @@ export function ProposalTab({ c }: { c: CampaignCtx }) {
                 <td className={TD}><Pill tone={tier.tone}>{score} · {tier.label}</Pill></td>
                 <td className={TD}>{inf?.fake_follower_score || 0}%</td>
                 <td className={TD}>{currencySymbol}{Number(ci.fee || 0).toLocaleString()}</td>
-                <td className={`${TD} pr-6 text-right text-[var(--muted)]`}>
+                <td className={`${TD} ${!isCampaignEditable ? 'pr-6' : ''} text-right text-[var(--muted)]`}>
                   ~{(inf?.total_followers ? Math.round(inf.total_followers * 0.25) : 0).toLocaleString()} views, {campaign.estimated_cr ? campaign.estimated_cr + '% CR' : '—'}
                 </td>
+                {isCampaignEditable && (
+                  <td className={`${TD} pr-6 text-right`} onClick={(e) => e.stopPropagation()}>
+                    <div className="inline-flex items-center justify-end gap-1">
+                      <button
+                        type="button"
+                        aria-label={`Adjust fee for ${inf?.display_name || 'creator'}`}
+                        title="Adjust fee"
+                        onClick={() => setEditingCreator(ci)}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
+                      >
+                        <Pencil size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Remove ${inf?.display_name || 'creator'} from campaign`}
+                        title="Remove creator"
+                        onClick={() => setRemovingCreator(ci)}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--muted)] transition-colors hover:bg-[var(--neg-soft)] hover:text-[var(--neg)]"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </td>
+                )}
               </tr>
             );
           })}

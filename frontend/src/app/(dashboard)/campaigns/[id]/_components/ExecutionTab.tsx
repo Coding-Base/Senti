@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { ExternalLink, RefreshCw } from 'lucide-react';
+import { ExternalLink, Pencil, RefreshCw, Trash2, UserPlus } from 'lucide-react';
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { Button } from '@/components/ui/Button';
 import { EmptyState, PLATFORM_META, Panel, PanelHeader, PlatformDot, Pill, buttonClass, cx } from '@/components/ui/kit';
@@ -32,7 +32,8 @@ const dateOf = (p: any) => (p.published_at ? new Date(p.published_at) : new Date
 
 export function ExecutionTab({ c }: { c: CampaignCtx }) {
   const {
-    campaign, activeWorkspace, allPosts, totalPos, totalNeu, totalNeg, totalSentiment, sentimentPieData, hasSentiment, totalViews,
+    campaign, activeWorkspace, currencySymbol, allocatedCreatorFees, isCampaignEditable, setIsAddCreatorOpen, setEditingCreator, setRemovingCreator,
+    allPosts, totalPos, totalNeu, totalNeg, totalSentiment, sentimentPieData, hasSentiment, totalViews,
     engagementBarData, actualCR, benchmarkCR, crDiff, influencerList, followersPool, totalEngagement,
     actualObservedAAR, actualObservedCR, actualObservedRE, filteredTrackingPosts, postTrackingFilter, setPostTrackingFilter,
     filteredSentimentStats, sentimentLevelFilter, setSentimentLevelFilter, filteredCreatorPerformance, creatorPerformanceFilter,
@@ -202,7 +203,9 @@ export function ExecutionTab({ c }: { c: CampaignCtx }) {
                 action={
                   <div className="flex items-center gap-2">
                     <CreatorFilter value={postTrackingFilter} onChange={setPostTrackingFilter} creators={influencerList} />
-                    <button type="button" onClick={() => setIsModalOpen(true)} className={buttonClass({ size: 'sm' })}>Add post link</button>
+                    {isCampaignEditable && (
+                      <button type="button" onClick={() => setIsModalOpen(true)} className={buttonClass({ size: 'sm' })}>Add post link</button>
+                    )}
                   </div>
                 }
               />
@@ -305,22 +308,78 @@ export function ExecutionTab({ c }: { c: CampaignCtx }) {
         {view === 'creators' && (
           <Panel className="p-0">
             <div className="p-5 pb-3">
-              <PanelHeader title="Creator performance" subtitle="Engagement per creator across all platforms." action={<CreatorFilter value={creatorPerformanceFilter} onChange={setCreatorPerformanceFilter} creators={influencerList} />} />
+              <PanelHeader
+                title="Creator performance"
+                subtitle={`Engagement, agreed fees, and roster controls across all platforms. Allocated: ${currencySymbol}${allocatedCreatorFees.toLocaleString()} of ${currencySymbol}${Number(campaign.budget || 0).toLocaleString()} budget.`}
+                action={
+                  <div className="flex flex-wrap items-center gap-2">
+                    <CreatorFilter value={creatorPerformanceFilter} onChange={setCreatorPerformanceFilter} creators={influencerList} />
+                    {isCampaignEditable && (
+                      <Button size="small" variant="secondary" onClick={() => setIsAddCreatorOpen(true)}>
+                        <UserPlus size={14} /> Add creator
+                      </Button>
+                    )}
+                  </div>
+                }
+              />
             </div>
             <DataTable
               empty={filteredCreatorPerformance.length === 0 ? <EmptyState title="Nothing to show" text="No performance metrics match this filter." /> : undefined}
-              head={<><th className={`${TH} pl-6`}>Creator</th><th className={`${TH} text-center`}>Posts</th><th className={`${TH} text-right`}>Engagement</th><th className={`${TH} text-right`}>Views</th><th className={`${TH} text-right`}>Shares</th><th className={`${TH} pr-6 text-right`}>Saves</th></>}
+              head={
+                <>
+                  <th className={`${TH} pl-6`}>Creator</th>
+                  <th className={TH}>Agreed fee</th>
+                  <th className={`${TH} text-center`}>Posts</th>
+                  <th className={`${TH} text-right`}>Engagement</th>
+                  <th className={`${TH} text-right`}>Views</th>
+                  <th className={`${TH} text-right`}>Shares</th>
+                  <th className={`${TH} ${!isCampaignEditable ? 'pr-6' : ''} text-right`}>Saves</th>
+                  {isCampaignEditable && <th className={`${TH} pr-6 text-right`}>Actions</th>}
+                </>
+              }
             >
-              {filteredCreatorPerformance.map((s: any) => (
-                <tr key={s.influencerId}>
-                  <td className={`${TD} pl-6 font-medium`}>{s.name}</td>
-                  <td className={`${TD} text-center`}>{s.postsCount}</td>
-                  <td className={`${TD} text-right font-medium text-[var(--accent-text)]`}>{s.engagement.toLocaleString()}</td>
-                  <td className={`${TD} text-right font-medium`}>{s.views.toLocaleString()}</td>
-                  <td className={`${TD} text-right text-[var(--muted)]`}>{s.shares.toLocaleString()}</td>
-                  <td className={`${TD} pr-6 text-right text-[var(--muted)]`}>{s.saves.toLocaleString()}</td>
-                </tr>
-              ))}
+              {filteredCreatorPerformance.map((s: any) => {
+                const ci = (campaign.campaign_influencers || []).find(
+                  (item) => item.influencer?.id === s.influencerId
+                );
+                return (
+                  <tr key={ci?.id ?? s.influencerId}>
+                    <td className={`${TD} pl-6 font-medium`}>{s.name}</td>
+                    <td className={TD}>{ci ? `${currencySymbol}${Number(ci.fee || 0).toLocaleString()}` : '—'}</td>
+                    <td className={`${TD} text-center`}>{s.postsCount}</td>
+                    <td className={`${TD} text-right font-medium text-[var(--accent-text)]`}>{s.engagement.toLocaleString()}</td>
+                    <td className={`${TD} text-right font-medium`}>{s.views.toLocaleString()}</td>
+                    <td className={`${TD} text-right text-[var(--muted)]`}>{s.shares.toLocaleString()}</td>
+                    <td className={`${TD} ${!isCampaignEditable ? 'pr-6' : ''} text-right text-[var(--muted)]`}>{s.saves.toLocaleString()}</td>
+                    {isCampaignEditable && (
+                      <td className={`${TD} pr-6 text-right`}>
+                        {ci && (
+                          <div className="inline-flex items-center justify-end gap-1">
+                            <button
+                              type="button"
+                              aria-label={`Adjust fee for ${s.name}`}
+                              title="Adjust fee"
+                              onClick={() => setEditingCreator(ci)}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
+                            >
+                              <Pencil size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Remove ${s.name} from campaign`}
+                              title="Remove creator"
+                              onClick={() => setRemovingCreator(ci)}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--muted)] transition-colors hover:bg-[var(--neg-soft)] hover:text-[var(--neg)]"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
             </DataTable>
           </Panel>
         )}

@@ -3,7 +3,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/lib/queryKeys';
 import { api } from '@/lib/api';
-import { Campaign, CampaignInfluencer, Brand } from '@/lib/types';
+import { Campaign, CampaignInfluencer, Brand, UpdateCampaignPayload, UpdateInfluencerFeePayload } from '@/lib/types';
 
 export interface CampaignActionResponse {
   status: string;
@@ -154,25 +154,85 @@ export function useCaptureLink(campaignId?: string | number) {
 }
 
 /**
- * Mutation for adding an influencer to a campaign.
+ * Mutation for updating campaign details in Proposal or Execution stage.
+ * Endpoint: PATCH /api/v1/campaigns/${id}/
+ */
+export function useUpdateCampaign(campaignId?: string | number) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (payload: UpdateCampaignPayload & { campaignId?: string | number }) => {
+      const { campaignId: overrideId, ...body } = payload;
+      const targetId = String(overrideId || campaignId);
+      if (!targetId || targetId === 'undefined') throw new Error('Campaign ID is required.');
+      return api.patch<Campaign>(`/campaigns/${targetId}/`, body);
+    },
+    onSuccess: (updatedCampaign, variables) => {
+      const targetId = String(variables.campaignId || campaignId);
+      if (updatedCampaign && updatedCampaign.id) {
+        queryClient.setQueryData(queryKeys.campaigns.detail(targetId), updatedCampaign);
+      }
+      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.detail(targetId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.lists() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.proposalSummary(targetId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.analytics(targetId) });
+    },
+  });
+}
+
+/**
+ * Mutation for adding an influencer (from workspace roster or global catalog) to a campaign.
  * Endpoint: POST /api/v1/campaigns/${id}/add_influencer/
  */
 export function useAddInfluencer(campaignId?: string | number) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (payload: { influencer_id: number; fee: number; campaignId?: string | number }) => {
+    mutationFn: async (payload: {
+      influencer_id?: number;
+      global_influencer_id?: number;
+      fee: number;
+      campaignId?: string | number;
+    }) => {
       const targetId = String(payload.campaignId || campaignId);
       if (!targetId || targetId === 'undefined') throw new Error('Campaign ID is required.');
-      return api.post<CampaignInfluencer>(`/campaigns/${targetId}/add_influencer/`, {
-        influencer_id: payload.influencer_id,
-        fee: payload.fee,
-      });
+      const body: Record<string, unknown> = { fee: payload.fee };
+      if (payload.influencer_id) body.influencer_id = payload.influencer_id;
+      if (payload.global_influencer_id) body.global_influencer_id = payload.global_influencer_id;
+      return api.post<CampaignInfluencer>(`/campaigns/${targetId}/add_influencer/`, body);
     },
     onSuccess: (_data, variables) => {
       const targetId = String(variables.campaignId || campaignId);
       queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.detail(targetId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.lists() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.proposalSummary(targetId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.analytics(targetId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.influencers.lists() });
+    },
+  });
+}
+
+/**
+ * Mutation for updating an assigned influencer's fee in a campaign.
+ * Endpoint: PATCH /api/v1/campaigns/${id}/update_influencer/
+ */
+export function useUpdateInfluencerFee(campaignId?: string | number) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (payload: UpdateInfluencerFeePayload) => {
+      const { campaignId: overrideId, ...body } = payload;
+      const targetId = String(overrideId || campaignId);
+      if (!targetId || targetId === 'undefined') throw new Error('Campaign ID is required.');
+      return api.patch<CampaignInfluencer>(`/campaigns/${targetId}/update_influencer/`, body);
+    },
+    onSuccess: (_data, variables) => {
+      const targetId = String(variables.campaignId || campaignId);
+      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.detail(targetId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.lists() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.proposalSummary(targetId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.analytics(targetId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.influencers.lists() });
     },
   });
 }
@@ -186,15 +246,24 @@ export function useRemoveInfluencer(campaignId?: string | number) {
 
   return useMutation({
     mutationFn: async (payload: { influencer_id?: number; campaign_influencer_id?: number; campaignId?: string | number } | number) => {
-      const infId = typeof payload === 'number' ? payload : (payload.influencer_id || payload.campaign_influencer_id);
       const targetId = typeof payload === 'object' && payload.campaignId ? String(payload.campaignId) : String(campaignId);
       if (!targetId || targetId === 'undefined') throw new Error('Campaign ID is required.');
-      return api.post(`/campaigns/${targetId}/remove_influencer/`, { influencer_id: infId, campaign_influencer_id: infId });
+      const body =
+        typeof payload === 'number'
+          ? { influencer_id: payload }
+          : {
+              ...(payload.campaign_influencer_id ? { campaign_influencer_id: payload.campaign_influencer_id } : {}),
+              ...(payload.influencer_id ? { influencer_id: payload.influencer_id } : {}),
+            };
+      return api.post(`/campaigns/${targetId}/remove_influencer/`, body);
     },
     onSuccess: (_data, variables) => {
       const targetId = typeof variables === 'object' && variables.campaignId ? String(variables.campaignId) : String(campaignId);
       queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.detail(targetId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.lists() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.proposalSummary(targetId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.analytics(targetId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.comments(targetId) });
     },
   });
 }

@@ -1,7 +1,18 @@
+from decimal import Decimal
 from rest_framework import serializers
 from apps.campaigns.models import Campaign, CampaignInfluencer, TrackedPost
 from apps.influencers.serializers import InfluencerSerializer
 from apps.integrations.router import IntegrationRouter
+
+
+ALLOWED_CAMPAIGN_CURRENCIES = {'NGN', 'USD', 'GBP', 'EUR', 'ZAR'}
+EDITABLE_CAMPAIGN_STATUSES = {
+    Campaign.Statuses.PROPOSAL,
+    Campaign.Statuses.DRAFT,
+    Campaign.Statuses.APPROVED,
+    Campaign.Statuses.ACTIVE,
+    Campaign.Statuses.STOPPED,
+}
 
 
 class TrackedPostSerializer(serializers.ModelSerializer):
@@ -44,6 +55,8 @@ class CampaignInfluencerSerializer(serializers.ModelSerializer):
 class CampaignSerializer(serializers.ModelSerializer):
     campaign_influencers = CampaignInfluencerSerializer(many=True, read_only=True)
     brand_name = serializers.CharField(source='brand.name', read_only=True)
+    estimated_cpe = serializers.SerializerMethodField()
+    estimated_cpm = serializers.SerializerMethodField()
 
     class Meta:
         model = Campaign
@@ -51,7 +64,8 @@ class CampaignSerializer(serializers.ModelSerializer):
             'id', 'workspace', 'name', 'brand', 'brand_name', 'budget', 'currency',
             'start_date', 'end_date', 'goal', 'roi_estimate', 'status', 
             'estimated_engagement', 'estimated_reach', 'estimated_views',
-            'estimated_aar', 'estimated_cr', 'estimated_re', 'proposal_approved_at',
+            'estimated_aar', 'estimated_cr', 'estimated_re',
+            'estimated_cpe', 'estimated_cpm', 'proposal_approved_at',
             'llm_summary', 'llm_public_opinion', 'llm_prediction',
             'llm_top_positive_comments', 'llm_top_negative_comments',
             'llm_positive_keywords', 'llm_negative_keywords', 'llm_creators_analysis',
@@ -59,6 +73,86 @@ class CampaignSerializer(serializers.ModelSerializer):
             'execution_llm_positive_keywords', 'execution_llm_negative_keywords',
             'campaign_influencers', 'created_at'
         )
+
+    def _effective_spend(self, obj):
+        total_fees = sum((ci.fee or Decimal('0.00')) for ci in obj.campaign_influencers.all())
+        if total_fees > 0:
+            return float(total_fees)
+        return float(obj.budget or 0)
+
+    def get_estimated_cpe(self, obj):
+        if not obj.estimated_engagement or obj.estimated_engagement <= 0:
+            return 0.0
+        return round(self._effective_spend(obj) / obj.estimated_engagement, 4)
+
+    def get_estimated_cpm(self, obj):
+        if not obj.estimated_views or obj.estimated_views <= 0:
+            return 0.0
+        return round((self._effective_spend(obj) / obj.estimated_views) * 1000.0, 2)
+
+
+class CampaignUpdateSerializer(serializers.ModelSerializer):
+    """Serializer for editing campaign details & insights in Proposal and Execution stages.
+
+    Explicitly excludes ``workspace`` and ``status`` so callers cannot move campaigns
+    across tenants or bypass lifecycle/credit-enforcement actions.
+    """
+    start_date = serializers.DateField(required=False, allow_null=True)
+    end_date = serializers.DateField(required=False, allow_null=True)
+    goal = serializers.CharField(required=False, allow_blank=True, allow_null=True, max_length=2000)
+
+    class Meta:
+        model = Campaign
+        fields = (
+            'name', 'brand', 'budget', 'currency',
+            'start_date', 'end_date', 'goal', 'roi_estimate',
+            'llm_summary', 'llm_public_opinion', 'llm_prediction',
+            'llm_top_positive_comments', 'llm_top_negative_comments',
+            'llm_positive_keywords', 'llm_negative_keywords', 'llm_creators_analysis',
+            'execution_llm_summary', 'execution_llm_public_opinion', 'execution_llm_next_steps',
+            'execution_llm_positive_keywords', 'execution_llm_negative_keywords',
+        )
+
+    def validate_name(self, value):
+        cleaned = (value or '').strip()
+        if not cleaned:
+            raise serializers.ValidationError('Campaign name cannot be empty.')
+        return cleaned
+
+    def validate_budget(self, value):
+        if value is None:
+            return value
+        if value < Decimal('0.00'):
+            raise serializers.ValidationError('Budget cannot be negative.')
+        return value
+
+    def validate_roi_estimate(self, value):
+        if value is None:
+            return value
+        if value < Decimal('0.00'):
+            raise serializers.ValidationError('ROI estimate cannot be negative.')
+        return value
+
+    def validate_currency(self, value):
+        if value not in ALLOWED_CAMPAIGN_CURRENCIES:
+            raise serializers.ValidationError(
+                f"Unsupported currency '{value}'. Allowed: {', '.join(sorted(ALLOWED_CAMPAIGN_CURRENCIES))}."
+            )
+        return value
+
+    def validate_brand(self, value):
+        if value is not None and self.instance is not None:
+            if value.workspace_id != self.instance.workspace_id:
+                raise serializers.ValidationError('Selected brand does not belong to this workspace.')
+        return value
+
+    def validate(self, data):
+        if 'start_date' in data or 'end_date' in data:
+            start_date = data.get('start_date', self.instance.start_date if self.instance else None)
+            end_date = data.get('end_date', self.instance.end_date if self.instance else None)
+            if start_date and end_date and end_date < start_date:
+                raise serializers.ValidationError({'end_date': 'End date cannot be earlier than start date.'})
+        return data
 
 
 class CampaignCreateSerializer(serializers.ModelSerializer):
@@ -69,6 +163,7 @@ class CampaignCreateSerializer(serializers.ModelSerializer):
     )
     start_date = serializers.DateField(required=False, allow_null=True)
     end_date = serializers.DateField(required=False, allow_null=True)
+    goal = serializers.CharField(required=False, allow_blank=True, allow_null=True, max_length=2000)
 
     class Meta:
         model = Campaign
