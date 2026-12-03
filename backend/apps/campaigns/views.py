@@ -965,9 +965,11 @@ class CampaignViewSet(viewsets.ModelViewSet):
         posts = TrackedPost.objects.filter(campaign_inf__campaign=campaign)
         post_ids = list(posts.values_list('id', flat=True))
 
-        # 1. Budget & Credit Spend for this campaign
+        # 1. Budget & Credit Spend for this campaign (last 24 hours, matching sync job logs)
+        from datetime import timedelta
         cap = float(getattr(settings, 'DAILY_CREDIT_BUDGET_CAP', 50.00))
         campaign_budget = float(campaign.budget or 0.0)
+        cutoff_24h = timezone.now() - timedelta(hours=24)
 
         # Scraper jobs for posts in this campaign
         jobs = FetchJob.objects.filter(
@@ -975,13 +977,11 @@ class CampaignViewSet(viewsets.ModelViewSet):
             entity_id__in=post_ids
         ).order_by('-created_at')
 
-        from apps.influencers.models import ApiCostLog
-        cost_logs = ApiCostLog.objects.filter(campaign=campaign)
-        api_credits = float(cost_logs.aggregate(total=Sum('credits_used'))['total'] or 0.0)
-        jobs_credits = float(jobs.aggregate(total=Sum('cost_credits'))['total'] or 0.0)
-        completed_jobs_count = jobs.filter(status='DONE').count()
+        jobs_24h = jobs.filter(created_at__gte=cutoff_24h)
+        jobs_credits_24h = float(jobs_24h.aggregate(total=Sum('cost_credits'))['total'] or 0.0)
+        completed_jobs_24h = jobs_24h.filter(status='DONE').count()
 
-        total_used = api_credits if api_credits > 0 else (jobs_credits if jobs_credits > 0 else float(completed_jobs_count * 1.0))
+        total_used = jobs_credits_24h if jobs_credits_24h > 0 else float(completed_jobs_24h * 1.0)
         budget_pct = round((total_used / campaign_budget) * 100, 2) if campaign_budget > 0 else 0.0
 
         # 2. Scraper logs

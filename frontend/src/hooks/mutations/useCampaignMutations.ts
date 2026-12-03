@@ -46,6 +46,8 @@ export function useCreateCampaign() {
           queryKey: queryKeys.campaigns.list(data.workspace),
         });
       }
+      queryClient.invalidateQueries({ queryKey: queryKeys.billing.wallet });
+      queryClient.invalidateQueries({ queryKey: queryKeys.billing.ledgerAll });
     },
   });
 }
@@ -72,6 +74,8 @@ export function useApproveCampaign(campaignId?: string | number) {
       queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.detail(targetId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.lists() });
       queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.proposalSummary(targetId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.billing.wallet });
+      queryClient.invalidateQueries({ queryKey: queryKeys.billing.ledgerAll });
     },
   });
 }
@@ -98,6 +102,8 @@ export function useRestartCampaign(campaignId?: string | number) {
       queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.detail(targetId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.lists() });
       queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.analytics(targetId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.billing.wallet });
+      queryClient.invalidateQueries({ queryKey: queryKeys.billing.ledgerAll });
     },
   });
 }
@@ -149,6 +155,8 @@ export function useCaptureLink(campaignId?: string | number) {
       queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.detail(targetId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.comments(targetId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.analytics(targetId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.billing.wallet });
+      queryClient.invalidateQueries({ queryKey: queryKeys.billing.ledgerAll });
     },
   });
 }
@@ -208,6 +216,8 @@ export function useAddInfluencer(campaignId?: string | number) {
       queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.proposalSummary(targetId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.analytics(targetId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.influencers.lists() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.billing.wallet });
+      queryClient.invalidateQueries({ queryKey: queryKeys.billing.ledgerAll });
     },
   });
 }
@@ -287,6 +297,8 @@ export function useGenerateInsights(campaignId?: string | number) {
         queryClient.setQueryData(queryKeys.campaigns.detail(targetId), updatedCampaign);
       }
       queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.detail(targetId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.billing.wallet });
+      queryClient.invalidateQueries({ queryKey: queryKeys.billing.ledgerAll });
     },
   });
 }
@@ -365,6 +377,8 @@ export function useGenerateExecInsights(campaignId?: string | number) {
         queryClient.setQueryData(queryKeys.campaigns.detail(targetId), updatedCampaign);
       }
       queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.detail(targetId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.billing.wallet });
+      queryClient.invalidateQueries({ queryKey: queryKeys.billing.ledgerAll });
     },
   });
 }

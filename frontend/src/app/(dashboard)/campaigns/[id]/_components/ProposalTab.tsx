@@ -211,11 +211,25 @@ export function ProposalTab({ c }: { c: CampaignCtx }) {
                 {list.length === 0 ? (
                   <p className="text-[13px] text-[var(--muted)]">None generated yet.</p>
                 ) : (
-                  <div className="space-y-2">
+                  <div className="space-y-2.5">
                     {list.map((cm: any, i: number) => (
-                      <div key={i} className="flex gap-2">
-                        <input type="text" value={cm.author} onChange={(e) => handleUpdateComment(type, i, 'author', e.target.value)} placeholder="Author" className={cx(INPUT, 'h-9 w-1/3')} />
-                        <input type="text" value={cm.text} onChange={(e) => handleUpdateComment(type, i, 'text', e.target.value)} placeholder="Comment text" className={cx(INPUT, 'h-9 flex-1')} />
+                      <div key={i} className="space-y-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface-hover)]/40 p-2.5">
+                        <input
+                          type="text"
+                          aria-label={`${title} author ${i + 1}`}
+                          value={cm.author}
+                          onChange={(e) => handleUpdateComment(type, i, 'author', e.target.value)}
+                          placeholder="@author"
+                          className="h-8 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 text-xs font-medium text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                        />
+                        <textarea
+                          aria-label={`${title} text ${i + 1}`}
+                          rows={2}
+                          value={cm.text}
+                          onChange={(e) => handleUpdateComment(type, i, 'text', e.target.value)}
+                          placeholder="Comment text"
+                          className="w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1.5 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                        />
                       </div>
                     ))}
                   </div>

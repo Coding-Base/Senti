@@ -457,21 +457,21 @@
             <table class="table">
                 <thead>
                     <tr>
-                        <th style="width: 15%;">Platform</th>
+                        <th style="width: 15%; padding-left: 8px;">Platform</th>
                         <th class="text-center" style="width: 7%;">Posts</th>
-                        <th class="text-right" style="width: 15%;">Views</th>
-                        <th class="text-right" style="width: 15%;">Engagement</th>
-                        <th class="text-right" style="width: 12%;">Likes</th>
+                        <th class="text-right" style="width: 13%;">Views</th>
+                        <th class="text-right" style="width: 14%;">Engagement</th>
+                        <th class="text-right" style="width: 11%;">Likes</th>
                         <th class="text-right" style="width: 11%;">Comments</th>
                         <th class="text-right" style="width: 8%;">Saves</th>
-                        <th class="text-right" style="width: 8%;">Reposts</th>
-                        <th class="text-right" style="width: 9%;">Eng. Rate</th>
+                        <th class="text-right" style="width: 9%;">Reposts</th>
+                        <th class="text-right" style="width: 12%; padding-right: 8px;">Eng. Rate</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for p in platform_data %}
                     <tr>
-                        <td>
+                        <td style="padding-left: 8px;">
                             {% if p.platform == 'IG' %}
                                 <span class="badge badge-ig">Instagram</span>
                             {% elif p.platform == 'TT' %}
@@ -489,7 +489,7 @@
                         <td class="text-right">{{ p.comments_fmt }}</td>
                         <td class="text-right">{{ p.saves_fmt }}</td>
                         <td class="text-right">{{ p.retweets_fmt }}</td>
-                        <td class="text-right" style="font-weight: 700; color: {{ campaign.workspace.report_primary_color }};">{{ p.engagement_rate_str }}</td>
+                        <td class="text-right" style="padding-right: 8px; font-weight: 700; color: {{ campaign.workspace.report_primary_color }};">{{ p.engagement_rate_str }}</td>
                     </tr>
                     {% endfor %}
                 </tbody>

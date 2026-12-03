@@ -23,7 +23,7 @@ export function CampaignHeader({ c }: { c: CampaignCtx }) {
         <ChevronLeft size={16} /> Campaigns
       </Link>
 
-      <Panel className="flex flex-wrap items-center justify-between gap-5">
+      <Panel className="space-y-4">
         <div className="min-w-0 space-y-2">
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="truncate text-[28px] font-medium leading-[34px] tracking-[-0.02em]">{campaign.name}</h1>
@@ -39,98 +39,112 @@ export function CampaignHeader({ c }: { c: CampaignCtx }) {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {isCampaignEditable && (
-            <Button
-              variant="secondary"
-              onClick={() => setIsEditCampaignOpen(true)}
-              title="Edit campaign name, budget, dates, brand, or goal"
-            >
-              <Pencil size={14} /> Edit campaign
-            </Button>
-          )}
-          {canManageCampaign && isActive && (
-            <Button variant="secondary" onClick={handleToggleCampaignStatus} disabled={isTogglingStatus} title="Pause automatic monitoring for this campaign">
-              <Pause size={14} className="fill-current" /> {isTogglingStatus ? 'Pausing…' : 'Pause'}
-            </Button>
-          )}
-          {canManageCampaign && isStopped && (
-            <Button variant="secondary" onClick={handleToggleCampaignStatus} disabled={isTogglingStatus} title="Resume automatic deliverable polling">
-              <Play size={14} className="fill-current" /> {isTogglingStatus ? 'Resuming…' : 'Resume'}
-            </Button>
-          )}
-
-          {/* Secondary Action: Preview Report (outside in execution mode) */}
-          {!isProposal && (
-            <Button
-              variant="secondary"
-              onClick={() => router.push(`/campaigns/${campaign.id}/report-preview`)}
-              title="Preview executive report presentation"
-            >
-              <Eye size={15} className="text-amber-500" /> Preview report
-            </Button>
-          )}
-
-          {isProposal ? (
-            canManageCampaign && (
-              <Button onClick={handleApproveProposal} isLoading={isApproving}>
-                <CheckCircle2 size={16} /> Approve and launch
-              </Button>
-            )
-          ) : (
-            isCampaignEditable && (
-              <Button onClick={() => setIsModalOpen(true)}>
-                <Plus size={16} strokeWidth={2} /> Add post link
-              </Button>
-            )
-          )}
-
-          <Dropdown
-            align="right"
-            menuClassName="w-64"
-            trigger={({ open, toggle }) => (
-              <button
-                type="button"
-                aria-haspopup="menu"
-                aria-expanded={open}
-                aria-label="More actions"
-                onClick={toggle}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[var(--line)] pt-4">
+          <div className="flex flex-wrap items-center gap-2.5">
+            {isCampaignEditable && (
+              <Button
+                variant="secondary"
+                onClick={() => setIsEditCampaignOpen(true)}
+                title="Edit campaign name, budget, dates, brand, or goal"
               >
-                <MoreHorizontal size={17} />
-              </button>
+                <Pencil size={14} /> Edit campaign
+              </Button>
             )}
-          >
-            {(close) => (
-              <>
-                {isProposal ? (
-                  <MenuItem 
-                    icon={<Download size={16} className="text-amber-500" />} 
-                    onClick={() => { if (!isCompilingReport) { close(); handleDownloadPDF('CAMPAIGN_PROPOSAL'); } }}
-                  >
-                    {isCompilingReport ? 'Compiling Proposal PDF…' : 'Download Proposal Report (PDF)'}
-                  </MenuItem>
-                ) : (
-                  <MenuItem 
-                    icon={<Download size={16} className="text-amber-500" />} 
-                    onClick={() => { if (!isCompilingReport) { close(); handleDownloadPDF('CAMPAIGN_PERFORMANCE'); } }}
-                  >
-                    {isCompilingReport ? 'Compiling Executive PDF…' : 'Download Executive Report (PDF)'}
-                  </MenuItem>
-                )}
+            <Button
+              variant="secondary"
+              disabled={isCompilingReport}
+              onClick={() => handleDownloadPDF(isProposal ? 'CAMPAIGN_PROPOSAL' : 'CAMPAIGN_PERFORMANCE')}
+              title={isProposal ? 'Download Proposal Report (PDF)' : 'Download Executive Report (PDF)'}
+              aria-label={isProposal ? 'Download Proposal Report (PDF)' : 'Download Executive Report (PDF)'}
+            >
+              <Download size={14} className="text-amber-500" />
+              {isCompilingReport ? 'Compiling…' : isProposal ? 'Proposal PDF' : 'Executive PDF'}
+            </Button>
+            {canManageCampaign && isActive && (
+              <Button variant="secondary" onClick={handleToggleCampaignStatus} disabled={isTogglingStatus} title="Pause automatic monitoring for this campaign">
+                <Pause size={14} className="fill-current" /> {isTogglingStatus ? 'Pausing…' : 'Pause'}
+              </Button>
+            )}
+            {canManageCampaign && isStopped && (
+              <Button variant="secondary" onClick={handleToggleCampaignStatus} disabled={isTogglingStatus} title="Resume automatic deliverable polling">
+                <Play size={14} className="fill-current" /> {isTogglingStatus ? 'Resuming…' : 'Resume'}
+              </Button>
+            )}
 
-                {isProposal && isCampaignEditable && (
-                  <MenuItem icon={<Plus size={16} />} onClick={() => { close(); setIsModalOpen(true); }}>Add post link</MenuItem>
-                )}
-                <MenuItem
-                  icon={<Copy size={16} />}
-                  onClick={() => { navigator.clipboard.writeText(window.location.href); addToast('Campaign URL copied to clipboard!', 'success'); close(); }}
-                >
-                  Copy campaign link
-                </MenuItem>
-              </>
+            {/* Secondary Action: Preview Report (outside in execution mode) */}
+            {!isProposal && (
+              <Button
+                variant="secondary"
+                onClick={() => router.push(`/campaigns/${campaign.id}/report-preview`)}
+                title="Preview executive report presentation"
+              >
+                <Eye size={15} className="text-amber-500" /> Preview report
+              </Button>
             )}
-          </Dropdown>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            {isProposal ? (
+              canManageCampaign && (
+                <Button onClick={handleApproveProposal} isLoading={isApproving}>
+                  <CheckCircle2 size={16} /> Approve and launch
+                </Button>
+              )
+            ) : (
+              isCampaignEditable && (
+                <Button onClick={() => setIsModalOpen(true)}>
+                  <Plus size={16} strokeWidth={2} /> Add post link
+                </Button>
+              )
+            )}
+
+            <Dropdown
+              align="right"
+              menuClassName="w-64"
+              trigger={({ open, toggle }) => (
+                <button
+                  type="button"
+                  aria-haspopup="menu"
+                  aria-expanded={open}
+                  aria-label="More actions"
+                  onClick={toggle}
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
+                >
+                  <MoreHorizontal size={17} />
+                </button>
+              )}
+            >
+              {(close) => (
+                <>
+                  {isProposal ? (
+                    <MenuItem 
+                      icon={<Download size={16} className="text-amber-500" />} 
+                      onClick={() => { if (!isCompilingReport) { close(); handleDownloadPDF('CAMPAIGN_PROPOSAL'); } }}
+                    >
+                      {isCompilingReport ? 'Compiling Proposal PDF…' : 'Download Proposal Report (PDF)'}
+                    </MenuItem>
+                  ) : (
+                    <MenuItem 
+                      icon={<Download size={16} className="text-amber-500" />} 
+                      onClick={() => { if (!isCompilingReport) { close(); handleDownloadPDF('CAMPAIGN_PERFORMANCE'); } }}
+                    >
+                      {isCompilingReport ? 'Compiling Executive PDF…' : 'Download Executive Report (PDF)'}
+                    </MenuItem>
+                  )}
+
+                  {isProposal && isCampaignEditable && (
+                    <MenuItem icon={<Plus size={16} />} onClick={() => { close(); setIsModalOpen(true); }}>Add post link</MenuItem>
+                  )}
+                  <MenuItem
+                    icon={<Copy size={16} />}
+                    onClick={() => { navigator.clipboard.writeText(window.location.href); addToast('Campaign URL copied to clipboard!', 'success'); close(); }}
+                  >
+                    Copy campaign link
+                  </MenuItem>
+                </>
+              )}
+            </Dropdown>
+          </div>
         </div>
       </Panel>
     </header>
