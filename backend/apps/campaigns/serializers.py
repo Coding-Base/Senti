@@ -200,6 +200,7 @@ class LinkCaptureSerializer(serializers.Serializer):
 
         # Trigger Celery background task to pull metrics & comments
         from tasks.fetch_tasks import fetch_tracked_post_metrics_task
-        fetch_tracked_post_metrics_task.delay(post.id)
+        acting_user_id = self.context.get('acting_user_id')
+        fetch_tracked_post_metrics_task.delay(post.id, acting_user_id=acting_user_id)
 
         return post

@@ -79,6 +79,7 @@ class CampaignViewSet(viewsets.ModelViewSet):
     def create(self, request, *args, **kwargs):
         from apps.billing.services.enforcement import (
             require_workspace_credits,
+            should_use_personal_credits,
             user_can_access_workspace,
         )
 
@@ -102,7 +103,13 @@ class CampaignViewSet(viewsets.ModelViewSet):
             else 0
         )
         required_credits = max(1, active_posts_count)
-        credit_err = require_workspace_credits(workspace, required_credits, action='create campaign')
+        credit_err = require_workspace_credits(
+            workspace,
+            required_credits,
+            action='create campaign',
+            acting_user=request.user,
+            use_personal_credits=should_use_personal_credits(request),
+        )
         if credit_err is not None:
             return credit_err
 
@@ -144,10 +151,16 @@ class CampaignViewSet(viewsets.ModelViewSet):
     def approve(self, request, pk=None):
         """Transitions campaign from Stage 1 (Proposal) to Stage 2 (Execution / Active)."""
         from django.db import transaction
-        from apps.billing.services.enforcement import require_workspace_credits
+        from apps.billing.services.enforcement import require_workspace_credits, should_use_personal_credits
 
         campaign = self.get_object()
-        credit_err = require_workspace_credits(campaign.workspace, 1, action='approve and start campaign')
+        credit_err = require_workspace_credits(
+            campaign.workspace,
+            1,
+            action='approve and start campaign',
+            acting_user=request.user,
+            use_personal_credits=should_use_personal_credits(request),
+        )
         if credit_err is not None:
             return credit_err
 
@@ -191,9 +204,22 @@ class CampaignViewSet(viewsets.ModelViewSet):
             check_and_deduct_for_workspace,
             get_workspace_billing_owner,
             make_ledger_ref,
+            require_workspace_credits,
+            should_use_personal_credits,
         )
 
         campaign = self.get_object()
+        use_personal = should_use_personal_credits(request)
+        gate = require_workspace_credits(
+            campaign.workspace,
+            1,
+            action='generate AI proposal insights',
+            acting_user=request.user,
+            use_personal_credits=use_personal,
+        )
+        if gate is not None:
+            return gate
+
         ref = make_ledger_ref('ai_insights', campaign.id)
         ok, available = check_and_deduct_for_workspace(
             workspace=campaign.workspace,
@@ -201,6 +227,8 @@ class CampaignViewSet(viewsets.ModelViewSet):
             entry_type=CreditLedger.EntryType.AI_INSIGHTS,
             description=f"Generate AI proposal insights for campaign #{campaign.id}",
             reference=ref,
+            acting_user=request.user,
+            use_personal_credits=use_personal,
         )
         if not ok:
             return build_insufficient_credits_response(
@@ -281,9 +309,22 @@ class CampaignViewSet(viewsets.ModelViewSet):
             check_and_deduct_for_workspace,
             get_workspace_billing_owner,
             make_ledger_ref,
+            require_workspace_credits,
+            should_use_personal_credits,
         )
 
         campaign = self.get_object()
+        use_personal = should_use_personal_credits(request)
+        gate = require_workspace_credits(
+            campaign.workspace,
+            1,
+            action='generate AI execution insights',
+            acting_user=request.user,
+            use_personal_credits=use_personal,
+        )
+        if gate is not None:
+            return gate
+
         ref = make_ledger_ref('ai_exec_insights', campaign.id)
         ok, available = check_and_deduct_for_workspace(
             workspace=campaign.workspace,
@@ -291,6 +332,8 @@ class CampaignViewSet(viewsets.ModelViewSet):
             entry_type=CreditLedger.EntryType.AI_INSIGHTS,
             description=f"Generate AI execution insights for campaign #{campaign.id}",
             reference=ref,
+            acting_user=request.user,
+            use_personal_credits=use_personal,
         )
         if not ok:
             return build_insufficient_credits_response(
@@ -358,10 +401,16 @@ class CampaignViewSet(viewsets.ModelViewSet):
     def restart(self, request, pk=None):
         """Restarts a campaign, setting posts back to MONITORING and triggering polling."""
         from django.db import transaction
-        from apps.billing.services.enforcement import require_workspace_credits
+        from apps.billing.services.enforcement import require_workspace_credits, should_use_personal_credits
 
         campaign = self.get_object()
-        credit_err = require_workspace_credits(campaign.workspace, 1, action='restart campaign monitoring')
+        credit_err = require_workspace_credits(
+            campaign.workspace,
+            1,
+            action='restart campaign monitoring',
+            acting_user=request.user,
+            use_personal_credits=should_use_personal_credits(request),
+        )
         if credit_err is not None:
             return credit_err
 
@@ -407,8 +456,14 @@ class CampaignViewSet(viewsets.ModelViewSet):
             )
 
         if global_influencer_id:
-            from apps.billing.services.enforcement import require_workspace_credits
-            gate = require_workspace_credits(campaign.workspace, 1, 'add creator to campaign')
+            from apps.billing.services.enforcement import require_workspace_credits, should_use_personal_credits
+            gate = require_workspace_credits(
+                campaign.workspace,
+                1,
+                'add creator to campaign',
+                acting_user=request.user,
+                use_personal_credits=should_use_personal_credits(request),
+            )
             if gate is not None:
                 return gate
             global_inf = GlobalInfluencer.objects.filter(pk=global_influencer_id).first()
@@ -443,10 +498,14 @@ class CampaignViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'])
     def capture_link(self, request, pk=None):
-        from apps.billing.services.enforcement import require_workspace_credits
+        from apps.billing.services.enforcement import require_workspace_credits, should_use_personal_credits
 
         campaign = self.get_object()
-        serializer = LinkCaptureSerializer(data=request.data)
+        use_personal = should_use_personal_credits(request)
+        serializer = LinkCaptureSerializer(
+            data=request.data,
+            context={'acting_user_id': request.user.id if use_personal else None},
+        )
         serializer.is_valid(raise_exception=True)
 
         ci_id = serializer.validated_data['campaign_influencer_id']
@@ -456,7 +515,13 @@ class CampaignViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        credit_err = require_workspace_credits(campaign.workspace, 1, action='capture tracked post')
+        credit_err = require_workspace_credits(
+            campaign.workspace,
+            1,
+            action='capture tracked post',
+            acting_user=request.user,
+            use_personal_credits=use_personal,
+        )
         if credit_err is not None:
             return credit_err
 

@@ -132,7 +132,7 @@ def fetch_influencer_profile_task(influencer_id):
 
 
 @shared_task(queue='fetch')
-def fetch_tracked_post_metrics_task(tracked_post_id, charge_credits: bool = True):
+def fetch_tracked_post_metrics_task(tracked_post_id, charge_credits: bool = True, acting_user_id=None):
     """
     Fetches the latest metrics (likes, views, comments, shares) for a tracked post.
     Then triggers comments sentiment analysis and updates scheduling.
@@ -185,6 +185,11 @@ def fetch_tracked_post_metrics_task(tracked_post_id, charge_credits: bool = True
     prev_comments_count = post.comments_count or 0
     had_successful_fetch = post.last_successful_fetch_at is not None
 
+    acting_user = None
+    if acting_user_id is not None:
+        from django.contrib.auth import get_user_model
+        acting_user = get_user_model().objects.filter(pk=acting_user_id).first()
+
     poll_ref = make_ledger_ref('post_poll', post.id)
     credited_deducted = False
     if charge_credits:
@@ -194,6 +199,8 @@ def fetch_tracked_post_metrics_task(tracked_post_id, charge_credits: bool = True
             entry_type=CreditLedger.EntryType.CAMPAIGN_POLL,
             description=f"Scheduled metrics poll for tracked post #{post.id}",
             reference=poll_ref,
+            acting_user=acting_user,
+            use_personal_credits=acting_user is not None,
         )
         if not ok:
             logger.warning("Pausing tracked post %s due to zero credits or missing billing owner.", post.id)
@@ -351,6 +358,8 @@ def fetch_tracked_post_metrics_task(tracked_post_id, charge_credits: bool = True
                     entry_type=CreditLedger.EntryType.CAMPAIGN_POLL,
                     description=f"Comment sentiment poll for tracked post #{post.id}",
                     reference=f"{poll_ref}_comments",
+                    acting_user=acting_user,
+                    use_personal_credits=acting_user is not None,
                 )
                 if comments_ok:
                     total_poll_credits += CREDITS_PER_POST_COMMENTS_POLL

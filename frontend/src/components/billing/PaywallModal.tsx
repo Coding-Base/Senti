@@ -22,8 +22,18 @@ import {
 
 export function PaywallModal() {
   const router = useRouter();
-  const { isOpen, requiredCredits, availableCredits, action, detail, closePaywall } =
-    usePaywallStore();
+  const {
+    isOpen,
+    requiredCredits,
+    availableCredits,
+    action,
+    detail,
+    canUsePersonalCredits,
+    personalCreditsAvailable,
+    workspaceName,
+    resolvePersonalCreditConsent,
+    closePaywall,
+  } = usePaywallStore();
 
   const { data: user, isLoading: userLoading } = useCurrentUser();
   const { data: topupConfig } = usePublicTopUpConfig();
@@ -99,9 +109,40 @@ export function PaywallModal() {
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={closePaywall} title="Credits Required to Continue">
+    <Modal
+      isOpen={isOpen}
+      onClose={closePaywall}
+      title={canUsePersonalCredits ? 'Workspace Out of Credits' : 'Credits Required to Continue'}
+    >
       <div className="space-y-4 font-sans text-xs">
-        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 flex items-start gap-3">
+        {canUsePersonalCredits ? (
+          <>
+            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 flex items-start gap-3">
+              <div className="h-9 w-9 rounded-xl bg-amber-500/20 text-amber-500 flex items-center justify-center shrink-0">
+                <Coins size={18} />
+              </div>
+              <div className="min-w-0 leading-relaxed">
+                <p className="text-sm font-bold text-[var(--text)]">
+                  {workspaceName ? `“${workspaceName}”` : 'This workspace'} has {availableCredits.toLocaleString()} credits remaining
+                </p>
+                <p className="mt-1 text-[var(--muted)]">
+                  You have <b className="text-[var(--text)]">{personalCreditsAvailable.toLocaleString()} personal credits</b>. Do you want to continue and use <b className="text-[var(--text)]">{requiredCredits} personal {requiredCredits === 1 ? 'credit' : 'credits'}</b> to {action}?
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[var(--line)]">
+              <Button type="button" variant="secondary" onClick={() => resolvePersonalCreditConsent(false)} className="text-xs">
+                No, cancel
+              </Button>
+              <Button type="button" onClick={() => resolvePersonalCreditConsent(true)} className="text-xs">
+                Continue with my credits ({requiredCredits} cr)
+              </Button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 flex items-start gap-3">
           <div className="h-9 w-9 rounded-xl bg-amber-500/20 text-amber-500 flex items-center justify-center shrink-0">
             <Lock size={18} />
           </div>
@@ -243,6 +284,8 @@ export function PaywallModal() {
             Close
           </Button>
         </div>
+          </>
+        )}
       </div>
     </Modal>
   );

@@ -148,22 +148,74 @@ def resolve_workspace_billing_context(request, workspace_id=None):
     return (workspace.owner or user), workspace
 
 
-def require_workspace_credits(workspace, required: int, action: str) -> Response | None:
+def should_use_personal_credits(request) -> bool:
+    """Return True only when the authenticated caller explicitly opted in to use personal credits."""
+    if request is None:
+        return False
+    header_val = ''
+    if hasattr(request, 'headers'):
+        header_val = str(request.headers.get('X-Use-Personal-Credits', '')).strip().lower()
+    if header_val in ('1', 'true', 'yes'):
+        return True
+    data = getattr(request, 'data', None)
+    if isinstance(data, dict) and data.get('use_personal_credits') is True:
+        return True
+    return False
+
+
+def _is_eligible_acting_user(acting_user, workspace, owner) -> bool:
+    """Return True if `acting_user` is an authenticated workspace member distinct from `owner`."""
+    if acting_user is None or not getattr(acting_user, 'is_authenticated', False):
+        return False
+    if owner is not None and getattr(acting_user, 'id', None) == getattr(owner, 'id', None):
+        return False
+    return user_can_access_workspace(acting_user, workspace)
+
+
+def require_workspace_credits(
+    workspace,
+    required: int,
+    action: str,
+    acting_user=None,
+    use_personal_credits: bool = False,
+) -> Response | None:
     """
     Fail-closed credit pre-check for API endpoints whose underlying action does not
     immediately deduct (e.g., campaign creation, link capture, AI insight triggers).
-    Returns HTTP 402 Response when credits are insufficient or owner is missing, else None.
+    Always checks `workspace.owner` first. Only uses `acting_user`'s personal wallet
+    when `use_personal_credits=True` is explicitly opted in; otherwise returns HTTP 402
+    with `can_use_personal_credits` metadata so the UI can ask for consent.
     """
     owner = get_workspace_billing_owner(workspace)
-    if owner is None:
-        return build_insufficient_credits_response(required=required, available=0, action=action)
-    if not wallet.has_sufficient_credits(owner, required):
-        return build_insufficient_credits_response(
-            required=required,
-            available=wallet.get_balance(owner),
-            action=action,
+    if owner is not None and wallet.has_sufficient_credits(owner, required):
+        return None
+
+    can_fallback = _is_eligible_acting_user(acting_user, workspace, owner)
+    personal_avail = wallet.get_balance(acting_user) if can_fallback else 0
+    if use_personal_credits and can_fallback and wallet.has_sufficient_credits(acting_user, required):
+        return None
+
+    owner_avail = wallet.get_balance(owner) if owner is not None else 0
+    if can_fallback and personal_avail >= required:
+        ws_name = getattr(workspace, 'name', 'this workspace')
+        return Response(
+            {
+                'code': 'INSUFFICIENT_CREDITS',
+                'detail': (
+                    f'"{ws_name}" has {owner_avail} credits remaining. '
+                    f'You have {personal_avail} personal credits — do you want to continue using your own credits?'
+                ),
+                'required_credits': required,
+                'available_credits': owner_avail,
+                'action': action,
+                'can_use_personal_credits': True,
+                'personal_credits_available': personal_avail,
+                'workspace_name': ws_name,
+            },
+            status=402,
         )
-    return None
+
+    return build_insufficient_credits_response(required=required, available=owner_avail, action=action)
 
 
 def check_and_deduct_for_workspace(
@@ -173,18 +225,39 @@ def check_and_deduct_for_workspace(
     description: str,
     reference: str = '',
     metadata: dict = None,
+    acting_user=None,
+    use_personal_credits: bool = False,
 ) -> tuple[bool, int]:
     """
     Atomically check and deduct `required_credits` from `workspace.owner`.
+    Only falls back to `acting_user` when `use_personal_credits=True` is explicitly
+    opted in and `acting_user` is a verified member of `workspace`.
     Returns (True, new_balance) on success, or (False, available_balance) on lockout.
     """
     owner = get_workspace_billing_owner(workspace)
-    if owner is None:
+    can_fallback = use_personal_credits and _is_eligible_acting_user(acting_user, workspace, owner)
+    if owner is None and not can_fallback:
         return False, 0
     if required_credits <= 0:
-        return True, wallet.get_balance(owner)
+        target = owner if owner is not None else acting_user
+        return True, wallet.get_balance(target)
+
+    if owner is not None:
+        ok, balance = wallet.deduct_credits(
+            user=owner,
+            amount=required_credits,
+            entry_type=entry_type,
+            description=description,
+            reference=reference,
+            metadata=metadata,
+        )
+        if ok:
+            return True, balance
+        if not can_fallback:
+            return False, balance
+
     return wallet.deduct_credits(
-        user=owner,
+        user=acting_user,
         amount=required_credits,
         entry_type=entry_type,
         description=description,

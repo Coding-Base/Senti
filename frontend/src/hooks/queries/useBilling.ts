@@ -37,7 +37,7 @@ export const walletOptions = (enabled: boolean, workspaceId?: number | null) =>
     queryKey: queryKeys.billing.walletByWorkspace(workspaceId),
     queryFn: ({ signal }) =>
       api.get<UserWallet>('/billing/wallet/', {
-        params: workspaceId ? { workspace_id: workspaceId } : undefined,
+        params: workspaceId ? { workspace_id: workspaceId } : { scope: 'personal' },
         signal,
       }),
     enabled,
@@ -73,8 +73,7 @@ export function usePublicTopUpConfig() {
 export function useWallet() {
   const token = useAuthStore((s) => s.token);
   const isHydrated = useAuthStore((s) => s.isHydrated);
-  const activeWorkspace = useAuthStore((s) => s.activeWorkspace);
-  return useQuery(walletOptions(isHydrated && Boolean(token), activeWorkspace?.id));
+  return useQuery(walletOptions(isHydrated && Boolean(token)));
 }
 
 export function useCreditLedger(filters: { page?: number; entry_type?: string } = {}) {

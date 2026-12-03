@@ -108,6 +108,33 @@ export function createApiClient(baseUrl: string, tokenKey: string, loginRedirect
             data?.detail || `Insufficient credits to ${actionStr}. Required: ${reqCr}, Available: ${availCr}.`
           );
           if (!suppressPaywall && typeof window !== 'undefined' && tokenKey === 'access_token') {
+            const canUsePersonal = Boolean(data?.can_use_personal_credits);
+            const personalAvail = Number(data?.personal_credits_available);
+            const alreadyOptedIn =
+              String((defaultHeaders as Record<string, string>)['X-Use-Personal-Credits'] || '').toLowerCase() === 'true';
+
+            if (canUsePersonal && !alreadyOptedIn) {
+              const accepted = await usePaywallStore.getState().requestPersonalCreditConsent({
+                requiredCredits: reqCr,
+                availableCredits: availCr,
+                action: actionStr,
+                detail: detailStr,
+                canUsePersonalCredits: true,
+                personalCreditsAvailable: Number.isFinite(personalAvail) ? personalAvail : 0,
+                workspaceName: String(data?.workspace_name || ''),
+              });
+              if (accepted) {
+                return request<T>(path, {
+                  ...options,
+                  headers: {
+                    ...(options.headers as Record<string, string> | undefined),
+                    'X-Use-Personal-Credits': 'true',
+                  },
+                });
+              }
+              throw new InsufficientCreditsError(detailStr, reqCr, availCr, actionStr);
+            }
+
             usePaywallStore.getState().openPaywall({
               requiredCredits: reqCr,
               availableCredits: availCr,

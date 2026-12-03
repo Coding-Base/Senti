@@ -106,7 +106,10 @@ class WalletView(APIView):
     def get(self, request):
         from apps.billing.services.enforcement import resolve_workspace_billing_context
 
-        billing_user, workspace = resolve_workspace_billing_context(request)
+        if request.query_params.get('scope') == 'personal':
+            billing_user, workspace = request.user, None
+        else:
+            billing_user, workspace = resolve_workspace_billing_context(request)
         sub = wallet.get_or_create_subscription(billing_user or request.user)
         data = dict(UserWalletSerializer(sub).data)
         if workspace is not None:
@@ -302,6 +305,7 @@ class TopUpVerifyView(APIView):
             'credits_added': txn.credits_purchased if credited_now else 0,
             'already_processed': not credited_now,
             'credit_balance': sub.credit_balance,
+            'wallet': UserWalletSerializer(sub).data,
         }, status=status.HTTP_200_OK)
 
 

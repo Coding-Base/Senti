@@ -42,7 +42,10 @@ export function useVerifyTopUp() {
     mutationFn: (reference: string) =>
       api.post<VerifyPaymentResponse>('/billing/topup/verify/', { reference }),
     meta: { suppressGlobalError: true },
-    onSuccess: () => {
+    onSuccess: (data) => {
+      if (data?.wallet) {
+        qc.setQueryData(queryKeys.billing.walletByWorkspace(null), data.wallet);
+      }
       qc.invalidateQueries({ queryKey: queryKeys.billing.wallet });
       qc.invalidateQueries({ queryKey: queryKeys.billing.ledgerAll });
       qc.invalidateQueries({ queryKey: queryKeys.auth.me });
@@ -64,7 +67,10 @@ export function useVerifySubscription() {
     mutationFn: (reference: string) =>
       api.post<VerifyPaymentResponse>('/billing/subscribe/verify/', { reference }),
     meta: { suppressGlobalError: true },
-    onSuccess: () => {
+    onSuccess: (data) => {
+      if (data?.wallet) {
+        qc.setQueryData(queryKeys.billing.walletByWorkspace(null), data.wallet);
+      }
       qc.invalidateQueries({ queryKey: queryKeys.billing.wallet });
       qc.invalidateQueries({ queryKey: queryKeys.billing.ledgerAll });
       qc.invalidateQueries({ queryKey: queryKeys.auth.me });
