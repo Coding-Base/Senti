@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
-  ArrowRight, ChevronDown, Eye, FolderKanban, MessageSquare, Plus, TrendingUp, Users, Wallet, Zap,
+  ArrowRight, CheckCircle2, ChevronDown, FolderKanban, MessageSquare, PauseCircle, PlayCircle, Plus, TrendingUp, Wallet, Zap,
   type LucideIcon,
 } from 'lucide-react';
 import { AreaChart, Area, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
@@ -23,16 +23,6 @@ const TIMEFRAMES: { value: Timeframe; label: string }[] = [
   { value: 'ALL', label: 'All' },
 ];
 
-// TODO: trend data is still mock data and does not react to the timeframe yet.
-const TREND_DATA = [
-  { date: 'Sep 1', Engagement: 35, Resonance: 28 },
-  { date: 'Sep 7', Engagement: 42, Resonance: 34 },
-  { date: 'Sep 14', Engagement: 45, Resonance: 42 },
-  { date: 'Sep 21', Engagement: 58, Resonance: 48 },
-  { date: 'Sep 28', Engagement: 68, Resonance: 54 },
-  { date: 'Sep 30', Engagement: 74, Resonance: 60 },
-];
-
 const SENTIMENT = [
   { name: 'Positive', value: 68, color: 'var(--pos)' },
   { name: 'Neutral', value: 22, color: 'var(--neu)' },
@@ -40,8 +30,29 @@ const SENTIMENT = [
 ];
 
 /* ---------- Helpers ---------- */
-const compact = (n: number) =>
-  n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1_000 ? `${(n / 1_000).toFixed(1)}K` : n.toLocaleString();
+const compact = (n: number) => {
+  if (!Number.isFinite(n) || n < 0) return '0';
+  return n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M` : n >= 1_000 ? `${(n / 1_000).toFixed(1).replace(/\.0$/, '')}K` : n.toLocaleString();
+};
+
+const SPENT_STATUSES = new Set(['ACTIVE', 'APPROVED', 'STOPPED', 'COMPLETED']);
+
+/**
+ * Strong workspace spend calculation:
+ * Only committed/live/paused/completed campaigns (or archived campaigns that were approved) count toward spend.
+ * Prioritizes actual itemized influencer fees; falls back to campaign budget only if no fees are recorded.
+ */
+const campaignSpend = (c: Campaign): number => {
+  const isCommitted = SPENT_STATUSES.has(c.status) || (c.status === 'ARCHIVED' && Boolean(c.proposal_approved_at));
+  if (!isCommitted) return 0;
+  const influencerFees = (c.campaign_influencers || []).reduce((sum, ci) => {
+    const fee = Number(ci.fee);
+    return sum + (Number.isFinite(fee) && fee > 0 ? fee : 0);
+  }, 0);
+  if (influencerFees > 0) return influencerFees;
+  const budget = Number(c.budget);
+  return Number.isFinite(budget) && budget > 0 ? budget : 0;
+};
 
 const reachOf = (inf: GlobalInfluencerSearchResult | Influencer) =>
   inf.platform_metrics?.reduce((sum, m) => sum + (m.followers || 0), 0) || (inf as any).total_followers || 0;
@@ -66,19 +77,25 @@ export default function DashboardHome() {
   const [showExtendedMetrics, setShowExtendedMetrics] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
     async function loadData() {
       if (!activeWorkspace) return;
       try {
         setIsLoading(true);
         setCatalogLocked(false);
+        setCampaigns([]);
+        setInfluencers([]);
         const params: any = { workspace_id: activeWorkspace.id };
         const [campaignRes, influencerRes] = await Promise.allSettled([
           api.get<any>('/campaigns/', { params }),
           api.get<any>('/influencers/global-catalog/', { params, suppressPaywall: true }),
         ]);
+        if (cancelled) return;
         if (campaignRes.status === 'fulfilled') {
           const v = campaignRes.value;
           setCampaigns(Array.isArray(v) ? v : v?.results || []);
+        } else {
+          setCampaigns([]);
         }
         if (influencerRes.status === 'fulfilled') {
           const v = influencerRes.value;
@@ -86,55 +103,119 @@ export default function DashboardHome() {
         } else if (influencerRes.reason instanceof InsufficientCreditsError) {
           setCatalogLocked(true);
           setInfluencers([]);
+        } else {
+          setInfluencers([]);
         }
       } catch (err) {
-        console.error('Failed to load dashboard data:', err);
+        if (!cancelled) {
+          console.error('Failed to load dashboard data:', err);
+          setCampaigns([]);
+          setInfluencers([]);
+        }
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     }
     loadData();
+    return () => {
+      cancelled = true;
+    };
   }, [activeWorkspace]);
 
-  /* Aggregate portfolio metrics */
+  /* Aggregate workspace-peculiar portfolio metrics */
   const metrics = useMemo(() => {
+    const totalCampaigns = campaigns.length;
     const proposalCount = campaigns.filter((c) => c.status === 'PROPOSAL' || c.status === 'DRAFT').length;
     const activeCount = campaigns.filter((c) => c.status === 'ACTIVE' || c.status === 'APPROVED').length;
+    const pausedCount = campaigns.filter((c) => c.status === 'STOPPED').length;
+    const completedCount = campaigns.filter((c) => c.status === 'COMPLETED').length;
 
-    let totalRosterReach = 0, totalSentiScore = 0, validSentiCount = 0, totalRE = 0, validRECount = 0;
-    influencers.forEach((inf) => {
-      totalRosterReach += reachOf(inf);
-      const score = inf.senti_score ?? inf.centi_score ?? 0;
-      if (score > 0) { totalSentiScore += score; validSentiCount += 1; }
-      const re = inf.platform_metrics?.[0]?.resonance_efficiency || 0;
-      if (re > 0) { totalRE += Number(re); validRECount += 1; }
+    let totalSpend = 0;
+    let spentCampaignCount = 0;
+    let totalInfluencersPaid = 0;
+
+    campaigns.forEach((c) => {
+      const spend = campaignSpend(c);
+      if (spend > 0) {
+        totalSpend += spend;
+        spentCampaignCount += 1;
+        totalInfluencersPaid += (c.campaign_influencers || []).length;
+      }
     });
 
-    const totalEstReach = campaigns.reduce((s, c) => s + (c.estimated_reach || 0), 0);
     const totalEstViews = campaigns.reduce((s, c) => s + (c.estimated_views || 0), 0);
     const totalEstEng = campaigns.reduce((s, c) => s + (c.estimated_engagement || 0), 0);
-    const totalBudget = campaigns.reduce((s, c) => s + (Number(c.budget) || 0), 0);
-
-    const hasCampaigns = campaigns.length > 0;
-    const hasInfluencers = influencers.length > 0;
+    const totalBudget = campaigns.reduce((s, c) => {
+      const b = Number(c.budget);
+      return s + (Number.isFinite(b) && b > 0 ? b : 0);
+    }, 0);
+    const spendUtilizationPct = totalBudget > 0 ? Math.min(100, Math.round((totalSpend / totalBudget) * 100)) : 0;
 
     return {
-      hasCampaigns,
-      hasInfluencers,
+      hasCampaigns: totalCampaigns > 0,
+      totalCampaigns,
       proposalCount,
       activeCount,
-      totalCreators: influencers.length,
-      totalRosterReach,
-      avgSentiScore: validSentiCount > 0 ? Math.round(totalSentiScore / validSentiCount) : 0,
-      avgRE: validRECount > 0 ? (totalRE / validRECount).toFixed(1) : '0.0',
+      pausedCount,
+      completedCount,
+      totalSpend,
+      spentCampaignCount,
+      totalInfluencersPaid,
       totalBudget,
-      totalEstReach,
+      spendUtilizationPct,
       totalEstViews,
       totalEstEng,
-      portfolioCR: totalEstViews > 0 ? ((totalEstEng / totalEstViews) * 100).toFixed(1) : '0.0',
-      portfolioAAR: totalEstReach > 0 ? ((totalEstViews / totalEstReach) * 100).toFixed(1) : '0.0',
     };
-  }, [campaigns, influencers]);
+  }, [campaigns]);
+
+  /* Time-series baseline graph data driven by workspace Total Spend */
+  const spendTrendData = useMemo(() => {
+    const now = Date.now();
+    const cutoffMs =
+      trendTimeframe === '30D' ? now - 30 * 86_400_000 :
+      trendTimeframe === '90D' ? now - 90 * 86_400_000 :
+      0;
+
+    const committed = campaigns
+      .map((c) => {
+        const spend = campaignSpend(c);
+        const rawDate = c.proposal_approved_at || c.start_date || c.created_at;
+        const ts = rawDate ? new Date(rawDate).getTime() : 0;
+        return { spend, ts: Number.isFinite(ts) ? ts : 0 };
+      })
+      .filter((item) => item.spend > 0 && item.ts > 0 && (cutoffMs === 0 || item.ts >= cutoffMs))
+      .sort((a, b) => a.ts - b.ts);
+
+    if (committed.length === 0) return [];
+
+    const byDay = new Map<string, { ts: number; spend: number }>();
+    committed.forEach((item) => {
+      const dayKey = new Date(item.ts).toISOString().slice(0, 10);
+      const existing = byDay.get(dayKey);
+      if (existing) {
+        existing.spend += item.spend;
+      } else {
+        byDay.set(dayKey, { ts: item.ts, spend: item.spend });
+      }
+    });
+
+    const years = new Set(Array.from(byDay.values()).map((v) => new Date(v.ts).getFullYear()));
+    const multiYear = years.size > 1;
+    let running = 0;
+    const points = Array.from(byDay.values()).map(({ ts, spend }) => {
+      running += spend;
+      const date = new Date(ts).toLocaleDateString(
+        'en-US',
+        multiYear ? { month: 'short', day: 'numeric', year: '2-digit' } : { month: 'short', day: 'numeric' }
+      );
+      return { date, Spend: Math.round(spend), Cumulative: Math.round(running) };
+    });
+
+    if (points.length === 1) {
+      return [{ date: 'Start', Spend: 0, Cumulative: 0 }, ...points];
+    }
+    return points;
+  }, [campaigns, trendTimeframe]);
 
   const topCreators = useMemo(
     () =>
@@ -145,7 +226,6 @@ export default function DashboardHome() {
     [influencers]
   );
 
-  const tier = scoreTier(metrics.avgSentiScore);
   const currencySymbol = getCurrencySymbol(campaigns[0]?.currency);
   const firstName = user?.first_name || user?.username || user?.email?.split('@')[0] || 'there';
   const workspaceTitle = activeWorkspace?.name || 'Your workspace';
@@ -154,32 +234,29 @@ export default function DashboardHome() {
 
   const primaryKpis: Kpi[] = [
     {
-      icon: Users,
-      label: 'Global creators',
-      value: catalogLocked ? 'Locked' : String(metrics.totalCreators),
-      delta: !catalogLocked && metrics.totalCreators > 0 ? 'Global' : undefined,
-      sub: catalogLocked
-        ? 'Verify email or add credits to unlock'
-        : (metrics.totalCreators > 0 ? `${compact(metrics.totalRosterReach)} combined reach` : 'No creators indexed yet'),
+      icon: FolderKanban,
+      label: 'Total campaigns',
+      value: String(metrics.totalCampaigns),
+      sub: `${metrics.proposalCount} proposals in ${workspaceTitle}`,
     },
     {
-      icon: FolderKanban,
+      icon: PlayCircle,
       label: 'Active campaigns',
       value: String(metrics.activeCount),
-      delta: metrics.activeCount > 0 ? '100%' : undefined,
-      sub: `${metrics.activeCount} live, ${metrics.proposalCount} proposals`,
+      delta: metrics.activeCount > 0 ? 'Live' : undefined,
+      sub: 'Currently running campaigns',
     },
     {
-      icon: TrendingUp,
-      label: 'Resonance efficiency',
-      value: metrics.hasCampaigns || Number(metrics.avgRE) > 0 ? `${metrics.avgRE}%` : '—',
-      sub: metrics.hasCampaigns ? `CR ${metrics.portfolioCR}% and AAR ${metrics.portfolioAAR}%` : 'Awaiting live campaigns',
+      icon: PauseCircle,
+      label: 'Paused campaigns',
+      value: String(metrics.pausedCount),
+      sub: 'Temporarily paused',
     },
     {
-      icon: Eye,
-      label: 'Projected views',
-      value: metrics.hasCampaigns ? compact(metrics.totalEstViews) : '0',
-      sub: metrics.hasCampaigns ? 'Video impressions across campaigns' : 'No campaign projections',
+      icon: CheckCircle2,
+      label: 'Completed campaigns',
+      value: String(metrics.completedCount),
+      sub: 'Finished campaigns',
     },
   ];
 
@@ -221,42 +298,53 @@ export default function DashboardHome() {
         </div>
       </header>
 
-      {/* Hero: average Senti score */}
+      {/* Hero: Total spend peculiar to active workspace */}
       <section className="grid gap-8 border-b border-[var(--line)] pb-8 md:grid-cols-[auto_1fr] md:items-center md:gap-14">
         <div>
           <div className="flex items-baseline gap-1.5">
-            <span className="text-[64px] font-medium leading-none tracking-[-0.04em] tabular-nums md:text-[80px]">
-              {metrics.avgSentiScore > 0 ? metrics.avgSentiScore : '—'}
+            <span className="text-[56px] font-medium leading-none tracking-[-0.04em] tabular-nums md:text-[72px]">
+              {metrics.totalSpend > 0 ? `${currencySymbol}${compact(metrics.totalSpend)}` : `${currencySymbol}0`}
             </span>
-            {metrics.avgSentiScore > 0 && <span className="text-xl text-[var(--muted)]">/100</span>}
           </div>
-          <p className="mt-2 text-sm text-[var(--muted)]">Average Senti score</p>
+          <p className="mt-2 text-sm text-[var(--muted)]">
+            Total spend · {metrics.spentCampaignCount} {metrics.spentCampaignCount === 1 ? 'campaign' : 'campaigns'}
+          </p>
         </div>
         <div>
-          <div className="mb-3 flex items-center justify-between text-sm font-medium">
-            <span>{metrics.avgSentiScore > 0 ? `${tier.label} baseline` : 'No audited baseline'}</span>
-            <Pill tone={metrics.avgSentiScore > 0 ? 'neu' : 'neu'}>
-              {metrics.avgSentiScore > 0 ? 'Audited' : 'Awaiting data'}
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm font-medium">
+            <span>
+              {metrics.totalSpend > 0
+                ? `${currencySymbol}${metrics.totalSpend.toLocaleString(undefined, { maximumFractionDigits: 0 })} invested across ${metrics.totalInfluencersPaid} creators`
+                : 'No committed campaign spend yet'}
+            </span>
+            <Pill tone={metrics.totalSpend > 0 ? 'pos' : 'neu'}>
+              {metrics.totalSpend > 0 ? `${metrics.spendUtilizationPct}% of budget` : 'Awaiting spend'}
             </Pill>
           </div>
           <div
             role="img"
-            aria-label={`Average Senti score ${metrics.avgSentiScore} out of 100`}
-            className="relative h-9 rounded-xl overflow-hidden"
-            style={{ background: 'linear-gradient(90deg,#F26B5B,#F7C45A 50%,#8FD16A)' }}
+            aria-label={`Workspace total spend ${currencySymbol}${metrics.totalSpend.toLocaleString()}`}
+            className="relative h-9 rounded-xl overflow-hidden bg-[var(--surface-hover)] border border-[var(--line)]"
           >
-            {metrics.avgSentiScore > 0 ? (
-              <span
-                className="absolute -bottom-1.5 -top-1.5 w-[3px] rounded bg-[var(--text)]"
-                style={{ left: `${Math.min(Math.max(metrics.avgSentiScore, 0), 100)}%` }}
+            {metrics.totalSpend > 0 ? (
+              <div
+                className="h-full rounded-xl transition-all duration-500"
+                style={{
+                  width: `${Math.max(4, metrics.spendUtilizationPct)}%`,
+                  background: 'linear-gradient(90deg, var(--accent), var(--teal))',
+                }}
               />
             ) : (
-              <div className="flex h-full items-center justify-center text-xs font-semibold text-slate-900/80 bg-black/10">
-                Add creators to calculate baseline Senti score
+              <div className="flex h-full items-center justify-center px-3 text-center text-xs font-medium leading-tight text-[var(--muted)]">
+                Approve and activate a campaign to track influencer spend
               </div>
             )}
           </div>
-          <div className="mt-1.5 flex justify-between text-xs text-[var(--muted)]"><span>0</span><span>50</span><span>100</span></div>
+          <div className="mt-1.5 flex justify-between text-xs text-[var(--muted)]">
+            <span>{currencySymbol}0</span>
+            <span>50%</span>
+            <span>{metrics.totalBudget > 0 ? `${currencySymbol}${compact(metrics.totalBudget)} budget` : '100%'}</span>
+          </div>
         </div>
       </section>
 
@@ -285,39 +373,45 @@ export default function DashboardHome() {
       <div className="grid gap-3.5 lg:grid-cols-[1.7fr_1fr]">
         <Panel>
           <PanelHeader
-            title="Engagement and resonance"
-            subtitle={metrics.hasCampaigns ? "Aggregated across all live campaigns" : "No live campaign activity"}
-            action={metrics.hasCampaigns ? <Segmented value={trendTimeframe} onChange={setTrendTimeframe} options={TIMEFRAMES} label="Timeframe" /> : undefined}
+            title="Total spend baseline"
+            subtitle={spendTrendData.length > 0 ? `Cumulative & campaign spend in ${workspaceTitle}` : "No committed spend in selected window"}
+            action={metrics.totalSpend > 0 ? <Segmented value={trendTimeframe} onChange={setTrendTimeframe} options={TIMEFRAMES} label="Timeframe" /> : undefined}
           />
-          {metrics.hasCampaigns ? (
+          {spendTrendData.length > 0 ? (
             <>
               <div className="h-[260px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={TREND_DATA} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                  <AreaChart data={spendTrendData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                     <defs>
-                      <linearGradient id="gEng" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="var(--accent)" stopOpacity={0.2} />
+                      <linearGradient id="gCumSpend" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="var(--accent)" stopOpacity={0.22} />
                         <stop offset="95%" stopColor="var(--accent)" stopOpacity={0} />
                       </linearGradient>
                     </defs>
                     <CartesianGrid strokeDasharray="3 4" vertical={false} stroke="var(--line)" />
                     <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fill: 'var(--muted)', fontSize: 12 }} dy={8} />
-                    <YAxis domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} axisLine={false} tickLine={false} tick={{ fill: 'var(--muted)', fontSize: 12 }} dx={-4} />
-                    <Tooltip content={<TrendTooltip />} cursor={{ stroke: 'var(--line)' }} />
-                    <Area type="monotone" dataKey="Resonance" stroke="var(--teal)" strokeWidth={2.5} fill="none" name="Resonance score" />
-                    <Area type="monotone" dataKey="Engagement" stroke="var(--accent)" strokeWidth={2.5} fill="url(#gEng)" name="Engagement rate" />
+                    <YAxis
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fill: 'var(--muted)', fontSize: 12 }}
+                      tickFormatter={(v) => `${currencySymbol}${compact(Number(v))}`}
+                      width={64}
+                    />
+                    <Tooltip content={<TrendTooltip currencySymbol={currencySymbol} />} cursor={{ stroke: 'var(--line)' }} />
+                    <Area type="monotone" dataKey="Spend" stroke="var(--teal)" strokeWidth={2} fill="none" name="Campaign spend" />
+                    <Area type="monotone" dataKey="Cumulative" stroke="var(--accent)" strokeWidth={2.5} fill="url(#gCumSpend)" name="Cumulative spend" />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
               <div className="mt-2 flex gap-4 text-[13px] text-[var(--muted)]">
-                <span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[var(--accent)]" />Engagement rate</span>
-                <span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[var(--teal)]" />Resonance score</span>
+                <span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[var(--accent)]" />Cumulative spend</span>
+                <span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[var(--teal)]" />Period spend</span>
               </div>
             </>
           ) : (
             <EmptyState
-              title="No trend data yet"
-              text="Engagement and resonance trends will populate automatically as active campaigns run."
+              title="No spend baseline yet"
+              text="Total spend trends will populate automatically as campaigns move to active, paused, or completed."
               action={
                 <Link href="/campaigns/new" className={buttonClass({ variant: 'primary', size: 'sm' })}>
                   <Plus size={14} /> Create campaign proposal
@@ -395,7 +489,7 @@ export default function DashboardHome() {
                     <div className="truncate text-xs text-[var(--muted)]">{c.brand_name || 'Internal workspace'}</div>
                   </div>
                   <span className="hidden text-sm sm:block">{c.campaign_influencers?.length || 0}</span>
-                  <span className="text-sm tabular-nums">{getCurrencySymbol(c.currency)}{Number(c.budget).toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
+                  <span className="text-sm tabular-nums">{getCurrencySymbol(c.currency)}{(Number.isFinite(Number(c.budget)) ? Number(c.budget) : 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
                   <StatusPill status={c.status as string} />
                 </Link>
               ))}
@@ -487,15 +581,18 @@ function KpiCard({ icon: Icon, label, value, delta, sub }: Kpi) {
   );
 }
 
-function TrendTooltip({ active, payload, label }: any) {
+function TrendTooltip({ active, payload, label, currencySymbol = '₦' }: any) {
   if (!active || !payload?.length) return null;
   return (
     <div className="space-y-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3 text-xs shadow-[0_16px_40px_rgba(0,0,0,0.14)]">
-      <div className="font-medium text-[var(--muted)]">{label}, 2026</div>
+      <div className="font-medium text-[var(--muted)]">{label}</div>
       {payload.map((p: any) => (
         <div key={p.dataKey} className="flex items-center justify-between gap-6 text-[var(--text)]">
-          <span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full" style={{ background: p.stroke }} />{p.dataKey === 'Engagement' ? 'Engagement' : 'Resonance'}</span>
-          <b className="font-medium tabular-nums">{p.value}%</b>
+          <span className="flex items-center gap-1.5">
+            <i className="h-2 w-2 rounded-full" style={{ background: p.stroke }} />
+            {p.dataKey === 'Cumulative' ? 'Cumulative spend' : 'Period spend'}
+          </span>
+          <b className="font-medium tabular-nums">{currencySymbol}{Number(p.value || 0).toLocaleString()}</b>
         </div>
       ))}
     </div>

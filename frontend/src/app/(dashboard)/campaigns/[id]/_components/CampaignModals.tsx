@@ -22,6 +22,8 @@ export function CampaignModals({ c }: { c: CampaignCtx }) {
     isStopConfirmOpen, setIsStopConfirmOpen, executeStopCampaign, isTogglingStatus,
     sentimentModalOpen, setSentimentModalOpen, sentimentModalType, sentimentModalInfluencerId, sentimentModalComments,
     isLoadingSentimentModalComments, openSentimentModal,
+    allCommentsModalOpen, setAllCommentsModalOpen, allCommentsSentiment, allCommentsItems, allCommentsCounts,
+    allCommentsHasMore, isLoadingAllComments, allCommentsError, changeAllCommentsSentiment, loadMoreAllComments, retryAllComments,
     downloadModalOpen, setDownloadModalOpen, downloadReportType, downloadProgress, downloadStage, downloadElapsed, downloadStatus, downloadErrorMessage,
   } = c;
 
@@ -249,6 +251,159 @@ export function CampaignModals({ c }: { c: CampaignCtx }) {
             </div>
           )}
           <div className="flex justify-end border-t border-[var(--line)] pt-4"><Button onClick={() => setSentimentModalOpen(false)}>Close</Button></div>
+        </div>
+      </Modal>
+
+      {/* Full Campaign Comments Modal (Positive / Negative / Neutral) */}
+      <Modal
+        isOpen={allCommentsModalOpen}
+        onClose={() => setAllCommentsModalOpen(false)}
+        title="Campaign Comments Explorer"
+        maxWidth="max-w-6xl"
+      >
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-3">
+            <div
+              className="flex flex-wrap items-center gap-2"
+              role="tablist"
+              aria-label="Filter comments by sentiment"
+              onKeyDown={(e) => {
+                const order: ('POS' | 'NEG' | 'NEU')[] = ['POS', 'NEG', 'NEU'];
+                const idx = order.indexOf(allCommentsSentiment);
+                if (e.key === 'ArrowRight') {
+                  e.preventDefault();
+                  const next = order[(idx + 1) % order.length];
+                  changeAllCommentsSentiment(next);
+                  document.getElementById(`comments-tab-${next}`)?.focus();
+                } else if (e.key === 'ArrowLeft') {
+                  e.preventDefault();
+                  const prev = order[(idx - 1 + order.length) % order.length];
+                  changeAllCommentsSentiment(prev);
+                  document.getElementById(`comments-tab-${prev}`)?.focus();
+                } else if (e.key === 'Home') {
+                  e.preventDefault();
+                  changeAllCommentsSentiment('POS');
+                  document.getElementById('comments-tab-POS')?.focus();
+                } else if (e.key === 'End') {
+                  e.preventDefault();
+                  changeAllCommentsSentiment('NEU');
+                  document.getElementById('comments-tab-NEU')?.focus();
+                }
+              }}
+            >
+              {(
+                [
+                  { key: 'POS', label: 'Positive', count: allCommentsCounts.pos, tone: 'pos' },
+                  { key: 'NEG', label: 'Negative', count: allCommentsCounts.neg, tone: 'neg' },
+                  { key: 'NEU', label: 'Neutral', count: allCommentsCounts.neu, tone: 'neu' },
+                ] as const
+              ).map((tab) => {
+                const active = allCommentsSentiment === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    id={`comments-tab-${tab.key}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    aria-controls="comments-tabpanel"
+                    tabIndex={active ? 0 : -1}
+                    onClick={() => changeAllCommentsSentiment(tab.key)}
+                    className={cx(
+                      'inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]',
+                      active
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                        : 'border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]'
+                    )}
+                  >
+                    <span>{tab.label}</span>
+                    <Pill tone={tab.tone}>{tab.count.toLocaleString()}</Pill>
+                  </button>
+                );
+              })}
+            </div>
+            <span className="text-xs text-[var(--muted)]" aria-live="polite">
+              Showing {allCommentsItems.length.toLocaleString()} of{' '}
+              {(allCommentsSentiment === 'POS'
+                ? allCommentsCounts.pos
+                : allCommentsSentiment === 'NEG'
+                ? allCommentsCounts.neg
+                : allCommentsCounts.neu
+              ).toLocaleString()}{' '}
+              {allCommentsSentiment === 'POS' ? 'positive' : allCommentsSentiment === 'NEG' ? 'negative' : 'neutral'} comments
+            </span>
+          </div>
+
+          <div
+            id="comments-tabpanel"
+            role="tabpanel"
+            aria-labelledby={`comments-tab-${allCommentsSentiment}`}
+            className="max-h-[65vh] overflow-y-auto rounded-xl border border-[var(--line)] bg-[var(--bg)] divide-y divide-[var(--line)]"
+          >
+            {allCommentsError ? (
+              <div className="flex flex-col items-center justify-center gap-3 py-16 px-6 text-center">
+                <p className="text-sm text-[var(--neg)]">{allCommentsError}</p>
+                <Button variant="secondary" onClick={retryAllComments}>Retry</Button>
+              </div>
+            ) : isLoadingAllComments && allCommentsItems.length === 0 ? (
+              <div className="flex items-center justify-center gap-2 py-20 text-sm text-[var(--muted)]">
+                <RefreshCw size={16} className="animate-spin" /> Loading comments…
+              </div>
+            ) : allCommentsItems.length === 0 ? (
+              <p className="py-20 text-center text-sm text-[var(--muted)]">
+                No {allCommentsSentiment === 'POS' ? 'positive' : allCommentsSentiment === 'NEG' ? 'negative' : 'neutral'} comments recorded for this campaign yet.
+              </p>
+            ) : (
+              allCommentsItems.map((cm: any) => {
+                const isPos = cm.sentiment === 'POS' || cm.sentiment === 'POSITIVE';
+                const isNeg = cm.sentiment === 'NEG' || cm.sentiment === 'NEGATIVE';
+                const showEmotion = cm.emotion_category && String(cm.emotion_category).toUpperCase() !== 'NEUTRAL';
+                const isSafeUrl = typeof cm.post_url === 'string' && /^https?:\/\//i.test(cm.post_url);
+                return (
+                  <div key={cm.id} className="flex items-start justify-between gap-4 bg-[var(--surface)] px-5 py-4">
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-medium">@{cm.author_handle || 'Anonymous'}</span>
+                        {showEmotion && <Pill tone="accent">{cm.emotion_category}</Pill>}
+                        {cm.brand_mentioned && <Pill tone="neu">Brand mention</Pill>}
+                      </div>
+                      <p className="text-sm leading-relaxed text-[var(--text)] break-words">{cm.text}</p>
+                      <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--muted)]">
+                        <span>
+                          Creator: <b className="font-medium text-[var(--text)]">{cm.influencer_name}</b>
+                        </span>
+                        {cm.platform && <span>Platform: {cm.platform}</span>}
+                        {isSafeUrl && (
+                          <a
+                            href={cm.post_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 font-medium text-[var(--accent-text)] hover:underline"
+                          >
+                            <ExternalLink size={11} /> View post
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                    <Pill tone={isPos ? 'pos' : isNeg ? 'neg' : 'muted'} className="shrink-0">
+                      {isPos ? 'Positive' : isNeg ? 'Negative' : 'Neutral'}
+                    </Pill>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div className="flex items-center justify-between border-t border-[var(--line)] pt-4">
+            <div>
+              {allCommentsHasMore && (
+                <Button variant="secondary" onClick={loadMoreAllComments} disabled={isLoadingAllComments}>
+                  {isLoadingAllComments ? 'Loading…' : 'Load more comments'}
+                </Button>
+              )}
+            </div>
+            <Button onClick={() => setAllCommentsModalOpen(false)}>Close</Button>
+          </div>
         </div>
       </Modal>
 

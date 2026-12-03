@@ -136,7 +136,7 @@ export function Panel({ className, children }: { className?: string; children: R
 
 export function PanelHeader({ title, subtitle, action }: { title: string; subtitle?: string; action?: React.ReactNode }) {
   return (
-    <div className="mb-4 flex items-center justify-between gap-3">
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
       <div className="min-w-0">
         <h2 className="text-base font-medium tracking-tight text-[var(--text)]">{title}</h2>
         {subtitle && <p className="mt-0.5 text-[13px] text-[var(--muted)]">{subtitle}</p>}

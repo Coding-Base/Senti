@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ExternalLink, Pencil, RefreshCw, Trash2, UserPlus } from 'lucide-react';
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { Button } from '@/components/ui/Button';
-import { EmptyState, PLATFORM_META, Panel, PanelHeader, PlatformDot, Pill, buttonClass, cx } from '@/components/ui/kit';
+import { EmptyState, PLATFORM_META, Panel, PanelHeader, PlatformDot, Pill, Select, buttonClass, cx } from '@/components/ui/kit';
 import { InsightsPanel } from './InsightsPanel';
 import { CreatorFilter, DataTable, Metric, TD, TH, UnderlineTabs, fmt, platformLabel } from './shared';
 import type { CampaignCtx } from './shared';
@@ -18,14 +18,32 @@ const chartTooltipStyle = {
   labelStyle: { color: 'var(--muted)', fontWeight: 500 },
 };
 
-type View = 'posts' | 'targets' | 'sentiment' | 'creators' | 'comments';
+type View = 'posts' | 'targets' | 'sentiment' | 'creators' | 'platform' | 'comments';
 const VIEWS: { value: View; label: string }[] = [
   { value: 'posts', label: 'Posts' },
   { value: 'targets', label: 'Targets vs actual' },
   { value: 'sentiment', label: 'Sentiment by creator' },
   { value: 'creators', label: 'Creator performance' },
+  { value: 'platform', label: 'Platform performance' },
   { value: 'comments', label: 'Live comments' },
 ];
+
+type PostSort = 'default' | 'engagement' | 'views' | 'engagement_rate';
+type ContentMetric = 'engagement' | 'views' | 'engagement_rate';
+
+const compactNum = (n: number) =>
+  !Number.isFinite(n) || n < 0
+    ? '0'
+    : n >= 1_000_000
+    ? `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`
+    : n >= 1_000
+    ? `${(n / 1_000).toFixed(1).replace(/\.0$/, '')}K`
+    : n.toLocaleString();
+const isSafeHttpUrl = (url: unknown): url is string => typeof url === 'string' && /^https?:\/\//i.test(url);
+
+const postEngagement = (p: any) =>
+  (p.likes || 0) + (p.comments_count || 0) + (p.shares || 0) + (p.saves || 0) + (p.retweets || 0);
+const postEngagementRate = (p: any) => (p.views > 0 ? (postEngagement(p) / p.views) * 100 : 0);
 
 const platformMeta = (p?: string) => PLATFORM_META[(p === 'IG' || p === 'TT' ? p : 'X') as 'IG' | 'TT' | 'X'];
 const dateOf = (p: any) => (p.published_at ? new Date(p.published_at) : new Date(p.created_at)).toLocaleDateString();
@@ -37,13 +55,47 @@ export function ExecutionTab({ c }: { c: CampaignCtx }) {
     engagementBarData, actualCR, benchmarkCR, crDiff, influencerList, followersPool, totalEngagement,
     actualObservedAAR, actualObservedCR, actualObservedRE, filteredTrackingPosts, postTrackingFilter, setPostTrackingFilter,
     filteredSentimentStats, sentimentLevelFilter, setSentimentLevelFilter, filteredCreatorPerformance, creatorPerformanceFilter,
-    setCreatorPerformanceFilter, recentComments, setIsModalOpen, setSelectedPostIdForCompare, openSentimentModal,
+    setCreatorPerformanceFilter, platformPerformanceStats, openAllCommentsModal, recentComments, setIsModalOpen, setSelectedPostIdForCompare, openSentimentModal,
     execLlmSummary, setExecLlmSummary, execLlmPublicOpinion, setExecLlmPublicOpinion, execLlmNextSteps, setExecLlmNextSteps,
     execLlmPositiveKeywords, setExecLlmPositiveKeywords, execLlmNegativeKeywords, setExecLlmNegativeKeywords,
     selectedExecLlmInfluencerId, setSelectedExecLlmInfluencerId, isGeneratingExecInsights, isSavingExecInsights,
     handleGenerateExecLLMInsights, handleSaveExecLLMInsights,
   } = c;
   const [view, setView] = useState<View>('posts');
+  const [postSortBy, setPostSortBy] = useState<PostSort>('default');
+  const [contentMetric, setContentMetric] = useState<ContentMetric>('engagement');
+
+  const sortedTrackingPosts = useMemo(() => {
+    const list = [...filteredTrackingPosts];
+    if (postSortBy === 'engagement') {
+      list.sort((a, b) => (postEngagement(b) - postEngagement(a)) || ((b.id || 0) - (a.id || 0)));
+    } else if (postSortBy === 'views') {
+      list.sort((a, b) => ((b.views || 0) - (a.views || 0)) || ((b.id || 0) - (a.id || 0)));
+    } else if (postSortBy === 'engagement_rate') {
+      list.sort((a, b) => (postEngagementRate(b) - postEngagementRate(a)) || ((b.id || 0) - (a.id || 0)));
+    }
+    return list;
+  }, [filteredTrackingPosts, postSortBy]);
+
+  const contentPerformancePosts = useMemo(() => {
+    const list = [...allPosts];
+    if (contentMetric === 'views') {
+      list.sort((a, b) => ((b.views || 0) - (a.views || 0)) || ((b.id || 0) - (a.id || 0)));
+    } else if (contentMetric === 'engagement_rate') {
+      list.sort((a, b) => (postEngagementRate(b) - postEngagementRate(a)) || ((b.id || 0) - (a.id || 0)));
+    } else {
+      list.sort((a, b) => (postEngagement(b) - postEngagement(a)) || ((b.id || 0) - (a.id || 0)));
+    }
+    return list;
+  }, [allPosts, contentMetric]);
+
+  const topPlatform = useMemo(() => {
+    const withPosts = (platformPerformanceStats || []).filter((p: any) => p.postsCount > 0);
+    if (withPosts.length === 0) return null;
+    return [...withPosts].sort((a: any, b: any) => b.engagement - a.engagement)[0];
+  }, [platformPerformanceStats]);
+
+  const liveEngagementRate = totalViews > 0 ? (totalEngagement / totalViews) * 100 : 0;
 
   const net = totalSentiment > 0 ? Math.round(((totalPos - totalNeg) / totalSentiment) * 100) : 0;
   const pct = (n: number) => (totalSentiment > 0 ? (n / totalSentiment) * 100 : 0);
@@ -57,7 +109,16 @@ export function ExecutionTab({ c }: { c: CampaignCtx }) {
   return (
     <div className="space-y-5">
       {/* Headline numbers */}
-      <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
+        <Metric
+          label="Live posts"
+          value={allPosts.length}
+          sub={`Instagram ${count('IG')} · TikTok ${count('TT')} · X ${count('X')}`}
+        />
+        <Metric label="Total views" value={totalViews.toLocaleString()} sub="Cross-platform, auto-synced" />
+        <Metric label="Total engagement" value={totalEngagement.toLocaleString()} sub="Likes, comments, shares, saves/reposts" />
+        <Metric label="Total reach" value={followersPool.toLocaleString()} sub="Followers across lineup" />
+        <Metric label="Engagement rate" value={`${liveEngagementRate.toFixed(2)}%`} sub="Engagement / Views" />
         <Metric
           label="Net sentiment"
           value={<span className={cx(net > 0 ? 'text-[var(--pos)]' : net < 0 ? 'text-[var(--neg)]' : '')}>{net > 0 ? `+${net}` : net}%</span>}
@@ -72,27 +133,6 @@ export function ExecutionTab({ c }: { c: CampaignCtx }) {
             </div>
           }
         />
-        <Metric
-          label="Content resonance (CR)"
-          value={`${actualCR.toFixed(2)}%`}
-          sub={
-            <div className="space-y-2">
-              <div className="h-1.5 overflow-hidden rounded-full bg-[var(--line)]">
-                <div className={cx('h-full rounded-full', crDiff >= 0 ? 'bg-[var(--pos)]' : 'bg-[var(--neg)]')} style={{ width: `${Math.min(100, Math.max(8, (actualCR / (benchmarkCR || 1)) * 100))}%` }} />
-              </div>
-              <div className="flex items-center gap-2">
-                <Pill tone={crDiff >= 0 ? 'pos' : 'neg'} outline>{crDiff >= 0 ? '+' : ''}{crDiff.toFixed(2)}%</Pill>
-                <span>vs {benchmarkCR.toFixed(2)}% target</span>
-              </div>
-            </div>
-          }
-        />
-        <Metric
-          label="Live posts"
-          value={allPosts.length}
-          sub={`Instagram ${count('IG')} · TikTok ${count('TT')} · X ${count('X')}`}
-        />
-        <Metric label="Verified views" value={totalViews.toLocaleString()} sub="Cross-platform, auto-synced" />
       </section>
 
       {/* Charts */}
@@ -101,7 +141,19 @@ export function ExecutionTab({ c }: { c: CampaignCtx }) {
           <PanelHeader
             title="Comment sentiment"
             subtitle={hasSentiment ? 'Distribution across audited comments' : 'Add post links to start auditing comments'}
-            action={<Pill tone={totalSentiment > 0 ? 'pos' : 'muted'}>{totalSentiment.toLocaleString()} comments</Pill>}
+            action={
+              <button
+                type="button"
+                onClick={() => openAllCommentsModal('POS')}
+                aria-label="Open all campaign comments explorer"
+                title="View all comments by sentiment"
+                className="inline-flex min-h-[28px] cursor-pointer items-center rounded-full px-1 transition-all hover:opacity-85 hover:scale-[1.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+              >
+                <Pill tone={totalSentiment > 0 ? 'pos' : 'muted'}>
+                  {totalSentiment.toLocaleString()} comments →
+                </Pill>
+              </button>
+            }
           />
           {totalSentiment === 0 ? (
             <EmptyState title="No audited comments yet" text="Capture post URLs to activate live sentiment auditing." />
@@ -129,7 +181,7 @@ export function ExecutionTab({ c }: { c: CampaignCtx }) {
                 </ResponsiveContainer>
                 <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
                   <span className="text-2xl font-medium tabular-nums">{totalSentiment.toLocaleString()}</span>
-                  <span className="text-xs text-[var(--muted)]">Audited</span>
+                  <span className="text-xs text-[var(--muted)]">Total comments</span>
                 </div>
               </div>
               <ul className="min-w-[180px] flex-1">
@@ -146,13 +198,13 @@ export function ExecutionTab({ c }: { c: CampaignCtx }) {
         </Panel>
 
         <Panel>
-          <PanelHeader title="Engagement volume" subtitle="Across tracked deliverable URLs" />
+          <PanelHeader title="Engagement volume" subtitle="Likes, comments, shares, and saves/reposts across tracked URLs" />
           <div className="h-[240px]">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={engagementBarData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
+              <BarChart data={engagementBarData} margin={{ top: 10, right: 20, left: 4, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 4" stroke="var(--line)" vertical={false} />
-                <XAxis dataKey="name" tick={{ fill: 'var(--muted)', fontSize: 12 }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fill: 'var(--muted)', fontSize: 12 }} axisLine={false} tickLine={false} />
+                <XAxis dataKey="name" interval={0} tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fill: 'var(--muted)', fontSize: 12 }} axisLine={false} tickLine={false} tickFormatter={(v) => compactNum(Number(v))} width={56} />
                 <Tooltip {...chartTooltipStyle} cursor={{ fill: 'var(--surface-hover)' }} />
                 <Bar dataKey="value" radius={[6, 6, 0, 0]} name="Volume">
                   {engagementBarData.map((_: any, i: number) => <Cell key={i} fill={ENGAGEMENT_COLORS[i % 4]} />)}
@@ -177,7 +229,7 @@ export function ExecutionTab({ c }: { c: CampaignCtx }) {
           creators={campaign.campaign_influencers || []}
           selectedId={selectedExecLlmInfluencerId}
           onSelect={setSelectedExecLlmInfluencerId}
-          summaryLabel="Campaign summary"
+          summaryLabel="Execution Summary"
           fields={[
             { label: 'Performance audit summary', value: execLlmSummary, onChange: setExecLlmSummary, rows: 4, placeholder: 'Click “Run performance audit” to summarise the live comment stream.' },
             { label: 'Audience response', value: execLlmPublicOpinion, onChange: setExecLlmPublicOpinion, rows: 3, placeholder: "Audience's response sentiment…" },
@@ -195,60 +247,128 @@ export function ExecutionTab({ c }: { c: CampaignCtx }) {
         <UnderlineTabs value={view} onChange={setView} options={VIEWS} label="Campaign details" />
 
         {view === 'posts' && (
-          <Panel className="p-0">
-            <div className="p-5 pb-3">
-              <PanelHeader
-                title="Sponsored posts"
-                subtitle="Live metrics for every tracked post."
-                action={
-                  <div className="flex items-center gap-2">
-                    <CreatorFilter value={postTrackingFilter} onChange={setPostTrackingFilter} creators={influencerList} />
-                    {isCampaignEditable && (
-                      <button type="button" onClick={() => setIsModalOpen(true)} className={buttonClass({ size: 'sm' })}>Add post link</button>
-                    )}
-                  </div>
-                }
-              />
-            </div>
-            <DataTable
-              empty={filteredTrackingPosts.length === 0 ? <EmptyState title="No sponsored posts yet" text="Add a post link to begin live tracking." /> : undefined}
-              head={<><th className={`${TH} pl-6`}>Post</th><th className={TH}>Creator</th><th className={TH}>Platform</th><th className={TH}>Date</th><th className={`${TH} text-right`}>Views</th><th className={`${TH} text-right`}>Likes</th><th className={`${TH} text-right`}>Comments</th><th className={`${TH} text-right`}>Shares</th><th className={`${TH} text-right`}>Saves</th><th className={`${TH} text-right`}>ER</th><th className={`${TH} pr-6`}><span className="sr-only">Actions</span></th></>}
-            >
-              {filteredTrackingPosts.map((p: any) => {
-                const eng = (p.likes || 0) + (p.comments_count || 0) + (p.shares || 0) + (p.saves || 0) + (p.retweets || 0);
-                const er = p.views > 0 ? (eng / p.views) * 100 : 0;
-                const meta = platformMeta(p.platform);
-                const isSyncingPost =
-                  p.status === 'MONITORING' &&
-                  !p.last_successful_fetch_at &&
-                  !(p.consecutive_fetch_failures && p.consecutive_fetch_failures > 0);
-                return (
-                  <tr key={p.id}>
-                    <td className="whitespace-nowrap py-3.5 pl-6 pr-4 text-sm">
-                      <div className="flex items-center gap-2">
-                        <a href={p.post_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-medium text-[var(--accent-text)] hover:underline"><ExternalLink size={13} /> View post</a>
-                        {isSyncingPost && (
-                          <Pill tone="accent">
-                            <RefreshCw size={11} className="animate-spin" /> Syncing
-                          </Pill>
+          <div className="space-y-4">
+            <Panel className="p-0">
+              <div className="p-5 pb-3">
+                <PanelHeader
+                  title="Sponsored posts"
+                  subtitle="Live metrics for every tracked post."
+                  action={
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Select
+                        label="Sort posts by"
+                        value={postSortBy}
+                        onChange={(v) => setPostSortBy(v as PostSort)}
+                        options={[
+                          { value: 'default', label: 'Sort: Default' },
+                          { value: 'engagement', label: 'Sort: Engagement' },
+                          { value: 'views', label: 'Sort: Views' },
+                          { value: 'engagement_rate', label: 'Sort: Engagement Rate' },
+                        ]}
+                      />
+                      <CreatorFilter value={postTrackingFilter} onChange={setPostTrackingFilter} creators={influencerList} />
+                      {isCampaignEditable && (
+                        <button type="button" onClick={() => setIsModalOpen(true)} className={buttonClass({ size: 'sm' })}>Add post link</button>
+                      )}
+                    </div>
+                  }
+                />
+              </div>
+              <DataTable
+                empty={sortedTrackingPosts.length === 0 ? <EmptyState title="No sponsored posts yet" text="Add a post link to begin live tracking." /> : undefined}
+                head={<><th className={`${TH} pl-6`}>Post</th><th className={TH}>Creator</th><th className={TH}>Platform</th><th className={TH}>Date</th><th className={`${TH} text-right`}>Views</th><th className={`${TH} text-right`}>Engagement</th><th className={`${TH} text-right`}>Likes</th><th className={`${TH} text-right`}>Comments</th><th className={`${TH} text-right`}>Shares</th><th className={`${TH} text-right`}>Saves</th><th className={`${TH} text-right`}>ER</th><th className={`${TH} pr-6`}><span className="sr-only">Actions</span></th></>}
+              >
+                {sortedTrackingPosts.map((p: any) => {
+                  const eng = postEngagement(p);
+                  const er = postEngagementRate(p);
+                  const meta = platformMeta(p.platform);
+                  const isSyncingPost =
+                    p.status === 'MONITORING' &&
+                    !p.last_successful_fetch_at &&
+                    !(p.consecutive_fetch_failures && p.consecutive_fetch_failures > 0);
+                  return (
+                    <tr key={p.id}>
+                      <td className="whitespace-nowrap py-3.5 pl-6 pr-4 text-sm">
+                        <div className="flex items-center gap-2">
+                          {isSafeHttpUrl(p.post_url) ? (
+                            <a href={p.post_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-medium text-[var(--accent-text)] hover:underline"><ExternalLink size={13} /> View post</a>
+                          ) : (
+                            <span className="text-[var(--muted)]">Invalid URL</span>
+                          )}
+                          {isSyncingPost && (
+                            <Pill tone="accent">
+                              <RefreshCw size={11} className="animate-spin" /> Syncing
+                            </Pill>
+                          )}
+                        </div>
+                      </td>
+                      <td className={`${TD} font-medium`}>{p.creator_name}</td>
+                      <td className={TD}><span className="inline-flex items-center gap-2"><PlatformDot img={meta.img} bg={meta.bg} label={platformLabel(p.platform)} size={16} />{platformLabel(p.platform)}</span></td>
+                      <td className={`${TD} text-[var(--muted)]`}>{dateOf(p)}</td>
+                      <td className={`${TD} text-right font-medium`}>{fmt(p.views)}</td>
+                      <td className={`${TD} text-right font-medium text-[var(--accent-text)]`}>{fmt(eng)}</td>
+                      <td className={`${TD} text-right`}>{fmt(p.likes)}</td>
+                      <td className={`${TD} text-right`}>{fmt(p.comments_count)}</td>
+                      <td className={`${TD} text-right text-[var(--muted)]`}>{fmt(p.shares)}</td>
+                      <td className={`${TD} text-right text-[var(--muted)]`}>{fmt((p.saves || 0) + (p.retweets || 0))}</td>
+                      <td className={`${TD} text-right text-[var(--pos)]`}>{er.toFixed(2)}%</td>
+                      <td className={`${TD} pr-6 text-right`}><Button size="small" variant="secondary" onClick={() => setSelectedPostIdForCompare(p.id)}>Compare</Button></td>
+                    </tr>
+                  );
+                })}
+              </DataTable>
+            </Panel>
+
+            <Panel className="p-0">
+              <div className="p-5 pb-3">
+                <PanelHeader
+                  title="Content performance"
+                  subtitle="Best-performing content ranked by engagements, views, or engagement rate."
+                  action={
+                    <Select
+                      label="Rank content performance by"
+                      value={contentMetric}
+                      onChange={(v) => setContentMetric(v as ContentMetric)}
+                      options={[
+                        { value: 'engagement', label: 'Rank by: Engagement' },
+                        { value: 'views', label: 'Rank by: Views' },
+                        { value: 'engagement_rate', label: 'Rank by: Engagement Rate' },
+                      ]}
+                    />
+                  }
+                />
+              </div>
+              <DataTable
+                empty={contentPerformancePosts.length === 0 ? <EmptyState title="No content performance data yet" text="Add post links to rank top-performing content." /> : undefined}
+                head={<><th className={`${TH} pl-6`}>Rank</th><th className={TH}>Post</th><th className={TH}>Creator</th><th className={TH}>Platform</th><th className={`${TH} text-right`}>Engagement</th><th className={`${TH} text-right`}>Views</th><th className={`${TH} pr-6 text-right`}>Eng. Rate</th></>}
+              >
+                {contentPerformancePosts.map((p: any, idx: number) => {
+                  const eng = postEngagement(p);
+                  const er = postEngagementRate(p);
+                  const meta = platformMeta(p.platform);
+                  return (
+                    <tr key={`cp-${p.id}`}>
+                      <td className={`${TD} pl-6 font-medium text-[var(--muted)]`}>#{idx + 1}</td>
+                      <td className={TD}>
+                        {isSafeHttpUrl(p.post_url) ? (
+                          <a href={p.post_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-medium text-[var(--accent-text)] hover:underline">
+                            <ExternalLink size={13} /> View post
+                          </a>
+                        ) : (
+                          <span className="text-[var(--muted)]">Invalid URL</span>
                         )}
-                      </div>
-                    </td>
-                    <td className={`${TD} font-medium`}>{p.creator_name}</td>
-                    <td className={TD}><span className="inline-flex items-center gap-2"><PlatformDot img={meta.img} bg={meta.bg} label={platformLabel(p.platform)} size={16} />{platformLabel(p.platform)}</span></td>
-                    <td className={`${TD} text-[var(--muted)]`}>{dateOf(p)}</td>
-                    <td className={`${TD} text-right font-medium`}>{fmt(p.views)}</td>
-                    <td className={`${TD} text-right`}>{fmt(p.likes)}</td>
-                    <td className={`${TD} text-right`}>{fmt(p.comments_count)}</td>
-                    <td className={`${TD} text-right text-[var(--muted)]`}>{fmt(p.shares)}</td>
-                    <td className={`${TD} text-right text-[var(--muted)]`}>{fmt(p.saves)}</td>
-                    <td className={`${TD} text-right text-[var(--pos)]`}>{er.toFixed(2)}%</td>
-                    <td className={`${TD} pr-6 text-right`}><Button size="small" variant="secondary" onClick={() => setSelectedPostIdForCompare(p.id)}>Compare</Button></td>
-                  </tr>
-                );
-              })}
-            </DataTable>
-          </Panel>
+                      </td>
+                      <td className={`${TD} font-medium`}>{p.creator_name}</td>
+                      <td className={TD}><span className="inline-flex items-center gap-2"><PlatformDot img={meta.img} bg={meta.bg} label={platformLabel(p.platform)} size={16} />{platformLabel(p.platform)}</span></td>
+                      <td className={`${TD} text-right font-medium text-[var(--accent-text)]`}>{eng.toLocaleString()}</td>
+                      <td className={`${TD} text-right font-medium`}>{(p.views || 0).toLocaleString()}</td>
+                      <td className={`${TD} pr-6 text-right font-medium text-[var(--pos)]`}>{er.toFixed(2)}%</td>
+                    </tr>
+                  );
+                })}
+              </DataTable>
+            </Panel>
+          </div>
         )}
 
         {view === 'targets' && (
@@ -285,18 +405,21 @@ export function ExecutionTab({ c }: { c: CampaignCtx }) {
             </div>
             <DataTable
               empty={filteredSentimentStats.length === 0 ? <EmptyState title="Nothing to show" text="No sentiment metrics match this filter." /> : undefined}
-              head={<><th className={`${TH} pl-6`}>Creator</th><th className={`${TH} text-center`}>Positive</th><th className={`${TH} text-center`}>Negative</th><th className={`${TH} text-center`}>Neutral</th><th className={`${TH} text-right`}>Views</th><th className={`${TH} pr-6 text-right`}>Comments</th></>}
+              head={<><th className={`${TH} pl-6`}>Creator</th><th className={`${TH} text-center`}>Positive</th><th className={`${TH} text-center`}>Negative</th><th className={`${TH} text-center`}>Neutral</th><th className={`${TH} text-right`}>Net sentiment</th><th className={`${TH} pr-6 text-right`}>Comments</th></>}
             >
               {filteredSentimentStats.map((s: any) => {
                 const t = s.pos + s.neg + s.neu;
                 const p = (n: number) => (t > 0 ? Math.round((n / t) * 100) : 0);
+                const netVal = s.netSentiment ?? (t > 0 ? Math.round(((s.pos - s.neg) / t) * 100) : 0);
                 return (
                   <tr key={s.influencerId}>
                     <td className={`${TD} pl-6 font-medium`}>{s.name}</td>
                     <td className={`${TD} text-center`}><button type="button" onClick={() => openSentimentModal(String(s.influencerId), 'POS')} className="rounded-lg bg-[var(--pos-soft)] px-3 py-1.5 text-[13px] font-medium text-[var(--pos)] hover:opacity-80">{s.pos} ({p(s.pos)}%)</button></td>
                     <td className={`${TD} text-center`}><button type="button" onClick={() => openSentimentModal(String(s.influencerId), 'NEG')} className="rounded-lg bg-[var(--neg-soft)] px-3 py-1.5 text-[13px] font-medium text-[var(--neg)] hover:opacity-80">{s.neg} ({p(s.neg)}%)</button></td>
                     <td className={`${TD} text-center text-[var(--muted)]`}>{s.neu}</td>
-                    <td className={`${TD} text-right font-medium`}>{s.views.toLocaleString()}</td>
+                    <td className={`${TD} text-right font-medium ${netVal > 0 ? 'text-[var(--pos)]' : netVal < 0 ? 'text-[var(--neg)]' : 'text-[var(--muted)]'}`}>
+                      {netVal > 0 ? `+${netVal}` : netVal}%
+                    </td>
                     <td className={`${TD} pr-6 text-right`}>{s.comments.toLocaleString()}</td>
                   </tr>
                 );
@@ -332,6 +455,7 @@ export function ExecutionTab({ c }: { c: CampaignCtx }) {
                   <th className={`${TH} text-center`}>Posts</th>
                   <th className={`${TH} text-right`}>Engagement</th>
                   <th className={`${TH} text-right`}>Views</th>
+                  <th className={`${TH} text-right`}>Engagement rate</th>
                   <th className={`${TH} text-right`}>Shares</th>
                   <th className={`${TH} ${!isCampaignEditable ? 'pr-6' : ''} text-right`}>Saves</th>
                   {isCampaignEditable && <th className={`${TH} pr-6 text-right`}>Actions</th>}
@@ -342,6 +466,7 @@ export function ExecutionTab({ c }: { c: CampaignCtx }) {
                 const ci = (campaign.campaign_influencers || []).find(
                   (item) => item.influencer?.id === s.influencerId
                 );
+                const engRate = s.engagementRate ?? (s.views > 0 ? (s.engagement / s.views) * 100 : 0);
                 return (
                   <tr key={ci?.id ?? s.influencerId}>
                     <td className={`${TD} pl-6 font-medium`}>{s.name}</td>
@@ -349,6 +474,7 @@ export function ExecutionTab({ c }: { c: CampaignCtx }) {
                     <td className={`${TD} text-center`}>{s.postsCount}</td>
                     <td className={`${TD} text-right font-medium text-[var(--accent-text)]`}>{s.engagement.toLocaleString()}</td>
                     <td className={`${TD} text-right font-medium`}>{s.views.toLocaleString()}</td>
+                    <td className={`${TD} text-right font-medium text-[var(--pos)]`}>{engRate.toFixed(2)}%</td>
                     <td className={`${TD} text-right text-[var(--muted)]`}>{s.shares.toLocaleString()}</td>
                     <td className={`${TD} ${!isCampaignEditable ? 'pr-6' : ''} text-right text-[var(--muted)]`}>{s.saves.toLocaleString()}</td>
                     {isCampaignEditable && (
@@ -377,6 +503,58 @@ export function ExecutionTab({ c }: { c: CampaignCtx }) {
                         )}
                       </td>
                     )}
+                  </tr>
+                );
+              })}
+            </DataTable>
+          </Panel>
+        )}
+
+        {view === 'platform' && (
+          <Panel className="p-0">
+            <div className="p-5 pb-3">
+              <PanelHeader
+                title="Platform performance"
+                subtitle="Cross-platform comparison across TikTok, X, and Instagram."
+                action={topPlatform ? <Pill tone="pos">Top: {topPlatform.label}</Pill> : undefined}
+              />
+            </div>
+            <DataTable
+              empty={allPosts.length === 0 ? <EmptyState title="No platform metrics yet" text="Add tracked post links to compare TikTok, X, and Instagram performance." /> : undefined}
+              head={
+                <>
+                  <th className={`${TH} pl-6`}>Platform</th>
+                  <th className={`${TH} text-center`}>Posts</th>
+                  <th className={`${TH} text-right`}>Views</th>
+                  <th className={`${TH} text-right`}>Engagement</th>
+                  <th className={`${TH} text-right`}>Eng. Rate</th>
+                  <th className={`${TH} text-right`}>Likes</th>
+                  <th className={`${TH} text-right`}>Comments</th>
+                  <th className={`${TH} text-right`}>Shares</th>
+                  <th className={`${TH} pr-6 text-right`}>Saves/Reposts</th>
+                </>
+              }
+            >
+              {(platformPerformanceStats || []).map((row: any) => {
+                const meta = platformMeta(row.platform);
+                const isTop = topPlatform?.platform === row.platform;
+                return (
+                  <tr key={row.platform}>
+                    <td className={`${TD} pl-6 font-medium`}>
+                      <span className="inline-flex items-center gap-2">
+                        <PlatformDot img={meta.img} bg={meta.bg} label={row.label} size={16} />
+                        <span>{row.label}</span>
+                        {isTop && <Pill tone="pos">Best</Pill>}
+                      </span>
+                    </td>
+                    <td className={`${TD} text-center`}>{row.postsCount}</td>
+                    <td className={`${TD} text-right font-medium`}>{row.views.toLocaleString()}</td>
+                    <td className={`${TD} text-right font-medium text-[var(--accent-text)]`}>{row.engagement.toLocaleString()}</td>
+                    <td className={`${TD} text-right font-medium text-[var(--pos)]`}>{row.engagementRate.toFixed(2)}%</td>
+                    <td className={`${TD} text-right`}>{row.likes.toLocaleString()}</td>
+                    <td className={`${TD} text-right`}>{row.comments.toLocaleString()}</td>
+                    <td className={`${TD} text-right text-[var(--muted)]`}>{row.shares.toLocaleString()}</td>
+                    <td className={`${TD} pr-6 text-right text-[var(--muted)]`}>{row.saves.toLocaleString()}</td>
                   </tr>
                 );
               })}

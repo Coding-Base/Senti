@@ -853,6 +853,102 @@ class CampaignViewSet(viewsets.ModelViewSet):
             return Response({'IG': [], 'TT': [], 'X': [], 'error': 'Unable to retrieve comments.'}, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['get'])
+    def all_comments(self, request, pk=None):
+        """Returns paginated campaign comments filterable by sentiment (POS, NEG, NEU, ALL)."""
+        campaign = self.get_object()
+        from django.db.models import Count, Q
+        from apps.sentiment.models import Comment
+
+        sentiment_raw = (request.query_params.get('sentiment') or 'ALL').strip().upper()
+        sentiment_alias = {
+            'ALL': 'ALL',
+            'POS': 'POS',
+            'POSITIVE': 'POS',
+            'NEG': 'NEG',
+            'NEGATIVE': 'NEG',
+            'NEU': 'NEU',
+            'NEUTRAL': 'NEU',
+        }
+        sentiment = sentiment_alias.get(sentiment_raw, 'ALL')
+
+        try:
+            page = min(100_000, max(1, int(request.query_params.get('page', 1))))
+        except (TypeError, ValueError):
+            page = 1
+        try:
+            page_size = min(200, max(1, int(request.query_params.get('page_size', 100))))
+        except (TypeError, ValueError):
+            page_size = 100
+
+        base_qs = Comment.objects.filter(
+            tracked_post__campaign_inf__campaign=campaign
+        )
+        agg = base_qs.aggregate(
+            total_all=Count('id'),
+            total_pos=Count('id', filter=Q(sentiment='POS')),
+            total_neg=Count('id', filter=Q(sentiment='NEG')),
+            total_neu=Count('id', filter=Q(sentiment='NEU')),
+        )
+
+        qs = base_qs
+        if sentiment != 'ALL':
+            qs = qs.filter(sentiment=sentiment)
+
+        total = (
+            agg['total_pos'] if sentiment == 'POS'
+            else agg['total_neg'] if sentiment == 'NEG'
+            else agg['total_neu'] if sentiment == 'NEU'
+            else agg['total_all']
+        ) or 0
+
+        max_page = max(1, (total + page_size - 1) // page_size)
+        if page > max_page:
+            comments = []
+            offset = total
+        else:
+            offset = (page - 1) * page_size
+            comments = (
+                qs.select_related('tracked_post__campaign_inf__influencer')
+                .order_by('-created_at', '-id')[offset:offset + page_size]
+            )
+
+        results = []
+        for c in comments:
+            post = getattr(c, 'tracked_post', None)
+            camp_inf = getattr(post, 'campaign_inf', None) if post else None
+            inf = getattr(camp_inf, 'influencer', None) if camp_inf else None
+            results.append({
+                'id': c.id,
+                'author_handle': c.author_handle or 'Anonymous',
+                'text': c.text,
+                'sentiment': c.sentiment,
+                'emotion_category': c.emotion_category,
+                'brand_mentioned': c.brand_mentioned,
+                'brand_sentiment': c.brand_sentiment,
+                'created_at': c.created_at.isoformat() if c.created_at else None,
+                'post_id': getattr(post, 'id', None),
+                'post_url': getattr(post, 'post_url', ''),
+                'platform': getattr(post, 'platform', ''),
+                'influencer_name': getattr(inf, 'display_name', 'Creator') if inf else 'Creator',
+                'influencer_id': getattr(inf, 'id', None) if inf else None,
+            })
+
+        return Response({
+            'counts': {
+                'all': agg['total_all'] or 0,
+                'pos': agg['total_pos'] or 0,
+                'neg': agg['total_neg'] or 0,
+                'neu': agg['total_neu'] or 0,
+            },
+            'sentiment': sentiment,
+            'page': page,
+            'page_size': page_size,
+            'total': total,
+            'has_more': (offset + len(results)) < total,
+            'results': results,
+        }, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['get'])
     def analytics(self, request, pk=None):
         """Returns campaign-specific performance, scraper logs, budget, and active schedules."""
         from django.conf import settings

@@ -123,20 +123,15 @@ export default function CreateCampaignWizard() {
     let totalViews = 0;
     let totalEngagement = 0;
     let totalCost = 0;
-    let totalSentiScore = 0;
-    const count = selectedCreators.length;
 
     selectedCreators.forEach(c => {
       totalReach += c.metrics.reach;
       totalViews += c.metrics.views;
       totalEngagement += c.metrics.engagement;
       totalCost += Number(c.fee) || 0;
-      totalSentiScore += c.senti_score;
     });
 
-    const avgSentiScore = count > 0 ? Math.round(totalSentiScore / count) : 0;
-    const estimatedAAR = totalReach > 0 ? ((totalViews / totalReach) * 100).toFixed(1) : '0.0';
-    const estimatedCR = totalViews > 0 ? ((totalEngagement / totalViews) * 100).toFixed(2) : (totalReach > 0 ? ((totalEngagement / totalReach) * 100).toFixed(2) : '0.00');
+    const engagementRate = totalViews > 0 ? ((totalEngagement / totalViews) * 100).toFixed(2) : '0.00';
     const cpe = totalEngagement > 0 ? (totalCost / totalEngagement).toFixed(2) : '0.00';
     const cpm = totalViews > 0 ? ((totalCost / totalViews) * 1000).toFixed(2) : '0.00';
 
@@ -148,9 +143,7 @@ export default function CreateCampaignWizard() {
       totalViews,
       totalEngagement,
       totalCost,
-      avgSentiScore,
-      estimatedAAR,
-      estimatedCR,
+      engagementRate,
       cpe,
       cpm,
       budgetPct,
@@ -822,9 +815,9 @@ export default function CreateCampaignWizard() {
 
             {/* Total Proposed Investment vs Budget */}
             <div className="space-y-2">
-              <div className="flex justify-between text-xs font-medium">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-xs font-medium">
                 <span className="text-[var(--muted)]">Investment</span>
-                <span className={liveProjections.isOverBudget ? 'text-[var(--neg)] font-mono' : 'text-[var(--pos)] font-mono'}>
+                <span className={cx('text-right', liveProjections.isOverBudget ? 'text-[var(--neg)] font-mono' : 'text-[var(--pos)] font-mono')}>
                   {currencySymbol}{liveProjections.totalCost.toLocaleString()} / {currencySymbol}{Number(budget || 0).toLocaleString()}
                 </span>
               </div>
@@ -862,7 +855,6 @@ export default function CreateCampaignWizard() {
                     ? `${(liveProjections.totalViews / 1000000).toFixed(1)}M` 
                     : (liveProjections.totalViews / 1000 >= 1 ? `${(liveProjections.totalViews / 1000).toFixed(1)}k` : liveProjections.totalViews)}
                 </span>
-                <span className="text-[10px] text-[var(--neu)] block">AAR: {liveProjections.estimatedAAR}%</span>
               </div>
 
               <div className="p-3 rounded-xl bg-[var(--surface-hover)] border border-[var(--line)] text-center space-y-0.5">
@@ -872,15 +864,14 @@ export default function CreateCampaignWizard() {
                     ? `${(liveProjections.totalEngagement / 1000000).toFixed(1)}M` 
                     : (liveProjections.totalEngagement / 1000 >= 1 ? `${(liveProjections.totalEngagement / 1000).toFixed(1)}k` : liveProjections.totalEngagement)}
                 </span>
-                <span className="text-[10px] text-[var(--pos)] block">CR: {liveProjections.estimatedCR}%</span>
               </div>
 
               <div className="p-3 rounded-xl bg-[var(--surface-hover)] border border-[var(--line)] text-center space-y-0.5">
-                <span className="text-[10px] font-semibold text-[var(--muted)] uppercase tracking-wider block">Resonance</span>
+                <span className="text-[10px] font-semibold text-[var(--muted)] uppercase tracking-wider block">Engagement Rate</span>
                 <span className="text-base font-bold text-[var(--accent-text)] font-mono block">
-                  {liveProjections.avgSentiScore}/100
+                  {liveProjections.engagementRate}%
                 </span>
-                <span className="text-[10px] text-[var(--accent-text)] block">Avg Senti Score</span>
+                <span className="text-[10px] text-[var(--muted)] block">Est. Eng / Est. Views</span>
               </div>
             </div>
 
@@ -889,13 +880,13 @@ export default function CreateCampaignWizard() {
               <span className="text-[10px] font-semibold text-[var(--muted)] uppercase tracking-wider block text-center">
                 Unit Efficiency
               </span>
-              <div className="flex items-center justify-around text-xs pt-0.5">
-                <div className="text-center">
+              <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-xs pt-0.5">
+                <div className="min-w-0 break-words text-center">
                   <span className="text-[var(--muted)] text-[10px] block">Cost / Engagement</span>
                   <strong className="text-[var(--text)] font-mono font-medium">{currencySymbol}{liveProjections.cpe} CPE</strong>
                 </div>
                 <div className="h-5 w-[1px] bg-[var(--line)]" />
-                <div className="text-center">
+                <div className="min-w-0 break-words text-center">
                   <span className="text-[var(--muted)] text-[10px] block">Cost / 1k Views</span>
                   <strong className="text-[var(--text)] font-mono font-medium">{currencySymbol}{liveProjections.cpm} CPM</strong>
                 </div>

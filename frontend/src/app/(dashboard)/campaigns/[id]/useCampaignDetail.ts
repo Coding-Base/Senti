@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { BASE_URL, InsufficientCreditsError } from '@/lib/api';
+import { api, BASE_URL, InsufficientCreditsError } from '@/lib/api';
 import { useToastStore } from '@/stores/toastStore';
 import { useAuthStore } from '@/stores/authStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
@@ -122,7 +122,11 @@ export function useCampaignDetail() {
       ['PROPOSAL', 'DRAFT', 'APPROVED', 'ACTIVE', 'STOPPED'].includes(campaign.status)
   );
   const allocatedCreatorFees = useMemo(
-    () => (campaign?.campaign_influencers || []).reduce((sum, ci) => sum + Number(ci.fee || 0), 0),
+    () =>
+      (campaign?.campaign_influencers || []).reduce((sum: number, ci: CampaignInfluencer) => {
+        const fee = Number(ci.fee);
+        return sum + (Number.isFinite(fee) && fee > 0 ? fee : 0);
+      }, 0),
     [campaign?.campaign_influencers]
   );
 
@@ -157,6 +161,84 @@ export function useCampaignDetail() {
     setSentimentModalInfluencerId(influencerId);
     setSentimentModalType(sentiment);
     setSentimentModalOpen(true);
+  };
+
+  // Full Campaign Comments Modal state (triggered from Comment Sentiment header pill)
+  const [allCommentsModalOpen, setAllCommentsModalOpen] = useState(false);
+  const [allCommentsSentiment, setAllCommentsSentiment] = useState<'POS' | 'NEG' | 'NEU'>('POS');
+  const [allCommentsItems, setAllCommentsItems] = useState<any[]>([]);
+  const [allCommentsCounts, setAllCommentsCounts] = useState<{ all: number; pos: number; neg: number; neu: number }>({
+    all: 0,
+    pos: 0,
+    neg: 0,
+    neu: 0,
+  });
+  const [allCommentsPage, setAllCommentsPage] = useState(1);
+  const [allCommentsHasMore, setAllCommentsHasMore] = useState(false);
+  const [isLoadingAllComments, setIsLoadingAllComments] = useState(false);
+  const [allCommentsError, setAllCommentsError] = useState<string | null>(null);
+  const allCommentsReqIdRef = useRef(0);
+
+  const fetchAllCommentsPage = async (
+    sentiment: 'POS' | 'NEG' | 'NEU',
+    pageNum: number,
+    append: boolean
+  ) => {
+    if (!campaignId) return;
+    const reqId = ++allCommentsReqIdRef.current;
+    setIsLoadingAllComments(true);
+    setAllCommentsError(null);
+    try {
+      const res = await api.get<any>(`/campaigns/${campaignId}/all_comments/`, {
+        params: { sentiment, page: pageNum, page_size: 100 },
+      });
+      if (reqId !== allCommentsReqIdRef.current) return;
+      if (res?.counts) setAllCommentsCounts(res.counts);
+      const rows = Array.isArray(res?.results) ? res.results : [];
+      setAllCommentsItems((prev) => {
+        if (!append) return rows;
+        const seen = new Set(prev.map((item) => item.id));
+        return [...prev, ...rows.filter((item: any) => !seen.has(item.id))];
+      });
+      setAllCommentsPage(pageNum);
+      setAllCommentsHasMore(Boolean(res?.has_more));
+    } catch (err: any) {
+      if (reqId !== allCommentsReqIdRef.current) return;
+      console.error('Failed to load campaign comments:', err);
+      setAllCommentsError(err?.message || 'Unable to load comments. Please try again.');
+    } finally {
+      if (reqId === allCommentsReqIdRef.current) {
+        setIsLoadingAllComments(false);
+      }
+    }
+  };
+
+  const openAllCommentsModal = (initialSentiment: 'POS' | 'NEG' | 'NEU' = 'POS') => {
+    setAllCommentsSentiment(initialSentiment);
+    setAllCommentsItems([]);
+    setAllCommentsPage(1);
+    setAllCommentsHasMore(false);
+    setAllCommentsError(null);
+    setAllCommentsModalOpen(true);
+    fetchAllCommentsPage(initialSentiment, 1, false);
+  };
+
+  const changeAllCommentsSentiment = (nextSentiment: 'POS' | 'NEG' | 'NEU') => {
+    setAllCommentsSentiment(nextSentiment);
+    setAllCommentsItems([]);
+    setAllCommentsPage(1);
+    setAllCommentsHasMore(false);
+    setAllCommentsError(null);
+    fetchAllCommentsPage(nextSentiment, 1, false);
+  };
+
+  const retryAllComments = () => {
+    fetchAllCommentsPage(allCommentsSentiment, allCommentsItems.length > 0 ? allCommentsPage : 1, allCommentsItems.length > 0);
+  };
+
+  const loadMoreAllComments = () => {
+    if (isLoadingAllComments || !allCommentsHasMore) return;
+    fetchAllCommentsPage(allCommentsSentiment, allCommentsPage + 1, true);
   };
 
   // Link capture modal state
@@ -492,9 +574,10 @@ export function useCampaignDetail() {
     filteredSentimentStats,
     creatorPerformanceStats,
     filteredCreatorPerformance,
+    platformPerformanceStats,
   } = useMemo(() => {
     let pos = 0, neu = 0, neg = 0;
-    let views = 0, likes = 0, commentsCount = 0, shares = 0;
+    let views = 0, likes = 0, commentsCount = 0, shares = 0, saves = 0, retweets = 0;
 
     allPosts.forEach((p) => {
       pos += p.sentiment_positive || 0;
@@ -504,6 +587,8 @@ export function useCampaignDetail() {
       likes += p.likes || 0;
       commentsCount += p.comments_count || 0;
       shares += p.shares || 0;
+      saves += p.saves || 0;
+      retweets += p.retweets || 0;
     });
 
     const sentimentTotal = pos + neu + neg;
@@ -517,11 +602,12 @@ export function useCampaignDetail() {
     const bCR = campaign?.estimated_cr || 0;
     const cDiff = actCR - bCR;
 
+    const savesAndReposts = saves + retweets;
     const eBarData = [
-      { name: 'Views', value: views },
       { name: 'Likes', value: likes },
       { name: 'Comments', value: commentsCount },
       { name: 'Shares', value: shares },
+      { name: 'Saves/Reposts', value: savesAndReposts },
     ];
 
     const infList = (campaign?.campaign_influencers || []).map((ci: any) => ({
@@ -534,7 +620,7 @@ export function useCampaignDetail() {
       0
     );
 
-    const totEng = likes + commentsCount + shares;
+    const totEng = likes + commentsCount + shares + saves + retweets;
     const obsAAR = pool > 0 ? Math.min(100, (views / pool) * 100) : 0;
     const obsCR = views > 0 ? (totEng / views) * 100 : 0;
     const obsRE = Math.sqrt(obsAAR * obsCR);
@@ -556,12 +642,15 @@ export function useCampaignDetail() {
       const pNeg = ciPosts.reduce((s: number, p: any) => s + (p.sentiment_negative || 0), 0);
       const pViews = ciPosts.reduce((s: number, p: any) => s + (p.views || 0), 0);
       const pComments = ciPosts.reduce((s: number, p: any) => s + (p.comments_count || 0), 0);
+      const pTotal = pPos + pNeu + pNeg;
+      const netSentiment = pTotal > 0 ? Math.round(((pPos - pNeg) / pTotal) * 100) : 0;
       return {
         influencerId: ci.influencer?.id,
         name: ci.influencer?.display_name || 'Unknown',
         pos: pPos,
         neu: pNeu,
         neg: pNeg,
+        netSentiment,
         views: pViews,
         comments: pComments,
       };
@@ -582,20 +671,63 @@ export function useCampaignDetail() {
       const cSaves = ciPosts.reduce((s: number, p: any) => s + (p.saves || 0), 0);
       const cRetweets = ciPosts.reduce((s: number, p: any) => s + (p.retweets || 0), 0);
       const engagement = cLikes + cComments + cShares + cSaves + cRetweets;
+      const engagementRate = cViews > 0 ? (engagement / cViews) * 100 : 0;
       return {
         influencerId: ci.influencer?.id,
         name: ci.influencer?.display_name || 'Unknown',
         postsCount,
         engagement,
+        engagementRate,
         views: cViews,
         shares: cShares,
-        saves: cSaves,
+        saves: cSaves + cRetweets,
       };
     });
 
     const fCreatorPerf = cPerfStats.filter((stat: any) => {
       if (creatorPerformanceFilter === 'all') return true;
       return String(stat.influencerId) === creatorPerformanceFilter;
+    });
+
+    const detectPlatform = (p: any): 'TT' | 'X' | 'IG' => {
+      const raw = String(p.platform || '').toUpperCase();
+      if (raw === 'TT' || raw === 'TIKTOK' || p.post_url?.includes('tiktok')) return 'TT';
+      if (raw === 'IG' || raw === 'INSTAGRAM' || p.post_url?.includes('instagram')) return 'IG';
+      return 'X';
+    };
+
+    const platformBuckets: Record<'TT' | 'X' | 'IG', {
+      platform: 'TT' | 'X' | 'IG';
+      label: string;
+      postsCount: number;
+      views: number;
+      likes: number;
+      comments: number;
+      shares: number;
+      saves: number;
+      engagement: number;
+      engagementRate: number;
+    }> = {
+      TT: { platform: 'TT', label: 'TikTok', postsCount: 0, views: 0, likes: 0, comments: 0, shares: 0, saves: 0, engagement: 0, engagementRate: 0 },
+      X: { platform: 'X', label: 'X', postsCount: 0, views: 0, likes: 0, comments: 0, shares: 0, saves: 0, engagement: 0, engagementRate: 0 },
+      IG: { platform: 'IG', label: 'Instagram', postsCount: 0, views: 0, likes: 0, comments: 0, shares: 0, saves: 0, engagement: 0, engagementRate: 0 },
+    };
+
+    allPosts.forEach((p: any) => {
+      const key = detectPlatform(p);
+      const b = platformBuckets[key];
+      b.postsCount += 1;
+      b.views += p.views || 0;
+      b.likes += p.likes || 0;
+      b.comments += p.comments_count || 0;
+      b.shares += p.shares || 0;
+      b.saves += (p.saves || 0) + (p.retweets || 0);
+    });
+
+    const pPerfStats = Object.values(platformBuckets).map((b) => {
+      const engagement = b.likes + b.comments + b.shares + b.saves;
+      const engagementRate = b.views > 0 ? (engagement / b.views) * 100 : 0;
+      return { ...b, engagement, engagementRate };
     });
 
     return {
@@ -625,6 +757,7 @@ export function useCampaignDetail() {
       filteredSentimentStats: fSentimentStats,
       creatorPerformanceStats: cPerfStats,
       filteredCreatorPerformance: fCreatorPerf,
+      platformPerformanceStats: pPerfStats,
     };
   }, [allPosts, campaign, postTrackingFilter, contentLevelFilter, sentimentLevelFilter, creatorPerformanceFilter]);
 
@@ -1275,5 +1408,18 @@ export function useCampaignDetail() {
     filteredSentimentStats,
     creatorPerformanceStats,
     filteredCreatorPerformance,
+    platformPerformanceStats,
+    allCommentsModalOpen,
+    setAllCommentsModalOpen,
+    allCommentsSentiment,
+    allCommentsItems,
+    allCommentsCounts,
+    allCommentsHasMore,
+    isLoadingAllComments,
+    allCommentsError,
+    openAllCommentsModal,
+    changeAllCommentsSentiment,
+    loadMoreAllComments,
+    retryAllComments,
   };
 }

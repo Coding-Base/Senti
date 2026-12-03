@@ -170,7 +170,7 @@ export function ProposalTab({ c }: { c: CampaignCtx }) {
           creators={roster}
           selectedId={selectedLlmInfluencerId}
           onSelect={setSelectedLlmInfluencerId}
-          summaryLabel="Campaign summary"
+          summaryLabel="Proposal Summary"
           fields={[
             { label: 'Drivers of Senti score', value: llmSummary, onChange: setLlmSummary, rows: 4, placeholder: "Click “Generate insights” to summarise the comments driving creator sentiment scores." },
             { label: 'General public opinion', value: llmPublicOpinion, onChange: setLlmPublicOpinion, rows: 3, placeholder: 'General thoughts of the audience…' },

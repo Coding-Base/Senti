@@ -99,10 +99,10 @@
             background: {% if workspace.proposal_theme == 'DARK' %}#0c0c0e{% else %}#F8FAFC{% endif %};
             border: 1px solid {% if workspace.proposal_theme == 'DARK' %}#27272a{% else %}#E2E8F0{% endif %};
             border-radius: 8px;
-            padding: 12px 6px;
+            padding: 12px 8px;
             text-align: center;
             box-sizing: border-box;
-            overflow: hidden;
+            vertical-align: top;
         }
         .kpi-label {
             font-size: 8pt;
@@ -110,21 +110,25 @@
             color: {% if workspace.proposal_theme == 'DARK' %}#a1a1aa{% else %}#64748B{% endif %};
             font-weight: 600;
             letter-spacing: 0.3px;
-            white-space: nowrap;
+            white-space: normal;
+            word-break: break-word;
+            line-height: 1.25;
         }
         .kpi-value {
-            font-size: 15pt;
+            font-size: 14pt;
             font-weight: 800;
             color: {% if workspace.proposal_theme == 'DARK' %}#ffffff{% else %}#0F172A{% endif %};
             margin-top: 6px;
-            white-space: nowrap;
+            white-space: normal;
+            word-break: break-word;
         }
         .kpi-sub {
             color: {{ workspace.proposal_primary_color }};
             font-size: 7.5pt;
             margin-top: 4px;
             font-weight: 500;
-            white-space: nowrap;
+            white-space: normal;
+            word-break: break-word;
         }
         .table {
             width: 100%;
@@ -243,19 +247,16 @@
                 <div class="kpi-sub">Total Followers Across Lineup</div>
             </td>
             <td class="kpi-card" width="25%">
-                <div class="kpi-label">Est. Video Views / Impressions</div>
+                <div class="kpi-label">Est. Views</div>
                 <div class="kpi-value">{{ projections.summary.estimated_views|default:"0"|intcomma }}</div>
-                <div class="kpi-sub">AAR: {{ projections.summary.estimated_aar }}%</div>
             </td>
             <td class="kpi-card" width="25%">
-                <div class="kpi-label">Est. Total Engagement</div>
+                <div class="kpi-label">Est. Engagement</div>
                 <div class="kpi-value">{{ projections.summary.estimated_engagement|default:"0"|intcomma }}</div>
-                <div class="kpi-sub">CR: {{ projections.summary.estimated_cr }}%</div>
             </td>
             <td class="kpi-card" width="25%">
                 <div class="kpi-label">Engagement Rate</div>
                 <div class="kpi-value">{{ projections.summary.estimated_cr|default:"0" }}%</div>
-                <div class="kpi-sub">Avg Senti Score: {{ projections.summary.avg_senti_score }}/100</div>
             </td>
         </tr>
     </table>
