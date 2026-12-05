@@ -29,7 +29,6 @@ const VIEWS: { value: View; label: string }[] = [
 ];
 
 type PostSort = 'default' | 'engagement' | 'views' | 'engagement_rate';
-type ContentMetric = 'engagement' | 'views' | 'engagement_rate';
 
 const compactNum = (n: number) =>
   !Number.isFinite(n) || n < 0
@@ -42,8 +41,15 @@ const compactNum = (n: number) =>
 const isSafeHttpUrl = (url: unknown): url is string => typeof url === 'string' && /^https?:\/\//i.test(url);
 
 const postEngagement = (p: any) =>
-  (p.likes || 0) + (p.comments_count || 0) + (p.shares || 0) + (p.saves || 0) + (p.retweets || 0);
-const postEngagementRate = (p: any) => (p.views > 0 ? (postEngagement(p) / p.views) * 100 : 0);
+  Number(p?.likes || 0) +
+  Number(p?.comments_count || 0) +
+  Number(p?.shares || 0) +
+  Number(p?.saves || 0) +
+  Number(p?.retweets || 0);
+const postEngagementRate = (p: any) => {
+  const views = Number(p?.views || 0);
+  return views > 0 ? (postEngagement(p) / views) * 100 : 0;
+};
 
 const platformMeta = (p?: string) => PLATFORM_META[(p === 'IG' || p === 'TT' ? p : 'X') as 'IG' | 'TT' | 'X'];
 const dateOf = (p: any) => (p.published_at ? new Date(p.published_at) : new Date(p.created_at)).toLocaleDateString();
@@ -63,31 +69,18 @@ export function ExecutionTab({ c }: { c: CampaignCtx }) {
   } = c;
   const [view, setView] = useState<View>('posts');
   const [postSortBy, setPostSortBy] = useState<PostSort>('default');
-  const [contentMetric, setContentMetric] = useState<ContentMetric>('engagement');
 
   const sortedTrackingPosts = useMemo(() => {
     const list = [...filteredTrackingPosts];
     if (postSortBy === 'engagement') {
-      list.sort((a, b) => (postEngagement(b) - postEngagement(a)) || ((b.id || 0) - (a.id || 0)));
+      list.sort((a, b) => (postEngagement(b) - postEngagement(a)) || (Number(b?.id || 0) - Number(a?.id || 0)));
     } else if (postSortBy === 'views') {
-      list.sort((a, b) => ((b.views || 0) - (a.views || 0)) || ((b.id || 0) - (a.id || 0)));
+      list.sort((a, b) => (Number(b?.views || 0) - Number(a?.views || 0)) || (Number(b?.id || 0) - Number(a?.id || 0)));
     } else if (postSortBy === 'engagement_rate') {
-      list.sort((a, b) => (postEngagementRate(b) - postEngagementRate(a)) || ((b.id || 0) - (a.id || 0)));
+      list.sort((a, b) => (postEngagementRate(b) - postEngagementRate(a)) || (Number(b?.id || 0) - Number(a?.id || 0)));
     }
     return list;
   }, [filteredTrackingPosts, postSortBy]);
-
-  const contentPerformancePosts = useMemo(() => {
-    const list = [...allPosts];
-    if (contentMetric === 'views') {
-      list.sort((a, b) => ((b.views || 0) - (a.views || 0)) || ((b.id || 0) - (a.id || 0)));
-    } else if (contentMetric === 'engagement_rate') {
-      list.sort((a, b) => (postEngagementRate(b) - postEngagementRate(a)) || ((b.id || 0) - (a.id || 0)));
-    } else {
-      list.sort((a, b) => (postEngagement(b) - postEngagement(a)) || ((b.id || 0) - (a.id || 0)));
-    }
-    return list;
-  }, [allPosts, contentMetric]);
 
   const topPlatform = useMemo(() => {
     const withPosts = (platformPerformanceStats || []).filter((p: any) => p.postsCount > 0);
@@ -247,128 +240,76 @@ export function ExecutionTab({ c }: { c: CampaignCtx }) {
         <UnderlineTabs value={view} onChange={setView} options={VIEWS} label="Campaign details" />
 
         {view === 'posts' && (
-          <div className="space-y-4">
-            <Panel className="p-0">
-              <div className="p-5 pb-3">
-                <PanelHeader
-                  title="Sponsored posts"
-                  subtitle="Live metrics for every tracked post."
-                  action={
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Select
-                        label="Sort"
-                        value={postSortBy}
-                        onChange={(v) => setPostSortBy(v as PostSort)}
-                        options={[
-                          { value: 'default', label: 'Default' },
-                          { value: 'engagement', label: 'Engagement' },
-                          { value: 'views', label: 'Views' },
-                          { value: 'engagement_rate', label: 'Engagement Rate' },
-                        ]}
-                      />
-                      <CreatorFilter value={postTrackingFilter} onChange={setPostTrackingFilter} creators={influencerList} />
-                      {isCampaignEditable && (
-                        <button type="button" onClick={() => setIsModalOpen(true)} className={buttonClass({ size: 'sm' })}>Add post link</button>
-                      )}
-                    </div>
-                  }
-                />
-              </div>
-              <DataTable
-                empty={sortedTrackingPosts.length === 0 ? <EmptyState title="No sponsored posts yet" text="Add a post link to begin live tracking." /> : undefined}
-                head={<><th className={`${TH} pl-6`}>Post</th><th className={TH}>Creator</th><th className={TH}>Platform</th><th className={TH}>Date</th><th className={`${TH} text-right`}>Views</th><th className={`${TH} text-right`}>Engagement</th><th className={`${TH} text-right`}>Likes</th><th className={`${TH} text-right`}>Comments</th><th className={`${TH} text-right`}>Shares</th><th className={`${TH} text-right`}>Saves</th><th className={`${TH} text-right`}>ER</th><th className={`${TH} pr-6`}><span className="sr-only">Actions</span></th></>}
-              >
-                {sortedTrackingPosts.map((p: any) => {
-                  const eng = postEngagement(p);
-                  const er = postEngagementRate(p);
-                  const meta = platformMeta(p.platform);
-                  const isSyncingPost =
-                    p.status === 'MONITORING' &&
-                    !p.last_successful_fetch_at &&
-                    !(p.consecutive_fetch_failures && p.consecutive_fetch_failures > 0);
-                  return (
-                    <tr key={p.id}>
-                      <td className="whitespace-nowrap py-3.5 pl-6 pr-4 text-sm">
-                        <div className="flex items-center gap-2">
-                          {isSafeHttpUrl(p.post_url) ? (
-                            <a href={p.post_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-medium text-[var(--accent-text)] hover:underline"><ExternalLink size={13} /> View post</a>
-                          ) : (
-                            <span className="text-[var(--muted)]">Invalid URL</span>
-                          )}
-                          {isSyncingPost && (
-                            <Pill tone="accent">
-                              <RefreshCw size={11} className="animate-spin" /> Syncing
-                            </Pill>
-                          )}
-                        </div>
-                      </td>
-                      <td className={`${TD} font-medium`}>{p.creator_name}</td>
-                      <td className={TD}><span className="inline-flex items-center gap-2"><PlatformDot img={meta.img} bg={meta.bg} label={platformLabel(p.platform)} size={16} />{platformLabel(p.platform)}</span></td>
-                      <td className={`${TD} text-[var(--muted)]`}>{dateOf(p)}</td>
-                      <td className={`${TD} text-right font-medium`}>{fmt(p.views)}</td>
-                      <td className={`${TD} text-right font-medium text-[var(--accent-text)]`}>{fmt(eng)}</td>
-                      <td className={`${TD} text-right`}>{fmt(p.likes)}</td>
-                      <td className={`${TD} text-right`}>{fmt(p.comments_count)}</td>
-                      <td className={`${TD} text-right text-[var(--muted)]`}>{fmt(p.shares)}</td>
-                      <td className={`${TD} text-right text-[var(--muted)]`}>{fmt((p.saves || 0) + (p.retweets || 0))}</td>
-                      <td className={`${TD} text-right text-[var(--pos)]`}>{er.toFixed(2)}%</td>
-                      <td className={`${TD} pr-6 text-right`}><Button size="small" variant="secondary" onClick={() => setSelectedPostIdForCompare(p.id)}>Compare</Button></td>
-                    </tr>
-                  );
-                })}
-              </DataTable>
-            </Panel>
-
-            <Panel className="p-0">
-              <div className="p-5 pb-3">
-                <PanelHeader
-                  title="Content performance"
-                  subtitle="Best-performing content ranked by engagements, views, or engagement rate."
-                  action={
+          <Panel className="p-0">
+            <div className="p-5 pb-3">
+              <PanelHeader
+                title="Content performance"
+                subtitle="Live metrics for every tracked post."
+                action={
+                  <div className="flex flex-wrap items-center gap-2">
                     <Select
-                      label="Rank by"
-                      value={contentMetric}
-                      onChange={(v) => setContentMetric(v as ContentMetric)}
+                      label="Sort"
+                      value={postSortBy}
+                      onChange={(v) => setPostSortBy(v as PostSort)}
                       options={[
+                        { value: 'default', label: 'Default' },
                         { value: 'engagement', label: 'Engagement' },
                         { value: 'views', label: 'Views' },
                         { value: 'engagement_rate', label: 'Engagement Rate' },
                       ]}
                     />
-                  }
-                />
-              </div>
-              <DataTable
-                empty={contentPerformancePosts.length === 0 ? <EmptyState title="No content performance data yet" text="Add post links to rank top-performing content." /> : undefined}
-                head={<><th className={`${TH} pl-6`}>Rank</th><th className={TH}>Post</th><th className={TH}>Creator</th><th className={TH}>Platform</th><th className={`${TH} text-right`}>Engagement</th><th className={`${TH} text-right`}>Views</th><th className={`${TH} pr-6 text-right`}>Eng. Rate</th></>}
-              >
-                {contentPerformancePosts.map((p: any, idx: number) => {
-                  const eng = postEngagement(p);
-                  const er = postEngagementRate(p);
-                  const meta = platformMeta(p.platform);
-                  return (
-                    <tr key={`cp-${p.id}`}>
-                      <td className={`${TD} pl-6 font-medium text-[var(--muted)]`}>#{idx + 1}</td>
-                      <td className={TD}>
+                    <CreatorFilter value={postTrackingFilter} onChange={setPostTrackingFilter} creators={influencerList} />
+                    {isCampaignEditable && (
+                      <button type="button" onClick={() => setIsModalOpen(true)} className={buttonClass({ size: 'sm' })}>Add post link</button>
+                    )}
+                  </div>
+                }
+              />
+            </div>
+            <DataTable
+              empty={sortedTrackingPosts.length === 0 ? <EmptyState title="No content performance data yet" text="Add a post link to begin live tracking." /> : undefined}
+              head={<><th className={`${TH} pl-6`}>Post</th><th className={TH}>Creator</th><th className={TH}>Platform</th><th className={TH}>Date</th><th className={`${TH} text-right`}>Views</th><th className={`${TH} text-right`}>Engagement</th><th className={`${TH} text-right`}>Likes</th><th className={`${TH} text-right`}>Comments</th><th className={`${TH} text-right`}>Shares</th><th className={`${TH} text-right`}>Saves</th><th className={`${TH} text-right`}>ER</th><th className={`${TH} pr-6`}><span className="sr-only">Actions</span></th></>}
+            >
+              {sortedTrackingPosts.map((p: any) => {
+                const eng = postEngagement(p);
+                const er = postEngagementRate(p);
+                const meta = platformMeta(p.platform);
+                const isSyncingPost =
+                  p.status === 'MONITORING' &&
+                  !p.last_successful_fetch_at &&
+                  !(p.consecutive_fetch_failures && p.consecutive_fetch_failures > 0);
+                return (
+                  <tr key={p.id}>
+                    <td className="whitespace-nowrap py-3.5 pl-6 pr-4 text-sm">
+                      <div className="flex items-center gap-2">
                         {isSafeHttpUrl(p.post_url) ? (
-                          <a href={p.post_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-medium text-[var(--accent-text)] hover:underline">
-                            <ExternalLink size={13} /> View post
-                          </a>
+                          <a href={p.post_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-medium text-[var(--accent-text)] hover:underline"><ExternalLink size={13} /> View post</a>
                         ) : (
                           <span className="text-[var(--muted)]">Invalid URL</span>
                         )}
-                      </td>
-                      <td className={`${TD} font-medium`}>{p.creator_name}</td>
-                      <td className={TD}><span className="inline-flex items-center gap-2"><PlatformDot img={meta.img} bg={meta.bg} label={platformLabel(p.platform)} size={16} />{platformLabel(p.platform)}</span></td>
-                      <td className={`${TD} text-right font-medium text-[var(--accent-text)]`}>{eng.toLocaleString()}</td>
-                      <td className={`${TD} text-right font-medium`}>{(p.views || 0).toLocaleString()}</td>
-                      <td className={`${TD} pr-6 text-right font-medium text-[var(--pos)]`}>{er.toFixed(2)}%</td>
-                    </tr>
-                  );
-                })}
-              </DataTable>
-            </Panel>
-          </div>
+                        {isSyncingPost && (
+                          <Pill tone="accent">
+                            <RefreshCw size={11} className="animate-spin" /> Syncing
+                          </Pill>
+                        )}
+                      </div>
+                    </td>
+                    <td className={`${TD} font-medium`}>{p.creator_name}</td>
+                    <td className={TD}><span className="inline-flex items-center gap-2"><PlatformDot img={meta.img} bg={meta.bg} label={platformLabel(p.platform)} size={16} />{platformLabel(p.platform)}</span></td>
+                    <td className={`${TD} text-[var(--muted)]`}>{dateOf(p)}</td>
+                    <td className={`${TD} text-right font-medium`}>{fmt(p.views)}</td>
+                    <td className={`${TD} text-right font-medium text-[var(--accent-text)]`}>{fmt(eng)}</td>
+                    <td className={`${TD} text-right`}>{fmt(p.likes)}</td>
+                    <td className={`${TD} text-right`}>{fmt(p.comments_count)}</td>
+                    <td className={`${TD} text-right text-[var(--muted)]`}>{fmt(p.shares)}</td>
+                    <td className={`${TD} text-right text-[var(--muted)]`}>{fmt((p.saves || 0) + (p.retweets || 0))}</td>
+                    <td className={`${TD} text-right text-[var(--pos)]`}>{er.toFixed(2)}%</td>
+                    <td className={`${TD} pr-6 text-right`}><Button size="small" variant="secondary" onClick={() => setSelectedPostIdForCompare(p.id)}>Compare</Button></td>
+                  </tr>
+                );
+              })}
+            </DataTable>
+          </Panel>
         )}
 
         {view === 'targets' && (
