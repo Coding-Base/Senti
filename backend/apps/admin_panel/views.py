@@ -154,24 +154,10 @@ class AdminAcceptInviteView(APIView):
             user = User.objects.filter(email__iexact=email).first()
 
             if user:
-                if not user.is_active:
-                    return Response(
-                        {"detail": "This user account is disabled."},
-                        status=status.HTTP_403_FORBIDDEN,
-                    )
-                is_authenticated_invitee = bool(
-                    request.user.is_authenticated and request.user.email.strip().lower() == email
+                return Response(
+                    {"detail": "An account with this email already exists. Each email can only be used for one account."},
+                    status=status.HTTP_400_BAD_REQUEST,
                 )
-                if not is_authenticated_invitee and not user.check_password(password):
-                    return Response(
-                        {"detail": "An account with this email already exists. Provide your existing password or sign in first to accept this admin invitation."},
-                        status=status.HTTP_401_UNAUTHORIZED,
-                    )
-                # Upgrade existing verified user to designated admin role without overwriting password
-                user.is_platform_admin = True
-                user.admin_role = invitation.admin_role
-                user.is_staff = True
-                user.save(update_fields=['is_platform_admin', 'admin_role', 'is_staff'])
             else:
                 try:
                     validate_password(password)
@@ -1254,19 +1240,22 @@ class AdminReportViewSet(mixins.DestroyModelMixin, viewsets.ReadOnlyModelViewSet
     @action(detail=True, methods=['get'])
     def download(self, request, pk=None):
         import os
-        from django.conf import settings
-        from django.http import FileResponse, Http404
+        from django.http import HttpResponse, Http404
+        from apps.core.services.storage import download_bytes
 
         report = self.get_object()
         if not report.file_path or report.status != GeneratedReport.ReportStatus.COMPLETED:
             return Response({'error': 'Report file not ready or not found'}, status=status.HTTP_404_NOT_FOUND)
 
-        filepath = os.path.join(settings.MEDIA_ROOT, report.file_path)
-        if not os.path.exists(filepath):
+        result = download_bytes(report.file_path)
+        if result is None:
             raise Http404("Report file does not exist")
 
-        content_type = 'text/html' if filepath.endswith('.html') else 'application/pdf'
-        return FileResponse(open(filepath, 'rb'), content_type=content_type, as_attachment=True, filename=os.path.basename(filepath))
+        file_bytes, content_type = result
+        filename = os.path.basename(str(report.file_path).replace('\\', '/'))
+        response = HttpResponse(file_bytes, content_type=content_type)
+        response['Content-Disposition'] = f'attachment; filename="{filename}"'
+        return response
 
 
 # ---------------------------------------------------------------------------

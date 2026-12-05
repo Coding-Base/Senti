@@ -200,7 +200,7 @@ function LoginContent() {
                     Password
                   </label>
                   <Link
-                    href="#"
+                    href="/forgot-password"
                     className="text-xs text-[var(--muted)] hover:text-[var(--accent)] transition-colors font-semibold font-sans"
                   >
                     Forgot password?

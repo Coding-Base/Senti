@@ -274,6 +274,12 @@ class GoogleAuthView(APIView):
                     status=status.HTTP_403_FORBIDDEN,
                 )
 
+            if user.is_platform_admin:
+                return Response(
+                    {"detail": "This email is registered as an administrator account and cannot be used for a standard user account."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
             if not user.is_email_verified:
                 # Prevent pre-hijacking: invalidate any attacker-set password
                 # on an unverified email+password account before trusting Google.

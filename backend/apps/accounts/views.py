@@ -142,14 +142,17 @@ class ResendVerificationView(generics.GenericAPIView):
         return Response({'detail': 'Verification email sent.'}, status=status.HTTP_200_OK)
 
 
-class ThrottledTokenObtainPairView(generics.GenericAPIView):
+from rest_framework_simplejwt.views import TokenObtainPairView
+
+
+class ThrottledTokenObtainPairView(TokenObtainPairView):
     """
-    Rate-limited wrapper around SimpleJWT TokenObtainPairView (15 attempts / minute / IP).
+    Rate-limited wrapper around SimpleJWT TokenObtainPairView (15 attempts / minute / IP)
+    that also blocks platform administrator accounts from signing into the user portal.
     """
     permission_classes = (permissions.AllowAny,)
 
     def post(self, request, *args, **kwargs):
-        from rest_framework_simplejwt.views import TokenObtainPairView
         from apps.billing.services.anti_abuse import check_rate_limit, get_client_ip
 
         ip = get_client_ip(request) or 'unknown'
@@ -160,7 +163,15 @@ class ThrottledTokenObtainPairView(generics.GenericAPIView):
                 status=status.HTTP_429_TOO_MANY_REQUESTS,
                 headers={'Retry-After': str(retry_after)},
             )
-        return TokenObtainPairView.as_view()(request._request, *args, **kwargs)
+        response = super().post(request, *args, **kwargs)
+        if response.status_code == status.HTTP_200_OK:
+            email = (request.data.get('email') or '').strip().lower()
+            if email and User.objects.filter(email__iexact=email, is_platform_admin=True).exists():
+                return Response(
+                    {'detail': 'Administrator accounts cannot sign in to the standard user portal. Please use the admin login.'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+        return response
 
 
 class UserMeView(generics.RetrieveUpdateAPIView):
@@ -210,13 +221,117 @@ class ChangePasswordView(generics.GenericAPIView):
 
         user.set_password(new_password)
         user.save()
-        try:
-            from rest_framework_simplejwt.token_blacklist.models import OutstandingToken, BlacklistedToken
-            for token_obj in OutstandingToken.objects.filter(user=user):
-                BlacklistedToken.objects.get_or_create(token=token_obj)
-        except Exception:
-            pass
+        from apps.accounts.password_reset import blacklist_user_tokens
+        blacklist_user_tokens(user)
         return Response({'message': 'Password updated successfully.'}, status=status.HTTP_200_OK)
+
+
+class ForgotPasswordView(generics.GenericAPIView):
+    """
+    POST /auth/forgot-password/
+    Initiates a password reset flow by sending a single-use, 1-hour signed link
+    via Mailjet / configured email backend. Always returns 200 OK to prevent
+    account enumeration.
+    """
+    permission_classes = (permissions.AllowAny,)
+
+    _GENERIC_RESPONSE = {
+        'detail': "If an account with that email exists, we've sent a password reset link."
+    }
+
+    def post(self, request, *args, **kwargs):
+        import hashlib
+        from django.core.validators import validate_email
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from apps.billing.services.anti_abuse import check_rate_limit, get_client_ip
+        from apps.accounts.password_reset import generate_password_reset_token
+        from apps.core.services.email import send_password_reset_email
+
+        ip = get_client_ip(request) or 'unknown'
+        ip_allowed, _rem, retry_after = check_rate_limit(
+            f'rl:forgot_pw_ip:{ip}', limit=10, window_seconds=3600
+        )
+        if not ip_allowed:
+            return Response(
+                {'detail': 'Too many password reset requests. Please try again later.'},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+                headers={'Retry-After': str(retry_after)},
+            )
+
+        raw_email = request.data.get('email')
+        if not raw_email or not isinstance(raw_email, str):
+            return Response(
+                {'detail': 'Please enter a valid email address.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        email = raw_email.strip().lower()
+        try:
+            validate_email(email)
+        except DjangoValidationError:
+            return Response(
+                {'detail': 'Please enter a valid email address.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        email_hash = hashlib.sha256(email.encode('utf-8')).hexdigest()
+        email_allowed, _e_rem, _e_retry = check_rate_limit(
+            f'rl:forgot_pw_email:{email_hash}', limit=3, window_seconds=3600
+        )
+        if not email_allowed:
+            # Return generic 200 OK to avoid leaking account existence via per-email throttling.
+            return Response(self._GENERIC_RESPONSE, status=status.HTTP_200_OK)
+
+        user = User.objects.filter(email__iexact=email, is_active=True).first()
+        if user is not None:
+            raw_token = generate_password_reset_token(user)
+            send_password_reset_email(user, raw_token)
+
+        return Response(self._GENERIC_RESPONSE, status=status.HTTP_200_OK)
+
+
+class ResetPasswordView(generics.GenericAPIView):
+    """
+    POST /auth/reset-password/
+    Verifies the signed single-use 1h reset token, updates the password,
+    revokes all existing JWT sessions, and sends a confirmation notification.
+    GET is intentionally disallowed to prevent link-scanner token consumption.
+    """
+    permission_classes = (permissions.AllowAny,)
+
+    def post(self, request, *args, **kwargs):
+        from apps.billing.services.anti_abuse import check_rate_limit, get_client_ip
+        from apps.accounts.password_reset import (
+            PasswordResetTokenError,
+            PasswordResetValidationError,
+            reset_password_with_token,
+        )
+        from apps.core.services.email import send_password_changed_notification
+
+        ip = get_client_ip(request) or 'unknown'
+        allowed, _rem, retry_after = check_rate_limit(
+            f'rl:reset_pw_ip:{ip}', limit=15, window_seconds=3600
+        )
+        if not allowed:
+            return Response(
+                {'detail': 'Too many password reset attempts. Please try again later.'},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+                headers={'Retry-After': str(retry_after)},
+            )
+
+        token = request.data.get('token')
+        new_password = request.data.get('new_password')
+
+        try:
+            user = reset_password_with_token(token, new_password)
+        except (PasswordResetTokenError, PasswordResetValidationError) as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        send_password_changed_notification(user)
+        return Response(
+            {'detail': 'Your password has been reset successfully. Please sign in with your new password.'},
+            status=status.HTTP_200_OK,
+        )
 
 
 class WorkspaceViewSet(viewsets.ModelViewSet):
@@ -588,6 +703,11 @@ class AcceptWorkspaceInvitationView(generics.GenericAPIView):
             if not user.is_active:
                 return Response(
                     {"detail": "This user account is disabled."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            if user.is_platform_admin:
+                return Response(
+                    {"detail": "Administrator accounts cannot join standard user workspaces."},
                     status=status.HTTP_403_FORBIDDEN,
                 )
             is_authenticated_invitee = bool(

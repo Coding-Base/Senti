@@ -567,6 +567,19 @@ export interface GoogleCompleteOnboardingPayload {
   workspace_name: string;
 }
 
+export interface ForgotPasswordPayload {
+  email: string;
+}
+
+export interface ResetPasswordPayload {
+  token: string;
+  new_password: string;
+}
+
+export interface PasswordResetResponse {
+  detail: string;
+}
+
 
 export interface AcceptInvitePayload {
   token: string;

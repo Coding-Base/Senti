@@ -88,17 +88,17 @@ class GeneratedReportViewSet(viewsets.ModelViewSet):
                 return Response({'error': 'Report generation failed. Please try re-compiling.'}, status=status.HTTP_400_BAD_REQUEST)
             return Response({'error': 'Report file not ready or not found'}, status=status.HTTP_404_NOT_FOUND)
 
-        media_root = os.path.realpath(settings.MEDIA_ROOT)
-        rel_path = str(report.file_path).lstrip('/\\')
-        filepath = os.path.realpath(os.path.join(media_root, rel_path))
-        if not filepath.startswith(media_root + os.sep):
-            raise Http404("Invalid report path")
+        from apps.core.services.storage import download_bytes
 
-        if not os.path.exists(filepath) or os.path.isdir(filepath):
+        result = download_bytes(report.file_path)
+        if result is None:
             raise Http404("Report file does not exist")
 
-        content_type = 'text/html' if filepath.endswith('.html') else 'application/pdf'
-        return FileResponse(open(filepath, 'rb'), content_type=content_type, as_attachment=True, filename=os.path.basename(filepath))
+        file_bytes, content_type = result
+        filename = os.path.basename(str(report.file_path).replace('\\', '/'))
+        response = HttpResponse(file_bytes, content_type=content_type)
+        response['Content-Disposition'] = f'attachment; filename="{filename}"'
+        return response
 
     @action(detail=False, methods=['get', 'patch'], url_path='preview/(?P<campaign_id>[^/.]+)')
     def preview(self, request, campaign_id=None):

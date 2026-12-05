@@ -16,6 +16,9 @@ import {
   GoogleAuthResult,
   GoogleCompleteOnboardingPayload,
   GoogleAuthResponse,
+  ForgotPasswordPayload,
+  ResetPasswordPayload,
+  PasswordResetResponse,
 } from '@/lib/types';
 import { useAuthStore, safeStorage } from '@/stores/authStore';
 
@@ -54,6 +57,44 @@ export function useLogin() {
       if (data?.access) {
         applyAuthenticatedSession(queryClient, setToken, data.access);
       }
+    },
+  });
+}
+
+/**
+ * Mutation for requesting a password reset email.
+ * Endpoint: POST /api/v1/auth/forgot-password/
+ */
+export function useForgotPassword() {
+  return useMutation({
+    mutationFn: async (payload: ForgotPasswordPayload): Promise<PasswordResetResponse> => {
+      return api.post<PasswordResetResponse>(
+        '/auth/forgot-password/',
+        { email: payload.email.trim() },
+        { skipAuth: true }
+      );
+    },
+  });
+}
+
+/**
+ * Mutation for confirming a password reset with a signed single-use token.
+ * Endpoint: POST /api/v1/auth/reset-password/
+ */
+export function useResetPassword() {
+  return useMutation({
+    mutationFn: async (payload: ResetPasswordPayload): Promise<PasswordResetResponse> => {
+      return api.post<PasswordResetResponse>(
+        '/auth/reset-password/',
+        {
+          token: payload.token,
+          new_password: payload.new_password,
+        },
+        { skipAuth: true }
+      );
+    },
+    onSuccess: () => {
+      useAuthStore.getState().logout();
     },
   });
 }

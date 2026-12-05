@@ -211,3 +211,47 @@ def send_admin_invitation(invitation):
         context=context,
         recipient_email=invitation.email,
     )
+
+
+# ─── Password Reset ──────────────────────────────────────────────────────────
+
+def send_password_reset_email(user, raw_token: str) -> bool:
+    """
+    Sends a password reset email via the configured Mailjet / email backend.
+    """
+    frontend_url = _get_email_settings()["frontend_url"]
+    reset_url = f"{frontend_url}/reset-password?token={raw_token}"
+    logger.info("[SENTRIMETRI PASSWORD RESET] recipient=%s", user.email)
+    context = {
+        "user": user,
+        "reset_url": reset_url,
+        "expires_minutes": 60,
+        "frontend_url": frontend_url,
+    }
+    return _send(
+        subject="Reset your Senti password",
+        html_template="emails/password_reset.html",
+        txt_template="emails/password_reset.txt",
+        context=context,
+        recipient_email=user.email,
+    )
+
+
+def send_password_changed_notification(user) -> bool:
+    """
+    Sends a security notification email confirming that the user's password was changed.
+    """
+    frontend_url = _get_email_settings()["frontend_url"]
+    logger.info("[SENTRIMETRI PASSWORD CHANGED] recipient=%s", user.email)
+    context = {
+        "user": user,
+        "login_url": f"{frontend_url}/login",
+        "frontend_url": frontend_url,
+    }
+    return _send(
+        subject="Your Senti password was changed",
+        html_template="emails/password_changed.html",
+        txt_template="emails/password_changed.txt",
+        context=context,
+        recipient_email=user.email,
+    )

@@ -185,10 +185,15 @@ class SendAdminInvitationSerializer(serializers.Serializer):
     )
 
     def validate_email(self, value):
-        user = User.objects.filter(email__iexact=value).first()
-        if user and user.is_platform_admin:
-            raise serializers.ValidationError("This user is already an active platform administrator.")
-        return value
+        normalized = value.strip().lower()
+        user = User.objects.filter(email__iexact=normalized).first()
+        if user:
+            if user.is_platform_admin:
+                raise serializers.ValidationError("This user is already an active platform administrator.")
+            raise serializers.ValidationError(
+                "This email is already registered as a standard user account and cannot be used for an admin account."
+            )
+        return normalized
 
 
 class AcceptAdminInvitationSerializer(serializers.Serializer):

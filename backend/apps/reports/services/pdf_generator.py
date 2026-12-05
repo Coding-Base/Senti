@@ -715,32 +715,8 @@ class PDFReportGenerator:
         # ====================================================================
         html_content = render_to_string('reports/campaign_report.html', context)
 
-        reports_dir = os.path.join(settings.MEDIA_ROOT, 'reports')
-        os.makedirs(reports_dir, exist_ok=True)
-
         filename = f"campaign_{campaign.id}_report_{int(timezone.now().timestamp())}.pdf"
-        filepath = os.path.join(reports_dir, filename)
-
-        try:
-            from weasyprint import HTML
-            HTML(string=html_content).write_pdf(filepath)
-            
-            report.file_path = os.path.join('reports', filename)
-            report.save()
-            logger.info(f"Successfully generated PDF report at: {filepath}")
-            return True
-
-        except Exception as e:
-            logger.error(f"WeasyPrint PDF compilation failed: {str(e)}")
-            # Fallback to creating an HTML file if weasyprint isn't compiled fully
-            mock_filepath = filepath.replace('.pdf', '.html')
-            with open(mock_filepath, 'w', encoding='utf-8') as f:
-                f.write(html_content)
-
-            report.file_path = os.path.join('reports', filename.replace('.pdf', '.html'))
-            report.save()
-            logger.warning(f"Compiled HTML report fallback saved at: {mock_filepath}")
-            return True
+        return cls._save_report_artifact(report, filename, html_content)
 
     @classmethod
     def generate_proposal_pdf_report(cls, report):
@@ -986,30 +962,37 @@ class PDFReportGenerator:
         payload['charts'] = charts
         html_content = render_to_string('reports/proposal_report.html', payload)
 
-        reports_dir = os.path.join(settings.MEDIA_ROOT, 'reports')
-        os.makedirs(reports_dir, exist_ok=True)
-
         filename = f"campaign_proposal_{campaign.id}_{int(timezone.now().timestamp())}.pdf"
-        filepath = os.path.join(reports_dir, filename)
+        return cls._save_report_artifact(report, filename, html_content)
 
+    @classmethod
+    def _save_report_artifact(cls, report, filename: str, html_content: str) -> bool:
+        """
+        Compile `html_content` to PDF bytes via WeasyPrint (falling back to HTML bytes),
+        upload to Supabase Storage (or local MEDIA_ROOT in dev), and persist `report.file_path`.
+        """
+        from apps.core.services.storage import upload_bytes
+
+        object_path = f"reports/{filename}"
         try:
             from weasyprint import HTML
-            HTML(string=html_content).write_pdf(filepath)
-            
-            report.file_path = os.path.join('reports', filename)
-            report.save()
-            logger.info(f"Successfully generated proposal PDF report at: {filepath}")
+            pdf_bytes = HTML(string=html_content).write_pdf()
+            saved_path = upload_bytes(object_path, pdf_bytes, content_type="application/pdf")
+            report.file_path = saved_path
+            report.save(update_fields=["file_path"])
+            logger.info("Successfully saved PDF report at: %s", saved_path)
             return True
-
         except Exception as e:
-            logger.error(f"WeasyPrint proposal PDF compilation failed: {str(e)}")
-            mock_filepath = filepath.replace('.pdf', '.html')
-            with open(mock_filepath, 'w', encoding='utf-8') as f:
-                f.write(html_content)
-
-            report.file_path = os.path.join('reports', filename.replace('.pdf', '.html'))
-            report.save()
-            logger.warning(f"Compiled HTML proposal report fallback saved at: {mock_filepath}")
+            logger.error("WeasyPrint PDF compilation failed: %s", str(e))
+            fallback_path = object_path.replace(".pdf", ".html")
+            saved_path = upload_bytes(
+                fallback_path,
+                html_content.encode("utf-8"),
+                content_type="text/html; charset=utf-8",
+            )
+            report.file_path = saved_path
+            report.save(update_fields=["file_path"])
+            logger.warning("Compiled HTML report fallback saved at: %s", saved_path)
             return True
 
     # ========================================================================

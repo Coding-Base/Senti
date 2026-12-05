@@ -48,6 +48,14 @@ class User(AbstractUser):
         blank=True, null=True,
         help_text='Timestamp of the last verification email sent.'
     )
+    password_reset_token = models.CharField(
+        max_length=512, blank=True, null=True, db_index=True,
+        help_text='SHA-256 hash of signed, single-use token for password reset.'
+    )
+    password_reset_sent_at = models.DateTimeField(
+        blank=True, null=True,
+        help_text='Timestamp of the last password reset email sent.'
+    )
     signup_ip = models.GenericIPAddressField(
         blank=True, null=True, db_index=True,
         help_text='IP address used during registration (anti-abuse tracking).'

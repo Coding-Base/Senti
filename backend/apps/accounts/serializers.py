@@ -92,7 +92,12 @@ class RegisterSerializer(serializers.ModelSerializer):
         from apps.billing.services.anti_abuse import validate_email_domain
 
         email = (value or '').strip().lower()
-        if User.objects.filter(email__iexact=email).exists():
+        existing_user = User.objects.filter(email__iexact=email).first()
+        if existing_user:
+            if existing_user.is_platform_admin:
+                raise serializers.ValidationError(
+                    "This email is registered as an administrator account and cannot be used to create a user account."
+                )
             raise serializers.ValidationError("A user with this email already exists.")
         try:
             validate_email_domain(email)
