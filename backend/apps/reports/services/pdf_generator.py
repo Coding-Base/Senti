@@ -265,10 +265,10 @@ class PDFReportGenerator:
             inf_brand_pos = sum(p.brand_sentiment_pos for p in inf_posts)
             inf_brand_neg = sum(p.brand_sentiment_neg for p in inf_posts)
             
-            # Followers across platforms
+            # Followers across platforms (check legacy Influencer.platform_metrics, then GlobalInfluencer.platform_metrics)
             followers_count = sum(pm.followers for pm in inf.platform_metrics.all())
-            if followers_count == 0:
-                followers_count = 10000  # Safe fallback
+            if followers_count == 0 and getattr(inf, 'global_influencer_id', None) and inf.global_influencer:
+                followers_count = sum(pm.followers for pm in inf.global_influencer.platform_metrics.all())
             
             # Benchmark comparison
             benchmark_data = cls._compute_influencer_benchmark(inf, inf_posts)
@@ -306,8 +306,19 @@ class PDFReportGenerator:
                 sentiment_badge = 'NEUTRAL'
             
             # Per-creator Audience Activeness & Resonance Efficiency
-            inf_audience_activeness = round((inf_views / followers_count) * 100, 2) if followers_count > 0 else 0.0
-            inf_resonance_efficiency = round(inf_eng_rate * (inf_views / followers_count), 2) if followers_count > 0 else 0.0
+            if followers_count > 0:
+                inf_activeness_ratio = inf_views / followers_count
+                inf_audience_activeness = round(inf_activeness_ratio * 100, 2)
+                inf_audience_activeness_str = (
+                    f"{inf_activeness_ratio:.2f}x" if inf_audience_activeness >= 1000 else f"{inf_audience_activeness:.2f}%"
+                )
+                inf_resonance_efficiency = round(inf_eng_rate * inf_activeness_ratio, 2)
+                inf_resonance_efficiency_str = f"{inf_resonance_efficiency:.2f}%"
+            else:
+                inf_audience_activeness = 0.0
+                inf_audience_activeness_str = "N/A"
+                inf_resonance_efficiency = 0.0
+                inf_resonance_efficiency_str = "N/A"
 
             influencers_data.append({
                 'name': inf.display_name,
@@ -318,8 +329,8 @@ class PDFReportGenerator:
                     'x': inf.x_handle,
                 },
                 'followers': followers_count,
-                'followers_fmt': f"{followers_count:,}",
-                'followers_compact': cls._compact_num(followers_count),
+                'followers_fmt': f"{followers_count:,}" if followers_count > 0 else "N/A",
+                'followers_compact': cls._compact_num(followers_count) if followers_count > 0 else "N/A",
                 'posts_count': len(inf_posts),
                 'views': inf_views,
                 'views_fmt': f"{inf_views:,}",
@@ -345,9 +356,9 @@ class PDFReportGenerator:
                 'engagement_rate': inf_eng_rate,
                 'engagement_rate_str': f"{inf_eng_rate:.2f}%",
                 'audience_activeness': inf_audience_activeness,
-                'audience_activeness_str': f"{inf_audience_activeness:.2f}%",
+                'audience_activeness_str': inf_audience_activeness_str,
                 'resonance_efficiency': inf_resonance_efficiency,
-                'resonance_efficiency_str': f"{inf_resonance_efficiency:.2f}%",
+                'resonance_efficiency_str': inf_resonance_efficiency_str,
                 'centi_score': inf.centi_score,
                 'centi_score_str': f"{inf.centi_score}",
                 'sentiment_badge': sentiment_badge,
@@ -374,8 +385,15 @@ class PDFReportGenerator:
 
         # --- Aggregate Organic Reach (Total Followers) & Audience Activeness ---
         total_followers = sum(inf['followers'] for inf in influencers_data)
-        audience_activeness = round((total_views / total_followers) * 100, 2) if total_followers > 0 else 0.0
-        audience_activeness_str = f"{audience_activeness:.2f}%"
+        if total_followers > 0:
+            activeness_ratio = total_views / total_followers
+            audience_activeness = round(activeness_ratio * 100, 2)
+            audience_activeness_str = (
+                f"{activeness_ratio:.2f}x" if audience_activeness >= 1000 else f"{audience_activeness:.2f}%"
+            )
+        else:
+            audience_activeness = 0.0
+            audience_activeness_str = "N/A"
 
         # ====================================================================
         # 7. CAMPAIGN TIMELINE METADATA
@@ -607,7 +625,7 @@ class PDFReportGenerator:
             'total_saves_fmt': cls._format_number(total_saves),
             'total_retweets_fmt': cls._format_number(total_retweets),
             'total_followers': total_followers,
-            'total_followers_fmt': cls._format_number(total_followers),
+            'total_followers_fmt': cls._format_number(total_followers) if total_followers > 0 else "N/A",
             'audience_activeness': audience_activeness,
             'audience_activeness_str': audience_activeness_str,
             

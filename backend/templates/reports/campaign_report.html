@@ -215,28 +215,31 @@
         }
         .table {
             width: 100%;
+            box-sizing: border-box;
             table-layout: fixed;
             border-collapse: collapse;
             font-size: 6.2pt;
             text-align: left;
         }
         .table th {
+            box-sizing: border-box;
             background-color: {% if campaign.workspace.report_theme == 'DARK' %}#18181b{% else %}#f1f5f9{% endif %};
             color: {% if campaign.workspace.report_theme == 'DARK' %}#a1a1aa{% else %}#475569{% endif %};
             font-weight: 700;
             text-transform: uppercase;
-            padding: 5px 2px;
-            font-size: 5.8pt;
+            padding: 5px 3px;
+            font-size: 5.6pt;
             letter-spacing: 0.1px;
             border-bottom: 1px solid {% if campaign.workspace.report_theme == 'DARK' %}#27272a{% else %}#e2e8f0{% endif %};
             white-space: nowrap;
             overflow: hidden;
         }
         .table td {
-            padding: 5px 2px;
+            box-sizing: border-box;
+            padding: 5px 3px;
             border-bottom: 1px solid {% if campaign.workspace.report_theme == 'DARK' %}#27272a{% else %}#e2e8f0{% endif %};
             color: {% if campaign.workspace.report_theme == 'DARK' %}#e4e4e7{% else %}#334155{% endif %};
-            font-size: 6.2pt;
+            font-size: 6.1pt;
             white-space: nowrap;
             overflow: hidden;
         }
@@ -457,21 +460,21 @@
             <table class="table">
                 <thead>
                     <tr>
-                        <th style="width: 15%; padding-left: 8px;">Platform</th>
+                        <th style="width: 15%; padding-left: 6px;">Platform</th>
                         <th class="text-center" style="width: 7%;">Posts</th>
                         <th class="text-right" style="width: 13%;">Views</th>
-                        <th class="text-right" style="width: 14%;">Engagement</th>
+                        <th class="text-right" style="width: 13%;">Engagement</th>
                         <th class="text-right" style="width: 11%;">Likes</th>
                         <th class="text-right" style="width: 11%;">Comments</th>
-                        <th class="text-right" style="width: 8%;">Saves</th>
+                        <th class="text-right" style="width: 9%;">Saves</th>
                         <th class="text-right" style="width: 9%;">Reposts</th>
-                        <th class="text-right" style="width: 12%; padding-right: 8px;">Eng. Rate</th>
+                        <th class="text-right" style="width: 12%; padding-right: 6px;">Eng. Rate</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for p in platform_data %}
                     <tr>
-                        <td style="padding-left: 8px;">
+                        <td style="padding-left: 6px;">
                             {% if p.platform == 'IG' %}
                                 <span class="badge badge-ig">Instagram</span>
                             {% elif p.platform == 'TT' %}
@@ -489,7 +492,7 @@
                         <td class="text-right">{{ p.comments_fmt }}</td>
                         <td class="text-right">{{ p.saves_fmt }}</td>
                         <td class="text-right">{{ p.retweets_fmt }}</td>
-                        <td class="text-right" style="padding-right: 8px; font-weight: 700; color: {{ campaign.workspace.report_primary_color }};">{{ p.engagement_rate_str }}</td>
+                        <td class="text-right" style="padding-right: 6px; font-weight: 700; color: {{ campaign.workspace.report_primary_color }};">{{ p.engagement_rate_str }}</td>
                     </tr>
                     {% endfor %}
                 </tbody>
