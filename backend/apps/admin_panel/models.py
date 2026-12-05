@@ -213,3 +213,79 @@ class AdminInvitation(models.Model):
 
     def __str__(self):
         return f"Admin Invite for {self.email} [{self.admin_role}] - {self.status}"
+
+
+class PlatformPollingDefaults(models.Model):
+    """
+    Singleton model that stores platform-wide default polling intervals.
+    Admins configure these via the Admin Polling Settings page.
+    Always pk=1 — enforced in save().
+    """
+    active_campaign_poll_interval_hours = models.PositiveIntegerField(
+        default=2,
+        help_text="Default polling interval (hours) for posts on active campaigns."
+    )
+
+    # Tier 1 — Fresh posts
+    t1_max_age_hours = models.PositiveIntegerField(
+        default=24,
+        help_text="Posts younger than this (hours) are assigned Tier 1."
+    )
+    t1_interval_hours = models.PositiveIntegerField(
+        default=2,
+        help_text="How often (hours) to poll Tier 1 posts."
+    )
+
+    # Tier 2 — Recent posts
+    t2_max_age_hours = models.PositiveIntegerField(
+        default=72,
+        help_text="Posts younger than this (hours) are assigned Tier 2."
+    )
+    t2_interval_hours = models.PositiveIntegerField(
+        default=6,
+        help_text="How often (hours) to poll Tier 2 posts."
+    )
+
+    # Tier 3 — Stable posts
+    t3_max_age_hours = models.PositiveIntegerField(
+        default=168,
+        help_text="Posts younger than this (hours) are assigned Tier 3. Beyond this -> T4 (archived)."
+    )
+    t3_interval_hours = models.PositiveIntegerField(
+        default=24,
+        help_text="How often (hours) to poll Tier 3 posts."
+    )
+
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='updated_polling_defaults'
+    )
+
+    class Meta:
+        verbose_name = "Platform Polling Defaults"
+        verbose_name_plural = "Platform Polling Defaults"
+
+    def save(self, *args, **kwargs):
+        """Enforce singleton: always use pk=1."""
+        self.pk = 1
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        """Prevent deletion of the singleton."""
+        pass
+
+    @classmethod
+    def get(cls):
+        """Return the singleton instance, creating it with defaults if absent."""
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+    def __str__(self):
+        return (
+            f"PlatformPollingDefaults (Active={self.active_campaign_poll_interval_hours}h, "
+            f"T1={self.t1_interval_hours}h, T2={self.t2_interval_hours}h, T3={self.t3_interval_hours}h)"
+        )

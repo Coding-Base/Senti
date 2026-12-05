@@ -204,8 +204,9 @@ CELERY_IMPORTS = (
 )
 
 CELERY_BEAT_SCHEDULE = {
-    # Post monitoring: Hourly check that ONLY polls posts whose user-configured interval
-    # (set in Workspace Settings: T1, T2, T3 interval hours) has elapsed (next_poll_at <= now).
+    # Post monitoring: Hourly check that ONLY polls posts whose platform-configured interval
+    # (managed by Super Admins in Admin -> Polling Settings / PlatformPollingDefaults)
+    # has elapsed (next_poll_at <= now).
     'poll-active-posts-by-user-schedule': {
         'task': 'tasks.fetch_tasks.poll_active_posts_scheduled',
         'schedule': timedelta(hours=1),

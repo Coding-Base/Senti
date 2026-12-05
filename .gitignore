@@ -28,7 +28,7 @@ env/
 venv/
 ENV/
 .venv/
-
+.env 
 # media & generated files
 backend/media/
 media/

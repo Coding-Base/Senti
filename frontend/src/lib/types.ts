@@ -769,5 +769,18 @@ export interface IPBlacklistEntry {
   created_at: string;
 }
 
+export interface PlatformPollingDefaults {
+  id: number;
+  active_campaign_poll_interval_hours: number;
+  t1_max_age_hours: number;
+  t1_interval_hours: number;
+  t2_max_age_hours: number;
+  t2_interval_hours: number;
+  t3_max_age_hours: number;
+  t3_interval_hours: number;
+  updated_at: string;
+  updated_by_email: string | null;
+}
+
 
 

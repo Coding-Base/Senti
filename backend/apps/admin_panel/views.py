@@ -16,7 +16,7 @@ from apps.influencers.models import Influencer, GlobalInfluencer, OrganicBenchma
 from apps.sentiment.models import Comment, OrganicComment
 from apps.scoring.models import SentiScoreHistory, AuthenticityScoreHistory
 from apps.reports.models import GeneratedReport
-from apps.admin_panel.models import AdminAuditLog, SystemConfig, AdminNotification, AdminInvitation
+from apps.admin_panel.models import AdminAuditLog, SystemConfig, AdminNotification, AdminInvitation, PlatformPollingDefaults
 from apps.admin_panel.permissions import (
     IsPlatformAdmin,
     RequireSuperAdmin,
@@ -39,6 +39,7 @@ from apps.admin_panel.serializers import (
     AdminNotificationSerializer,
     AdminAuditLogSerializer,
     SystemConfigSerializer,
+    PlatformPollingDefaultsSerializer,
     AdminInvitationSerializer,
     SendAdminInvitationSerializer,
     AcceptAdminInvitationSerializer,
@@ -1545,6 +1546,67 @@ class PollingQueueView(APIView):
                 'failures': p.consecutive_fetch_failures,
             })
         return paginator.get_paginated_response(data)
+
+
+class PlatformPollingDefaultsView(APIView):
+    """
+    Read and update platform-wide default polling intervals & tier thresholds.
+    GET: Developer or above.
+    PATCH: Super Admin only; recalculates active campaign polling schedules.
+    """
+    def get_permissions(self):
+        if self.request.method in permissions.SAFE_METHODS:
+            return [IsPlatformAdmin(), RequireDeveloperOrAbove()]
+        return [IsPlatformAdmin(), RequireSuperAdmin()]
+
+    def get(self, request):
+        defaults = PlatformPollingDefaults.get()
+        serializer = PlatformPollingDefaultsSerializer(defaults)
+        return Response(serializer.data)
+
+    def patch(self, request):
+        from django.db import transaction
+
+        with transaction.atomic():
+            PlatformPollingDefaults.get()
+            defaults = PlatformPollingDefaults.objects.select_for_update().get(pk=1)
+            serializer = PlatformPollingDefaultsSerializer(defaults, data=request.data, partial=True)
+            serializer.is_valid(raise_exception=True)
+            updated = serializer.save(updated_by=request.user)
+
+        recalculated_count = 0
+        try:
+            from apps.campaigns.services.polling_scheduler import recalculate_all_active_polling_schedules
+            recalculated_count = recalculate_all_active_polling_schedules(defaults=updated)
+        except Exception as exc:
+            logger.warning("Failed to recalculate active polling schedules: %s", exc)
+
+        AdminAuditLog.log_action(
+            admin_user=request.user,
+            action=AdminAuditLog.Actions.CONFIG_CHANGE,
+            entity_type='PlatformPollingDefaults',
+            entity_id=updated.id,
+            description=(
+                f"Updated platform polling defaults "
+                f"(active={updated.active_campaign_poll_interval_hours}h, "
+                f"T1={updated.t1_interval_hours}h/{updated.t1_max_age_hours}h, "
+                f"T2={updated.t2_interval_hours}h/{updated.t2_max_age_hours}h, "
+                f"T3={updated.t3_interval_hours}h/{updated.t3_max_age_hours}h). "
+                f"Recalculated {recalculated_count} active post(s)."
+            ),
+            metadata={
+                'active_campaign_poll_interval_hours': updated.active_campaign_poll_interval_hours,
+                't1_max_age_hours': updated.t1_max_age_hours,
+                't1_interval_hours': updated.t1_interval_hours,
+                't2_max_age_hours': updated.t2_max_age_hours,
+                't2_interval_hours': updated.t2_interval_hours,
+                't3_max_age_hours': updated.t3_max_age_hours,
+                't3_interval_hours': updated.t3_interval_hours,
+                'recalculated_posts': recalculated_count,
+            },
+            request=request,
+        )
+        return Response(PlatformPollingDefaultsSerializer(updated).data)
 
 
 class DatabaseStatsView(APIView):

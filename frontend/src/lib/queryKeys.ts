@@ -91,6 +91,8 @@ export const queryKeys = {
     celeryMetrics: ['admin', 'metrics', 'celery'] as const,
     performanceMetrics: ['admin', 'metrics', 'performance'] as const,
     polling: (filters?: Record<string, unknown>) => ['admin', 'polling', filters] as const,
+    pollingQueue: (filters?: Record<string, unknown>) => ['admin', 'polling', 'queue', filters ?? {}] as const,
+    pollingDefaults: ['admin', 'polling', 'defaults'] as const,
     scraperJobs: (filters?: Record<string, unknown>) => ['admin', 'scraper-jobs', filters] as const,
     usersAll: ['admin', 'users'] as const,
     users: (filters?: Record<string, unknown>) => ['admin', 'users', filters] as const,

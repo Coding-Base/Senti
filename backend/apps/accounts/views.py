@@ -269,12 +269,7 @@ class WorkspaceViewSet(viewsets.ModelViewSet):
         )
 
     def perform_update(self, serializer):
-        workspace = serializer.save()
-        try:
-            from apps.campaigns.services.polling_scheduler import recalculate_workspace_polling_schedules
-            recalculate_workspace_polling_schedules(workspace)
-        except Exception as e:
-            logger.warning(f"Failed to recalculate workspace polling schedules: {e}")
+        serializer.save()
 
 
     # ─── Members Sub-Endpoints ───────────────────────────────────────────────
