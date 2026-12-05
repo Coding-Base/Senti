@@ -45,10 +45,32 @@ export default function ReportsPage() {
     };
   }, []);
 
+  const downloadAuthenticatedFile = async (url: string, filename: string) => {
+    const currentToken = token || (typeof window !== 'undefined' ? localStorage.getItem('access_token') : null);
+    try {
+      const res = await fetch(url, {
+        headers: currentToken ? { Authorization: `Bearer ${currentToken}` } : {},
+      });
+      if (!res.ok) throw new Error(`Download failed (${res.status})`);
+      const blob = await res.blob();
+      const blobUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      window.URL.revokeObjectURL(blobUrl);
+      document.body.removeChild(link);
+    } catch (err) {
+      console.error('Download failed:', err);
+      addToast('Failed to download file. Please try again.', 'error');
+    }
+  };
+
   // Export CSV
   const handleExportCSV = () => {
     if (!csvCampaignId) return;
-    window.open(`${BASE_URL}/reports/export-csv/${csvCampaignId}/?token=${token || ''}`, '_blank');
+    downloadAuthenticatedFile(`${BASE_URL}/reports/export-csv/${csvCampaignId}/`, `campaign_${csvCampaignId}_export.csv`);
     setCsvCampaignId('');
   };
 
@@ -75,13 +97,7 @@ export default function ReportsPage() {
               clearInterval(pollInterval);
               activeIntervalsRef.current = activeIntervalsRef.current.filter((i) => i !== pollInterval);
               setCompilingCampaignId(null);
-              const currentToken = token || (typeof window !== 'undefined' ? localStorage.getItem('access_token') : null);
-              const link = document.createElement('a');
-              link.href = `${BASE_URL}/reports/${res.id}/download/?token=${currentToken || ''}`;
-              link.download = `report_${res.id}.pdf`;
-              document.body.appendChild(link);
-              link.click();
-              document.body.removeChild(link);
+              downloadAuthenticatedFile(`${BASE_URL}/reports/${res.id}/download/`, `report_${res.id}.pdf`);
               addToast('PDF compilation succeeded! Downloading report...', 'success');
               refetchReports();
             } else if (statusRes.status === 'FAILED' || attempts >= maxAttempts) {
@@ -172,9 +188,13 @@ export default function ReportsPage() {
                       <td className="max-w-[200px] truncate px-4 py-3.5 text-[var(--muted)]">{r.file_path}</td>
                       <td className="whitespace-nowrap px-4 py-3.5 text-[var(--muted)]">{new Date(r.generated_at).toLocaleDateString()}</td>
                       <td className="whitespace-nowrap px-6 py-3.5 text-right">
-                        <a href={`${BASE_URL}/reports/${r.id}/download/?token=${token || ''}`} target="_blank" rel="noreferrer" className={buttonClass({ size: 'sm' })}>
+                        <button
+                          type="button"
+                          onClick={() => downloadAuthenticatedFile(`${BASE_URL}/reports/${r.id}/download/`, `report_${r.id}.pdf`)}
+                          className={buttonClass({ size: 'sm' })}
+                        >
                           Download <Download size={14} />
-                        </a>
+                        </button>
                       </td>
                     </tr>
                   ))}

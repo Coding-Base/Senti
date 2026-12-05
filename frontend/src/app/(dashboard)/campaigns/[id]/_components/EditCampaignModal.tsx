@@ -1,22 +1,19 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Check, ChevronDown, X } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
-import { Select, buttonClass, cx } from '@/components/ui/kit';
+import { Select, cx } from '@/components/ui/kit';
+import {
+  CampaignGoalsSelect,
+  CampaignGoalsValue,
+  formatCampaignGoal,
+  parseCampaignGoal,
+} from '@/components/campaigns/CampaignGoalsSelect';
 import { getCurrencySymbol } from '@/lib/currency';
 import { INPUT, LABEL, TEXTAREA } from './shared';
 import type { CampaignCtx } from './shared';
-
-const PRESET_GOALS = [
-  'Awareness and visibility',
-  'Engagement and community',
-  'Consideration and trial',
-  'Conversion and sales',
-  'Brand affinity and perception',
-  'Advocacy and loyalty',
-] as const;
 
 const CURRENCIES = [
   { value: 'NGN', label: 'NGN (₦)' },
@@ -43,14 +40,14 @@ export function EditCampaignModal({ c }: { c: CampaignCtx }) {
   const [currency, setCurrency] = useState('NGN');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
-  const [selectedGoals, setSelectedGoals] = useState<string[]>([]);
-  const [showCustomGoal, setShowCustomGoal] = useState(false);
-  const [customGoal, setCustomGoal] = useState('');
-  const [goalDropdownOpen, setGoalDropdownOpen] = useState(false);
+  const [goalsValue, setGoalsValue] = useState<CampaignGoalsValue>({
+    selectedGoals: [],
+    showCustomGoal: false,
+    customGoal: '',
+  });
   const [roiEstimate, setRoiEstimate] = useState('');
   const [formError, setFormError] = useState('');
   const wasOpenRef = useRef(false);
-  const goalDropdownRef = useRef<HTMLDivElement>(null);
 
   // Initialize form state only on false -> true open transition so background refetches never wipe unsaved edits
   useEffect(() => {
@@ -67,63 +64,11 @@ export function EditCampaignModal({ c }: { c: CampaignCtx }) {
           : '0'
       );
 
-      const rawGoal = (campaign.goal || '').trim();
-      if (rawGoal) {
-        const parts = rawGoal.split(',').map((p) => p.trim()).filter(Boolean);
-        const presets: string[] = [];
-        const customParts: string[] = [];
-        parts.forEach((part) => {
-          if (PRESET_GOALS.includes(part as (typeof PRESET_GOALS)[number])) {
-            if (!presets.includes(part)) presets.push(part);
-          } else {
-            customParts.push(part);
-          }
-        });
-        setSelectedGoals(presets);
-        if (customParts.length > 0) {
-          setShowCustomGoal(true);
-          setCustomGoal(customParts.join(', '));
-        } else {
-          setShowCustomGoal(false);
-          setCustomGoal('');
-        }
-      } else {
-        setSelectedGoals([]);
-        setShowCustomGoal(false);
-        setCustomGoal('');
-      }
-      setGoalDropdownOpen(false);
+      setGoalsValue(parseCampaignGoal(campaign.goal));
       setFormError('');
     }
     wasOpenRef.current = isEditCampaignOpen;
   }, [isEditCampaignOpen, campaign]);
-
-  useEffect(() => {
-    if (!goalDropdownOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (!goalDropdownRef.current?.contains(e.target as Node)) {
-        setGoalDropdownOpen(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        setGoalDropdownOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [goalDropdownOpen]);
-
-  const togglePresetGoal = (goal: string) => {
-    setSelectedGoals((prev) =>
-      prev.includes(goal) ? prev.filter((g) => g !== goal) : [...prev, goal]
-    );
-  };
 
   const brandOptions = useMemo(() => {
     const list = (workspaceBrands || []).filter(
@@ -148,13 +93,6 @@ export function EditCampaignModal({ c }: { c: CampaignCtx }) {
   const parsedBudget = Number(budget || 0);
   const symbol = getCurrencySymbol(currency);
   const isOverBudget = Number.isFinite(parsedBudget) && allocatedCreatorFees > parsedBudget;
-
-  const goalSummaryLabel = useMemo(() => {
-    const count = selectedGoals.length + (showCustomGoal && customGoal.trim() ? 1 : 0);
-    if (count === 0) return showCustomGoal ? 'Custom goal' : 'Select campaign goals…';
-    if (selectedGoals.length === 1 && !showCustomGoal) return selectedGoals[0];
-    return `${count} ${count === 1 ? 'goal' : 'goals'} selected`;
-  }, [selectedGoals, showCustomGoal, customGoal]);
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -184,17 +122,13 @@ export function EditCampaignModal({ c }: { c: CampaignCtx }) {
       return;
     }
 
-    const trimmedCustom = customGoal.trim();
-    if (showCustomGoal && !trimmedCustom && selectedGoals.length === 0) {
+    const trimmedCustom = goalsValue.customGoal.trim();
+    if (goalsValue.showCustomGoal && !trimmedCustom && goalsValue.selectedGoals.length === 0) {
       setFormError('Please enter your custom campaign goal or select one from the list.');
       return;
     }
 
-    const combinedGoals = [
-      ...selectedGoals,
-      ...(showCustomGoal && trimmedCustom ? [trimmedCustom] : []),
-    ];
-    const finalGoal = combinedGoals.join(', ');
+    const finalGoal = formatCampaignGoal(goalsValue);
     if (finalGoal.length > 2000) {
       setFormError('Campaign goal must be 2,000 characters or fewer.');
       return;
@@ -341,130 +275,14 @@ export function EditCampaignModal({ c }: { c: CampaignCtx }) {
           </div>
         </div>
 
-        <div>
-          <label id="edit-goal-label" className={LABEL}>Campaign goals (select one or more)</label>
-          <div ref={goalDropdownRef} className="relative">
-            <button
-              type="button"
-              aria-haspopup="listbox"
-              aria-expanded={goalDropdownOpen}
-              aria-labelledby="edit-goal-label"
-              onClick={() => setGoalDropdownOpen((o) => !o)}
-              className={cx(buttonClass(), 'w-full justify-between font-normal')}
-            >
-              <span className={cx('truncate', selectedGoals.length === 0 && !showCustomGoal && 'text-[var(--muted)]')}>
-                {goalSummaryLabel}
-              </span>
-              <ChevronDown
-                size={16}
-                className={cx('shrink-0 text-[var(--muted)] transition-transform', goalDropdownOpen && 'rotate-180')}
-              />
-            </button>
-
-            {goalDropdownOpen && (
-              <div
-                role="listbox"
-                aria-multiselectable="true"
-                aria-labelledby="edit-goal-label"
-                className="absolute left-0 top-[calc(100%+6px)] z-30 w-full rounded-[14px] border border-[var(--line)] bg-[var(--surface)] p-1.5 shadow-[0_16px_40px_rgba(0,0,0,0.14)]"
-              >
-                {PRESET_GOALS.map((goal) => {
-                  const checked = selectedGoals.includes(goal);
-                  return (
-                    <button
-                      key={goal}
-                      type="button"
-                      role="option"
-                      aria-selected={checked}
-                      onClick={() => togglePresetGoal(goal)}
-                      className={cx(
-                        'flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-2 text-left text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-hover)]',
-                        checked && 'bg-[var(--surface-hover)]'
-                      )}
-                    >
-                      <span
-                        className={cx(
-                          'flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors',
-                          checked
-                            ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
-                            : 'border-[var(--line)] bg-[var(--surface)]'
-                        )}
-                      >
-                        {checked && <Check size={12} strokeWidth={2.5} />}
-                      </span>
-                      <span className="flex-1">{goal}</span>
-                    </button>
-                  );
-                })}
-
-                <div className="my-1 border-t border-[var(--line)]" />
-
-                <button
-                  type="button"
-                  role="option"
-                  aria-selected={showCustomGoal}
-                  onClick={() => {
-                    setShowCustomGoal((prev) => {
-                      const next = !prev;
-                      if (!next) setCustomGoal('');
-                      return next;
-                    });
-                  }}
-                  className={cx(
-                    'flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-2 text-left text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-hover)]',
-                    showCustomGoal && 'bg-[var(--surface-hover)]'
-                  )}
-                >
-                  <span
-                    className={cx(
-                      'flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors',
-                      showCustomGoal
-                        ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
-                        : 'border-[var(--line)] bg-[var(--surface)]'
-                    )}
-                  >
-                    {showCustomGoal && <Check size={12} strokeWidth={2.5} />}
-                  </span>
-                  <span className="flex-1">Custom goal (write your own)…</span>
-                </button>
-              </div>
-            )}
-          </div>
-
-          {selectedGoals.length > 0 && (
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {selectedGoals.map((g) => (
-                <span
-                  key={g}
-                  className="inline-flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--surface-hover)] px-2.5 py-1 text-xs font-medium text-[var(--text)]"
-                >
-                  {g}
-                  <button
-                    type="button"
-                    aria-label={`Remove ${g}`}
-                    onClick={() => togglePresetGoal(g)}
-                    className="rounded-full p-0.5 text-[var(--muted)] hover:text-[var(--text)]"
-                  >
-                    <X size={12} />
-                  </button>
-                </span>
-              ))}
-            </div>
-          )}
-
-          {showCustomGoal && (
-            <textarea
-              aria-label="Custom campaign goal"
-              autoFocus
-              maxLength={2000}
-              rows={3}
-              value={customGoal}
-              onChange={(e) => setCustomGoal(e.target.value)}
-              placeholder="Write your custom campaign goal…"
-              className={cx(TEXTAREA, 'mt-2.5')}
-            />
-          )}
-        </div>
+        <CampaignGoalsSelect
+          label="Campaign goals (select one or more)"
+          labelId="edit-goal-label"
+          labelClassName={LABEL}
+          textareaClassName={TEXTAREA}
+          value={goalsValue}
+          onChange={setGoalsValue}
+        />
 
         <div className="flex justify-end gap-2.5 border-t border-[var(--line)] pt-4">
           <Button

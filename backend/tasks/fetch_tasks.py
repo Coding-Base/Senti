@@ -176,10 +176,10 @@ def fetch_tracked_post_metrics_task(tracked_post_id, charge_credits: bool = True
     from apps.billing.services.enforcement import (
         CREDITS_PER_POST_COMMENTS_POLL,
         CREDITS_PER_POST_METRICS_POLL,
-        check_and_deduct_for_workspace,
-        get_workspace_billing_owner,
+        deduct_for_workspace_tracked,
         make_ledger_ref,
         pause_post_for_insufficient_credits,
+        refund_workspace_deduction,
     )
 
     prev_comments_count = post.comments_count or 0
@@ -192,8 +192,9 @@ def fetch_tracked_post_metrics_task(tracked_post_id, charge_credits: bool = True
 
     poll_ref = make_ledger_ref('post_poll', post.id)
     credited_deducted = False
+    deduction_receipt = None
     if charge_credits:
-        ok, _avail = check_and_deduct_for_workspace(
+        ok, _avail, deduction_receipt = deduct_for_workspace_tracked(
             workspace=workspace,
             required_credits=CREDITS_PER_POST_METRICS_POLL,
             entry_type=CreditLedger.EntryType.CAMPAIGN_POLL,
@@ -401,19 +402,15 @@ def fetch_tracked_post_metrics_task(tracked_post_id, charge_credits: bool = True
             fetch_job.completed_at = timezone.now()
             fetch_job.save(update_fields=['status', 'error_message', 'completed_at'])
 
-        if credited_deducted:
-            owner = get_workspace_billing_owner(workspace)
-            if owner is not None:
-                try:
-                    wallet.add_credits(
-                        owner,
-                        1,
-                        CreditLedger.EntryType.REFUND,
-                        description=f"Refund failed poll for tracked post #{post.id}",
-                        reference=f"refund_{poll_ref}",
-                    )
-                except Exception as refund_err:
-                    logger.warning("Failed to refund credit for post %s: %s", post.id, refund_err)
+        if credited_deducted and deduction_receipt:
+            try:
+                refund_workspace_deduction(
+                    deduction_receipt,
+                    description=f"Refund failed poll for tracked post #{post.id}",
+                    reference=f"refund_{poll_ref}",
+                )
+            except Exception as refund_err:
+                logger.warning("Failed to refund credit for post %s: %s", post.id, refund_err)
         return False
 
 

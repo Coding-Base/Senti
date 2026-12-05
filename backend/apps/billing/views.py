@@ -426,11 +426,11 @@ class CancelSubscriptionView(APIView):
     """
     permission_classes = (permissions.IsAuthenticated,)
 
-    @transaction.atomic
     def post(self, request):
-        sub = wallet._lock_subscription(request.user)
+        sub = UserSubscription.objects.select_related('plan').filter(user=request.user).first()
         if (
-            sub.subscription_status != UserSubscription.SubscriptionStatus.ACTIVE
+            not sub
+            or sub.subscription_status != UserSubscription.SubscriptionStatus.ACTIVE
             or not sub.plan
             or sub.plan.is_free_trial
         ):
@@ -441,13 +441,14 @@ class CancelSubscriptionView(APIView):
 
         sub_code = (sub.paystack_subscription_code or '').strip()
         email_token = (request.data.get('email_token') or '').strip()
+        cust_enc = sub.paystack_customer_code_encrypted
 
-        # Fallback: look up active Paystack subscription for customer if webhook hasn't populated sub_code yet
-        if not sub_code and getattr(settings, 'PAYSTACK_SECRET_KEY', '') and sub.paystack_customer_code_encrypted:
+        # Perform external Paystack HTTP calls outside DB row locks
+        if not sub_code and getattr(settings, 'PAYSTACK_SECRET_KEY', '') and cust_enc:
             try:
                 from apps.billing.encryption import field_encryptor, DecryptionError
                 if field_encryptor.is_configured():
-                    cust_code = field_encryptor.decrypt(sub.paystack_customer_code_encrypted)
+                    cust_code = field_encryptor.decrypt(cust_enc)
                     subs = PaystackClient().list_subscriptions_for_customer(cust_code)
                     if isinstance(subs, list):
                         for item in subs:
@@ -474,7 +475,6 @@ class CancelSubscriptionView(APIView):
                         status=status.HTTP_502_BAD_GATEWAY,
                     )
                 client.disable_subscription(sub_code, email_token)
-                sub.paystack_subscription_code = sub_code
             except PaystackError as exc:
                 logger.warning("Paystack disable_subscription failed for %s: %s", sub_code, exc)
                 return Response(
@@ -482,9 +482,13 @@ class CancelSubscriptionView(APIView):
                     status=status.HTTP_502_BAD_GATEWAY,
                 )
 
-        sub.subscription_status = UserSubscription.SubscriptionStatus.CANCELLED
-        sub.cancelled_at = timezone.now()
-        sub.save(update_fields=['subscription_status', 'cancelled_at', 'paystack_subscription_code', 'updated_at'])
+        with transaction.atomic():
+            sub = wallet._lock_subscription(request.user)
+            if sub_code and not sub.paystack_subscription_code:
+                sub.paystack_subscription_code = sub_code
+            sub.subscription_status = UserSubscription.SubscriptionStatus.CANCELLED
+            sub.cancelled_at = timezone.now()
+            sub.save(update_fields=['subscription_status', 'cancelled_at', 'paystack_subscription_code', 'updated_at'])
         return Response({
             'cancelled': True,
             'subscription_status': sub.subscription_status,
@@ -597,16 +601,13 @@ class PaystackWebhookView(APIView):
 
                         credits_to_revoke = int(txn.credits_purchased or 0)
                         if credits_to_revoke > 0 and txn.user_id:
-                            avail = wallet.get_balance(txn.user)
-                            revoke_amt = min(credits_to_revoke, avail)
-                            if revoke_amt > 0:
-                                wallet.deduct_credits(
-                                    user=txn.user,
-                                    amount=revoke_amt,
-                                    entry_type=CreditLedger.EntryType.REFUND,
-                                    description=f"Payment reversal ({event}) for reference {reference}",
-                                    reference=f"reversal_{reference}",
-                                )
+                            wallet.revoke_up_to(
+                                user=txn.user,
+                                max_amount=credits_to_revoke,
+                                entry_type=CreditLedger.EntryType.REFUND,
+                                description=f"Payment reversal ({event}) for reference {reference}",
+                                reference=f"reversal_{reference}",
+                            )
                         if txn.transaction_type == PaymentTransaction.TransactionType.SUBSCRIPTION and txn.user_id:
                             UserSubscription.objects.filter(
                                 user=txn.user,

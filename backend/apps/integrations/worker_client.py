@@ -20,7 +20,9 @@ class StandaloneWorkerClient:
 
     @property
     def headers(self) -> Dict[str, str]:
-        api_key = getattr(settings, 'WORKER_API_KEY', None) or os.getenv("WORKER_API_KEY", "sentimentri-worker-secret-key-change-in-prod")
+        api_key = getattr(settings, 'WORKER_API_KEY', None) or os.getenv("WORKER_API_KEY", "")
+        if not api_key:
+            raise RuntimeError("WORKER_API_KEY must be configured to call worker_service.")
         return {
             "X-API-Key": api_key,
             "Content-Type": "application/json"

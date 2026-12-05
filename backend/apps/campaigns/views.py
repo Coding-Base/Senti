@@ -207,8 +207,28 @@ class CampaignViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['post'])
     def estimate_proposal(self, request):
         """Calculates real-time projected KPIs for selected influencers and budgets in the creation wizard."""
+        from apps.accounts.models import Workspace
+        from apps.billing.services.enforcement import user_can_access_workspace
+
+        workspace_id = (
+            request.data.get('workspace_id')
+            or request.data.get('workspace')
+            or request.query_params.get('workspace_id')
+            or request.headers.get('X-Workspace-ID')
+        )
+        workspace = None
+        if workspace_id:
+            workspace = Workspace.objects.filter(id=workspace_id).first()
+            if workspace is None or not user_can_access_workspace(request.user, workspace):
+                return Response(
+                    {'detail': 'You do not have permission to access this workspace.'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
         influencers_data = request.data.get('influencers', [])
-        projections = ProposalEngine.estimate_campaign_kpis(influencers_data)
+        projections = ProposalEngine.estimate_campaign_kpis(
+            influencers_data, workspace=workspace, user=request.user
+        )
         return Response(projections, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['post'])
@@ -218,9 +238,13 @@ class CampaignViewSet(viewsets.ModelViewSet):
         from apps.billing.services.enforcement import require_workspace_credits, should_use_personal_credits
 
         campaign = self.get_object()
+        pending_posts_count = TrackedPost.objects.filter(
+            campaign_inf__campaign=campaign,
+            status=TrackedPost.Statuses.PAUSED,
+        ).count()
         credit_err = require_workspace_credits(
             campaign.workspace,
-            1,
+            max(1, pending_posts_count),
             action='approve and start campaign',
             acting_user=request.user,
             use_personal_credits=should_use_personal_credits(request),
@@ -265,9 +289,9 @@ class CampaignViewSet(viewsets.ModelViewSet):
         from apps.billing.services import wallet
         from apps.billing.services.enforcement import (
             build_insufficient_credits_response,
-            check_and_deduct_for_workspace,
-            get_workspace_billing_owner,
+            deduct_for_workspace_tracked,
             make_ledger_ref,
+            refund_workspace_deduction,
             require_workspace_credits,
             should_use_personal_credits,
         )
@@ -285,7 +309,7 @@ class CampaignViewSet(viewsets.ModelViewSet):
             return gate
 
         ref = make_ledger_ref('ai_insights', campaign.id)
-        ok, available = check_and_deduct_for_workspace(
+        ok, available, receipt = deduct_for_workspace_tracked(
             workspace=campaign.workspace,
             required_credits=1,
             entry_type=CreditLedger.EntryType.AI_INSIGHTS,
@@ -328,15 +352,11 @@ class CampaignViewSet(viewsets.ModelViewSet):
                 ci.llm_negative_keywords = inf_insights.get('negative_keywords', [])
                 ci.save()
         except Exception:
-            owner = get_workspace_billing_owner(campaign.workspace)
-            if owner is not None:
-                wallet.add_credits(
-                    owner,
-                    1,
-                    CreditLedger.EntryType.REFUND,
-                    description=f"Refund AI proposal insights failure for campaign #{campaign.id}",
-                    reference=f"refund_{ref}",
-                )
+            refund_workspace_deduction(
+                receipt,
+                description=f"Refund AI proposal insights failure for campaign #{campaign.id}",
+                reference=f"refund_{ref}",
+            )
             raise
 
         return Response(CampaignSerializer(campaign).data, status=status.HTTP_200_OK)
@@ -373,9 +393,9 @@ class CampaignViewSet(viewsets.ModelViewSet):
         from apps.billing.services import wallet
         from apps.billing.services.enforcement import (
             build_insufficient_credits_response,
-            check_and_deduct_for_workspace,
-            get_workspace_billing_owner,
+            deduct_for_workspace_tracked,
             make_ledger_ref,
+            refund_workspace_deduction,
             require_workspace_credits,
             should_use_personal_credits,
         )
@@ -393,7 +413,7 @@ class CampaignViewSet(viewsets.ModelViewSet):
             return gate
 
         ref = make_ledger_ref('ai_exec_insights', campaign.id)
-        ok, available = check_and_deduct_for_workspace(
+        ok, available, receipt = deduct_for_workspace_tracked(
             workspace=campaign.workspace,
             required_credits=1,
             entry_type=CreditLedger.EntryType.AI_INSIGHTS,
@@ -431,15 +451,11 @@ class CampaignViewSet(viewsets.ModelViewSet):
                 ci.execution_llm_negative_keywords = inf_insights.get('negative_keywords', [])
                 ci.save()
         except Exception:
-            owner = get_workspace_billing_owner(campaign.workspace)
-            if owner is not None:
-                wallet.add_credits(
-                    owner,
-                    1,
-                    CreditLedger.EntryType.REFUND,
-                    description=f"Refund AI execution insights failure for campaign #{campaign.id}",
-                    reference=f"refund_{ref}",
-                )
+            refund_workspace_deduction(
+                receipt,
+                description=f"Refund AI execution insights failure for campaign #{campaign.id}",
+                reference=f"refund_{ref}",
+            )
             raise
 
         return Response(CampaignSerializer(campaign).data, status=status.HTTP_200_OK)
@@ -474,9 +490,10 @@ class CampaignViewSet(viewsets.ModelViewSet):
         from apps.billing.services.enforcement import require_workspace_credits, should_use_personal_credits
 
         campaign = self.get_object()
+        restart_posts_count = TrackedPost.objects.filter(campaign_inf__campaign=campaign).count()
         credit_err = require_workspace_credits(
             campaign.workspace,
-            1,
+            max(1, restart_posts_count),
             action='restart campaign monitoring',
             acting_user=request.user,
             use_personal_credits=should_use_personal_credits(request),

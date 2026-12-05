@@ -55,7 +55,7 @@ class ProposalEngine:
     """
 
     @classmethod
-    def estimate_campaign_kpis(cls, items_data: List[Dict[str, Any]]) -> Dict[str, Any]:
+    def estimate_campaign_kpis(cls, items_data: List[Dict[str, Any]], workspace=None, user=None) -> Dict[str, Any]:
         """
         Accepts a list of dictionaries with influencer_id and optional fee/platform filter.
         Returns projected aggregates and individual breakdowns.
@@ -83,7 +83,19 @@ class ProposalEngine:
             inf = None
             global_inf = None
             if inf_id:
-                inf = Influencer.objects.select_related('global_influencer').filter(pk=inf_id).first()
+                inf_qs = Influencer.objects.select_related('global_influencer').filter(pk=inf_id)
+                if workspace is not None:
+                    inf = inf_qs.filter(workspace=workspace).first()
+                elif user is not None:
+                    from apps.accounts.permissions import _is_super_admin
+                    if _is_super_admin(user):
+                        inf = inf_qs.first()
+                    else:
+                        inf = inf_qs.filter(
+                            Q(workspace__owner=user) | Q(workspace__memberships__user=user)
+                        ).first()
+                else:
+                    inf = None
                 global_inf = inf.global_influencer if inf else None
             elif global_inf_id:
                 global_inf = GlobalInfluencer.objects.filter(pk=global_inf_id).first()
@@ -186,7 +198,7 @@ class ProposalEngine:
         """
         Updates a campaign and its CampaignInfluencer links with calculated projected metrics.
         """
-        projections = cls.estimate_campaign_kpis(items_data)
+        projections = cls.estimate_campaign_kpis(items_data, workspace=campaign.workspace)
         summary = projections["summary"]
         
         campaign.estimated_reach = summary["estimated_reach"]
@@ -222,7 +234,7 @@ class ProposalEngine:
                 "fee": float(ci.fee)
             })
             
-        projections = cls.estimate_campaign_kpis(ci_items)
+        projections = cls.estimate_campaign_kpis(ci_items, workspace=campaign.workspace)
 
         # Map qualitative fields from CampaignInfluencer into projections list
         ci_map = {ci.influencer_id: ci for ci in campaign.campaign_influencers.all()}

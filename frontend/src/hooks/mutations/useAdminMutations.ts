@@ -62,7 +62,6 @@ export function useAdminAcceptInvite(options?: UseMutationOptions<any, Error, { 
       }>('/auth/accept-invite/', payload);
       if (res?.access) {
         localStorage.setItem('admin_access_token', res.access);
-        localStorage.setItem('access_token', res.access);
         try {
           await login(res.access);
         } catch (e) {

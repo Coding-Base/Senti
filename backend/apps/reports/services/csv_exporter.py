@@ -7,6 +7,13 @@ from apps.campaigns.models import TrackedPost
 logger = logging.getLogger(__name__)
 
 
+def _sanitize_csv_cell(value):
+    """Neutralize spreadsheet formula injection characters (=, +, -, @, tab, CR)."""
+    if isinstance(value, str) and value and value[0] in ('=', '+', '-', '@', '\t', '\r'):
+        return "'" + value
+    return value
+
+
 class CSVReportExporter:
     @classmethod
     def export_campaign_posts_csv(cls, campaign):
@@ -28,9 +35,9 @@ class CSVReportExporter:
         posts = TrackedPost.objects.filter(campaign_inf__campaign=campaign)
         for post in posts:
             writer.writerow([
-                post.campaign_inf.influencer.display_name,
-                post.platform,
-                post.post_url,
+                _sanitize_csv_cell(post.campaign_inf.influencer.display_name),
+                _sanitize_csv_cell(post.platform),
+                _sanitize_csv_cell(post.post_url),
                 post.views,
                 post.likes,
                 post.comments_count,

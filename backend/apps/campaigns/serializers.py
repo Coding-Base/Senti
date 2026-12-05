@@ -203,6 +203,14 @@ class CampaignCreateSerializer(serializers.ModelSerializer):
                     raise serializers.ValidationError({'influencers': 'One or more global creators were not found in the catalog.'})
 
         for item in influencers:
+            fee_raw = item.get('fee', 0.00)
+            try:
+                fee_val = Decimal(str(fee_raw if fee_raw not in (None, '') else '0.00'))
+            except Exception:
+                raise serializers.ValidationError({'influencers': 'Invalid influencer fee value.'})
+            if not fee_val.is_finite() or fee_val < Decimal('0.00'):
+                raise serializers.ValidationError({'influencers': 'Influencer fee cannot be negative.'})
+
             post_url = item.get('post_url')
             if post_url:
                 parsed = IntegrationRouter.parse_url(post_url)
@@ -223,7 +231,50 @@ class CampaignCreateSerializer(serializers.ModelSerializer):
 
         resolved_items = []
         with transaction.atomic():
+            from apps.billing.models import CreditLedger
+            from apps.billing.services.enforcement import (
+                InsufficientCreditsAPIException,
+                check_and_deduct_for_workspace,
+                make_ledger_ref,
+                should_use_personal_credits,
+            )
+            from apps.influencers.models import Influencer
+
             campaign = Campaign.objects.create(**validated_data)
+
+            request = self.context.get('request')
+            acting_user = getattr(request, 'user', None) if request else None
+            use_personal = should_use_personal_credits(request) if request else False
+
+            global_ids_to_link = [
+                item['global_influencer_id']
+                for item in influencers_data
+                if not item.get('influencer_id') and item.get('global_influencer_id')
+            ]
+            if global_ids_to_link:
+                already_linked = set(
+                    Influencer.objects.filter(
+                        workspace=campaign.workspace,
+                        global_influencer_id__in=global_ids_to_link,
+                    ).values_list('global_influencer_id', flat=True)
+                )
+                unlinked_unique_count = len(set(global_ids_to_link) - already_linked)
+                if unlinked_unique_count > 0:
+                    ok, available = check_and_deduct_for_workspace(
+                        workspace=campaign.workspace,
+                        required_credits=unlinked_unique_count,
+                        entry_type=CreditLedger.EntryType.INFLUENCER_PULL,
+                        description=f"Link {unlinked_unique_count} global creator(s) on campaign #{campaign.id} creation",
+                        reference=make_ledger_ref('camp_link_inf', campaign.id),
+                        acting_user=acting_user,
+                        use_personal_credits=use_personal,
+                    )
+                    if not ok:
+                        raise InsufficientCreditsAPIException(
+                            required=unlinked_unique_count,
+                            available=available,
+                            action='link global creators to campaign',
+                        )
 
             # Link assigned influencers (auto-linking global catalog selections into workspace)
             for item in influencers_data:

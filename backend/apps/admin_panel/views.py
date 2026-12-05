@@ -108,6 +108,9 @@ class AdminAcceptInviteView(APIView):
     permission_classes = (permissions.AllowAny,)
 
     def post(self, request):
+        from django.contrib.auth.password_validation import validate_password
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from django.db import transaction
         from apps.billing.services.anti_abuse import check_rate_limit, get_client_ip
 
         ip = get_client_ip(request) or 'unknown'
@@ -134,64 +137,77 @@ class AdminAcceptInviteView(APIView):
             token = token[2:]
         token = token.rstrip('=')
 
-        invitation = AdminInvitation.objects.select_related('invited_by').filter(token=token).first()
-        if not invitation and len(token) >= 12:
-            candidates = list(AdminInvitation.objects.select_related('invited_by').filter(
-                token__startswith=token,
-                status=AdminInvitation.Statuses.PENDING
-            )[:2])
-            if len(candidates) == 1:
-                invitation = candidates[0]
+        with transaction.atomic():
+            invitation = AdminInvitation.objects.select_for_update().select_related('invited_by').filter(token=token).first()
 
-        if not invitation:
-            return Response({"detail": "Admin invitation token is invalid."}, status=status.HTTP_404_NOT_FOUND)
+            if not invitation:
+                return Response({"detail": "Admin invitation token is invalid."}, status=status.HTTP_404_NOT_FOUND)
 
-        if not invitation.is_valid:
-            return Response(
-                {"detail": "This admin invitation has expired or has already been used."},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        email = invitation.email.strip().lower()
-        user = User.objects.filter(email__iexact=email).first()
-
-        if user:
-            # Upgrade existing user to designated admin role
-            user.is_platform_admin = True
-            user.admin_role = invitation.admin_role
-            user.is_staff = True
-            user.set_password(password)
-            user.save()
-        else:
-            base_username = email.split('@')[0]
-            username = base_username
-            while User.objects.filter(username=username).exists():
-                username = f"{base_username}_{uuid.uuid4().hex[:6]}"
-
-            user = User.objects.create_user(
-                username=username,
-                email=email,
-                password=password,
-                first_name=full_name.split(' ')[0] if full_name else '',
-                last_name=' '.join(full_name.split(' ')[1:]) if (full_name and len(full_name.split(' ')) > 1) else '',
-                role=User.Roles.ADMIN,
-                is_platform_admin=True,
-                admin_role=invitation.admin_role,
-                is_staff=True,
-            )
-
-            # Ensure user has access to primary operations workspace
-            primary_ws = Workspace.objects.first()
-            if primary_ws:
-                WorkspaceMembership.objects.get_or_create(
-                    workspace=primary_ws,
-                    user=user,
-                    defaults={'role': WorkspaceMembership.Roles.ADMIN}
+            if not invitation.is_valid:
+                return Response(
+                    {"detail": "This admin invitation has expired or has already been used."},
+                    status=status.HTTP_400_BAD_REQUEST
                 )
 
-        invitation.status = AdminInvitation.Statuses.ACCEPTED
-        invitation.accepted_at = timezone.now()
-        invitation.save(update_fields=['status', 'accepted_at'])
+            email = invitation.email.strip().lower()
+            user = User.objects.filter(email__iexact=email).first()
+
+            if user:
+                if not user.is_active:
+                    return Response(
+                        {"detail": "This user account is disabled."},
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
+                is_authenticated_invitee = bool(
+                    request.user.is_authenticated and request.user.email.strip().lower() == email
+                )
+                if not is_authenticated_invitee and not user.check_password(password):
+                    return Response(
+                        {"detail": "An account with this email already exists. Provide your existing password or sign in first to accept this admin invitation."},
+                        status=status.HTTP_401_UNAUTHORIZED,
+                    )
+                # Upgrade existing verified user to designated admin role without overwriting password
+                user.is_platform_admin = True
+                user.admin_role = invitation.admin_role
+                user.is_staff = True
+                user.save(update_fields=['is_platform_admin', 'admin_role', 'is_staff'])
+            else:
+                try:
+                    validate_password(password)
+                except DjangoValidationError as exc:
+                    return Response(
+                        {"detail": exc.messages[0] if getattr(exc, 'messages', None) else "Password does not meet complexity requirements."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                base_username = email.split('@')[0]
+                username = base_username
+                while User.objects.filter(username=username).exists():
+                    username = f"{base_username}_{uuid.uuid4().hex[:6]}"
+
+                user = User.objects.create_user(
+                    username=username,
+                    email=email,
+                    password=password,
+                    first_name=full_name.split(' ')[0] if full_name else '',
+                    last_name=' '.join(full_name.split(' ')[1:]) if (full_name and len(full_name.split(' ')) > 1) else '',
+                    role=User.Roles.ADMIN,
+                    is_platform_admin=True,
+                    admin_role=invitation.admin_role,
+                    is_staff=True,
+                )
+
+                # Ensure user has access to primary operations workspace
+                primary_ws = Workspace.objects.first()
+                if primary_ws:
+                    WorkspaceMembership.objects.get_or_create(
+                        workspace=primary_ws,
+                        user=user,
+                        defaults={'role': WorkspaceMembership.Roles.ADMIN}
+                    )
+
+            invitation.status = AdminInvitation.Statuses.ACCEPTED
+            invitation.accepted_at = timezone.now()
+            invitation.save(update_fields=['status', 'accepted_at'])
 
         AdminAuditLog.log_action(
             admin_user=user,
@@ -853,8 +869,8 @@ class AdminWorkspaceViewSet(viewsets.ModelViewSet):
     pagination_class = StandardAdminPagination
 
     def get_permissions(self):
-        if self.action == 'destroy':
-            return [IsPlatformAdmin(), RequireDeveloperOrAbove()]
+        if self.action in ['create', 'update', 'partial_update', 'destroy']:
+            return [IsPlatformAdmin(), RequireSuperAdmin()]
         return [IsPlatformAdmin(), RequireSupportOrAbove()]
 
     def perform_destroy(self, instance):
@@ -888,7 +904,7 @@ class AdminCampaignViewSet(viewsets.ModelViewSet):
     pagination_class = StandardAdminPagination
 
     def get_permissions(self):
-        if self.action in ['destroy', 'force_restart']:
+        if self.action in ['create', 'update', 'partial_update', 'destroy', 'force_restart']:
             return [IsPlatformAdmin(), RequireDeveloperOrAbove()]
         return [IsPlatformAdmin(), RequireSupportOrAbove()]
 
@@ -970,8 +986,8 @@ class AdminInfluencerViewSet(viewsets.ModelViewSet):
     pagination_class = StandardAdminPagination
 
     def get_permissions(self):
-        if self.action == 'destroy':
-            return [IsPlatformAdmin(), RequireDeveloperOrAbove()]
+        if self.action in ['create', 'update', 'partial_update', 'destroy']:
+            return [IsPlatformAdmin(), RequireSuperAdmin()]
         return [IsPlatformAdmin(), RequireSupportOrAbove()]
 
     def get_queryset(self):
@@ -1189,8 +1205,8 @@ class AdminReportViewSet(mixins.DestroyModelMixin, viewsets.ReadOnlyModelViewSet
     pagination_class = StandardAdminPagination
 
     def get_permissions(self):
-        if self.action == 'destroy':
-            return [IsPlatformAdmin(), RequireDeveloperOrAbove()]
+        if self.action in ['create', 'update', 'partial_update', 'destroy']:
+            return [IsPlatformAdmin(), RequireSuperAdmin()]
         return [IsPlatformAdmin(), RequireSupportOrAbove()]
 
     def get_queryset(self):

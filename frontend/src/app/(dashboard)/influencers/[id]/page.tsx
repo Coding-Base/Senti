@@ -1086,7 +1086,7 @@ function InfluencerDetailContent() {
                           <span className="text-[13px] text-[var(--muted)]">Link unavailable</span>
                         )}
                       </div>
-                      <div className="grid grid-cols-4 gap-2 border-t border-[var(--line)] pt-3 text-center text-xs text-[var(--muted)]">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 border-t border-[var(--line)] pt-3 text-center text-xs text-[var(--muted)]">
                         <div>Views<b className="mt-0.5 block text-sm font-medium tabular-nums text-[var(--text)]">{b.views ? b.views.toLocaleString() : "0"}</b></div>
                         <div>Likes<b className="mt-0.5 block text-sm font-medium tabular-nums text-[var(--text)]">{b.likes ? b.likes.toLocaleString() : "0"}</b></div>
                         <div>Comments<b className="mt-0.5 block text-sm font-medium tabular-nums text-[var(--text)]">{b.comments_count ? b.comments_count.toLocaleString() : "0"}</b></div>

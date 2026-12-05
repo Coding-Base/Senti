@@ -256,14 +256,14 @@ export function ExecutionTab({ c }: { c: CampaignCtx }) {
                   action={
                     <div className="flex flex-wrap items-center gap-2">
                       <Select
-                        label="Sort posts by"
+                        label="Sort"
                         value={postSortBy}
                         onChange={(v) => setPostSortBy(v as PostSort)}
                         options={[
-                          { value: 'default', label: 'Sort: Default' },
-                          { value: 'engagement', label: 'Sort: Engagement' },
-                          { value: 'views', label: 'Sort: Views' },
-                          { value: 'engagement_rate', label: 'Sort: Engagement Rate' },
+                          { value: 'default', label: 'Default' },
+                          { value: 'engagement', label: 'Engagement' },
+                          { value: 'views', label: 'Views' },
+                          { value: 'engagement_rate', label: 'Engagement Rate' },
                         ]}
                       />
                       <CreatorFilter value={postTrackingFilter} onChange={setPostTrackingFilter} creators={influencerList} />
@@ -326,13 +326,13 @@ export function ExecutionTab({ c }: { c: CampaignCtx }) {
                   subtitle="Best-performing content ranked by engagements, views, or engagement rate."
                   action={
                     <Select
-                      label="Rank content performance by"
+                      label="Rank by"
                       value={contentMetric}
                       onChange={(v) => setContentMetric(v as ContentMetric)}
                       options={[
-                        { value: 'engagement', label: 'Rank by: Engagement' },
-                        { value: 'views', label: 'Rank by: Views' },
-                        { value: 'engagement_rate', label: 'Rank by: Engagement Rate' },
+                        { value: 'engagement', label: 'Engagement' },
+                        { value: 'views', label: 'Views' },
+                        { value: 'engagement_rate', label: 'Engagement Rate' },
                       ]}
                     />
                   }

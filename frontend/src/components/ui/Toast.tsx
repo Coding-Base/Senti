@@ -17,7 +17,7 @@ function ToastItem({ toast }: { toast: ToastType }) {
   return (
     <div
       role={toast.type === 'error' ? 'alert' : 'status'}
-      className="animate-slide-in-right flex min-w-[320px] max-w-[420px] items-start gap-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3 shadow-[var(--shadow-lg)]"
+      className="animate-slide-in-right flex w-full max-w-[420px] items-start gap-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3 shadow-[var(--shadow-lg)]"
     >
       {iconMap[toast.type]}
       <p className="flex-1 text-sm font-medium leading-snug text-[var(--text)]">{toast.message}</p>
@@ -32,7 +32,7 @@ export function ToastContainer() {
   const { toasts } = useToastStore();
   if (toasts.length === 0) return null;
   return (
-    <div className="fixed bottom-6 right-6 z-[100] flex flex-col gap-3">
+    <div className="fixed bottom-4 left-4 right-4 sm:left-auto sm:bottom-6 sm:right-6 z-[100] flex flex-col items-end gap-3">
       {toasts.map((toast) => <ToastItem key={toast.id} toast={toast} />)}
     </div>
   );

@@ -54,7 +54,7 @@ function getTokenExpiryMs(token: string): number | null {
 
 function isTokenExpired(token: string): boolean {
   const expMs = getTokenExpiryMs(token);
-  if (expMs === null) return false;
+  if (expMs === null) return true;
   return Date.now() >= expMs;
 }
 

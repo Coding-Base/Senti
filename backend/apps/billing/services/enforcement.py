@@ -47,8 +47,7 @@ def user_can_access_workspace(user, workspace) -> bool:
         return False
     if (
         getattr(user, 'is_superuser', False)
-        or getattr(user, 'is_staff', False)
-        or getattr(user, 'is_platform_admin', False)
+        or (getattr(user, 'is_platform_admin', False) and getattr(user, 'admin_role', None) == 'SUPER_ADMIN')
     ):
         return True
     if workspace.owner_id == user.id:
@@ -128,14 +127,18 @@ def resolve_workspace_billing_context(request, workspace_id=None):
     if ws_id is None or str(ws_id).strip() == '':
         return user, None
 
-    workspace = Workspace.objects.select_related('owner').filter(id=ws_id).first()
+    try:
+        ws_id_int = int(ws_id)
+    except (TypeError, ValueError):
+        return user, None
+
+    workspace = Workspace.objects.select_related('owner').filter(id=ws_id_int).first()
     if workspace is None:
         return user, None
 
     is_admin = bool(
         getattr(user, 'is_superuser', False)
-        or getattr(user, 'is_staff', False)
-        or getattr(user, 'is_platform_admin', False)
+        or (getattr(user, 'is_platform_admin', False) and getattr(user, 'admin_role', None) == 'SUPER_ADMIN')
     )
     has_membership = (
         is_admin
@@ -260,6 +263,85 @@ def check_and_deduct_for_workspace(
         user=acting_user,
         amount=required_credits,
         entry_type=entry_type,
+        description=description,
+        reference=reference,
+        metadata=metadata,
+    )
+
+
+def deduct_for_workspace_tracked(
+    workspace,
+    required_credits: int,
+    entry_type: str,
+    description: str,
+    reference: str = '',
+    metadata: dict = None,
+    acting_user=None,
+    use_personal_credits: bool = False,
+) -> tuple[bool, int, dict | None]:
+    """
+    Like `check_and_deduct_for_workspace`, but also returns a `receipt` dict
+    (`{'payer': user, 'amount': int, 'sub_used': int, 'topup_used': int}`)
+    so failed operations refund the exact payer and original credit bucket.
+    """
+    owner = get_workspace_billing_owner(workspace)
+    can_fallback = use_personal_credits and _is_eligible_acting_user(acting_user, workspace, owner)
+    if owner is None and not can_fallback:
+        return False, 0, None
+    if required_credits <= 0:
+        target = owner if owner is not None else acting_user
+        return True, wallet.get_balance(target), None
+
+    if owner is not None:
+        ok, balance, from_sub, from_topup = wallet.deduct_credits_tracked(
+            user=owner,
+            amount=required_credits,
+            entry_type=entry_type,
+            description=description,
+            reference=reference,
+            metadata=metadata,
+        )
+        if ok:
+            return True, balance, {
+                'payer': owner,
+                'amount': required_credits,
+                'sub_used': from_sub,
+                'topup_used': from_topup,
+            }
+        if not can_fallback:
+            return False, balance, None
+
+    ok, balance, from_sub, from_topup = wallet.deduct_credits_tracked(
+        user=acting_user,
+        amount=required_credits,
+        entry_type=entry_type,
+        description=description,
+        reference=reference,
+        metadata=metadata,
+    )
+    if ok:
+        return True, balance, {
+            'payer': acting_user,
+            'amount': required_credits,
+            'sub_used': from_sub,
+            'topup_used': from_topup,
+        }
+    return False, balance, None
+
+
+def refund_workspace_deduction(
+    receipt: dict | None,
+    description: str,
+    reference: str = '',
+    metadata: dict = None,
+) -> None:
+    """Refund a tracked workspace deduction back to the exact payer and credit bucket."""
+    if not receipt or not receipt.get('payer') or not receipt.get('amount'):
+        return
+    wallet.refund_to_bucket(
+        user=receipt['payer'],
+        amount=receipt['amount'],
+        restore_sub_credits=receipt.get('sub_used', 0),
         description=description,
         reference=reference,
         metadata=metadata,

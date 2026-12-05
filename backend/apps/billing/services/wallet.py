@@ -211,6 +211,131 @@ def deduct_credits(
 
 
 @transaction.atomic
+def deduct_credits_tracked(
+    user,
+    amount: int,
+    entry_type: str,
+    description: str = '',
+    reference: str = '',
+    metadata: dict = None,
+) -> tuple[bool, int, int, int]:
+    """
+    Like `deduct_credits`, but also returns `(ok, new_balance, from_sub, from_topup)`
+    so callers can refund to the exact bucket on failure.
+    """
+    _validate_int_amount(amount, name='deduct_credits amount')
+
+    sub = _lock_subscription(user)
+    if sub.credit_balance < amount:
+        return False, sub.credit_balance, 0, 0
+
+    remaining = amount
+    from_sub = min(sub.subscription_credits, remaining)
+    sub.subscription_credits -= from_sub
+    remaining -= from_sub
+
+    from_topup = remaining
+    if from_topup > 0:
+        sub.topup_credits = max(0, sub.topup_credits - from_topup)
+
+    new_balance = sub.subscription_credits + sub.topup_credits
+    sub.credit_balance = new_balance
+    sub.save(update_fields=['credit_balance', 'subscription_credits', 'topup_credits', 'updated_at'])
+
+    CreditLedger.objects.create(
+        user=user,
+        entry_type=entry_type,
+        credits_change=-amount,
+        balance_after=new_balance,
+        description=description,
+        reference=reference,
+        metadata=metadata or {},
+    )
+    return True, new_balance, from_sub, from_topup
+
+
+@transaction.atomic
+def refund_to_bucket(
+    user,
+    amount: int,
+    restore_sub_credits: int = 0,
+    description: str = '',
+    reference: str = '',
+    metadata: dict = None,
+) -> int:
+    """
+    Atomically refund `amount` credits back to `user`, restoring up to `restore_sub_credits`
+    into `subscription_credits` so expiring credits are not laundered into permanent topup credits.
+    """
+    _validate_int_amount(amount, name='refund_to_bucket amount')
+    sub = _lock_subscription(user)
+
+    to_sub = min(amount, max(0, int(restore_sub_credits)))
+    to_topup = amount - to_sub
+
+    sub.subscription_credits += to_sub
+    sub.topup_credits += to_topup
+    new_balance = sub.subscription_credits + sub.topup_credits
+    if new_balance > MAX_CREDIT_BALANCE:
+        raise ValueError(f"Resulting balance exceeds maximum credit ceiling ({MAX_CREDIT_BALANCE}).")
+    sub.credit_balance = new_balance
+    sub.save(update_fields=['credit_balance', 'subscription_credits', 'topup_credits', 'updated_at'])
+
+    CreditLedger.objects.create(
+        user=user,
+        entry_type=CreditLedger.EntryType.REFUND,
+        credits_change=amount,
+        balance_after=new_balance,
+        description=description,
+        reference=reference,
+        metadata=metadata or {},
+    )
+    return new_balance
+
+
+@transaction.atomic
+def revoke_up_to(
+    user,
+    max_amount: int,
+    entry_type: str,
+    description: str = '',
+    reference: str = '',
+    metadata: dict = None,
+) -> int:
+    """
+    Atomically revoke up to `max_amount` credits under `select_for_update()`
+    (used by chargeback/refund webhooks so concurrent spends cannot skip revocation).
+    """
+    _validate_int_amount(max_amount, name='revoke_up_to max_amount')
+    sub = _lock_subscription(user)
+    revoke_amt = min(max_amount, sub.credit_balance)
+    if revoke_amt <= 0:
+        return 0
+
+    remaining = revoke_amt
+    from_sub = min(sub.subscription_credits, remaining)
+    sub.subscription_credits -= from_sub
+    remaining -= from_sub
+    if remaining > 0:
+        sub.topup_credits = max(0, sub.topup_credits - remaining)
+
+    new_balance = sub.subscription_credits + sub.topup_credits
+    sub.credit_balance = new_balance
+    sub.save(update_fields=['credit_balance', 'subscription_credits', 'topup_credits', 'updated_at'])
+
+    CreditLedger.objects.create(
+        user=user,
+        entry_type=entry_type,
+        credits_change=-revoke_amt,
+        balance_after=new_balance,
+        description=description,
+        reference=reference,
+        metadata=metadata or {},
+    )
+    return revoke_amt
+
+
+@transaction.atomic
 def set_balance(
     user,
     new_balance: int,

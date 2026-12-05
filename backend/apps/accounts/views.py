@@ -197,14 +197,25 @@ class ChangePasswordView(generics.GenericAPIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        if len(new_password) < 6:
+        from django.contrib.auth.password_validation import validate_password
+        from django.core.exceptions import ValidationError as DjangoValidationError
+
+        try:
+            validate_password(new_password, user=user)
+        except DjangoValidationError as exc:
             return Response(
-                {'error': 'New password must be at least 6 characters long.'},
+                {'error': exc.messages[0] if exc.messages else 'Password does not meet complexity requirements.'},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
         user.set_password(new_password)
         user.save()
+        try:
+            from rest_framework_simplejwt.token_blacklist.models import OutstandingToken, BlacklistedToken
+            for token_obj in OutstandingToken.objects.filter(user=user):
+                BlacklistedToken.objects.get_or_create(token=token_obj)
+        except Exception:
+            pass
         return Response({'message': 'Password updated successfully.'}, status=status.HTTP_200_OK)
 
 
@@ -455,7 +466,7 @@ class WorkspaceViewSet(viewsets.ModelViewSet):
         })
 
 
-def _resolve_workspace_invitation(raw_token):
+def _resolve_workspace_invitation(raw_token, lock=False):
     """
     Robustly resolves a WorkspaceInvitation token.
     Cleans quoted-printable artifacts (e.g. leading '=3D' or '3D', trailing '=')
@@ -470,21 +481,11 @@ def _resolve_workspace_invitation(raw_token):
         token = token[2:]
     token = token.rstrip('=')
 
-    # 1. Exact match
-    invitation = WorkspaceInvitation.objects.select_related('workspace', 'invited_by').filter(token=token).first()
-    if invitation:
-        return invitation
-
-    # 2. Prefix match fallback (if truncated at RFC 2045 soft line-break)
-    if len(token) >= 12:
-        candidates = list(WorkspaceInvitation.objects.select_related('workspace', 'invited_by').filter(
-            token__startswith=token,
-            status=WorkspaceInvitation.Statuses.PENDING
-        )[:2])
-        if len(candidates) == 1:
-            return candidates[0]
-
-    return None
+    # Exact match only (no prefix fallback to prevent token-guessing)
+    qs = WorkspaceInvitation.objects.select_related('workspace', 'invited_by')
+    if lock:
+        qs = qs.select_for_update()
+    return qs.filter(token=token).first()
 
 
 class AcceptWorkspaceInvitationView(generics.GenericAPIView):
@@ -514,7 +515,7 @@ class AcceptWorkspaceInvitationView(generics.GenericAPIView):
             )
 
         raw_token = request.query_params.get('token', '')
-        invitation = _resolve_workspace_invitation(raw_token)
+        invitation = _resolve_workspace_invitation(raw_token, lock=True)
         if not invitation:
             return Response(
                 {"detail": "Invitation token is invalid."},
@@ -538,7 +539,6 @@ class AcceptWorkspaceInvitationView(generics.GenericAPIView):
 
         return Response({
             "valid": True,
-            "token": invitation.token,
             "email": invitation.email,
             "workspace_id": invitation.workspace.id,
             "workspace_name": invitation.workspace.name,
@@ -573,7 +573,7 @@ class AcceptWorkspaceInvitationView(generics.GenericAPIView):
         password = serializer.validated_data.get('password')
         full_name = serializer.validated_data.get('full_name', '')
 
-        invitation = _resolve_workspace_invitation(raw_token)
+        invitation = _resolve_workspace_invitation(raw_token, lock=True)
         if not invitation:
             return Response(
                 {"detail": "Invitation token is invalid."},
@@ -595,7 +595,16 @@ class AcceptWorkspaceInvitationView(generics.GenericAPIView):
                     {"detail": "This user account is disabled."},
                     status=status.HTTP_403_FORBIDDEN,
                 )
-            # Existing user: directly join this workspace with designated role (no password required)
+            is_authenticated_invitee = bool(
+                request.user.is_authenticated and request.user.email.strip().lower() == email
+            )
+            if not is_authenticated_invitee:
+                if not password or not user.check_password(password):
+                    return Response(
+                        {"detail": "Please sign in as this account or provide your current password to accept this invitation."},
+                        status=status.HTTP_401_UNAUTHORIZED,
+                    )
+            # Existing user (verified via active session or password): join workspace with designated role
             membership, _ = WorkspaceMembership.objects.get_or_create(
                 workspace=invitation.workspace,
                 user=user,
@@ -614,11 +623,19 @@ class AcceptWorkspaceInvitationView(generics.GenericAPIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-            # New user: requires a password
+            # New user: requires a password that satisfies Django password validators
             if not password:
                 return Response(
                     {"detail": "A password is required to create your account."},
                     status=status.HTTP_400_BAD_REQUEST
+                )
+            from django.contrib.auth.password_validation import validate_password
+            try:
+                validate_password(password)
+            except DjangoValidationError as exc:
+                return Response(
+                    {"detail": exc.messages[0] if getattr(exc, 'messages', None) else "Password does not meet complexity requirements."},
+                    status=status.HTTP_400_BAD_REQUEST,
                 )
 
             base_username = email.split('@')[0]

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight, Check, Sparkles, User, BarChart3, ShieldAlert, Zap, Plus } from 'lucide-react';
 import { Panel, PanelHeader, Pill, buttonClass, cx, scoreTier } from '@/components/ui/kit';
+import { CampaignGoalsSelect, CampaignGoalsValue, formatCampaignGoal } from '@/components/campaigns/CampaignGoalsSelect';
 import { useAuthStore } from '@/stores/authStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { api, BASE_URL, InsufficientCreditsError } from '@/lib/api';
@@ -30,7 +31,11 @@ export default function CreateCampaignWizard() {
   const [currency, setCurrency] = useState('NGN');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
-  const [goal, setGoal] = useState('');
+  const [goalsValue, setGoalsValue] = useState<CampaignGoalsValue>({
+    selectedGoals: [],
+    showCustomGoal: false,
+    customGoal: '',
+  });
 
   // Step 2: Creator Lineup Selection — from Global Catalog
   const [catalogCreators, setCatalogCreators] = useState<GlobalInfluencerSearchResult[]>([]);
@@ -230,6 +235,14 @@ export default function CreateCampaignWizard() {
         setErrorMsg('Please complete all campaign requirement fields before proceeding.');
         return;
       }
+      if (goalsValue.showCustomGoal && !goalsValue.customGoal.trim() && goalsValue.selectedGoals.length === 0) {
+        setErrorMsg('Please enter your custom campaign goal or select one from the list.');
+        return;
+      }
+      if (formatCampaignGoal(goalsValue).length > 2000) {
+        setErrorMsg('Campaign goal must be 2,000 characters or fewer.');
+        return;
+      }
     }
     setErrorMsg('');
     setStep((prev: number) => (prev < 3 ? prev + 1 : 3) as any);
@@ -263,6 +276,8 @@ export default function CreateCampaignWizard() {
         brandId = newBrand.id;
       }
 
+      const finalGoal = formatCampaignGoal(goalsValue);
+
       // Submit campaign with PROPOSAL status — backend atomically links global creators into workspace
       const created = await api.post('/campaigns/', {
         workspace: activeWorkspace.id,
@@ -272,7 +287,7 @@ export default function CreateCampaignWizard() {
         currency,
         start_date: startDate || null,
         end_date: endDate || null,
-        goal,
+        goal: finalGoal,
         status: 'PROPOSAL',
         influencers: selectedCreators.map((c) => ({
           global_influencer_id: c.global_influencer_id,
@@ -309,37 +324,37 @@ export default function CreateCampaignWizard() {
         </div>
 
         {/* Wizard Steps Indicator Bar */}
-        <div className="inline-flex rounded-xl bg-[var(--surface-hover)] p-1 border border-[var(--line)]">
+        <div className="inline-flex max-w-full overflow-x-auto rounded-xl bg-[var(--surface-hover)] p-1 border border-[var(--line)]">
           <button 
             type="button" 
             onClick={() => step > 1 && setStep(1)}
             className={cx(
-              'flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors',
+              'flex shrink-0 whitespace-nowrap items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors',
               step === 1 ? 'bg-[var(--surface)] text-[var(--text)] shadow-sm' : 'text-[var(--muted)] hover:text-[var(--text)]'
             )}
           >
             <span className="w-4 h-4 rounded-full bg-[var(--accent)] text-[var(--on-accent)] flex items-center justify-center text-[10px] font-bold">1</span>
             Requirements
           </button>
-          <div className="flex items-center px-1 text-[var(--muted)]"><ChevronRight size={13} /></div>
+          <div className="flex shrink-0 items-center px-1 text-[var(--muted)]"><ChevronRight size={13} /></div>
           <button 
             type="button" 
             onClick={() => step > 2 && setStep(2)}
             disabled={step < 2}
             className={cx(
-              'flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors',
+              'flex shrink-0 whitespace-nowrap items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors',
               step === 2 ? 'bg-[var(--surface)] text-[var(--text)] shadow-sm' : 'text-[var(--muted)] disabled:opacity-40'
             )}
           >
             <span className="w-4 h-4 rounded-full bg-[var(--surface-hover)] text-[var(--text)] border border-[var(--line)] flex items-center justify-center text-[10px] font-bold">2</span>
             Creator Lineup
           </button>
-          <div className="flex items-center px-1 text-[var(--muted)]"><ChevronRight size={13} /></div>
+          <div className="flex shrink-0 items-center px-1 text-[var(--muted)]"><ChevronRight size={13} /></div>
           <button 
             type="button" 
             disabled={step < 3}
             className={cx(
-              'flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors',
+              'flex shrink-0 whitespace-nowrap items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors',
               step === 3 ? 'bg-[var(--surface)] text-[var(--text)] shadow-sm' : 'text-[var(--muted)] disabled:opacity-40'
             )}
           >
@@ -469,16 +484,13 @@ export default function CreateCampaignWizard() {
                   </div>
                 </div>
 
-                <div>
-                  <label className={LABEL}>Strategic Campaign Goal & Deliverables</label>
-                  <textarea
-                    value={goal}
-                    onChange={(e) => setGoal(e.target.value)}
-                    placeholder="Describe specific campaign targets, hashtag requirements, expected resonance efficiency (RE), and content formats..."
-                    rows={4}
-                    className="w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3 text-sm text-[var(--text)] outline-none transition-colors placeholder:text-[var(--muted)] focus:border-[var(--accent)] resize-none"
-                  />
-                </div>
+                <CampaignGoalsSelect
+                  label="Campaign Goals (select one or more)"
+                  labelId="create-campaign-goals-label"
+                  labelClassName={LABEL}
+                  value={goalsValue}
+                  onChange={setGoalsValue}
+                />
               </div>
 
               <div className="pt-4 border-t border-[var(--line)] flex justify-end">

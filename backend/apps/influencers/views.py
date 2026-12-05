@@ -228,36 +228,17 @@ class InfluencerViewSet(viewsets.ModelViewSet):
     def list(self, request, *args, **kwargs):
         workspace_id = request.query_params.get('workspace_id') or request.headers.get('X-Workspace-ID')
         if workspace_id:
-            from apps.influencers.models import GlobalInfluencer, WorkspaceInfluencer
-            # Sync global database catalog creators to this workspace so the user sees all creators
-            global_infs = GlobalInfluencer.objects.all()
-            existing_global_ids = set(
-                Influencer.objects.filter(workspace_id=workspace_id, global_influencer__isnull=False)
-                .values_list('global_influencer_id', flat=True)
-            )
-            for gi in global_infs:
-                if gi.id not in existing_global_ids:
-                    Influencer.objects.get_or_create(
-                        workspace_id=workspace_id,
-                        global_influencer=gi,
-                        defaults={
-                            'display_name': gi.display_name,
-                            'niche': gi.niche,
-                            'ig_handle': gi.ig_handle,
-                            'tiktok_handle': gi.tiktok_handle,
-                            'x_handle': gi.x_handle,
-                            'avatar_url': gi.avatar_url,
-                            'senti_score': gi.senti_score,
-                            'senti_label': gi.senti_label,
-                            'fake_follower_score': gi.fake_follower_score,
-                            'consistency_score': gi.consistency_score,
-                            'reach_score': gi.reach_score,
-                        }
-                    )
-                    WorkspaceInfluencer.objects.get_or_create(
-                        workspace_id=workspace_id,
-                        global_influencer=gi
-                    )
+            from apps.accounts.models import Workspace
+            from apps.accounts.permissions import _is_super_admin
+            ws = Workspace.objects.filter(id=workspace_id).first()
+            if ws is None:
+                return Response({'detail': 'Workspace not found.'}, status=status.HTTP_404_NOT_FOUND)
+            if not (
+                _is_super_admin(request.user)
+                or ws.owner_id == request.user.id
+                or ws.memberships.filter(user=request.user).exists()
+            ):
+                return Response({'detail': 'You do not have access to this workspace.'}, status=status.HTTP_403_FORBIDDEN)
         return super().list(request, *args, **kwargs)
 
     def create(self, request, *args, **kwargs):
@@ -811,42 +792,43 @@ class InfluencerViewSet(viewsets.ModelViewSet):
             sanitize_social_handle(vdata.get('tiktok_handle', old_instance.tiktok_handle) or ''),
             sanitize_social_handle(vdata.get('x_handle', old_instance.x_handle) or ''),
         )
-        if old_handles != candidate_handles:
-            required = calculate_profile_pull_credits(*candidate_handles)
-            ok, available = check_and_deduct_for_workspace(
-                workspace=old_instance.workspace,
-                required_credits=required,
-                entry_type=CreditLedger.EntryType.INFLUENCER_PULL,
-                description=f"Handle update pull for {old_instance.display_name}",
-                reference=make_ledger_ref('inf_update', old_instance.id),
-            )
-            if not ok:
-                raise InsufficientCreditsAPIException(
-                    required=required,
-                    available=available,
-                    action='update and re-fetch influencer profile',
+        with transaction.atomic():
+            if old_handles != candidate_handles:
+                required = calculate_profile_pull_credits(*candidate_handles)
+                ok, available = check_and_deduct_for_workspace(
+                    workspace=old_instance.workspace,
+                    required_credits=required,
+                    entry_type=CreditLedger.EntryType.INFLUENCER_PULL,
+                    description=f"Handle update pull for {old_instance.display_name}",
+                    reference=make_ledger_ref('inf_update', old_instance.id),
                 )
+                if not ok:
+                    raise InsufficientCreditsAPIException(
+                        required=required,
+                        available=available,
+                        action='update and re-fetch influencer profile',
+                    )
 
-        instance = serializer.save()
-        # Ensure clean handles on update
-        instance.clean_handles()
-        instance.last_fetch_error = None
-        instance.consecutive_fetch_failures = 0
-        instance.save(update_fields=['ig_handle', 'tiktok_handle', 'x_handle', 'last_fetch_error', 'consecutive_fetch_failures'])
+            instance = serializer.save()
+            # Ensure clean handles on update
+            instance.clean_handles()
+            instance.last_fetch_error = None
+            instance.consecutive_fetch_failures = 0
+            instance.save(update_fields=['ig_handle', 'tiktok_handle', 'x_handle', 'last_fetch_error', 'consecutive_fetch_failures'])
 
-        new_handles = (instance.ig_handle or '', instance.tiktok_handle or '', instance.x_handle or '')
+            new_handles = (instance.ig_handle or '', instance.tiktok_handle or '', instance.x_handle or '')
 
-        if old_handles != new_handles:
-            if instance.global_influencer_id:
-                gi = instance.global_influencer
-                gi.last_fetch_error = None
-                gi.consecutive_fetch_failures = 0
-                gi.save(update_fields=['last_fetch_error', 'consecutive_fetch_failures'])
-                from tasks.influencer_tasks import refresh_global_influencer_task
-                transaction.on_commit(lambda gid=instance.global_influencer_id: refresh_global_influencer_task.delay(gid))
-            else:
-                from tasks.fetch_tasks import fetch_influencer_profile_task
-                transaction.on_commit(lambda iid=instance.id: fetch_influencer_profile_task.delay(iid))
+            if old_handles != new_handles:
+                if instance.global_influencer_id:
+                    gi = instance.global_influencer
+                    gi.last_fetch_error = None
+                    gi.consecutive_fetch_failures = 0
+                    gi.save(update_fields=['last_fetch_error', 'consecutive_fetch_failures'])
+                    from tasks.influencer_tasks import refresh_global_influencer_task
+                    transaction.on_commit(lambda gid=instance.global_influencer_id: refresh_global_influencer_task.delay(gid))
+                else:
+                    from tasks.fetch_tasks import fetch_influencer_profile_task
+                    transaction.on_commit(lambda iid=instance.id: fetch_influencer_profile_task.delay(iid))
 
     @action(detail=True, methods=['post'])
     def refresh(self, request, pk=None):

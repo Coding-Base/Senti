@@ -190,6 +190,7 @@ services:
     environment:
       DATABASE_URL: postgresql://worker_user:worker_password@db_worker:5432/worker_db
       REDIS_URL: redis://redis:6379/0
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:?WEBHOOK_SECRET must be set in .env}
       APIFY_TOKEN: ${APIFY_API_TOKEN}
       SOCIALDATA_API_KEY: ${SOCIALDATA_API_KEY}
       DEEP_SEEK_SECRET: ${DEEP_SEEK_SECRET}

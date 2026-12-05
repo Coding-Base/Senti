@@ -67,7 +67,7 @@ export default function CampaignPipelineCostPage() {
   const reportStage = stage_breakdown?.executive_report || { total_usd: 0, categories: {} };
 
   return (
-    <div className="space-y-8 font-sans p-6 max-w-6xl mx-auto text-slate-900 dark:text-slate-100">
+    <div className="space-y-8 font-sans max-w-6xl mx-auto text-slate-900 dark:text-slate-100">
       {/* Navigation & Header */}
       <div className="space-y-3 border-b border-slate-200 dark:border-white/[0.08] pb-6">
         <Link

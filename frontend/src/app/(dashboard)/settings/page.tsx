@@ -442,7 +442,7 @@ export default function SettingsPage() {
                     {/* Primary Color */}
                     <div>
                       <label className={LABEL}>Primary Accent Color</label>
-                      <div className="grid grid-cols-6 gap-2 mb-3">
+                      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 mb-3">
                         {PRESETS.map((p) => (
                           <button
                             key={p.value}
@@ -550,7 +550,7 @@ export default function SettingsPage() {
                     {/* Primary Color */}
                     <div>
                       <label className={LABEL}>Primary Accent Color</label>
-                      <div className="grid grid-cols-6 gap-2 mb-3">
+                      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 mb-3">
                         {PRESETS.map((p) => (
                           <button
                             key={p.value}

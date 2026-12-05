@@ -75,6 +75,7 @@ class RegisterSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ('id', 'email', 'password', 'role', 'workspace_name', 'workspace_type')
+        read_only_fields = ('role',)
 
     def validate_password(self, value):
         from django.contrib.auth.password_validation import validate_password
@@ -122,7 +123,7 @@ class RegisterSerializer(serializers.ModelSerializer):
                         username=username,
                         email=email,
                         password=password,
-                        role=validated_data.get('role', User.Roles.ADMIN),
+                        role=User.Roles.ADMIN,
                         is_email_verified=False,
                         signup_ip=signup_ip,
                     )

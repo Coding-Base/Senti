@@ -1,4 +1,5 @@
 import logging
+from urllib.parse import quote
 import requests
 import time
 from django.conf import settings
@@ -29,7 +30,7 @@ class ApifyClient:
             raise ValueError("Apify API token is not configured or invalid.")
 
         # URL-encode / sanitize actor ID (Apify expects username~actor-name for standard actors)
-        actor_id_clean = actor_id.replace('/', '~')
+        actor_id_clean = quote(actor_id.replace('/', '~'), safe='')
 
         try:
             # Trigger run
@@ -43,7 +44,7 @@ class ApifyClient:
             # Poll run status
             start_time = time.time()
             while time.time() - start_time < timeout_secs:
-                status_url = f"{self.base_url}/acts/{actor_id_clean}/runs/{run_id}"
+                status_url = f"{self.base_url}/acts/{actor_id_clean}/runs/{quote(str(run_id), safe='')}"
                 status_resp = requests.get(status_url, headers=self._headers(), timeout=30)
                 status_resp.raise_for_status()
                 status = status_resp.json().get('data', {}).get('status')
@@ -58,7 +59,7 @@ class ApifyClient:
                 raise Exception(f"Apify actor run timed out after {timeout_secs} seconds")
 
             # Get dataset items
-            dataset_url = f"{self.base_url}/datasets/{dataset_id}/items"
+            dataset_url = f"{self.base_url}/datasets/{quote(str(dataset_id), safe='')}/items"
             items_resp = requests.get(dataset_url, headers=self._headers(), timeout=30)
             items_resp.raise_for_status()
 
