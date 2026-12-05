@@ -2,7 +2,19 @@
 
 import React, { useMemo, useState } from 'react';
 import { ExternalLink, Pencil, RefreshCw, Trash2, UserPlus } from 'lucide-react';
-import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import {
+  PieChart,
+  Pie,
+  Cell,
+  LineChart,
+  Line,
+  Legend,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+} from 'recharts';
 import { Button } from '@/components/ui/Button';
 import { EmptyState, PLATFORM_META, Panel, PanelHeader, PlatformDot, Pill, Select, buttonClass, cx } from '@/components/ui/kit';
 import { InsightsPanel } from './InsightsPanel';
@@ -29,6 +41,14 @@ const VIEWS: { value: View; label: string }[] = [
 ];
 
 type PostSort = 'default' | 'engagement' | 'views' | 'engagement_rate';
+type TrendGranularity = 'daily' | 'monthly';
+type TrendMode =
+  | 'views_engagement'
+  | 'views_er'
+  | 'engagement_er'
+  | 'views'
+  | 'engagement'
+  | 'engagement_rate';
 
 const compactNum = (n: number) =>
   !Number.isFinite(n) || n < 0
@@ -69,6 +89,8 @@ export function ExecutionTab({ c }: { c: CampaignCtx }) {
   } = c;
   const [view, setView] = useState<View>('posts');
   const [postSortBy, setPostSortBy] = useState<PostSort>('default');
+  const [trendGranularity, setTrendGranularity] = useState<TrendGranularity>('daily');
+  const [trendMode, setTrendMode] = useState<TrendMode>('views_engagement');
 
   const sortedTrackingPosts = useMemo(() => {
     const list = [...filteredTrackingPosts];
@@ -87,6 +109,52 @@ export function ExecutionTab({ c }: { c: CampaignCtx }) {
     if (withPosts.length === 0) return null;
     return [...withPosts].sort((a: any, b: any) => b.engagement - a.engagement)[0];
   }, [platformPerformanceStats]);
+
+  const performanceTrendData = useMemo(() => {
+    const buckets = new Map<
+      string,
+      { key: string; label: string; views: number; engagement: number; posts: number }
+    >();
+
+    for (const p of allPosts) {
+      const rawDate = p.published_at || p.created_at;
+      const d = rawDate ? new Date(rawDate) : null;
+      if (!d || Number.isNaN(d.getTime())) continue;
+
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      const key = trendGranularity === 'monthly' ? `${yyyy}-${mm}` : `${yyyy}-${mm}-${dd}`;
+      const label =
+        trendGranularity === 'monthly'
+          ? d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+          : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
+      const existing = buckets.get(key) || { key, label, views: 0, engagement: 0, posts: 0 };
+      existing.views += Number(p?.views || 0);
+      existing.engagement += postEngagement(p);
+      existing.posts += 1;
+      buckets.set(key, existing);
+    }
+
+    return Array.from(buckets.values())
+      .sort((a, b) => a.key.localeCompare(b.key))
+      .map((b) => ({
+        ...b,
+        engagement_rate: b.views > 0 ? Number(((b.engagement / b.views) * 100).toFixed(2)) : 0,
+      }));
+  }, [allPosts, trendGranularity]);
+
+  const showViewsLine =
+    trendMode === 'views_engagement' || trendMode === 'views_er' || trendMode === 'views';
+  const showEngagementLine =
+    trendMode === 'views_engagement' ||
+    trendMode === 'engagement_er' ||
+    trendMode === 'engagement';
+  const showErLine =
+    trendMode === 'views_er' || trendMode === 'engagement_er' || trendMode === 'engagement_rate';
+  const needsRightAxis =
+    trendMode === 'views_engagement' || trendMode === 'views_er' || trendMode === 'engagement_er';
 
   const liveEngagementRate = totalViews > 0 ? (totalEngagement / totalViews) * 100 : 0;
 
@@ -191,20 +259,116 @@ export function ExecutionTab({ c }: { c: CampaignCtx }) {
         </Panel>
 
         <Panel>
-          <PanelHeader title="Engagement volume" subtitle="Likes, comments, shares, and saves/reposts across tracked URLs" />
-          <div className="h-[240px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={engagementBarData} margin={{ top: 10, right: 20, left: 4, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 4" stroke="var(--line)" vertical={false} />
-                <XAxis dataKey="name" interval={0} tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fill: 'var(--muted)', fontSize: 12 }} axisLine={false} tickLine={false} tickFormatter={(v) => compactNum(Number(v))} width={56} />
-                <Tooltip {...chartTooltipStyle} cursor={{ fill: 'var(--surface-hover)' }} />
-                <Bar dataKey="value" radius={[6, 6, 0, 0]} name="Volume">
-                  {engagementBarData.map((_: any, i: number) => <Cell key={i} fill={ENGAGEMENT_COLORS[i % 4]} />)}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          <PanelHeader
+            title="Performance trend"
+            subtitle="Track views, engagement, and engagement rate over time."
+            action={
+              <div className="flex flex-wrap items-center gap-2">
+                <Select
+                  size="sm"
+                  value={trendMode}
+                  onChange={(v) => setTrendMode(v as TrendMode)}
+                  options={[
+                    { value: 'views_engagement', label: 'Views & Engagement' },
+                    { value: 'views_er', label: 'Views & Eng. Rate' },
+                    { value: 'engagement_er', label: 'Engagement & Eng. Rate' },
+                    { value: 'views', label: 'Trend of Views' },
+                    { value: 'engagement', label: 'Trend of Engagement' },
+                    { value: 'engagement_rate', label: 'Trend of Eng. Rate' },
+                  ]}
+                />
+                <Select
+                  size="sm"
+                  value={trendGranularity}
+                  onChange={(v) => setTrendGranularity(v as TrendGranularity)}
+                  options={[
+                    { value: 'daily', label: 'Daily' },
+                    { value: 'monthly', label: 'Monthly' },
+                  ]}
+                />
+              </div>
+            }
+          />
+          {performanceTrendData.length === 0 ? (
+            <EmptyState title="No trend data yet" text="Add post links to track performance over time." />
+          ) : (
+            <div className="h-[240px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={performanceTrendData} margin={{ top: 10, right: needsRightAxis ? 12 : 16, left: 4, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 4" stroke="var(--line)" vertical={false} />
+                  <XAxis dataKey="label" tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
+                  <YAxis
+                    yAxisId="left"
+                    tick={{ fill: 'var(--muted)', fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                    tickFormatter={(v) =>
+                      trendMode === 'engagement_rate' ? `${Number(v).toFixed(1)}%` : compactNum(Number(v))
+                    }
+                    width={52}
+                  />
+                  {needsRightAxis && (
+                    <YAxis
+                      yAxisId="right"
+                      orientation="right"
+                      tick={{ fill: 'var(--muted)', fontSize: 11 }}
+                      axisLine={false}
+                      tickLine={false}
+                      tickFormatter={(v) =>
+                        showErLine ? `${Number(v).toFixed(1)}%` : compactNum(Number(v))
+                      }
+                      width={48}
+                    />
+                  )}
+                  <Tooltip
+                    {...chartTooltipStyle}
+                    formatter={(value: any, name: any) => {
+                      const label = String(name || '');
+                      if (label.includes('Rate')) return [`${Number(value).toFixed(2)}%`, label];
+                      return [Number(value || 0).toLocaleString(), label];
+                    }}
+                  />
+                  <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '6px' }} />
+                  {showViewsLine && (
+                    <Line
+                      yAxisId="left"
+                      type="monotone"
+                      dataKey="views"
+                      name="Views"
+                      stroke="var(--accent)"
+                      strokeWidth={2.5}
+                      dot={{ r: 3.5 }}
+                      activeDot={{ r: 5.5 }}
+                    />
+                  )}
+                  {showEngagementLine && (
+                    <Line
+                      yAxisId={trendMode === 'views_engagement' ? 'right' : 'left'}
+                      type="monotone"
+                      dataKey="engagement"
+                      name="Engagement"
+                      stroke="var(--teal)"
+                      strokeWidth={2.5}
+                      dot={{ r: 3.5 }}
+                      activeDot={{ r: 5.5 }}
+                    />
+                  )}
+                  {showErLine && (
+                    <Line
+                      yAxisId={needsRightAxis ? 'right' : 'left'}
+                      type="monotone"
+                      dataKey="engagement_rate"
+                      name="Eng. Rate (%)"
+                      stroke="var(--pos)"
+                      strokeWidth={2.5}
+                      dot={{ r: 3.5 }}
+                      activeDot={{ r: 5.5 }}
+                    />
+                  )}
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          )}
         </Panel>
       </section>
 
