@@ -267,7 +267,7 @@ export const DashboardTopBar: React.FC<DashboardTopBarProps> = ({ onSearch, onMe
           </button>
 
           {isNotifOpen && (
-            <div className="absolute right-0 top-12 z-50 w-80 overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)] shadow-lg animate-in fade-in-50 slide-in-from-top-1 sm:w-96">
+            <div className="absolute right-0 top-12 z-50 w-[calc(100vw-2rem)] max-w-80 overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)] shadow-lg animate-in fade-in-50 slide-in-from-top-1 sm:w-96 sm:max-w-none">
               <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-3">
                 <div className="flex items-center gap-2">
                   <h3 className="text-sm font-semibold text-[var(--text)]">Notifications</h3>

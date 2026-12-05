@@ -1,16 +1,34 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { SentiMark } from '@/components/brand/SentiLogo';
 import { ThemeToggle } from '@/components/layout/ThemeToggle';
-import { ArrowRight, Menu, X } from 'lucide-react';
+import { ArrowRight, ChevronDown, FileText, Menu, Shield, X } from 'lucide-react';
 
 export const PublicHeader: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (moreRef.current && !moreRef.current.contains(e.target as Node)) setMoreOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMoreOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [moreOpen]);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -61,6 +79,43 @@ export const PublicHeader: React.FC = () => {
           <Link href="/#faq" className="px-3.5 py-1 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors">
             FAQ
           </Link>
+          <div ref={moreRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setMoreOpen((v) => !v)}
+              aria-expanded={moreOpen}
+              aria-haspopup="menu"
+              className="inline-flex items-center gap-1 px-3.5 py-1 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
+            >
+              <span>More</span>
+              <ChevronDown size={13} className={`transition-transform ${moreOpen ? 'rotate-180' : ''}`} />
+            </button>
+            {moreOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 top-full mt-2 w-48 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-1.5 shadow-[var(--shadow-lg)] z-50"
+              >
+                <Link
+                  href="/docs"
+                  role="menuitem"
+                  onClick={() => setMoreOpen(false)}
+                  className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)]"
+                >
+                  <FileText size={14} className="text-[var(--accent-text)]" />
+                  <span>Documentation</span>
+                </Link>
+                <Link
+                  href="/privacy"
+                  role="menuitem"
+                  onClick={() => setMoreOpen(false)}
+                  className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)]"
+                >
+                  <Shield size={14} className="text-[var(--accent-text)]" />
+                  <span>Privacy Policy</span>
+                </Link>
+              </div>
+            )}
+          </div>
         </nav>
 
         {/* Actions */}
@@ -106,7 +161,10 @@ export const PublicHeader: React.FC = () => {
             <Link href="/#intelligence" onClick={() => setMobileMenuOpen(false)} className="px-3 py-2 text-sm text-slate-700 dark:text-slate-200 font-medium">Intelligence</Link>
             <Link href="/#workflow" onClick={() => setMobileMenuOpen(false)} className="px-3 py-2 text-sm text-slate-700 dark:text-slate-200 font-medium">Workflow</Link>
             <Link href="/#stories" onClick={() => setMobileMenuOpen(false)} className="px-3 py-2 text-sm text-slate-700 dark:text-slate-200 font-medium">Stories</Link>
+            <Link href="/pricing" onClick={() => setMobileMenuOpen(false)} className="px-3 py-2 text-sm text-slate-700 dark:text-slate-200 font-medium">Pricing</Link>
             <Link href="/#faq" onClick={() => setMobileMenuOpen(false)} className="px-3 py-2 text-sm text-slate-700 dark:text-slate-200 font-medium">FAQ</Link>
+            <Link href="/docs" onClick={() => setMobileMenuOpen(false)} className="px-3 py-2 text-sm text-slate-700 dark:text-slate-200 font-medium">Documentation</Link>
+            <Link href="/privacy" onClick={() => setMobileMenuOpen(false)} className="px-3 py-2 text-sm text-slate-700 dark:text-slate-200 font-medium">Privacy Policy</Link>
           </div>
           <div className="pt-2 border-t border-slate-200 dark:border-white/[0.08] flex flex-col gap-2">
             <Link href="/login" onClick={() => setMobileMenuOpen(false)} className="w-full text-center py-2.5 text-xs font-bold text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-white/[0.1] rounded-xl">

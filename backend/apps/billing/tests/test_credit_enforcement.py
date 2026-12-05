@@ -173,6 +173,34 @@ class CreditEnforcementTests(TestCase):
         post.refresh_from_db()
         self.assertEqual(post.status, TrackedPost.Statuses.PAUSED)
 
+    def test_poll_active_posts_scheduled_multi_post_budget_tracking(self):
+        """A campaign with 3 due posts when owner has 2 credits dispatches 2 and pauses the 3rd."""
+        add_credits(self.user, 2, CreditLedger.EntryType.TOPUP, description='2 credits', reference='multi_poll_1')
+        inf = Influencer.objects.create(workspace=self.workspace, display_name='Multi Creator')
+        campaign = Campaign.objects.create(
+            workspace=self.workspace,
+            name='Multi Post Campaign',
+            brand=self.brand,
+            status=Campaign.Statuses.ACTIVE,
+        )
+        ci = CampaignInfluencer.objects.create(campaign=campaign, influencer=inf)
+        posts = [
+            TrackedPost.objects.create(
+                campaign_inf=ci,
+                platform=TrackedPost.Platforms.INSTAGRAM,
+                post_url=f'https://instagram.com/p/multi{i}/',
+                status=TrackedPost.Statuses.MONITORING,
+                next_poll_at=timezone.now() - timedelta(minutes=1),
+            )
+            for i in range(3)
+        ]
+        with patch('tasks.fetch_tasks.fetch_tracked_post_metrics_task.delay') as mock_delay:
+            dispatched = poll_active_posts_scheduled()
+        self.assertEqual(dispatched, 2)
+        self.assertEqual(mock_delay.call_count, 2)
+        posts[2].refresh_from_db()
+        self.assertEqual(posts[2].status, TrackedPost.Statuses.PAUSED)
+
     def test_refresh_and_perform_update_enforce_credits(self):
         inf = Influencer.objects.create(
             workspace=self.workspace,

@@ -77,18 +77,18 @@ def fetch_tracked_post_metrics_task(tracked_post_id, charge_credits: bool = True
     workspace = campaign.workspace if campaign else None
 
     from apps.billing.models import CreditLedger
-    from apps.billing.services import wallet
     from apps.billing.services.enforcement import (
-        check_and_deduct_for_workspace,
-        get_workspace_billing_owner,
+        deduct_for_workspace_tracked,
         make_ledger_ref,
         pause_post_for_insufficient_credits,
+        refund_workspace_deduction,
     )
 
     poll_ref = make_ledger_ref('post_poll', post.id)
     credited_deducted = False
+    deduction_receipt = None
     if charge_credits:
-        ok, _avail = check_and_deduct_for_workspace(
+        ok, _avail, deduction_receipt = deduct_for_workspace_tracked(
             workspace=workspace,
             required_credits=1,
             entry_type=CreditLedger.EntryType.CAMPAIGN_POLL,
@@ -295,19 +295,15 @@ def fetch_tracked_post_metrics_task(tracked_post_id, charge_credits: bool = True
             fetch_job.completed_at = timezone.now()
             fetch_job.save(update_fields=['status', 'error_message', 'completed_at'])
 
-        if credited_deducted:
-            owner = get_workspace_billing_owner(workspace)
-            if owner is not None:
-                try:
-                    wallet.add_credits(
-                        owner,
-                        1,
-                        CreditLedger.EntryType.REFUND,
-                        description=f"Refund failed poll for tracked post #{post.id}",
-                        reference=f"refund_{poll_ref}",
-                    )
-                except Exception as refund_err:
-                    logger.warning("Failed to refund credit for post %s: %s", post.id, refund_err)
+        if credited_deducted and deduction_receipt:
+            try:
+                refund_workspace_deduction(
+                    deduction_receipt,
+                    description=f"Refund failed poll for tracked post #{post.id}",
+                    reference=f"refund_{poll_ref}",
+                )
+            except Exception as refund_err:
+                logger.warning("Failed to refund credit for post %s: %s", post.id, refund_err)
         return False
 
 
@@ -327,13 +323,20 @@ def poll_active_posts_scheduled():
     from apps.billing.services.enforcement import pause_post_for_insufficient_credits
 
     dispatched = 0
+    remaining_by_owner = {}
     for post in active_posts:
         campaign = post.campaign_inf.campaign if post.campaign_inf else None
         workspace = campaign.workspace if campaign else None
         owner = workspace.owner if workspace else None
-        if owner is None or not wallet.has_sufficient_credits(owner, 1):
+        if owner is None:
             pause_post_for_insufficient_credits(post)
             continue
+        if owner.id not in remaining_by_owner:
+            remaining_by_owner[owner.id] = wallet.get_balance(owner)
+        if remaining_by_owner[owner.id] < 1:
+            pause_post_for_insufficient_credits(post)
+            continue
+        remaining_by_owner[owner.id] -= 1
         fetch_tracked_post_metrics_task.delay(post.id)
         dispatched += 1
     logger.info(f"Scheduled polling dispatched {dispatched} post(s).")

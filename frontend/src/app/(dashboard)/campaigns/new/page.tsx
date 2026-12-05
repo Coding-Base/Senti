@@ -316,37 +316,37 @@ export default function CreateCampaignWizard() {
         </div>
 
         {/* Wizard Steps Indicator Bar */}
-        <div className="inline-flex rounded-xl bg-[var(--surface-hover)] p-1 border border-[var(--line)]">
+        <div className="inline-flex max-w-full overflow-x-auto rounded-xl bg-[var(--surface-hover)] p-1 border border-[var(--line)]">
           <button 
             type="button" 
             onClick={() => step > 1 && setStep(1)}
             className={cx(
-              'flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors',
+              'flex shrink-0 whitespace-nowrap items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors',
               step === 1 ? 'bg-[var(--surface)] text-[var(--text)] shadow-sm' : 'text-[var(--muted)] hover:text-[var(--text)]'
             )}
           >
             <span className="w-4 h-4 rounded-full bg-[var(--accent)] text-[var(--on-accent)] flex items-center justify-center text-[10px] font-bold">1</span>
             Requirements
           </button>
-          <div className="flex items-center px-1 text-[var(--muted)]"><ChevronRight size={13} /></div>
+          <div className="flex shrink-0 items-center px-1 text-[var(--muted)]"><ChevronRight size={13} /></div>
           <button 
             type="button" 
             onClick={() => step > 2 && setStep(2)}
             disabled={step < 2}
             className={cx(
-              'flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors',
+              'flex shrink-0 whitespace-nowrap items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors',
               step === 2 ? 'bg-[var(--surface)] text-[var(--text)] shadow-sm' : 'text-[var(--muted)] disabled:opacity-40'
             )}
           >
             <span className="w-4 h-4 rounded-full bg-[var(--surface-hover)] text-[var(--text)] border border-[var(--line)] flex items-center justify-center text-[10px] font-bold">2</span>
             Creator Lineup
           </button>
-          <div className="flex items-center px-1 text-[var(--muted)]"><ChevronRight size={13} /></div>
+          <div className="flex shrink-0 items-center px-1 text-[var(--muted)]"><ChevronRight size={13} /></div>
           <button 
             type="button" 
             disabled={step < 3}
             className={cx(
-              'flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors',
+              'flex shrink-0 whitespace-nowrap items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors',
               step === 3 ? 'bg-[var(--surface)] text-[var(--text)] shadow-sm' : 'text-[var(--muted)] disabled:opacity-40'
             )}
           >

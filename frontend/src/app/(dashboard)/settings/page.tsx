@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Shield, Sparkles, Activity, Check, Sliders, Coins, Info, Save, Moon, Sun, Users } from 'lucide-react';
+import { Shield, Sparkles, Check, Sliders, Coins, Info, Save, Moon, Sun, Users } from 'lucide-react';
 import { Panel, PanelHeader, Pill, buttonClass, cx } from '@/components/ui/kit';
 import { useAuthStore } from '@/stores/authStore';
 import { useToastStore } from '@/stores/toastStore';
@@ -25,19 +25,11 @@ export default function SettingsPage() {
   const { addToast } = useToastStore();
   
   // Tab Management
-  const [activeTab, setActiveTab] = useState<'general' | 'tracking' | 'document' | 'credits'>('general');
+  const [activeTab, setActiveTab] = useState<'general' | 'document' | 'credits'>('general');
   const [isSaving, setIsSaving] = useState(false);
 
   // Tab 1: General Settings State
   const [useLlm, setUseLlm] = useState(true);
-
-  // Tab 2: Campaign Tracking State
-  const [t1Max, setT1Max] = useState(24);
-  const [t1Int, setT1Int] = useState(2);
-  const [t2Max, setT2Max] = useState(72);
-  const [t2Int, setT2Int] = useState(6);
-  const [t3Max, setT3Max] = useState(168);
-  const [t3Int, setT3Int] = useState(24);
 
   // Tab 3: Document Layout State
   const [propTheme, setPropTheme] = useState('DARK');
@@ -58,13 +50,6 @@ export default function SettingsPage() {
   useEffect(() => {
     if (activeWorkspace) {
       setUseLlm(activeWorkspace.use_llm_sentiment_analysis !== false);
-      
-      setT1Max(activeWorkspace.t1_max_age_hours ?? 24);
-      setT1Int(activeWorkspace.t1_interval_hours ?? 2);
-      setT2Max(activeWorkspace.t2_max_age_hours ?? 72);
-      setT2Int(activeWorkspace.t2_interval_hours ?? 6);
-      setT3Max(activeWorkspace.t3_max_age_hours ?? 168);
-      setT3Int(activeWorkspace.t3_interval_hours ?? 24);
 
       setPropTheme(activeWorkspace.proposal_theme ?? 'DARK');
       setPropColor(activeWorkspace.proposal_primary_color ?? '#8B5CF6');
@@ -120,17 +105,6 @@ export default function SettingsPage() {
     saveWorkspaceFields({ use_llm_sentiment_analysis: checked }, 'Sentiment analysis model preference saved.');
   };
 
-  const handleSaveTracking = () => {
-    saveWorkspaceFields({
-      t1_max_age_hours: Number(t1Max),
-      t1_interval_hours: Number(t1Int),
-      t2_max_age_hours: Number(t2Max),
-      t2_interval_hours: Number(t2Int),
-      t3_max_age_hours: Number(t3Max),
-      t3_interval_hours: Number(t3Int),
-    }, 'Campaign tracking aging configurations saved successfully.');
-  };
-
   const handleSaveLayout = () => {
     saveWorkspaceFields({
       proposal_theme: propTheme,
@@ -152,7 +126,7 @@ export default function SettingsPage() {
           Workspace Settings
         </h1>
         <p className="text-sm text-[var(--muted)] mt-1">
-          Configure model parameters, polling frequencies, document layout watermarks, and review billing details for &ldquo;{activeWorkspace?.name || 'Your Workspace'}&rdquo;.
+          Configure model parameters, document layout watermarks, and review billing details for &ldquo;{activeWorkspace?.name || 'Your Workspace'}&rdquo;.
         </p>
       </div>
 
@@ -161,7 +135,6 @@ export default function SettingsPage() {
         <div className="w-full md:w-56 shrink-0 flex flex-col gap-1">
           {[
             { id: 'general', label: 'General Settings', icon: Sparkles },
-            { id: 'tracking', label: 'Campaign Tracking', icon: Activity },
             { id: 'document', label: 'Document Layout', icon: Sliders },
             { id: 'credits', label: 'AI Credit Usage', icon: Coins },
           ].map((tab) => {
@@ -270,121 +243,21 @@ export default function SettingsPage() {
                   These thresholds determine warning triggers in roster profiles. Settings are managed dynamically based on historical campaign benchmarks.
                 </p>
               </Panel>
-            </div>
-          )}
 
-          {activeTab === 'tracking' && (
-            <Panel className="space-y-6">
-              <PanelHeader
-                title="Campaign Tracking & Aging Flow"
-                subtitle="Configure how frequently campaign posts are polled and tracked as they age. Customize intervals or leave defaults."
-              />
-
-              <div className="space-y-5 pt-1">
-                {/* Tier 1 */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center border-b border-[var(--line)] pb-4">
-                  <div>
-                    <h4 className="text-xs font-semibold text-[var(--text)] uppercase tracking-wider">Tier 1 (Fresh Posts)</h4>
-                    <p className="text-xs text-[var(--muted)]">Active updates right after publication</p>
-                  </div>
-                  <div>
-                    <label className={LABEL}>Max Post Age (Hours)</label>
-                    <input
-                      type="number"
-                      value={t1Max}
-                      onChange={(e) => setT1Max(Math.max(1, Number(e.target.value)))}
-                      className={INPUT}
-                    />
-                    <span className="text-[11px] text-[var(--muted)] mt-1 block">Default: 24h</span>
-                  </div>
-                  <div>
-                    <label className={LABEL}>Polling Interval (Hours)</label>
-                    <input
-                      type="number"
-                      value={t1Int}
-                      onChange={(e) => setT1Int(Math.max(1, Number(e.target.value)))}
-                      className={INPUT}
-                    />
-                    <span className="text-[11px] text-[var(--muted)] mt-1 block">Default: 2h</span>
-                  </div>
-                </div>
-
-                {/* Tier 2 */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center border-b border-[var(--line)] pb-4">
-                  <div>
-                    <h4 className="text-xs font-semibold text-[var(--text)] uppercase tracking-wider">Tier 2 (Recent Posts)</h4>
-                    <p className="text-xs text-[var(--muted)]">Slowing activity tracking</p>
-                  </div>
-                  <div>
-                    <label className={LABEL}>Max Post Age (Hours)</label>
-                    <input
-                      type="number"
-                      value={t2Max}
-                      onChange={(e) => setT2Max(Math.max(1, Number(e.target.value)))}
-                      className={INPUT}
-                    />
-                    <span className="text-[11px] text-[var(--muted)] mt-1 block">Default: 72h</span>
-                  </div>
-                  <div>
-                    <label className={LABEL}>Polling Interval (Hours)</label>
-                    <input
-                      type="number"
-                      value={t2Int}
-                      onChange={(e) => setT2Int(Math.max(1, Number(e.target.value)))}
-                      className={INPUT}
-                    />
-                    <span className="text-[11px] text-[var(--muted)] mt-1 block">Default: 6h</span>
-                  </div>
-                </div>
-
-                {/* Tier 3 */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center border-b border-[var(--line)] pb-4">
-                  <div>
-                    <h4 className="text-xs font-semibold text-[var(--text)] uppercase tracking-wider">Tier 3 (Stable Posts)</h4>
-                    <p className="text-xs text-[var(--muted)]">Occasional long-term monitoring</p>
-                  </div>
-                  <div>
-                    <label className={LABEL}>Max Post Age (Hours)</label>
-                    <input
-                      type="number"
-                      value={t3Max}
-                      onChange={(e) => setT3Max(Math.max(1, Number(e.target.value)))}
-                      className={INPUT}
-                    />
-                    <span className="text-[11px] text-[var(--muted)] mt-1 block">Default: 168h</span>
-                  </div>
-                  <div>
-                    <label className={LABEL}>Polling Interval (Hours)</label>
-                    <input
-                      type="number"
-                      value={t3Int}
-                      onChange={(e) => setT3Int(Math.max(1, Number(e.target.value)))}
-                      className={INPUT}
-                    />
-                    <span className="text-[11px] text-[var(--muted)] mt-1 block">Default: 24h</span>
-                  </div>
-                </div>
-
-                {/* Tier 4 Info */}
+              {/* Platform-Managed Polling Notice */}
+              <Panel className="space-y-3">
+                <PanelHeader
+                  title="Campaign Post Polling Schedule"
+                  subtitle="Automated metric &amp; comment polling intervals are managed platform-wide by administrators."
+                />
                 <div className="flex gap-3 bg-[var(--surface-hover)] border border-[var(--line)] p-3.5 rounded-xl items-start">
                   <Info size={16} className="text-[var(--accent-text)] shrink-0 mt-0.5" />
                   <p className="text-xs text-[var(--muted)] leading-relaxed">
-                    <strong className="text-[var(--text)]">Tier 4 (Archived Status)</strong>: Posts that exceed the Tier 3 max age limit (default 168 hours / 7 days) are automatically set to Archived status. Polling stops to conserve API limits.
+                    Active campaign posts are polled automatically (default: every 2 hours), deducting <strong>1 credit per poll per tracked post</strong>.
                   </p>
                 </div>
-              </div>
-
-              <div className="flex justify-end pt-4 border-t border-[var(--line)]">
-                <button
-                  type="button"
-                  onClick={handleSaveTracking}
-                  disabled={isSaving}
-                  className={buttonClass({ variant: 'primary', size: 'md' })}
-                >
-                  <Save size={15} /> Save Aging Configuration
-                </button>
-              </div>
-            </Panel>
+              </Panel>
+            </div>
           )}
 
           {activeTab === 'document' && (
@@ -463,7 +336,7 @@ export default function SettingsPage() {
                     {/* Primary Color */}
                     <div>
                       <label className={LABEL}>Primary Accent Color</label>
-                      <div className="grid grid-cols-6 gap-2 mb-3">
+                      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 mb-3">
                         {PRESETS.map((p) => (
                           <button
                             key={p.value}
@@ -571,7 +444,7 @@ export default function SettingsPage() {
                     {/* Primary Color */}
                     <div>
                       <label className={LABEL}>Primary Accent Color</label>
-                      <div className="grid grid-cols-6 gap-2 mb-3">
+                      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 mb-3">
                         {PRESETS.map((p) => (
                           <button
                             key={p.value}

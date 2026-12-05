@@ -1,5 +1,8 @@
+import logging
 import os
 from django.conf import settings
+
+logger = logging.getLogger(__name__)
 from django.db.models import Q
 from django.http import HttpResponse, Http404, FileResponse
 from rest_framework import viewsets, permissions, status
@@ -17,24 +20,10 @@ class GeneratedReportViewSet(viewsets.ModelViewSet):
     permission_classes = (permissions.IsAuthenticated, IsWorkspaceAdmin)
 
     def get_permissions(self):
-        # The preview action does its own Campaign-level access check internally,
-        # so we only require IsAuthenticated (not IsWorkspaceAdmin) for it.
-        if self.action == 'preview':
+        # Only relax IsWorkspaceAdmin for GET preview; PATCH requires workspace admin
+        if self.action == 'preview' and self.request.method == 'GET':
             return [permissions.IsAuthenticated()]
 
-        # Allow token query parameter authentication for download and export_csv actions
-        if self.action in ['download', 'export_csv']:
-            token = self.request.query_params.get('token')
-            if token:
-                from rest_framework_simplejwt.authentication import JWTAuthentication
-                try:
-                    jwt_auth = JWTAuthentication()
-                    validated_token = jwt_auth.get_validated_token(token)
-                    user = jwt_auth.get_user(validated_token)
-                    if user:
-                        self.request.user = user
-                except Exception:
-                    pass
         return super().get_permissions()
 
 
@@ -95,7 +84,11 @@ class GeneratedReportViewSet(viewsets.ModelViewSet):
                 return Response({'error': 'Report generation failed. Please try re-compiling.'}, status=status.HTTP_400_BAD_REQUEST)
             return Response({'error': 'Report file not ready or not found'}, status=status.HTTP_404_NOT_FOUND)
 
-        filepath = os.path.join(settings.MEDIA_ROOT, report.file_path)
+        media_root = os.path.realpath(settings.MEDIA_ROOT)
+        rel_path = str(report.file_path).lstrip('/\\')
+        filepath = os.path.realpath(os.path.join(media_root, rel_path))
+        if not filepath.startswith(media_root + os.sep):
+            raise Http404("Invalid report path")
 
         if not os.path.exists(filepath) or os.path.isdir(filepath):
             raise Http404("Report file does not exist")
@@ -140,7 +133,7 @@ class GeneratedReportViewSet(viewsets.ModelViewSet):
                 return Response(context)
             except Exception as e:
                 logger.error(f"Error generating campaign report preview: {str(e)}", exc_info=True)
-                return Response({'error': f"Failed to generate report preview: {str(e)}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+                return Response({'error': 'Failed to generate report preview.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
         elif request.method == 'PATCH':
             from apps.reports.models import ReportDraft

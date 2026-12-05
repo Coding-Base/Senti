@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { ChevronDown, FileText, Shield } from 'lucide-react';
 import { SentiMark } from '@/components/brand/SentiLogo';
 
 interface LandingNavbarProps {
@@ -17,6 +18,25 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
   mobileMenuOpen,
   setMobileMenuOpen,
 }) => {
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (moreRef.current && !moreRef.current.contains(e.target as Node)) setMoreOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMoreOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [moreOpen]);
+
   // Nav scroll style and active section spy
   useEffect(() => {
     const nav = document.getElementById('nav');
@@ -62,6 +82,43 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
           <a href="#audience" data-section="audience">For your team</a>
           <a href="#pricing" data-section="pricing">Pricing</a>
           <a href="#faq" data-section="faq">FAQ</a>
+          <div ref={moreRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setMoreOpen((v) => !v)}
+              aria-expanded={moreOpen}
+              aria-haspopup="menu"
+              className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[13px] font-medium text-[var(--body)] transition-colors hover:text-[var(--ink)] cursor-pointer"
+            >
+              <span>More</span>
+              <ChevronDown size={13} className={`transition-transform ${moreOpen ? 'rotate-180' : ''}`} />
+            </button>
+            {moreOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 top-full mt-2 w-52 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-1.5 shadow-[var(--shadow-lg)] z-50"
+              >
+                <Link
+                  href="/docs"
+                  role="menuitem"
+                  onClick={() => setMoreOpen(false)}
+                  className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)]"
+                >
+                  <FileText size={14} className="text-[var(--accent-text)]" />
+                  <span>Documentation</span>
+                </Link>
+                <Link
+                  href="/privacy"
+                  role="menuitem"
+                  onClick={() => setMoreOpen(false)}
+                  className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)]"
+                >
+                  <Shield size={14} className="text-[var(--accent-text)]" />
+                  <span>Privacy Policy</span>
+                </Link>
+              </div>
+            )}
+          </div>
         </nav>
 
         <div className="nav-actions">
@@ -122,6 +179,8 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
         <a href="#audience" onClick={() => setMobileMenuOpen(false)}>For your team</a>
         <a href="#pricing" onClick={() => setMobileMenuOpen(false)}>Pricing</a>
         <a href="#faq" onClick={() => setMobileMenuOpen(false)}>FAQ</a>
+        <Link href="/docs" onClick={() => setMobileMenuOpen(false)}>Documentation</Link>
+        <Link href="/privacy" onClick={() => setMobileMenuOpen(false)}>Privacy Policy</Link>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 16px', marginTop: '4px' }}>
           <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--body)' }}>Theme</span>
           <button

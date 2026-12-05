@@ -1,5 +1,9 @@
+import html
+import ipaddress
 import os
 import logging
+import socket
+from urllib.parse import urlparse
 from datetime import datetime, timezone
 from app.core.celery_app import celery_app
 from app.database import SessionLocal
@@ -31,25 +35,40 @@ def task_generate_report(self, job_id: str):
         os.makedirs(output_dir, exist_ok=True)
         local_path = os.path.join(output_dir, filename)
 
-        # Basic HTML template generation for testing / fallback
+        # Basic HTML template generation with strict HTML escaping
+        safe_report_type = html.escape(str(report_type))
+        safe_summary = html.escape(str(report_data.get('summary', 'No summary provided')))
         html_content = f"""
         <!DOCTYPE html>
         <html>
         <head><title>Sentimentri Report</title></head>
         <body style="font-family: Arial, sans-serif; padding: 40px; background: #0F172A; color: #F8FAFC;">
             <h1 style="color: #38BDF8;">Sentimentri Intelligence Report</h1>
-            <p><strong>Type:</strong> {report_type}</p>
+            <p><strong>Type:</strong> {safe_report_type}</p>
             <p><strong>Generated At:</strong> {datetime.now(timezone.utc).isoformat()}</p>
             <hr style="border-color: #334155;"/>
             <h3>Summary</h3>
-            <pre style="background: #1E293B; padding: 15px; border-radius: 8px;">{report_data.get('summary', 'No summary provided')}</pre>
+            <pre style="background: #1E293B; padding: 15px; border-radius: 8px;">{safe_summary}</pre>
         </body>
         </html>
         """
 
         try:
             import weasyprint
-            weasyprint.HTML(string=html_content).write_pdf(local_path)
+
+            def _safe_url_fetcher(url, timeout=10, ssl_context=None):
+                parsed = urlparse(url)
+                if parsed.scheme not in ("http", "https", "data"):
+                    raise ValueError(f"Blocked WeasyPrint URL scheme: {parsed.scheme}")
+                if parsed.scheme in ("http", "https"):
+                    host = parsed.hostname or ""
+                    for info in socket.getaddrinfo(host, None):
+                        ip_obj = ipaddress.ip_address(info[4][0])
+                        if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local or ip_obj.is_reserved or ip_obj.is_multicast:
+                            raise ValueError(f"Blocked internal WeasyPrint URL target: {host}")
+                return weasyprint.default_url_fetcher(url, timeout=timeout, ssl_context=ssl_context)
+
+            weasyprint.HTML(string=html_content, url_fetcher=_safe_url_fetcher).write_pdf(local_path)
             file_url = f"/media/reports/{filename}"
         except Exception as wp_err:
             logger.warning(f"WeasyPrint fallback to dummy write: {wp_err}")

@@ -87,7 +87,7 @@ export function AdminUserWalletModal({ user, isSuperAdmin, onClose }: AdminUserW
           </div>
         ) : data ? (
           <>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] p-3 bg-slate-50 dark:bg-white/[0.02]">
                 <div className="text-[10px] font-bold uppercase text-slate-500">Total Balance</div>
                 <div className="text-xl font-black text-amber-500 mt-0.5 flex items-center gap-1.5">

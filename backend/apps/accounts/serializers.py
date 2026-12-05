@@ -30,7 +30,12 @@ class WorkspaceSerializer(serializers.ModelSerializer):
             'proposal_theme', 'proposal_primary_color', 'proposal_font_style', 'proposal_show_watermark',
             'report_theme', 'report_primary_color', 'report_font_style', 'report_show_watermark'
         )
-        read_only_fields = ('owner',)
+        read_only_fields = (
+            'owner',
+            't1_max_age_hours', 't1_interval_hours',
+            't2_max_age_hours', 't2_interval_hours',
+            't3_max_age_hours', 't3_interval_hours',
+        )
 
     def get_is_owner(self, obj):
         request = self.context.get('request')
@@ -75,6 +80,7 @@ class RegisterSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ('id', 'email', 'password', 'role', 'workspace_name', 'workspace_type')
+        read_only_fields = ('role',)
 
     def validate_password(self, value):
         from django.contrib.auth.password_validation import validate_password
@@ -122,7 +128,7 @@ class RegisterSerializer(serializers.ModelSerializer):
                         username=username,
                         email=email,
                         password=password,
-                        role=validated_data.get('role', User.Roles.ADMIN),
+                        role=User.Roles.ADMIN,
                         is_email_verified=False,
                         signup_ip=signup_ip,
                     )

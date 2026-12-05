@@ -6,8 +6,8 @@ class Settings(BaseSettings):
     VERSION: str = "1.0.0"
     API_V1_STR: str = "/api/v1"
     
-    # Internal & External API Key Protection
-    WORKER_API_KEY: str = os.getenv("WORKER_API_KEY", "sentimentri-worker-secret-key-change-in-prod")
+    # Internal & External API Key Protection (must be explicitly configured; fail closed if empty)
+    WORKER_API_KEY: str = os.getenv("WORKER_API_KEY", "")
     
     # Dedicated Standalone Database (PostgreSQL / SQLite fallback for testing)
     DATABASE_URL: str = os.getenv("DATABASE_URL", "sqlite:///./worker_service.db")
@@ -28,8 +28,8 @@ class Settings(BaseSettings):
     S3_ENDPOINT_URL: str = os.getenv("S3_ENDPOINT_URL", "")
     S3_REGION: str = os.getenv("S3_REGION", "auto")
 
-    # Webhook signature secret for callbacks
-    WEBHOOK_SECRET: str = os.getenv("WEBHOOK_SECRET", "webhook-secret-key")
+    # Webhook signature secret for callbacks (must be explicitly configured)
+    WEBHOOK_SECRET: str = os.getenv("WEBHOOK_SECRET", "")
 
     class Config:
         case_sensitive = True

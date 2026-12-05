@@ -2,6 +2,7 @@ from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.pagination import PageNumberPagination
+from django.db import transaction
 from django.utils import timezone
 from django.db.models import Q, Sum
 from apps.campaigns.models import Campaign, CampaignInfluencer, TrackedPost
@@ -9,6 +10,7 @@ from apps.accounts.permissions import IsWorkspaceAdmin
 from apps.campaigns.serializers import (
     CampaignSerializer,
     CampaignCreateSerializer,
+    CampaignUpdateSerializer,
     CampaignInfluencerSerializer,
     LinkCaptureSerializer,
     TrackedPostSerializer,
@@ -38,9 +40,38 @@ class CampaignViewSet(viewsets.ModelViewSet):
     pagination_class = CampaignPagination
 
     def get_serializer_class(self):
-        if self.action in ['create', 'update', 'partial_update']:
+        if self.action == 'create':
             return CampaignCreateSerializer
+        if self.action in ['update', 'partial_update']:
+            return CampaignUpdateSerializer
         return CampaignSerializer
+
+    @staticmethod
+    def _ensure_campaign_editable(campaign):
+        if campaign.status not in (
+            Campaign.Statuses.PROPOSAL,
+            Campaign.Statuses.APPROVED,
+            Campaign.Statuses.ACTIVE,
+            Campaign.Statuses.STOPPED,
+        ):
+            return Response(
+                {'error': f'Campaigns in {campaign.status} status cannot be edited.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return None
+
+    def update(self, request, *args, **kwargs):
+        partial = kwargs.pop('partial', False)
+        campaign_pk = self.get_object().pk
+        with transaction.atomic():
+            campaign = Campaign.objects.select_for_update().get(pk=campaign_pk)
+            stage_err = self._ensure_campaign_editable(campaign)
+            if stage_err is not None:
+                return stage_err
+            serializer = self.get_serializer(campaign, data=request.data, partial=partial)
+            serializer.is_valid(raise_exception=True)
+            campaign = serializer.save()
+        return Response(CampaignSerializer(campaign).data, status=status.HTTP_200_OK)
 
     def get_queryset(self):
         workspace_id = self.request.query_params.get('workspace_id') or self.request.headers.get('X-Workspace-ID')
@@ -136,8 +167,28 @@ class CampaignViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['post'])
     def estimate_proposal(self, request):
         """Calculates real-time projected KPIs for selected influencers and budgets in the creation wizard."""
+        from apps.accounts.models import Workspace
+        from apps.billing.services.enforcement import user_can_access_workspace
+
+        workspace_id = (
+            request.data.get('workspace_id')
+            or request.data.get('workspace')
+            or request.query_params.get('workspace_id')
+            or request.headers.get('X-Workspace-ID')
+        )
+        workspace = None
+        if workspace_id:
+            workspace = Workspace.objects.filter(id=workspace_id).first()
+            if workspace is None or not user_can_access_workspace(request.user, workspace):
+                return Response(
+                    {'detail': 'You do not have permission to access this workspace.'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
         influencers_data = request.data.get('influencers', [])
-        projections = ProposalEngine.estimate_campaign_kpis(influencers_data)
+        projections = ProposalEngine.estimate_campaign_kpis(
+            influencers_data, workspace=workspace, user=request.user
+        )
         return Response(projections, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['post'])
@@ -147,7 +198,15 @@ class CampaignViewSet(viewsets.ModelViewSet):
         from apps.billing.services.enforcement import require_workspace_credits
 
         campaign = self.get_object()
-        credit_err = require_workspace_credits(campaign.workspace, 1, action='approve and start campaign')
+        pending_posts_count = TrackedPost.objects.filter(
+            campaign_inf__campaign=campaign,
+            status=TrackedPost.Statuses.PAUSED,
+        ).count()
+        credit_err = require_workspace_credits(
+            campaign.workspace,
+            max(1, pending_posts_count),
+            action='approve and start campaign',
+        )
         if credit_err is not None:
             return credit_err
 
@@ -188,14 +247,14 @@ class CampaignViewSet(viewsets.ModelViewSet):
         from apps.billing.services import wallet
         from apps.billing.services.enforcement import (
             build_insufficient_credits_response,
-            check_and_deduct_for_workspace,
-            get_workspace_billing_owner,
+            deduct_for_workspace_tracked,
             make_ledger_ref,
+            refund_workspace_deduction,
         )
 
         campaign = self.get_object()
         ref = make_ledger_ref('ai_insights', campaign.id)
-        ok, available = check_and_deduct_for_workspace(
+        ok, available, receipt = deduct_for_workspace_tracked(
             workspace=campaign.workspace,
             required_credits=1,
             entry_type=CreditLedger.EntryType.AI_INSIGHTS,
@@ -236,15 +295,11 @@ class CampaignViewSet(viewsets.ModelViewSet):
                 ci.llm_negative_keywords = inf_insights.get('negative_keywords', [])
                 ci.save()
         except Exception:
-            owner = get_workspace_billing_owner(campaign.workspace)
-            if owner is not None:
-                wallet.add_credits(
-                    owner,
-                    1,
-                    CreditLedger.EntryType.REFUND,
-                    description=f"Refund AI proposal insights failure for campaign #{campaign.id}",
-                    reference=f"refund_{ref}",
-                )
+            refund_workspace_deduction(
+                receipt,
+                description=f"Refund AI proposal insights failure for campaign #{campaign.id}",
+                reference=f"refund_{ref}",
+            )
             raise
 
         return Response(CampaignSerializer(campaign).data, status=status.HTTP_200_OK)
@@ -278,14 +333,14 @@ class CampaignViewSet(viewsets.ModelViewSet):
         from apps.billing.services import wallet
         from apps.billing.services.enforcement import (
             build_insufficient_credits_response,
-            check_and_deduct_for_workspace,
-            get_workspace_billing_owner,
+            deduct_for_workspace_tracked,
             make_ledger_ref,
+            refund_workspace_deduction,
         )
 
         campaign = self.get_object()
         ref = make_ledger_ref('ai_exec_insights', campaign.id)
-        ok, available = check_and_deduct_for_workspace(
+        ok, available, receipt = deduct_for_workspace_tracked(
             workspace=campaign.workspace,
             required_credits=1,
             entry_type=CreditLedger.EntryType.AI_INSIGHTS,
@@ -321,15 +376,11 @@ class CampaignViewSet(viewsets.ModelViewSet):
                 ci.execution_llm_negative_keywords = inf_insights.get('negative_keywords', [])
                 ci.save()
         except Exception:
-            owner = get_workspace_billing_owner(campaign.workspace)
-            if owner is not None:
-                wallet.add_credits(
-                    owner,
-                    1,
-                    CreditLedger.EntryType.REFUND,
-                    description=f"Refund AI execution insights failure for campaign #{campaign.id}",
-                    reference=f"refund_{ref}",
-                )
+            refund_workspace_deduction(
+                receipt,
+                description=f"Refund AI execution insights failure for campaign #{campaign.id}",
+                reference=f"refund_{ref}",
+            )
             raise
 
         return Response(CampaignSerializer(campaign).data, status=status.HTTP_200_OK)
@@ -377,7 +428,9 @@ class CampaignViewSet(viewsets.ModelViewSet):
             if post_ids:
                 posts.update(
                     status=TrackedPost.Statuses.MONITORING,
-                    next_poll_at=now
+                    next_poll_at=now,
+                    consecutive_fetch_failures=0,
+                    last_fetch_error=None,
                 )
 
         from tasks.fetch_tasks import fetch_tracked_post_metrics_task
@@ -392,13 +445,30 @@ class CampaignViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'])
     def add_influencer(self, request, pk=None):
+        from decimal import Decimal, InvalidOperation
+        from apps.billing.models import CreditLedger
+        from apps.billing.services.enforcement import (
+            build_insufficient_credits_response,
+            check_and_deduct_for_workspace,
+            make_ledger_ref,
+        )
         from apps.influencers.models import GlobalInfluencer, Influencer
         from apps.influencers.utils import link_global_influencer_to_workspace
 
         campaign = self.get_object()
+        stage_err = self._ensure_campaign_editable(campaign)
+        if stage_err is not None:
+            return stage_err
+
         influencer_id = request.data.get('influencer_id')
         global_influencer_id = request.data.get('global_influencer_id')
-        fee = request.data.get('fee', 0.00)
+        raw_fee = request.data.get('fee', 0.00)
+        try:
+            fee = Decimal(str(raw_fee if raw_fee not in (None, '') else '0.00'))
+        except (InvalidOperation, ValueError, TypeError):
+            return Response({'error': 'Invalid fee value.'}, status=status.HTTP_400_BAD_REQUEST)
+        if not fee.is_finite() or fee < Decimal('0.00'):
+            return Response({'error': 'Fee cannot be negative.'}, status=status.HTTP_400_BAD_REQUEST)
 
         if not influencer_id and not global_influencer_id:
             return Response(
@@ -406,27 +476,41 @@ class CampaignViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        if global_influencer_id:
-            from apps.billing.services.enforcement import require_workspace_credits
-            gate = require_workspace_credits(campaign.workspace, 1, 'add creator to campaign')
-            if gate is not None:
-                return gate
-            global_inf = GlobalInfluencer.objects.filter(pk=global_influencer_id).first()
-            if not global_inf:
-                return Response({'error': 'Creator not found in global catalog.'}, status=status.HTTP_404_NOT_FOUND)
-            linked = link_global_influencer_to_workspace(campaign.workspace, global_inf)
-            influencer_id = linked.id
-        elif not Influencer.objects.filter(pk=influencer_id, workspace=campaign.workspace).exists():
-            return Response({'error': 'Influencer not found in this workspace.'}, status=status.HTTP_404_NOT_FOUND)
+        with transaction.atomic():
+            if global_influencer_id:
+                global_inf = GlobalInfluencer.objects.filter(pk=global_influencer_id).first()
+                if not global_inf:
+                    return Response({'error': 'Creator not found in global catalog.'}, status=status.HTTP_404_NOT_FOUND)
+                already_linked = Influencer.objects.filter(
+                    workspace=campaign.workspace, global_influencer=global_inf
+                ).exists()
+                if not already_linked:
+                    ok, available = check_and_deduct_for_workspace(
+                        workspace=campaign.workspace,
+                        required_credits=1,
+                        entry_type=CreditLedger.EntryType.INFLUENCER_PULL,
+                        description=f"Link global creator #{global_inf.id} to campaign #{campaign.id}",
+                        reference=make_ledger_ref('camp_add_inf', campaign.id),
+                    )
+                    if not ok:
+                        return build_insufficient_credits_response(
+                            required=1,
+                            available=available,
+                            action='add creator to campaign',
+                        )
+                linked = link_global_influencer_to_workspace(campaign.workspace, global_inf)
+                influencer_id = linked.id
+            elif not Influencer.objects.filter(pk=influencer_id, workspace=campaign.workspace).exists():
+                return Response({'error': 'Influencer not found in this workspace.'}, status=status.HTTP_404_NOT_FOUND)
 
-        ci, created = CampaignInfluencer.objects.get_or_create(
-            campaign=campaign,
-            influencer_id=influencer_id,
-            defaults={'fee': fee}
-        )
-        if not created:
-            ci.fee = fee
-            ci.save()
+            ci, created = CampaignInfluencer.objects.get_or_create(
+                campaign=campaign,
+                influencer_id=influencer_id,
+                defaults={'fee': fee}
+            )
+            if not created:
+                ci.fee = fee
+                ci.save()
 
         return Response(CampaignInfluencerSerializer(ci).data, status=status.HTTP_200_OK)
 
@@ -446,6 +530,9 @@ class CampaignViewSet(viewsets.ModelViewSet):
         from apps.billing.services.enforcement import require_workspace_credits
 
         campaign = self.get_object()
+        stage_err = self._ensure_campaign_editable(campaign)
+        if stage_err is not None:
+            return stage_err
         serializer = LinkCaptureSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 

@@ -127,8 +127,8 @@ export function ProposalTab({ c }: { c: CampaignCtx }) {
               {llmCreatorsAnalysis.length === 0 ? (
                 <p className="text-[13px] text-[var(--muted)]">No creator analysis generated yet.</p>
               ) : (
-                <div className="overflow-hidden rounded-xl border border-[var(--line)]">
-                  <table className="w-full text-left text-sm">
+                <div className="overflow-x-auto rounded-xl border border-[var(--line)]">
+                  <table className="w-full min-w-[480px] text-left text-sm">
                     <thead className="bg-[var(--surface-hover)] text-[13px] text-[var(--muted)]"><tr><th className="w-1/4 p-3 font-normal">Creator</th><th className="p-3 font-normal">What drives their sentiment</th></tr></thead>
                     <tbody className="divide-y divide-[var(--line)]">
                       {llmCreatorsAnalysis.map((item: any, index: number) => (

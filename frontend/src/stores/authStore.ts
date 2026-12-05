@@ -63,6 +63,22 @@ interface AuthState {
   logout: () => void;
 }
 
+function isBillingTokenExpired(token: string): boolean {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return true;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    const payload = JSON.parse(atob(padded));
+    if (typeof payload?.exp === 'number' && Number.isFinite(payload.exp)) {
+      return Date.now() >= payload.exp * 1000;
+    }
+  } catch {
+    // Malformed token
+  }
+  return true;
+}
+
 export const useAuthStore = create<AuthState>((set, get) => ({
   token: null,
   activeWorkspaceId: null,
@@ -76,7 +92,23 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   initSession: () => {
     if (typeof window === 'undefined') return;
-    const token = safeStorage.getItem('access_token');
+    let token = safeStorage.getItem('access_token');
+    if (token) {
+      try {
+        const parts = token.split('.');
+        if (parts.length !== 3) throw new Error('Invalid JWT');
+        const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+        const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+        const payload = JSON.parse(atob(padded));
+        if (typeof payload?.exp !== 'number' || Date.now() >= payload.exp * 1000) {
+          safeStorage.removeItem('access_token');
+          token = null;
+        }
+      } catch {
+        safeStorage.removeItem('access_token');
+        token = null;
+      }
+    }
     const storedWsId = safeStorage.getItem('active_workspace_id');
     const activeWorkspaceId = storedWsId ? Number(storedWsId) : null;
 
@@ -94,9 +126,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       window.addEventListener('storage', (event) => {
         if (event.key === 'access_token') {
           const newToken = event.newValue;
-          set({ token: newToken, isAuthenticated: Boolean(newToken) });
-          if (!newToken) {
+          if (!newToken || isBillingTokenExpired(newToken)) {
+            set({ token: null, isAuthenticated: false });
             get().logout();
+          } else {
+            set({ token: newToken, isAuthenticated: true });
           }
         } else if (event.key === 'active_workspace_id') {
           const newWsId = event.newValue ? Number(event.newValue) : null;
@@ -109,10 +143,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   setToken: (token) => {
-    if (token) {
+    if (token && !isBillingTokenExpired(token)) {
       safeStorage.setItem('access_token', token);
     } else {
       safeStorage.removeItem('access_token');
+      token = null;
     }
     set({ token, isAuthenticated: Boolean(token) });
   },

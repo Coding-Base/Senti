@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 from typing import List
 from app.database import get_db
@@ -116,6 +116,10 @@ def get_job_status(job_id: str, db: Session = Depends(get_db)):
     return job
 
 @router.get("", response_model=List[JobDetailResponse])
-def list_jobs(limit: int = 50, skip: int = 0, db: Session = Depends(get_db)):
+def list_jobs(
+    limit: int = Query(50, ge=1, le=100),
+    skip: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+):
     jobs = db.query(Job).order_by(Job.created_at.desc()).offset(skip).limit(limit).all()
     return jobs

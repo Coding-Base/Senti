@@ -5,7 +5,7 @@ from apps.accounts.models import Workspace, Brand, WorkspaceMembership
 from apps.campaigns.models import Campaign, TrackedPost
 from apps.influencers.models import Influencer, GlobalInfluencer, FetchJob, PlatformMetrics
 from apps.reports.models import GeneratedReport
-from apps.admin_panel.models import AdminAuditLog, SystemConfig, AdminNotification
+from apps.admin_panel.models import AdminAuditLog, SystemConfig, AdminNotification, PlatformPollingDefaults
 from apps.admin_panel.utils.diagnostics import classify_scraper_error
 import uuid
 from django.utils.crypto import constant_time_compare
@@ -416,3 +416,69 @@ class SystemConfigSerializer(serializers.ModelSerializer):
     class Meta:
         model = SystemConfig
         fields = '__all__'
+
+
+class PlatformPollingDefaultsSerializer(serializers.ModelSerializer):
+    updated_by_email = serializers.CharField(source='updated_by.email', read_only=True, default=None)
+
+    class Meta:
+        model = PlatformPollingDefaults
+        fields = (
+            'id',
+            'active_campaign_poll_interval_hours',
+            't1_max_age_hours',
+            't1_interval_hours',
+            't2_max_age_hours',
+            't2_interval_hours',
+            't3_max_age_hours',
+            't3_interval_hours',
+            'updated_at',
+            'updated_by_email',
+        )
+        read_only_fields = ('id', 'updated_at', 'updated_by_email')
+
+    def validate(self, attrs):
+        instance = self.instance
+        int_fields = (
+            'active_campaign_poll_interval_hours',
+            't1_max_age_hours',
+            't1_interval_hours',
+            't2_max_age_hours',
+            't2_interval_hours',
+            't3_max_age_hours',
+            't3_interval_hours',
+        )
+        resolved = {}
+        for field in int_fields:
+            val = attrs.get(field, getattr(instance, field, None) if instance else None)
+            if val is not None:
+                if val < 1 or val > 8760:
+                    raise serializers.ValidationError({
+                        field: "Value must be between 1 and 8760 hours."
+                    })
+                resolved[field] = val
+
+        t1_max = resolved.get('t1_max_age_hours')
+        t2_max = resolved.get('t2_max_age_hours')
+        t3_max = resolved.get('t3_max_age_hours')
+        if t1_max is not None and t2_max is not None and t1_max >= t2_max:
+            raise serializers.ValidationError({
+                't2_max_age_hours': "Tier 2 max age must be greater than Tier 1 max age."
+            })
+        if t2_max is not None and t3_max is not None and t2_max >= t3_max:
+            raise serializers.ValidationError({
+                't3_max_age_hours': "Tier 3 max age must be greater than Tier 2 max age."
+            })
+
+        t1_int = resolved.get('t1_interval_hours')
+        t2_int = resolved.get('t2_interval_hours')
+        t3_int = resolved.get('t3_interval_hours')
+        if t1_int is not None and t2_int is not None and t1_int > t2_int:
+            raise serializers.ValidationError({
+                't2_interval_hours': "Tier 2 polling interval must be >= Tier 1 polling interval."
+            })
+        if t2_int is not None and t3_int is not None and t2_int > t3_int:
+            raise serializers.ValidationError({
+                't3_interval_hours': "Tier 3 polling interval must be >= Tier 2 polling interval."
+            })
+        return attrs

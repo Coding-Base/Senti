@@ -1,6 +1,14 @@
 import { usePaywallStore } from '@/stores/paywallStore';
 
 export const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
+if (
+  process.env.NODE_ENV === 'production' &&
+  typeof window !== 'undefined' &&
+  window.location.protocol === 'https:' &&
+  BASE_URL.startsWith('http://')
+) {
+  throw new Error('Insecure NEXT_PUBLIC_API_URL in HTTPS production environment.');
+}
 export const BASE_API_URL = BASE_URL;
 
 export class ApiError extends Error {

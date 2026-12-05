@@ -776,42 +776,43 @@ class InfluencerViewSet(viewsets.ModelViewSet):
             sanitize_social_handle(vdata.get('tiktok_handle', old_instance.tiktok_handle) or ''),
             sanitize_social_handle(vdata.get('x_handle', old_instance.x_handle) or ''),
         )
-        if old_handles != candidate_handles:
-            required = count_platforms(*candidate_handles)
-            ok, available = check_and_deduct_for_workspace(
-                workspace=old_instance.workspace,
-                required_credits=required,
-                entry_type=CreditLedger.EntryType.INFLUENCER_PULL,
-                description=f"Handle update pull for {old_instance.display_name}",
-                reference=make_ledger_ref('inf_update', old_instance.id),
-            )
-            if not ok:
-                raise InsufficientCreditsAPIException(
-                    required=required,
-                    available=available,
-                    action='update and re-fetch influencer profile',
+        with transaction.atomic():
+            if old_handles != candidate_handles:
+                required = count_platforms(*candidate_handles)
+                ok, available = check_and_deduct_for_workspace(
+                    workspace=old_instance.workspace,
+                    required_credits=required,
+                    entry_type=CreditLedger.EntryType.INFLUENCER_PULL,
+                    description=f"Handle update pull for {old_instance.display_name}",
+                    reference=make_ledger_ref('inf_update', old_instance.id),
                 )
+                if not ok:
+                    raise InsufficientCreditsAPIException(
+                        required=required,
+                        available=available,
+                        action='update and re-fetch influencer profile',
+                    )
 
-        instance = serializer.save()
-        # Ensure clean handles on update
-        instance.clean_handles()
-        instance.last_fetch_error = None
-        instance.consecutive_fetch_failures = 0
-        instance.save(update_fields=['ig_handle', 'tiktok_handle', 'x_handle', 'last_fetch_error', 'consecutive_fetch_failures'])
+            instance = serializer.save()
+            # Ensure clean handles on update
+            instance.clean_handles()
+            instance.last_fetch_error = None
+            instance.consecutive_fetch_failures = 0
+            instance.save(update_fields=['ig_handle', 'tiktok_handle', 'x_handle', 'last_fetch_error', 'consecutive_fetch_failures'])
 
-        new_handles = (instance.ig_handle or '', instance.tiktok_handle or '', instance.x_handle or '')
+            new_handles = (instance.ig_handle or '', instance.tiktok_handle or '', instance.x_handle or '')
 
-        if old_handles != new_handles:
-            if instance.global_influencer_id:
-                gi = instance.global_influencer
-                gi.last_fetch_error = None
-                gi.consecutive_fetch_failures = 0
-                gi.save(update_fields=['last_fetch_error', 'consecutive_fetch_failures'])
-                from tasks.influencer_tasks import refresh_global_influencer_task
-                transaction.on_commit(lambda gid=instance.global_influencer_id: refresh_global_influencer_task.delay(gid))
-            else:
-                from tasks.fetch_tasks import fetch_influencer_profile_task
-                transaction.on_commit(lambda iid=instance.id: fetch_influencer_profile_task.delay(iid))
+            if old_handles != new_handles:
+                if instance.global_influencer_id:
+                    gi = instance.global_influencer
+                    gi.last_fetch_error = None
+                    gi.consecutive_fetch_failures = 0
+                    gi.save(update_fields=['last_fetch_error', 'consecutive_fetch_failures'])
+                    from tasks.influencer_tasks import refresh_global_influencer_task
+                    transaction.on_commit(lambda gid=instance.global_influencer_id: refresh_global_influencer_task.delay(gid))
+                else:
+                    from tasks.fetch_tasks import fetch_influencer_profile_task
+                    transaction.on_commit(lambda iid=instance.id: fetch_influencer_profile_task.delay(iid))
 
     @action(detail=True, methods=['post'])
     def refresh(self, request, pk=None):

@@ -163,15 +163,32 @@ export default function AdminReportsPage() {
       render: (r) => (
         <div className="flex items-center justify-end gap-1.5">
           {r.status === 'COMPLETED' && (
-            <a
-              href={`${BASE_API_URL}/reports/${r.id}/download/?token=${adminToken || ''}`}
-              target="_blank"
-              rel="noreferrer"
-              className="p-1.5 rounded-lg border border-slate-200 dark:border-white/[0.08] hover:bg-slate-100 dark:hover:bg-white/[0.08] text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white text-xs font-bold transition-colors"
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const res = await fetch(`${BASE_API_URL}/reports/${r.id}/download/`, {
+                    headers: adminToken ? { Authorization: `Bearer ${adminToken}` } : {},
+                  });
+                  if (!res.ok) throw new Error('Download failed');
+                  const blob = await res.blob();
+                  const blobUrl = window.URL.createObjectURL(blob);
+                  const link = document.createElement('a');
+                  link.href = blobUrl;
+                  link.download = `report_${r.id}.pdf`;
+                  document.body.appendChild(link);
+                  link.click();
+                  window.URL.revokeObjectURL(blobUrl);
+                  document.body.removeChild(link);
+                } catch (err) {
+                  console.error('Admin report download failed:', err);
+                }
+              }}
+              className="p-1.5 rounded-lg border border-slate-200 dark:border-white/[0.08] hover:bg-slate-100 dark:hover:bg-white/[0.08] text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white text-xs font-bold transition-colors cursor-pointer"
               title="Download compiled document"
             >
               <Download size={13} />
-            </a>
+            </button>
           )}
           {r.status === 'FAILED' && (
             <button

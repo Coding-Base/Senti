@@ -297,36 +297,25 @@ export default function ReportPreviewPage() {
       
       const currentToken = useAuthStore.getState().token || (typeof window !== 'undefined' ? localStorage.getItem('access_token') : null);
       try {
-        const dlUrl = `${BASE_URL}/reports/${reportId}/download/?token=${currentToken || ''}`;
+        const dlUrl = `${BASE_URL}/reports/${reportId}/download/`;
         const res = await fetch(dlUrl, {
           headers: currentToken ? { Authorization: `Bearer ${currentToken}` } : {},
         });
-        if (res.ok) {
-          const blob = await res.blob();
-          const blobUrl = window.URL.createObjectURL(blob);
-          const link = document.createElement('a');
-          link.href = blobUrl;
-          link.download = `campaign_executive_report_${reportId}.pdf`;
-          document.body.appendChild(link);
-          link.click();
-          window.URL.revokeObjectURL(blobUrl);
-          document.body.removeChild(link);
-        } else {
-          const link = document.createElement('a');
-          link.href = dlUrl;
-          link.download = `campaign_executive_report_${reportId}.pdf`;
-          document.body.appendChild(link);
-          link.click();
-          document.body.removeChild(link);
+        if (!res.ok) {
+          throw new Error(`Download failed with status ${res.status}`);
         }
-      } catch (dlErr) {
-        console.error('Download error:', dlErr);
+        const blob = await res.blob();
+        const blobUrl = window.URL.createObjectURL(blob);
         const link = document.createElement('a');
-        link.href = `${BASE_URL}/reports/${reportId}/download/?token=${currentToken || ''}`;
+        link.href = blobUrl;
         link.download = `campaign_executive_report_${reportId}.pdf`;
         document.body.appendChild(link);
         link.click();
+        window.URL.revokeObjectURL(blobUrl);
         document.body.removeChild(link);
+      } catch (dlErr) {
+        console.error('Download error:', dlErr);
+        throw dlErr;
       }
       addToast('Campaign report compiled and downloaded successfully.', 'success');
       setTimeout(() => {
@@ -394,14 +383,14 @@ export default function ReportPreviewPage() {
           >
             <ChevronLeft size={18} />
           </button>
-          <div className="space-y-0.5">
-            <h1 className="text-xl font-bold tracking-tight text-[var(--text)] flex items-center gap-2">
+          <div className="min-w-0 space-y-0.5">
+            <h1 className="text-xl font-bold tracking-tight text-[var(--text)] flex flex-wrap items-center gap-2">
               Report Preview & Editor
               {hasUnsavedChanges && (
                 <Pill tone="warn">Unsaved Edits</Pill>
               )}
             </h1>
-            <p className="text-xs text-[var(--muted)] flex items-center gap-2">
+            <p className="text-xs text-[var(--muted)] flex flex-wrap items-center gap-2">
               <span>{data?.campaign?.name}</span>
               <span>•</span>
               <span>Client: {data?.campaign?.brand?.name}</span>
@@ -529,8 +518,8 @@ export default function ReportPreviewPage() {
 
               <div>
                 <label className={LABEL}>Platform Metrics (Read-only)</label>
-                <div className="border border-[var(--line)] rounded-xl overflow-hidden">
-                  <table className="w-full text-left text-xs border-collapse">
+                <div className="border border-[var(--line)] rounded-xl overflow-x-auto">
+                  <table className="w-full min-w-[460px] text-left text-xs border-collapse">
                     <thead className="bg-[var(--surface-hover)] text-[var(--muted)] uppercase font-semibold text-[10px] border-b border-[var(--line)]">
                       <tr>
                         <th className="p-2.5">Platform</th>

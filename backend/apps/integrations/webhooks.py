@@ -44,9 +44,19 @@ def worker_callback_view(request):
         # Handle report generation callbacks
         if 'report_url' in result:
             report_id = result.get('report_id')
-            if report_id:
+            raw_url = str(result.get('report_url') or '').strip()
+            # Validate relative path so traversal or absolute paths cannot be stored
+            clean_rel = raw_url.lstrip('/')
+            if clean_rel.startswith('media/'):
+                clean_rel = clean_rel[len('media/'):]
+            if (
+                report_id
+                and clean_rel
+                and '..' not in clean_rel.replace('\\', '/').split('/')
+                and not clean_rel.startswith(('http://', 'https://', 'file://'))
+            ):
                 GeneratedReport.objects.filter(id=report_id).update(
-                    file_path=result['report_url'],
+                    file_path=clean_rel,
                     status='COMPLETED'
                 )
 
@@ -62,4 +72,4 @@ def worker_callback_view(request):
         return JsonResponse({"status": "received", "job_id": job_id})
     except Exception as e:
         logger.error(f"Error processing worker callback: {str(e)}")
-        return JsonResponse({"error": str(e)}, status=500)
+        return JsonResponse({"error": "Internal error processing callback"}, status=500)

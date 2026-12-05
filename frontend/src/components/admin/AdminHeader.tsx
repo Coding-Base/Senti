@@ -91,14 +91,14 @@ export const AdminHeader: React.FC<{ onMenuClick?: () => void }> = ({ onMenuClic
         >
           <Menu size={18} />
         </button>
-        <div className="flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-300">
-          <Link href="/admin" className="hover:text-amber-600 dark:hover:text-amber-500 transition-colors">
+        <div className="flex items-center gap-1.5 sm:gap-2 text-xs font-bold text-slate-800 dark:text-slate-300 min-w-0 overflow-hidden">
+          <Link href="/admin" className="shrink-0 hover:text-amber-600 dark:hover:text-amber-500 transition-colors">
             Ops Center
           </Link>
           {getBreadcrumbs().map((b, idx) => (
             <React.Fragment key={idx}>
-              <span className="text-slate-400 dark:text-slate-600 font-semibold">/</span>
-              <span className={idx === getBreadcrumbs().length - 1 ? (isDark ? 'text-white font-black' : 'text-slate-950 font-black') : 'text-slate-700 dark:text-slate-300 font-bold'}>
+              <span className="shrink-0 text-slate-400 dark:text-slate-600 font-semibold">/</span>
+              <span className={`truncate ${idx === getBreadcrumbs().length - 1 ? (isDark ? 'text-white font-black' : 'text-slate-950 font-black') : 'text-slate-700 dark:text-slate-300 font-bold'}`}>
                 {b}
               </span>
             </React.Fragment>
@@ -173,7 +173,7 @@ export const AdminHeader: React.FC<{ onMenuClick?: () => void }> = ({ onMenuClic
           {/* Notifications Dropdown Drawer */}
           {isNotifOpen && (
             <div
-              className={`absolute right-0 mt-3 w-80 sm:w-96 rounded-2xl shadow-2xl border p-4 z-50 animate-in fade-in slide-in-from-top-2 duration-150 ${
+              className={`absolute right-0 mt-3 w-[calc(100vw-1.5rem)] max-w-80 sm:w-96 sm:max-w-none rounded-2xl shadow-2xl border p-4 z-50 animate-in fade-in slide-in-from-top-2 duration-150 ${
                 isDark
                   ? 'bg-[#1b2631] border-white/[0.12] text-slate-200 shadow-black/40'
                   : 'bg-white border-slate-200 text-slate-900 shadow-slate-300'

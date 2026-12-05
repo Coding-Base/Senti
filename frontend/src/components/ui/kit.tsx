@@ -200,17 +200,17 @@ export function Select<T extends string | number>({ value, onChange, options, la
   const current = options.find((o) => o.value === value);
 
   return (
-    <div ref={ref} className={cx('relative', className)}>
-      <button type="button" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={buttonClass({ size })}>
-        {label && <span className="text-[var(--muted)]">{label}</span>}
-        <span>{current?.label ?? '—'}</span>
-        <ChevronDown size={16} className={cx('text-[var(--muted)] transition-transform', open && 'rotate-180')} />
+    <div ref={ref} className={cx('relative max-w-full', className)}>
+      <button type="button" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={cx(buttonClass({ size }), 'max-w-full min-w-0')}>
+        {label && <span className="truncate text-[var(--muted)]">{label}</span>}
+        <span className="min-w-0 truncate">{current?.label ?? '—'}</span>
+        <ChevronDown size={16} className={cx('shrink-0 text-[var(--muted)] transition-transform', open && 'rotate-180')} />
       </button>
       {open && (
         <div
           role="listbox"
           className={cx(
-            'absolute z-30 w-max min-w-full max-w-[320px] rounded-[14px] border border-[var(--line)] bg-[var(--surface)] p-1.5 shadow-[0_16px_40px_rgba(0,0,0,0.14)]',
+            'absolute z-30 w-max min-w-full max-w-[min(320px,calc(100vw-2rem))] rounded-[14px] border border-[var(--line)] bg-[var(--surface)] p-1.5 shadow-[0_16px_40px_rgba(0,0,0,0.14)]',
             placement === 'up' ? 'bottom-[calc(100%+6px)]' : 'top-[calc(100%+6px)]',
             align === 'right' ? 'right-0' : 'left-0'
           )}

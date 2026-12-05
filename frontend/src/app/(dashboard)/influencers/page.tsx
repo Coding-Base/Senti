@@ -287,7 +287,7 @@ export default function InfluencersRoster() {
             Explore and benchmark verified creators from the intelligence database. Click any card to inspect full telemetry.
           </p>
         </div>
-        <div className="flex gap-2.5">
+        <div className="flex flex-wrap gap-2.5">
           <Button
             variant="secondary"
             onClick={handleRefreshAll}
@@ -306,7 +306,7 @@ export default function InfluencersRoster() {
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-2.5">
         {/* Real-time search filter */}
-        <div className="relative min-w-[260px] max-w-sm flex-1">
+        <div className="relative w-full sm:w-auto sm:min-w-[260px] sm:max-w-sm sm:flex-1">
           <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--muted)]" />
           <input
             type="text"

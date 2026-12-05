@@ -3,7 +3,7 @@
 import React, { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { api } from '@/lib/api';
+import { adminApi } from '@/lib/adminApi';
 import { Button } from '@/components/ui/Button';
 import { ShieldAlert, CheckCircle2, AlertCircle } from 'lucide-react';
 import { useAdminAuthStore } from '@/stores/adminAuthStore';
@@ -46,12 +46,12 @@ function AdminAcceptInviteContent() {
     setSuccessMsg('');
 
     try {
-      const resp = await api.post<{
+      const resp = await adminApi.post<{
         message: string;
         access: string;
         refresh: string;
         user: any;
-      }>('/admin/auth/accept-invite/', {
+      }>('/auth/accept-invite/', {
         token,
         password,
         full_name: fullName,
@@ -61,7 +61,6 @@ function AdminAcceptInviteContent() {
 
       if (resp.access) {
         localStorage.setItem('admin_access_token', resp.access);
-        localStorage.setItem('access_token', resp.access);
         try {
           await login(resp.access);
         } catch (e) {

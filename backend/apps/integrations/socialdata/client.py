@@ -1,4 +1,5 @@
 import logging
+from urllib.parse import quote
 import requests
 from django.conf import settings
 
@@ -27,7 +28,7 @@ class SocialDataClient:
 
         clean_user = username.lstrip('@').strip()
         try:
-            url = f"{self.base_url}/user/{clean_user}"
+            url = f"{self.base_url}/user/{quote(str(clean_user), safe='')}"
             response = requests.get(url, headers=self._headers(), timeout=15)
             response.raise_for_status()
             return response.json()
@@ -41,7 +42,7 @@ class SocialDataClient:
             raise ValueError("SocialData API key is not configured or invalid.")
 
         try:
-            url = f"{self.base_url}/user/{user_id}/tweets"
+            url = f"{self.base_url}/user/{quote(str(user_id), safe='')}/tweets"
             response = requests.get(url, headers=self._headers(), timeout=15)
             response.raise_for_status()
             return response.json().get('tweets', [])[:limit]
@@ -70,8 +71,8 @@ class SocialDataClient:
             raise ValueError("SocialData API key is not configured or invalid.")
 
         try:
-            url = f"{self.base_url}/tweets/{tweet_id}"
-            response = requests.get(url, headers=self._headers())
+            url = f"{self.base_url}/tweets/{quote(str(tweet_id), safe='')}"
+            response = requests.get(url, headers=self._headers(), timeout=15)
             response.raise_for_status()
             return response.json()
         except Exception as e:
@@ -84,8 +85,8 @@ class SocialDataClient:
             raise ValueError("SocialData API key is not configured or invalid.")
 
         try:
-            url = f"{self.base_url}/tweets/{tweet_id}/comments"
-            response = requests.get(url, headers=self._headers())
+            url = f"{self.base_url}/tweets/{quote(str(tweet_id), safe='')}/comments"
+            response = requests.get(url, headers=self._headers(), timeout=15)
             response.raise_for_status()
             return response.json().get('tweets', [])
         except Exception as e:

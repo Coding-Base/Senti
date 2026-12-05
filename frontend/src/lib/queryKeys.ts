@@ -82,6 +82,8 @@ export const queryKeys = {
     errorQueue: (filters?: Record<string, unknown>) => ['admin', 'error-queue', filters] as const,
     metrics: ['admin', 'metrics'] as const,
     polling: ['admin', 'polling'] as const,
+    pollingQueue: (filters?: Record<string, unknown>) => ['admin', 'polling', 'queue', filters ?? {}] as const,
+    pollingDefaults: ['admin', 'polling', 'defaults'] as const,
     scraperJobs: ['admin', 'scraper-jobs'] as const,
     usersAll: ['admin', 'users'] as const,
     users: (filters?: Record<string, unknown>) => ['admin', 'users', filters] as const,

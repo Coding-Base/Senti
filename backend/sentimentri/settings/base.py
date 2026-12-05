@@ -44,6 +44,7 @@ INSTALLED_APPS = [
     # Third party apps
     'rest_framework',
     'rest_framework_simplejwt',
+    'rest_framework_simplejwt.token_blacklist',
     'corsheaders',
     
     # Project apps
@@ -170,10 +171,10 @@ CSRF_TRUSTED_ORIGINS = env.list('CSRF_TRUSTED_ORIGINS', default=[
 # JWT Configuration
 from datetime import timedelta
 SIMPLE_JWT = {
-    'ACCESS_TOKEN_LIFETIME': timedelta(days=1),
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=60),
     'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
     'ROTATE_REFRESH_TOKENS': True,
-    'BLACKLIST_AFTER_ROTATION': False,
+    'BLACKLIST_AFTER_ROTATION': True,
     'ALGORITHM': 'HS256',
     'SIGNING_KEY': SECRET_KEY,
     'AUTH_HEADER_TYPES': ('Bearer',),
@@ -199,8 +200,9 @@ CELERY_IMPORTS = (
 )
 
 CELERY_BEAT_SCHEDULE = {
-    # Post monitoring: Hourly check that ONLY polls posts whose user-configured interval
-    # (set in Workspace Settings: T1, T2, T3 interval hours) has elapsed (next_poll_at <= now).
+    # Post monitoring: Hourly check that ONLY polls posts whose platform-configured interval
+    # (managed by Super Admins in Admin -> Polling Settings / PlatformPollingDefaults)
+    # has elapsed (next_poll_at <= now).
     'poll-active-posts-by-user-schedule': {
         'task': 'tasks.fetch_tasks.poll_active_posts_scheduled',
         'schedule': timedelta(hours=1),

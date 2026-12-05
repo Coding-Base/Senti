@@ -38,9 +38,6 @@ export const PricingSection: React.FC = () => {
 
   const calcPriceLabel = formatSubunits(safeCredits * rateKobo, currency, true);
   const perCreditExact = formatSubunits(rateKobo, currency, true);
-  const usdEquivLabel = topupConfig?.rate_per_credit_usd_cents
-    ? `$${(topupConfig.rate_per_credit_usd_cents / 100).toFixed(2)}`
-    : '$0.01';
   const eligiblePacks = (topupConfig?.packs || []).filter((p) => isPackEligible(p, bounds));
   const ctaBaseHref = token ? '/billing' : '/register';
 
@@ -57,9 +54,6 @@ export const PricingSection: React.FC = () => {
         <h2 className="mt-5 text-3xl font-extrabold leading-[1.12] tracking-tight text-[var(--text)] sm:text-4xl lg:text-[46px]">
           Start free with 50 credits. Scale or top up in small quantities anytime.
         </h2>
-        <p className="mx-auto mt-5 max-w-2xl text-sm leading-6 text-[var(--muted)] sm:text-base">
-          1 Credit = {perCreditExact} {currency} ({usdEquivLabel} base). Unused monthly credits roll over while active, and cached creator lookups cost 0 credits.
-        </p>
       </div>
 
       {plansLoading ? (
