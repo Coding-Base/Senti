@@ -112,7 +112,8 @@ interface AuthState {
   // Backward-compatible query invalidator stubs
   fetchUserAndWorkspaces: () => Promise<void>;
   login: (token: string) => Promise<void>;
-  logout: () => void;
+  expireSession: () => void;
+  logout: (options?: { preserveWorkspace?: boolean }) => void;
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
@@ -133,7 +134,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const activeWorkspaceId = storedWsId ? Number(storedWsId) : null;
 
     if (rawToken && isTokenExpired(rawToken)) {
-      get().logout();
+      get().expireSession();
       set({ isHydrated: true });
     } else {
       set({
@@ -144,7 +145,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         isLoading: !rawToken ? false : get().isLoading,
       });
       if (rawToken) {
-        scheduleExpiryLogout(rawToken, () => get().logout());
+        scheduleExpiryLogout(rawToken, () => get().expireSession());
       }
     }
 
@@ -154,7 +155,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const checkExpiry = () => {
         const currentToken = get().token || safeStorage.getItem('access_token');
         if (currentToken && isTokenExpired(currentToken)) {
-          get().logout();
+          get().expireSession();
         }
       };
       document.addEventListener('visibilitychange', () => {
@@ -163,7 +164,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       window.addEventListener('focus', checkExpiry);
       window.addEventListener('senti:auth-expired', () => {
         if (get().token || safeStorage.getItem('access_token')) {
-          get().logout();
+          get().expireSession();
         }
       });
     }
@@ -175,10 +176,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         if (event.key === 'access_token') {
           const newToken = event.newValue;
           if (!newToken || isTokenExpired(newToken)) {
-            get().logout();
+            get().expireSession();
           } else {
             set({ token: newToken, isAuthenticated: true });
-            scheduleExpiryLogout(newToken, () => get().logout());
+            scheduleExpiryLogout(newToken, () => get().expireSession());
           }
         } else if (event.key === 'active_workspace_id') {
           const newWsId = event.newValue ? Number(event.newValue) : null;
@@ -192,7 +193,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   setToken: (token) => {
     if (token && isTokenExpired(token)) {
-      get().logout();
+      get().expireSession();
       return;
     }
     if (token) {
@@ -201,7 +202,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       safeStorage.removeItem('access_token');
     }
     set({ token, isAuthenticated: Boolean(token) });
-    scheduleExpiryLogout(token, () => get().logout());
+    scheduleExpiryLogout(token, () => get().expireSession());
   },
 
   setUser: (user) => {
@@ -366,10 +367,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     } catch (_) {}
   },
 
-  logout: () => {
+  expireSession: () => {
+    get().logout({ preserveWorkspace: true });
+  },
+
+  logout: (options) => {
+    const preserveWorkspace = Boolean(options?.preserveWorkspace);
     clearExpiryTimer();
     safeStorage.removeItem('access_token');
-    safeStorage.removeItem('active_workspace_id');
+    if (!preserveWorkspace) {
+      safeStorage.removeItem('active_workspace_id');
+    }
     safeStorage.removeItem('active_brand_id');
     usePaywallStore.getState().resetPaywall();
     try {
@@ -383,12 +391,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       activeBrandId: null,
       isLoadingBrands: false,
     });
+    const preservedWsId = preserveWorkspace
+      ? get().activeWorkspaceId ?? (safeStorage.getItem('active_workspace_id') ? Number(safeStorage.getItem('active_workspace_id')) : null)
+      : null;
     set({
       token: null,
       user: null,
       workspaces: [],
       activeWorkspace: null,
-      activeWorkspaceId: null,
+      activeWorkspaceId: preservedWsId,
       isAuthenticated: false,
       isLoading: false,
     });

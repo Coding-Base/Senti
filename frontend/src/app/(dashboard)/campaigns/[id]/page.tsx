@@ -1,7 +1,9 @@
 'use client';
 
 import React from 'react';
-import { RefreshCw } from 'lucide-react';
+import Link from 'next/link';
+import { RefreshCw, ArrowLeft } from 'lucide-react';
+import { ApiError } from '@/lib/api';
 import { useCampaignDetail } from './useCampaignDetail';
 import { CampaignHeader } from './_components/CampaignHeader';
 import { ProposalTab } from './_components/ProposalTab';
@@ -24,18 +26,35 @@ export default function CampaignDetailPage() {
   }
 
   if (isError && !campaign) {
+    const isAccessOrNotFound =
+      error instanceof ApiError && (error.status === 403 || error.status === 404);
     return (
-      <div className="flex flex-col items-center justify-center py-24 text-[var(--muted)] gap-3">
+      <div className="flex flex-col items-center justify-center py-24 text-[var(--muted)] gap-3 text-center px-4">
         <span className="text-sm font-medium text-[var(--neg)]">
-          {error?.message || 'Failed to load campaign'}
+          {isAccessOrNotFound
+            ? 'This campaign was not found in your current workspace.'
+            : error?.message || 'Failed to load campaign'}
         </span>
-        <button
-          type="button"
-          onClick={() => loadCampaign()}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] px-3 py-1.5 text-xs text-[var(--text)] hover:bg-[var(--surface-hover)]"
-        >
-          <RefreshCw size={14} /> Retry
-        </button>
+        {isAccessOrNotFound && (
+          <span className="text-xs text-[var(--muted)] max-w-md">
+            If this campaign belongs to another workspace, switch workspaces from the sidebar or return to your campaigns list.
+          </span>
+        )}
+        <div className="flex items-center gap-2 mt-1">
+          <Link
+            href="/campaigns"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-white hover:opacity-90"
+          >
+            <ArrowLeft size={14} /> Back to Campaigns
+          </Link>
+          <button
+            type="button"
+            onClick={() => loadCampaign()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] px-3 py-1.5 text-xs text-[var(--text)] hover:bg-[var(--surface-hover)] cursor-pointer"
+          >
+            <RefreshCw size={14} /> Retry
+          </button>
+        </div>
       </div>
     );
   }

@@ -157,13 +157,17 @@ export function createApiClient(baseUrl: string, tokenKey: string, loginRedirect
           try {
             localStorage.removeItem(tokenKey);
             if (tokenKey === 'access_token') {
-              localStorage.removeItem('active_workspace_id');
               localStorage.removeItem('active_brand_id');
               window.dispatchEvent(new CustomEvent('senti:auth-expired'));
             }
           } catch (_) {}
           if (!window.location.pathname.includes(loginRedirect)) {
-            window.location.href = loginRedirect;
+            const currentPath = `${window.location.pathname}${window.location.search}`;
+            const target =
+              tokenKey === 'access_token' && currentPath && currentPath !== loginRedirect
+                ? `${loginRedirect}?redirect=${encodeURIComponent(currentPath)}`
+                : loginRedirect;
+            window.location.href = target;
           }
           throw new ApiError('Session expired. Redirecting to login.', 401, data);
         }
