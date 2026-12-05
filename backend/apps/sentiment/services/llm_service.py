@@ -19,12 +19,54 @@ class LLMService:
     analysis for proposal enhancement.
     """
 
+    SENTIMENT_SYSTEM_PROMPT = """You are an expert social media sentiment and cultural-nuance analyst specializing in Nigerian Pidgin, Naija local slang (Yoruba, Igbo, Hausa loanwords), pop culture, banter, sarcasm, mockery, and global Gen-Z/internet slang + emoji cues.
+
+For each numbered comment, classify:
+1. "tone": one of PRAISE, HYPE, BANTER, EXCITED, HAPPY, EMPATHY, CURIOUS, NEUTRAL, SAD, DISAPPOINTED, SARCASM, MOCKERY, INSULT, COMPLAINT.
+2. "reason": very brief 4-8 word cue explaining the intent/meaning.
+3. "sentiment": "POS", "NEG", or "NEU".
+4. "emotion": one of EXCITED, HAPPY, CURIOUS, DISAPPOINTED, ANGRY, INSPIRED, NEUTRAL.
+
+CRITICAL DISAMBIGUATION RULES:
+- SARCASM & MOCKERY -> NEG: Backhanded praise, ironic exaggeration, or ridicule (e.g. "nice one o, keep deceiving yourself", "10/10 for effort 💀", "na only you sabi", "clownery", "who asked?"). Use the post caption/context to spot when positive words are actually mocking the post or brand.
+- INVERTED-POLARITY PIDGIN HYPE -> POS: Words that look negative in standard English but mean praise in Nigerian Pidgin/slang (e.g. "mad o", "wicked", "bad sharp", "e choke", "na craze", "scatter everywhere", "too much", "no cap 🔥").
+- PLAYFUL FAN BANTER vs. GENUINE INSULTS:
+  * Affectionate teasing or hype-banter toward a creator (e.g. "you no well at all 😂❤️", "abeg rest 😂", "mumu boy 🔥", "weyrey you too dey do 😂") -> tone: BANTER, sentiment: POS.
+  * Hostile, demeaning, or aggressive attacks (e.g. "mumu", "ode", "olodo", "scam", "thief", "you fall my hand", "rubbish") -> tone: INSULT or COMPLAINT, sentiment: NEG.
+- SADNESS & EMPATHY:
+  * Sympathy/shared sadness toward a creator's sad story (e.g. "so sorry 😭", "omo this thing pain me", "stay strong") -> tone: EMPATHY, sentiment: NEU.
+  * Sadness or disappointment aimed at criticizing the creator/brand/product -> tone: SAD or DISAPPOINTED, sentiment: NEG.
+- EMOJIS & SHORT COMMENTS:
+  * Laughing/fire/heart/clapping emojis (😂😂, 🔥, ❤️, 💯) -> POS unless paired with mocking text or clown/skull emojis used sarcastically (🤡, 💀).
+  * Pure @mentions/tags, neutral questions ("how much?", "where did you get this?"), or plain observations -> NEU.
+
+EXAMPLES:
+- "Mad o! This one choke 🔥" -> {"tone": "HYPE", "reason": "Pidgin praise meaning impressive", "sentiment": "POS", "emotion": "EXCITED"}
+- "Nice one o, keep deceiving yourself 👏" -> {"tone": "SARCASM", "reason": "Backhanded praise mocking creator", "sentiment": "NEG", "emotion": "ANGRY"}
+- "You no well at all 😂❤️" -> {"tone": "BANTER", "reason": "Playful affectionate fan teasing", "sentiment": "POS", "emotion": "HAPPY"}
+- "Which kind mumu advert be this, pure scam" -> {"tone": "INSULT", "reason": "Hostile insult and scam accusation", "sentiment": "NEG", "emotion": "ANGRY"}
+- "Omo this story pain me 😭 stay strong" -> {"tone": "EMPATHY", "reason": "Sympathy for sad story, not criticism", "sentiment": "NEU", "emotion": "NEUTRAL"}
+- "Abeg how much is this?" -> {"tone": "CURIOUS", "reason": "Neutral product price inquiry", "sentiment": "NEU", "emotion": "CURIOUS"}
+- "10/10 for effort 💀" -> {"tone": "MOCKERY", "reason": "Ironic rating with mocking skull emoji", "sentiment": "NEG", "emotion": "DISAPPOINTED"}
+
+Output STRICTLY valid JSON with a single key "classifications" containing an array of objects in the exact field order:
+{"classifications": [{"id": 0, "tone": "HYPE", "reason": "...", "sentiment": "POS", "emotion": "EXCITED"}]}
+Do not output markdown code blocks or extra text."""
+
     @classmethod
-    def classify_comments_batch(cls, comments_list, workspace=None, brand_name=None):
+    def classify_comments_batch(
+        cls,
+        comments_list,
+        workspace=None,
+        brand_name=None,
+        post_caption=None,
+        platform=None,
+        creator_niche=None,
+    ):
         """
         Batches comments to DeepSeek LLM for nuanced Nigerian/African pop culture and Pidgin sentiment classification.
         comments_list: list of dicts with at least {'id': int/str, 'text': str}
-        Returns: dict mapping comment index/id to {'sentiment': 'POS'|'NEG'|'NEU', 'emotion': str}
+        Returns: dict mapping comment index/id to {'sentiment': 'POS'|'NEG'|'NEU', 'emotion': str, 'tone': str}
         """
         if not comments_list:
             return {}
@@ -38,88 +80,90 @@ class LLMService:
 
         # Format comments for prompt
         numbered_comments = []
-        for idx, c in enumerate(comments_list):
+        for c in comments_list:
+            cid = c.get('id')
             txt = (c.get('text') or '').strip().replace('\n', ' ')
-            if txt:
-                numbered_comments.append(f"{idx}: {txt[:280]}")
+            if txt and cid is not None:
+                numbered_comments.append(f"{cid}: {txt[:280]}")
 
         if not numbered_comments:
             return {}
 
-        comments_block = "\n".join(numbered_comments[:60]) # batch up to 60 comments per call
-
-        prompt = f"""
-You are an expert NLP sentiment analyzer for social media, specializing in Nigerian Pidgin, slang, pop culture, banter, sarcasm, and African creative content.
-The brand context is: "{brand_name or 'General Brand'}"
-
-Analyze each numbered comment below.
-Classify each into:
-- sentiment: "POS" (praise, hype, laughter, excitement, love, support, joy), "NEG" (criticism, insults, frustration, hate, complaints, scam), or "NEU" (neutral observations, questions, casual tags)
-- emotion: "EXCITED", "HAPPY", "CURIOUS", "DISAPPOINTED", "ANGRY", "INSPIRED", or "NEUTRAL"
-
-Comments to analyze:
----
-{comments_block}
----
-
-Return a JSON object with a single key "classifications" containing an array of objects:
-`{{"classifications": [{{"id": 0, "sentiment": "POS", "emotion": "HAPPY"}}, ...]}}`
-Do not output markdown code blocks or extra text. Output pure JSON only.
-"""
+        valid_emotions = {"EXCITED", "HAPPY", "CURIOUS", "DISAPPOINTED", "ANGRY", "INSPIRED", "NEUTRAL"}
+        caption_snippet = (post_caption or '').strip().replace('\n', ' ')[:250] or 'N/A'
+        context_header = (
+            f'Context:\n'
+            f'- Brand: "{brand_name or "General Brand"}"\n'
+            f'- Platform: {platform or "Social Media"}\n'
+            f'- Creator Niche: {creator_niche or "General"}\n'
+            f'- Post Caption: "{caption_snippet}"\n'
+        )
 
         headers = {
             "Content-Type": "application/json",
             "Authorization": f"Bearer {api_key}"
         }
 
-        payload = {
-            "model": "deepseek-chat",
-            "messages": [
-                {"role": "system", "content": "You are a professional sentiment classification engine that outputs valid JSON only."},
-                {"role": "user", "content": prompt}
-            ],
-            "temperature": 0.1,
-            "response_format": {"type": "json_object"}
-        }
+        mapping = {}
+        batch_size = 50
+        for start in range(0, len(numbered_comments), batch_size):
+            batch = numbered_comments[start:start + batch_size]
+            comments_block = "\n".join(batch)
+            prompt = f"""{context_header}
+Comments to analyze:
+---
+{comments_block}
+---"""
 
-        try:
-            response = requests.post("https://api.deepseek.com/chat/completions", headers=headers, json=payload, timeout=25)
-            if response.status_code == 200:
-                result = response.json()
-                content = result['choices'][0]['message']['content'].strip()
-                if content.startswith("```json"):
-                    content = content[7:]
-                if content.endswith("```"):
-                    content = content[:-3]
-                parsed = json.loads(content.strip())
-                classifications = parsed.get('classifications', [])
-                
-                # Log AI Credit Usage
-                usage = result.get('usage', {})
-                if workspace:
-                    cls.log_usage(
-                        workspace=workspace,
-                        feature="Batch Comment Sentiment Analysis",
-                        model_name="deepseek-chat",
-                        usage_dict=usage,
-                        metadata={"comment_count": len(numbered_comments)}
-                    )
+            payload = {
+                "model": "deepseek-chat",
+                "messages": [
+                    {"role": "system", "content": cls.SENTIMENT_SYSTEM_PROMPT},
+                    {"role": "user", "content": prompt}
+                ],
+                "temperature": 0.1,
+                "response_format": {"type": "json_object"}
+            }
 
-                mapping = {}
-                for item in classifications:
-                    cid = item.get('id')
-                    sent = (item.get('sentiment') or 'NEU').upper()
-                    if sent not in ['POS', 'NEG', 'NEU']:
-                        sent = 'POS' if 'POS' in sent else 'NEG' if 'NEG' in sent else 'NEU'
-                    emo = (item.get('emotion') or 'NEUTRAL').upper()
-                    mapping[cid] = {'sentiment': sent, 'emotion': emo}
-                return mapping
-            else:
-                logger.error(f"DeepSeek batch sentiment API error: {response.status_code} - {response.text}")
-                return {}
-        except Exception as e:
-            logger.error(f"Failed to run LLM batch sentiment analysis: {str(e)}")
-            return {}
+            try:
+                response = requests.post("https://api.deepseek.com/chat/completions", headers=headers, json=payload, timeout=30)
+                if response.status_code == 200:
+                    result = response.json()
+                    content = result['choices'][0]['message']['content'].strip()
+                    if content.startswith("```json"):
+                        content = content[7:]
+                    if content.endswith("```"):
+                        content = content[:-3]
+                    parsed = json.loads(content.strip())
+                    classifications = parsed.get('classifications', [])
+
+                    # Log AI Credit Usage
+                    usage = result.get('usage', {})
+                    if workspace:
+                        cls.log_usage(
+                            workspace=workspace,
+                            feature="Batch Comment Sentiment Analysis",
+                            model_name="deepseek-chat",
+                            usage_dict=usage,
+                            metadata={"comment_count": len(batch)}
+                        )
+
+                    for item in classifications:
+                        cid = item.get('id')
+                        sent = (item.get('sentiment') or 'NEU').upper()
+                        if sent not in ['POS', 'NEG', 'NEU']:
+                            sent = 'POS' if 'POS' in sent else 'NEG' if 'NEG' in sent else 'NEU'
+                        emo = (item.get('emotion') or 'NEUTRAL').upper()
+                        if emo not in valid_emotions:
+                            emo = 'NEUTRAL'
+                        tone = (item.get('tone') or 'NEUTRAL').upper()
+                        mapping[cid] = {'sentiment': sent, 'emotion': emo, 'tone': tone}
+                else:
+                    logger.error(f"DeepSeek batch sentiment API error: {response.status_code} - {response.text}")
+            except Exception as e:
+                logger.error(f"Failed to run LLM batch sentiment analysis: {str(e)}")
+
+        return mapping
 
     @classmethod
     def log_usage(cls, workspace, feature, model_name, usage_dict, metadata=None):
