@@ -152,6 +152,19 @@ def extract_comment_author_and_text(comment_data, default_id=None):
     return str(comment_id) if comment_id else None, author, str(text).strip()
 
 
+def _extract_post_caption(raw_api_response):
+    """Best-effort extraction of post caption/text from a TrackedPost raw_api_response payload."""
+    if not isinstance(raw_api_response, dict):
+        return None
+    for key in ('caption', 'text', 'full_text', 'title', 'desc', 'description'):
+        val = raw_api_response.get(key)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+        if isinstance(val, dict) and isinstance(val.get('text'), str) and val['text'].strip():
+            return val['text'].strip()
+    return None
+
+
 @shared_task(queue='sentiment')
 def analyze_post_comments_task(tracked_post_id):
     """
@@ -222,7 +235,14 @@ def analyze_post_comments_task(tracked_post_id):
     llm_classifications = {}
     if workspace and workspace.use_llm_sentiment_analysis:
         comments_payload = [{'id': idx, 'text': c.get('text') or c.get('full_text') or ''} for idx, c in enumerate(raw_comments)]
-        llm_classifications = LLMService.classify_comments_batch(comments_payload, workspace=workspace, brand_name=brand_name)
+        llm_classifications = LLMService.classify_comments_batch(
+            comments_payload,
+            workspace=workspace,
+            brand_name=brand_name,
+            post_caption=_extract_post_caption(post.raw_api_response),
+            platform=platform,
+            creator_niche=getattr(influencer, 'niche', None),
+        )
 
     pos_count = 0
     neu_count = 0
@@ -389,7 +409,13 @@ def analyze_organic_post_comments_task(organic_post_id):
     llm_classifications = {}
     if workspace and workspace.use_llm_sentiment_analysis:
         comments_payload = [{'id': idx, 'text': c.get('text') or c.get('full_text') or ''} for idx, c in enumerate(raw_comments)]
-        llm_classifications = LLMService.classify_comments_batch(comments_payload, workspace=workspace)
+        llm_classifications = LLMService.classify_comments_batch(
+            comments_payload,
+            workspace=workspace,
+            post_caption=getattr(post, 'post_text', None),
+            platform=platform,
+            creator_niche=getattr(influencer, 'niche', None),
+        )
 
     pos_count = 0
     neu_count = 0
