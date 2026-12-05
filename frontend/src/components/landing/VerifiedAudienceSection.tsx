@@ -15,7 +15,7 @@ export const VerifiedAudienceSection: React.FC = () => {
               </svg>
               <span>Look beyond the surface</span>
             </div>
-            <h3>See an audience more <em>clearly.</em></h3>
+            <h2>See an audience more <em>clearly.</em></h2>
             <p>
               A large audience doesn&apos;t tell you who&apos;s really listening. Review
               audience patterns and comment activity to get more context before

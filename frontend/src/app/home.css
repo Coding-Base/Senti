@@ -934,6 +934,7 @@ html[data-mode="light"] .sentimentri-home {
 }
 
 .feature-copy { display: flex; flex-direction: column; gap: 22px; }
+.feature-copy h2,
 .feature-copy h3 {
   font-family: 'Fraunces';
   font-size: clamp(1.9rem, 3.8vw, 2.85rem);
@@ -942,6 +943,7 @@ html[data-mode="light"] .sentimentri-home {
   letter-spacing: -0.04em;
   color: var(--ink);
 }
+.feature-copy h2 em,
 .feature-copy h3 em {
   font-style: italic;
   font-weight: 400;

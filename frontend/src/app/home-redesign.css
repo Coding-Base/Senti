@@ -486,6 +486,7 @@ html[data-mode="light"] .sentimentri-home .home-carousel-heading p {
   gap: 20px;
 }
 
+.sentimentri-home .home-photo-feature .feature-copy h2,
 .sentimentri-home .home-photo-feature .feature-copy h3 {
   color: var(--home-ink);
   font-family: var(--font-sans), sans-serif;
@@ -496,6 +497,7 @@ html[data-mode="light"] .sentimentri-home .home-carousel-heading p {
   text-wrap: balance;
 }
 
+.sentimentri-home .home-photo-feature .feature-copy h2 em,
 .sentimentri-home .home-photo-feature .feature-copy h3 em {
   color: var(--home-primary);
   background: none;

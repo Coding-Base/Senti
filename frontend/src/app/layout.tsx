@@ -3,10 +3,53 @@ import "./globals.css";
 import { ToastContainer } from "@/components/ui/Toast";
 import { MuiProviders } from "@/components/ui/MuiProviders";
 import { QueryProvider } from "@/providers/QueryProvider";
+import { getSiteUrl, INDEX_ROBOTS, SITE_CONFIG } from "@/lib/seo";
+
+const siteUrl = getSiteUrl();
 
 export const metadata: Metadata = {
-  title: "Senti — Where Influence Becomes Intelligence",
-  description: "The influencer intelligence platform. We help brands and agencies replace vanity metrics with verifiable audience sentiment — read in every dialect, in real time.",
+  metadataBase: new URL(siteUrl),
+  title: {
+    default: SITE_CONFIG.defaultTitle,
+    template: SITE_CONFIG.titleTemplate,
+  },
+  description: SITE_CONFIG.description,
+  applicationName: SITE_CONFIG.name,
+  keywords: [...SITE_CONFIG.keywords],
+  authors: [{ name: SITE_CONFIG.legalName, url: siteUrl }],
+  creator: SITE_CONFIG.legalName,
+  publisher: SITE_CONFIG.legalName,
+  category: "technology",
+  robots: INDEX_ROBOTS,
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/senti-mark.svg", type: "image/svg+xml" },
+    ],
+    apple: [{ url: "/senti-mark.svg", type: "image/svg+xml" }],
+  },
+  openGraph: {
+    type: "website",
+    locale: SITE_CONFIG.locale,
+    url: siteUrl,
+    siteName: SITE_CONFIG.name,
+    title: SITE_CONFIG.defaultTitle,
+    description: SITE_CONFIG.description,
+    images: [
+      {
+        url: SITE_CONFIG.ogImagePath,
+        width: 1200,
+        height: 630,
+        alt: SITE_CONFIG.defaultTitle,
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: SITE_CONFIG.defaultTitle,
+    description: SITE_CONFIG.description,
+    images: [SITE_CONFIG.twitterImagePath],
+  },
 };
 
 export default function RootLayout({

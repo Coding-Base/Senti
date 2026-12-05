@@ -13,7 +13,11 @@ import {
   isValidTopUpCredits,
 } from '@/lib/billing';
 
-export const PricingSection: React.FC = () => {
+interface PricingSectionProps {
+  headingAs?: 'h1' | 'h2';
+}
+
+export const PricingSection: React.FC<PricingSectionProps> = ({ headingAs = 'h2' }) => {
   const token = useAuthStore((s) => s.token);
   const { data: plans = [], isLoading: plansLoading, isError: plansError } = usePublicPlans();
   const { data: topupConfig } = usePublicTopUpConfig();
@@ -38,9 +42,6 @@ export const PricingSection: React.FC = () => {
 
   const calcPriceLabel = formatSubunits(safeCredits * rateKobo, currency, true);
   const perCreditExact = formatSubunits(rateKobo, currency, true);
-  const usdEquivLabel = topupConfig?.rate_per_credit_usd_cents
-    ? `$${(topupConfig.rate_per_credit_usd_cents / 100).toFixed(2)}`
-    : '$0.01';
   const eligiblePacks = (topupConfig?.packs || []).filter((p) => isPackEligible(p, bounds));
   const ctaBaseHref = token ? '/billing' : '/register';
 
@@ -54,12 +55,15 @@ export const PricingSection: React.FC = () => {
           <Sparkles size={13} strokeWidth={2.2} />
           <span>Transparent Pay-As-You-Grow Pricing</span>
         </div>
-        <h2 className="mt-5 text-3xl font-extrabold leading-[1.12] tracking-tight text-[var(--text)] sm:text-4xl lg:text-[46px]">
-          Start free with 50 credits. Scale or top up in small quantities anytime.
-        </h2>
-        <p className="mx-auto mt-5 max-w-2xl text-sm leading-6 text-[var(--muted)] sm:text-base">
-          1 Credit = {perCreditExact} {currency} ({usdEquivLabel} base). Unused monthly credits roll over while active, and cached creator lookups cost 0 credits.
-        </p>
+        {headingAs === 'h1' ? (
+          <h1 className="mt-5 text-3xl font-extrabold leading-[1.12] tracking-tight text-[var(--text)] sm:text-4xl lg:text-[46px]">
+            Start free with 50 credits. Scale or top up in small quantities anytime.
+          </h1>
+        ) : (
+          <h2 className="mt-5 text-3xl font-extrabold leading-[1.12] tracking-tight text-[var(--text)] sm:text-4xl lg:text-[46px]">
+            Start free with 50 credits. Scale or top up in small quantities anytime.
+          </h2>
+        )}
       </div>
 
       {plansLoading ? (
@@ -72,7 +76,7 @@ export const PricingSection: React.FC = () => {
           ))}
         </div>
       ) : plansError ? (
-        <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-6 text-center text-sm text-rose-400">
+        <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-6 text-center text-sm text-rose-600 dark:text-rose-400">
           Unable to load live pricing plans right now. Please refresh shortly.
         </div>
       ) : (
@@ -98,7 +102,11 @@ export const PricingSection: React.FC = () => {
                 )}
                 <div className="space-y-5">
                   <div className="flex min-h-7 items-center justify-between gap-3">
-                    <h3 className="text-[17px] font-extrabold text-[var(--text)]">{plan.name}</h3>
+                    {headingAs === 'h1' ? (
+                      <h2 className="text-[17px] font-extrabold text-[var(--text)]">{plan.name}</h2>
+                    ) : (
+                      <h3 className="text-[17px] font-extrabold text-[var(--text)]">{plan.name}</h3>
+                    )}
                     {plan.is_free_trial ? (
                       <span className="shrink-0 rounded-full bg-[var(--pos-soft)] px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-[0.12em] text-[var(--pos)]">
                         Free Trial
@@ -173,12 +181,18 @@ export const PricingSection: React.FC = () => {
         <div className="mt-10 grid grid-cols-1 items-center gap-8 rounded-[24px] border border-[var(--line)] bg-[var(--surface)] p-6 shadow-[var(--shadow-sm)] sm:p-8 lg:grid-cols-12">
           <div className="space-y-4 lg:col-span-7">
             <div className="inline-flex items-center gap-2 rounded-full bg-[var(--accent-soft)] px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-[0.14em] text-[var(--accent-text)]">
-              <Coins size={14} strokeWidth={2.2} />
+              <Coins size={14} strokeWidth={2.2} aria-hidden="true" />
               <span>Flexible Small-Quantity Credit Top-Ups</span>
             </div>
-            <h3 className="max-w-xl text-xl font-extrabold tracking-tight text-[var(--text)] sm:text-2xl">
-              Need just a few extra credits to finish a campaign?
-            </h3>
+            {headingAs === 'h1' ? (
+              <h2 className="max-w-xl text-xl font-extrabold tracking-tight text-[var(--text)] sm:text-2xl">
+                Need just a few extra credits to finish a campaign?
+              </h2>
+            ) : (
+              <h3 className="max-w-xl text-xl font-extrabold tracking-tight text-[var(--text)] sm:text-2xl">
+                Need just a few extra credits to finish a campaign?
+              </h3>
+            )}
             <p className="max-w-xl text-xs leading-6 text-[var(--muted)] sm:text-sm">
               Buy small micro-packs starting from {minFloorCredits} credits ({formatSubunits(minFloorCredits * rateKobo, currency, true)}) or enter any exact quantity—never pay for a full monthly tier when you only need a boost.
             </p>

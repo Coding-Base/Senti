@@ -1,34 +1,47 @@
-# Plan: Instagram Tracked Post Metrics, Add Post Modal Flow & Auto-Polling
+# Plan: Full SEO Optimization
 
-Branch: `fix/instagram-tracked-posts-and-modal-flow`
+Branch: `feat/seo-optimization`
 
-## Root Causes & Scope
+## Phase 1 — Technical SEO Foundation
+1. **Site URL & Central SEO Config (`src/lib/seo.ts`)**
+   - Support `NEXT_PUBLIC_SITE_URL` in `.env.example` and `frontend/Dockerfile` with safe fallback (`https://senti.ai`) and normalized origin helper.
+   - Centralize brand name (`Senti`), default title/template, description, keywords, social handles, and shared Open Graph / Twitter metadata builders.
+2. **Root Layout Metadata (`src/app/layout.tsx`)**
+   - Add `metadataBase`, `title: { default, template: "%s | Senti" }`, `description`, `applicationName`, `keywords`, `authors`, `creator`, `publisher`, `category`, `alternates: { canonical: "/" }`, `openGraph`, `twitter`, `robots`, and `icons`.
+3. **Crawling, Indexing & PWA Files**
+   - `src/app/robots.ts`: Allow `/` and `/pricing`; disallow private/auth/API paths (`/dashboard`, `/admin`, `/campaigns`, `/influencers`, `/analytics`, `/billing`, `/reports`, `/settings`, `/profile`, `/login`, `/register`, `/verify-email`, `/invite`, `/onboarding`, `/api`); reference `/sitemap.xml`.
+   - `src/app/sitemap.ts`: Include public indexable routes (`/` priority `1.0`, `/pricing` priority `0.8`) with `lastModified` and `changeFrequency`.
+   - `src/app/manifest.ts`: Web app manifest with Senti name, short_name, description, theme/background colors, and icons.
+   - `src/app/opengraph-image.tsx` & `src/app/twitter-image.tsx`: 1200×630 branded social preview images via `next/og` (`ImageResponse`).
+   - `src/app/not-found.tsx`: Accessible 404 page with `noindex` metadata and links back to `/` and `/pricing`.
+4. **Next.js Config (`next.config.ts`)**
+   - Configure `images` (`formats: ['image/avif', 'image/webp']`, `remotePatterns` for Unsplash if needed) and `X-Content-Type-Options: nosniff` header.
 
-### 1. Instagram Tracked Post `views = 0`, `shares = 0`, `saves = 0`, `ER = 0.00%`
-- **Root Cause**: In `backend/tasks/fetch_tasks.py` (`fetch_tracked_post_metrics_task`), the `IG` branch only checks `cur.get('xdt_shortcode_media')` (missing `shortcode_media`, `items[0]`, or `media` wrapper shapes), does not extract `shares` (`reshare_count`, `share_count`, `shares`) or `saves` (`saved_count`, `saves`), and only checks a subset of view keys (`video_play_count`, `video_view_count`, `play_count`, `views`, `view_count`). For Instagram photo/carousel posts (where Instagram's API does not return `video_play_count`) or responses with `ig_play_count`/`fb_play_count`, `post.views` remains `0`, which causes `ER = 0.00%` in the campaign table even when likes & comments are high. Notably, `ProfileFetcher._fetch_instagram` already handles this by falling back to `int((likes + comments) * 5)` when `views == 0 and (likes + comments) > 0`.
-- **Fix**:
-  - Unwrap `xdt_shortcode_media`, `shortcode_media`, `media`, or `items[0]` cleanly in `fetch_tasks.py`.
-  - Extract `likes`, `comments_count`, `shares` (`reshare_count`, `share_count`, `shares`), `saves` (`saved_count`, `saves`), and `views` (`video_play_count`, `video_view_count`, `ig_play_count`, `fb_play_count`, `play_count`, `views`, `view_count`, plus `clips_metadata`/`video_versions` or dict-safe int parsing).
-  - When `post.views == 0 and (post.likes + post.comments_count) > 0`, apply the same `int((post.likes + post.comments_count) * 5)` fallback used in `ProfileFetcher` so Instagram image/carousel posts have consistent reach/ER metrics.
-  - Add unit tests in `backend/apps/campaigns/tests.py` covering Instagram video/reel (`video_play_count`), `items[0]` / `ig_play_count` payloads, photo/carousel fallback (`views = (likes + comments) * 5`), and `shares`/`saves` extraction.
+## Phase 2 — Public Pages Metadata, Private Route `noindex`, & JSON-LD
+1. **Public Route Server Wrappers & Metadata**
+   - Refactor `src/app/page.tsx` into a Server Component exporting page-specific `metadata` (canonical `/`, OG, Twitter) + safe JSON-LD (`Organization`, `WebSite`, `SoftwareApplication`, `FAQPage`) and rendering `HomePageClient.tsx`.
+   - Refactor `src/app/pricing/page.tsx` into a Server Component exporting page-specific `metadata` (canonical `/pricing`, OG, Twitter) + safe JSON-LD (`WebPage` / `SoftwareApplication`) and rendering `PricingPageClient.tsx`.
+2. **Private & Auth Route `noindex` Enforcement**
+   - Add Server Component `layout.tsx` metadata (`robots: { index: false, follow: false }`, route titles) for `(auth)`, `(dashboard)` (wrapping `DashboardLayoutClient.tsx`), and `admin` (wrapping `AdminLayoutClient.tsx`) so authenticated, admin, and token-bearing auth pages are never indexed.
 
-### 2. "Add a sponsored post link" Modal Flow
-- **Root Cause**: Currently, `useCampaignDetail.ts` (`creatorOptions`) mixes assigned campaign influencers and unassigned workspace roster influencers into one flat `Select` dropdown inside `CampaignModals.tsx`.
-- **Fix**:
-  - By default, the modal's Creator selector (`Select`) shows **only influencers already assigned to the campaign** (`assignedCreatorOptions`).
-  - Add a clear action button at the **top of the modal** (e.g., `+ Add another influencer` / `Back to assigned creators`) allowing the user to explicitly switch to searching/adding an unassigned workspace influencer via `SearchableSelect` (with optional fee input defaulting to `0`), and submit the post URL for capturing in the same single submit action.
-  - If the campaign has no assigned influencers yet, show a clear inline prompt / default to the search-and-assign mode.
+## Phase 3 — On-Page SEO, Semantic HTML, Accessibility & Core Web Vitals
+1. **Heading Hierarchy Audit**
+   - Ensure strict `<h1>` → `<h2>` → `<h3>` order with no skipped heading levels across all landing sections (`HeroSection`, `PlatformPillarsSection`, `ProductCarouselSection`, `IntelligenceSection`, `VerifiedAudienceSection`, `WorkflowSection`, `WhoWeServeSection`, `PricingSection`, `FAQSection`, `CTASection`, `StatsSection`, etc.) and `/pricing` (`<h1>` on `/pricing`).
+2. **Image Optimization & Alt Text**
+   - Migrate raw `<img>` tags in `CinematicSection.tsx`, `LetterSection.tsx`, and `StoriesSection.tsx` to `next/image` with explicit dimensions, `sizes`, and descriptive `alt` attributes.
+   - Audit existing `<Image>` components (`HeroSection`, `WhoWeServeSection`, `ProductCarouselSection`, `IntelligenceSection`, `VerifiedAudienceSection`) for meaningful `alt` text and `aria-hidden="true"` on decorative SVGs.
+3. **Semantic Landmarks, Links & Fonts**
+   - Verify `<header>`, `<nav aria-label="...">`, `<main>`, and `<footer>` landmarks across public and auth pages.
+   - Review `LandingFooter.tsx` links and SVG accessibility.
+   - Ensure Google Fonts (`DM Sans`, `Fraunces` if used) load cleanly with `display=swap`.
 
-### 3. Automatic Metrics Polling After Adding a Post URL
-- **Root Cause**: `capture_link` queues `fetch_tracked_post_metrics_task.delay(post.id)` asynchronously in Celery. In `useCampaignMutations.ts`, `useCaptureLink.onSuccess` invalidates `campaigns.detail` once immediately—before Celery finishes—and `useCampaign` has no `refetchInterval`, forcing the user to manually refresh the page to see polled metrics.
-- **Fix**:
-  - In `useCampaignDetail.ts` (and `useCampaignMutations.ts`), automatically poll `campaigns.detail(campaignId)`, `campaigns.analytics(campaignId)`, and `campaigns.comments(campaignId)` every `3000ms` whenever any `MONITORING` tracked post in the campaign has not yet completed its initial fetch (`!last_successful_fetch_at && consecutive_fetch_failures === 0`) or during a short post-capture window (capped at ~60s to avoid infinite polling if a task fails).
-  - Show a subtle `"Syncing…"` indicator on pending posts in `ExecutionTab.tsx` so the user has immediate visual feedback while metrics are being polled.
+## Phase 4 — Build & Lint Verification
+- Run `npm run lint` and `npm run build` in `sentimetri/frontend`.
+- Verify generated `/robots.txt`, `/sitemap.xml`, `/manifest.webmanifest`, `/opengraph-image`, and SSR HTML metadata/JSON-LD.
 
-## Verification & Review Plan
-1. Implement Step 1 (Backend IG fix + unit tests) and run Django tests.
-2. Implement Step 2 & Step 3 (Frontend modal flow + auto-polling + pending indicator) and verify TypeScript/Next.js build.
-3. Spawn multiple subagents for a deep review from two perspectives:
-   - **Perspective 1**: Correctness, edge cases, dropped logic, and UX flow review.
-   - **Perspective 2**: Security, performance, race conditions, and API/error-handling review.
-4. Address any findings, re-verify tests/build, and merge `fix/instagram-tracked-posts-and-modal-flow` into `main`.
+## Phase 5 — Multi-Subagent Adversarial Audit & Fixes
+- Spawn parallel subagents to audit:
+  1. **Security & Vulnerabilities**: JSON-LD XSS escaping, open redirects, exposed env vars, security headers, `robots.txt` information exposure.
+  2. **UI/UX & Accessibility**: Heading hierarchy, alt text, ARIA labels, contrast, mobile responsiveness, broken links.
+  3. **Code Logic, SEO & Quality**: Metadata completeness, canonical URLs, `noindex` coverage on all private/auth routes, Server/Client boundaries, TypeScript/React quality.
+- Fix all discovered issues and re-verify `npm run lint` and `npm run build`.

@@ -15,7 +15,7 @@ export const IntelligenceSection: React.FC = () => {
               </svg>
               <span>Made for real conversations</span>
             </div>
-            <h3>Meaning gets lost in translation. <em>Senti brings it back.</em></h3>
+            <h2>Meaning gets lost in translation. <em>Senti brings it back.</em></h2>
             <p>
               A comment can be playful, sarcastic, or full of buying intent. Senti
               helps your team understand the context behind local language and

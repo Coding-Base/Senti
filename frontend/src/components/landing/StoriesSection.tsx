@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Image from 'next/image';
 
 export const StoriesSection: React.FC = () => {
   return (
@@ -26,7 +27,12 @@ export const StoriesSection: React.FC = () => {
             </p>
             <div className="testi-author">
               <div className="testi-avatar">
-                <img src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&q=80" alt="Babajide Adeleke" />
+                <Image
+                  src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&q=80"
+                  alt="Babajide Adeleke"
+                  width={44}
+                  height={44}
+                />
               </div>
               <div className="testi-info">
                 <strong>Babajide Adeleke</strong>
@@ -41,7 +47,12 @@ export const StoriesSection: React.FC = () => {
             </p>
             <div className="testi-author">
               <div className="testi-avatar">
-                <img src="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&q=80" alt="Chiamaka Nwosu" />
+                <Image
+                  src="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&q=80"
+                  alt="Chiamaka Nwosu"
+                  width={44}
+                  height={44}
+                />
               </div>
               <div className="testi-info">
                 <strong>Chiamaka Nwosu</strong>
@@ -56,7 +67,12 @@ export const StoriesSection: React.FC = () => {
             </p>
             <div className="testi-author">
               <div className="testi-avatar">
-                <img src="https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&q=80" alt="Tariq Al-Mansoor" />
+                <Image
+                  src="https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&q=80"
+                  alt="Tariq Al-Mansoor"
+                  width={44}
+                  height={44}
+                />
               </div>
               <div className="testi-info">
                 <strong>Tariq Al-Mansoor</strong>

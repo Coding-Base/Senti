@@ -1,30 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-
-interface FAQItem {
-  q: string;
-  a: string;
-}
-
-const faqs: FAQItem[] = [
-  {
-    q: 'How is Senti different from engagement rate?',
-    a: 'Engagement counts interactions. Senti looks at what comments mean — sentiment, emotion, and intent — to help you understand how an audience is responding.',
-  },
-  {
-    q: 'Can Senti understand local language and slang?',
-    a: 'Senti is built to read dialect and mixed-language comments in context, including Pidgin, Sheng, and youth slang.',
-  },
-  {
-    q: 'Can agencies manage multiple client brands?',
-    a: 'Yes. Senti supports separate client workspaces, member permissions, budgets, and reporting.',
-  },
-  {
-    q: 'Which platforms are supported?',
-    a: 'Senti supports Instagram, TikTok, YouTube, and X.',
-  },
-];
+import { FAQ_ITEMS } from '@/data/faqs';
 
 export const FAQSection: React.FC = () => {
   const [openIndex, setOpenIndex] = useState<number | null>(0);
@@ -38,7 +15,7 @@ export const FAQSection: React.FC = () => {
       <div className="container">
         <div className="sec-head center reveal">
           <div className="eyebrow">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <circle cx="12" cy="12" r="10" />
               <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
               <line x1="12" y1="17" x2="12.01" y2="17" />
@@ -51,7 +28,7 @@ export const FAQSection: React.FC = () => {
         </div>
 
         <div className="faq-wrap">
-          {faqs.map((faq, index) => {
+          {FAQ_ITEMS.map((faq, index) => {
             const isOpen = openIndex === index;
             return (
               <div key={index} className={`faq reveal${isOpen ? ' open' : ''}`}>
@@ -63,7 +40,7 @@ export const FAQSection: React.FC = () => {
                 >
                   <strong>{faq.q}</strong>
                   <div className="faq-icon">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                       <path d="M6 9l6 6 6-6" />
                     </svg>
                   </div>

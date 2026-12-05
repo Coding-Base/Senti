@@ -1,107 +1,88 @@
-'use client';
+import type { Metadata } from 'next';
+import HomePageClient from './HomePageClient';
+import { FAQ_ITEMS } from '@/data/faqs';
+import { buildPageMetadata, getSiteUrl, serializeJsonLd, SITE_CONFIG } from '@/lib/seo';
 
-import React, { useState, useEffect } from 'react';
-import './home.css';
-import './home-redesign.css';
+const siteUrl = getSiteUrl();
 
-import {
-  LandingNavbar,
-  HeroSection,
-  PlatformPillarsSection,
-  ProductCarouselSection,
-  IntelligenceSection,
-  VerifiedAudienceSection,
-  WorkflowSection,
-  WhoWeServeSection,
-  PricingSection,
-  FAQSection,
-  CTASection,
-  LandingFooter,
-} from '@/components/landing';
+export const metadata: Metadata = buildPageMetadata({
+  title: { absolute: SITE_CONFIG.defaultTitle },
+  ogTitle: SITE_CONFIG.defaultTitle,
+  description: SITE_CONFIG.description,
+  path: '/',
+  keywords: [...SITE_CONFIG.keywords],
+});
+
+const homeJsonLd = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'Organization',
+      '@id': `${siteUrl}/#organization`,
+      name: SITE_CONFIG.name,
+      legalName: SITE_CONFIG.legalName,
+      url: siteUrl,
+      logo: {
+        '@type': 'ImageObject',
+        url: `${siteUrl}/opengraph-image`,
+      },
+    },
+    {
+      '@type': 'WebSite',
+      '@id': `${siteUrl}/#website`,
+      url: siteUrl,
+      name: SITE_CONFIG.name,
+      description: SITE_CONFIG.description,
+      publisher: {
+        '@id': `${siteUrl}/#organization`,
+      },
+    },
+    {
+      '@type': 'SoftwareApplication',
+      '@id': `${siteUrl}/#software`,
+      name: SITE_CONFIG.name,
+      applicationCategory: 'BusinessApplication',
+      operatingSystem: 'Web',
+      url: siteUrl,
+      description: SITE_CONFIG.description,
+      publisher: {
+        '@id': `${siteUrl}/#organization`,
+      },
+      offers: {
+        '@type': 'Offer',
+        price: '0',
+        priceCurrency: 'USD',
+        description: 'Start free with 50 credits on email verification.',
+      },
+      featureList: [
+        'Dialect-aware audience sentiment analysis',
+        'Creator vetting and authenticity verification',
+        'Campaign execution and comment intelligence',
+        'Multi-platform support for Instagram, TikTok, YouTube, and X',
+      ],
+    },
+    {
+      '@type': 'FAQPage',
+      mainEntity: FAQ_ITEMS.map((item) => ({
+        '@type': 'Question',
+        name: item.q,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: item.a,
+        },
+      })),
+    },
+  ],
+};
 
 export default function HomePage() {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [theme, setTheme] = useState<'light' | 'dark'>('light');
-
-  // Synchronize theme with localStorage and document attributes
-  useEffect(() => {
-    const stored = localStorage.getItem('senti-theme') || localStorage.getItem('theme');
-    const isDark =
-      stored === 'dark' ||
-      (!stored && typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-
-    const mode = isDark ? 'dark' : 'light';
-    setTheme(mode);
-    document.documentElement.classList.toggle('dark', isDark);
-    document.documentElement.classList.toggle('light', !isDark);
-    document.documentElement.setAttribute('data-mode', mode);
-  }, []);
-
-  const toggleTheme = () => {
-    const next = theme === 'dark' ? 'light' : 'dark';
-    setTheme(next);
-    localStorage.setItem('senti-theme', next);
-    localStorage.setItem('theme', next);
-    const isDark = next === 'dark';
-    document.documentElement.classList.toggle('dark', isDark);
-    document.documentElement.classList.toggle('light', !isDark);
-    document.documentElement.setAttribute('data-mode', next);
-  };
-
-  // Scroll reveal animation observer
-  useEffect(() => {
-    const els = document.querySelectorAll('.reveal');
-    if (!('IntersectionObserver' in window)) {
-      els.forEach((e) => e.classList.add('in'));
-      return;
-    }
-    const io = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((e) => {
-          if (e.isIntersecting) {
-            e.target.classList.add('in');
-            io.unobserve(e.target);
-          }
-        });
-      },
-      { threshold: 0.12, rootMargin: '0px 0px -60px 0px' }
-    );
-    els.forEach((e) => io.observe(e));
-    return () => io.disconnect();
-  }, []);
-
   return (
-    <div className="sentimentri-home">
-      {/* Dynamic volumetric ambient accent glow */}
-      <div className="accent-layer" aria-hidden="true">
-        <div className="orb orb-1"></div>
-        <div className="orb orb-2"></div>
-        <div className="orb orb-3"></div>
-        <div className="orb orb-4"></div>
-      </div>
-
-      {/* Navigation */}
-      <LandingNavbar
-        theme={theme}
-        toggleTheme={toggleTheme}
-        mobileMenuOpen={mobileMenuOpen}
-        setMobileMenuOpen={setMobileMenuOpen}
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(homeJsonLd) }}
       />
-
-      <main>
-        <HeroSection />
-        <PlatformPillarsSection />
-        <ProductCarouselSection />
-        <IntelligenceSection />
-        <VerifiedAudienceSection />
-        <WorkflowSection />
-        <WhoWeServeSection />
-        <PricingSection />
-        <FAQSection />
-        <CTASection />
-      </main>
-
-      <LandingFooter />
-    </div>
+      <HomePageClient />
+    </>
   );
 }

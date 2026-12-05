@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Image from 'next/image';
 
 export const LetterSection: React.FC = () => {
   return (
@@ -53,7 +54,12 @@ export const LetterSection: React.FC = () => {
             </p>
           </div>
           <div className="letter-sign">
-            <img src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&q=80" alt="Adaeze Nwankwo" />
+            <Image
+              src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&q=80"
+              alt="Adaeze Nwankwo"
+              width={48}
+              height={48}
+            />
             <div className="who">
               <strong>Adaeze Nwankwo</strong>
               <span>Co-founder &amp; CEO</span>
