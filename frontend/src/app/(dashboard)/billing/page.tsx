@@ -35,11 +35,14 @@ import {
 } from '@/hooks/mutations/useBillingMutations';
 import {
   formatPlanPrice,
+  formatPlanSecondaryPrice,
   formatSubunits,
   getTopUpBounds,
   isPackEligible,
   isValidTopUpCredits,
 } from '@/lib/billing';
+import { usePreferredCurrency } from '@/hooks/usePreferredCurrency';
+import { CurrencyToggle } from '@/components/billing/CurrencyToggle';
 import { UserWallet } from '@/lib/types';
 
 function getSubscriptionStatusDisplay(wallet?: UserWallet): {
@@ -96,6 +99,7 @@ function getSubscriptionStatusDisplay(wallet?: UserWallet): {
 function BillingContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { displayCurrency, setDisplayCurrency } = usePreferredCurrency();
   const { data: user, isLoading: userLoading } = useCurrentUser();
 
   const {
@@ -499,10 +503,13 @@ function BillingContent() {
 
       {/* Monthly Subscription Plans */}
       <Panel className="space-y-5">
-        <PanelHeader
-          title="Monthly Subscription Plans"
-          subtitle="Active paid subscribers automatically roll over unused monthly credits onto their next renewal."
-        />
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <PanelHeader
+            title="Monthly Subscription Plans"
+            subtitle="Active paid subscribers automatically roll over unused monthly credits onto their next renewal."
+          />
+          <CurrencyToggle value={displayCurrency} onChange={setDisplayCurrency} />
+        </div>
 
         {showForfeitNotice && (
           <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-900 dark:text-amber-200">
@@ -546,11 +553,21 @@ function BillingContent() {
                     </div>
                     <div>
                       <div className="text-2xl font-black text-[var(--text)]">
-                        {formatPlanPrice(plan)}
+                        {formatPlanPrice(plan, displayCurrency)}
                       </div>
                       <div className="text-[11px] text-[var(--muted)]">
-                        {plan.is_free_trial ? 'One-time verified trial' : `Per ${plan.cycle_days} days`}
+                        {plan.is_free_trial
+                          ? 'One-time verified trial'
+                          : (() => {
+                              const secondary = formatPlanSecondaryPrice(plan, displayCurrency);
+                              return `Per ${plan.cycle_days} days${secondary ? ` • ${secondary}` : ''}`;
+                            })()}
                       </div>
+                      {!plan.is_free_trial && displayCurrency === 'USD' && (plan.currency || 'NGN').toUpperCase() === 'NGN' && (
+                        <div className="mt-0.5 text-[10px] text-[var(--muted)]">
+                          Settled in NGN via Paystack
+                        </div>
+                      )}
                     </div>
                     <div className="text-xs font-bold text-amber-500 flex items-center gap-1">
                       <Coins size={13} />

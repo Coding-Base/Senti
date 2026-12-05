@@ -54,10 +54,27 @@ export function formatSubunits(
   return formatCurrency(major, currency, digits);
 }
 
-export function formatPlanPrice(plan: Pick<SubscriptionPlan, 'currency' | 'price_ngn' | 'price_usd'>): string {
-  const cur = (plan.currency || 'NGN').toUpperCase();
+export type DisplayCurrency = 'USD' | 'NGN';
+
+export function formatPlanPrice(
+  plan: Pick<SubscriptionPlan, 'currency' | 'price_ngn' | 'price_usd'>,
+  displayCurrency?: DisplayCurrency
+): string {
+  const cur = (displayCurrency || plan.currency || 'NGN').toUpperCase();
   const amount = cur === 'USD' ? Number(plan.price_usd || 0) : Number(plan.price_ngn || 0);
   return formatCurrency(amount, cur, amount % 1 === 0 ? 0 : 2);
+}
+
+export function formatPlanSecondaryPrice(
+  plan: Pick<SubscriptionPlan, 'currency' | 'price_ngn' | 'price_usd'>,
+  displayCurrency: DisplayCurrency
+): string | null {
+  if (displayCurrency === 'USD') {
+    const ngn = Number(plan.price_ngn || 0);
+    return ngn > 0 ? `${formatCurrency(ngn, 'NGN', ngn % 1 === 0 ? 0 : 2)} equiv.` : null;
+  }
+  const usd = Number(plan.price_usd || 0);
+  return usd > 0 ? `${formatCurrency(usd, 'USD', usd % 1 === 0 ? 0 : 2)} equiv.` : null;
 }
 
 /**

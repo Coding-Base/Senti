@@ -7,11 +7,14 @@ import { usePublicPlans, usePublicTopUpConfig } from '@/hooks/queries/useBilling
 import { useAuthStore } from '@/stores/authStore';
 import {
   formatPlanPrice,
+  formatPlanSecondaryPrice,
   formatSubunits,
   getTopUpBounds,
   isPackEligible,
   isValidTopUpCredits,
 } from '@/lib/billing';
+import { usePreferredCurrency } from '@/hooks/usePreferredCurrency';
+import { CurrencyToggle } from '@/components/billing/CurrencyToggle';
 
 interface PricingSectionProps {
   headingAs?: 'h1' | 'h2';
@@ -19,6 +22,7 @@ interface PricingSectionProps {
 
 export const PricingSection: React.FC<PricingSectionProps> = ({ headingAs = 'h2' }) => {
   const token = useAuthStore((s) => s.token);
+  const { displayCurrency, setDisplayCurrency } = usePreferredCurrency();
   const { data: plans = [], isLoading: plansLoading, isError: plansError } = usePublicPlans();
   const { data: topupConfig } = usePublicTopUpConfig();
 
@@ -64,6 +68,9 @@ export const PricingSection: React.FC<PricingSectionProps> = ({ headingAs = 'h2'
             Start free with 50 credits. Scale or top up in small quantities anytime.
           </h2>
         )}
+        <div className="mt-6 flex justify-center">
+          <CurrencyToggle value={displayCurrency} onChange={setDisplayCurrency} />
+        </div>
       </div>
 
       {plansLoading ? (
@@ -120,12 +127,15 @@ export const PricingSection: React.FC<PricingSectionProps> = ({ headingAs = 'h2'
 
                   <div>
                     <div className="text-[32px] font-black leading-none tracking-tight text-[var(--text)]">
-                      {formatPlanPrice(plan)}
+                      {formatPlanPrice(plan, displayCurrency)}
                     </div>
                     <div className="mt-2 text-xs text-[var(--muted)]">
                       {plan.is_free_trial
                         ? 'One-time on email verification'
-                        : `Per ${plan.cycle_days} days${Number(plan.price_usd) > 0 ? ` • $${Number(plan.price_usd).toLocaleString()} equiv.` : ''}`}
+                        : (() => {
+                            const secondary = formatPlanSecondaryPrice(plan, displayCurrency);
+                            return `Per ${plan.cycle_days} days${secondary ? ` • ${secondary}` : ''}`;
+                          })()}
                     </div>
                   </div>
 
