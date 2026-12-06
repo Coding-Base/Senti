@@ -56,6 +56,16 @@ export default function ReportPreviewPage() {
 
   // Interval cleanup reference to prevent leaks on unmount
   const activeIntervalsRef = useRef<NodeJS.Timeout[]>([]);
+  const compileSessionIdRef = useRef(0);
+
+  const handleCancelDownload = () => {
+    compileSessionIdRef.current += 1;
+    activeIntervalsRef.current.forEach(clearInterval);
+    activeIntervalsRef.current = [];
+    setIsCompiling(false);
+    setDownloadModalOpen(false);
+    addToast('Report download cancelled.', 'info');
+  };
   useEffect(() => {
     return () => {
       activeIntervalsRef.current.forEach(clearInterval);
@@ -217,6 +227,7 @@ export default function ReportPreviewPage() {
       console.error('Failed to auto-save before generation:', err);
     }
 
+    const sessionId = ++compileSessionIdRef.current;
     setIsCompiling(true);
     setDownloadProgress(8);
     setDownloadStage('Initiating PDF report compilation on server...');
@@ -227,6 +238,10 @@ export default function ReportPreviewPage() {
 
     let seconds = 0;
     const timerInterval = setInterval(() => {
+      if (sessionId !== compileSessionIdRef.current) {
+        clearInterval(timerInterval);
+        return;
+      }
       seconds++;
       setDownloadElapsed(seconds);
       if (seconds === 2) {
@@ -252,6 +267,7 @@ export default function ReportPreviewPage() {
         campaign_id: Number(id),
         report_type: 'CAMPAIGN_PERFORMANCE',
       });
+      if (sessionId !== compileSessionIdRef.current) return;
       
       const reportId = reportResp.id;
 
@@ -261,9 +277,17 @@ export default function ReportPreviewPage() {
           let consecutiveErrors = 0;
           const maxAttempts = 180;
           const interval = setInterval(async () => {
+            if (sessionId !== compileSessionIdRef.current) {
+              clearInterval(interval);
+              return;
+            }
             attempts++;
             try {
               const statusData = await fetchReportStatus(reportId);
+              if (sessionId !== compileSessionIdRef.current) {
+                clearInterval(interval);
+                return;
+              }
               consecutiveErrors = 0;
               if (statusData.status === 'COMPLETED' || statusData.status === 'READY') {
                 clearInterval(interval);
@@ -275,6 +299,10 @@ export default function ReportPreviewPage() {
                 reject(new Error('Compilation failed or timed out.'));
               }
             } catch (err) {
+              if (sessionId !== compileSessionIdRef.current) {
+                clearInterval(interval);
+                return;
+              }
               consecutiveErrors++;
               console.warn(`Transient polling hiccup (${consecutiveErrors}/5):`, err);
               if (consecutiveErrors >= 5) {
@@ -289,6 +317,7 @@ export default function ReportPreviewPage() {
       };
 
       await checkStatus();
+      if (sessionId !== compileSessionIdRef.current) return;
       clearInterval(timerInterval);
       activeIntervalsRef.current = activeIntervalsRef.current.filter((i) => i !== timerInterval);
       setDownloadProgress(100);
@@ -301,10 +330,12 @@ export default function ReportPreviewPage() {
         const res = await fetch(dlUrl, {
           headers: currentToken ? { Authorization: `Bearer ${currentToken}` } : {},
         });
+        if (sessionId !== compileSessionIdRef.current) return;
         if (!res.ok) {
           throw new Error(`Download failed with status ${res.status}`);
         }
         const blob = await res.blob();
+        if (sessionId !== compileSessionIdRef.current) return;
         const blobUrl = window.URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = blobUrl;
@@ -314,14 +345,18 @@ export default function ReportPreviewPage() {
         window.URL.revokeObjectURL(blobUrl);
         document.body.removeChild(link);
       } catch (dlErr) {
+        if (sessionId !== compileSessionIdRef.current) return;
         console.error('Download error:', dlErr);
         throw dlErr;
       }
       addToast('Campaign report compiled and downloaded successfully.', 'success');
       setTimeout(() => {
-        setDownloadModalOpen(false);
+        if (sessionId === compileSessionIdRef.current) {
+          setDownloadModalOpen(false);
+        }
       }, 2200);
     } catch (err: any) {
+      if (sessionId !== compileSessionIdRef.current) return;
       console.error(err);
       clearInterval(timerInterval);
       activeIntervalsRef.current.forEach(clearInterval);
@@ -846,6 +881,7 @@ export default function ReportPreviewPage() {
       <ReportProgressModal
         isOpen={downloadModalOpen}
         onClose={() => setDownloadModalOpen(false)}
+        onCancel={handleCancelDownload}
         reportType="CAMPAIGN_PERFORMANCE"
         progress={downloadProgress}
         stage={downloadStage}

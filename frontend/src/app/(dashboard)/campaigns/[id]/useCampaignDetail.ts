@@ -31,6 +31,7 @@ import {
   useApproveCampaign,
   useRestartCampaign,
   useStopCampaign,
+  useEndCampaign,
   useCaptureLink,
   useAddInfluencer,
   useUpdateCampaign,
@@ -59,6 +60,7 @@ export function useCampaignDetail() {
 
   // Interval cleanup reference
   const activeIntervalsRef = useRef<NodeJS.Timeout[]>([]);
+  const compileSessionIdRef = useRef(0);
 
   useEffect(() => {
     return () => {
@@ -94,6 +96,7 @@ export function useCampaignDetail() {
   const approveMutation = useApproveCampaign(campaignId);
   const restartMutation = useRestartCampaign(campaignId);
   const stopMutation = useStopCampaign(campaignId);
+  const endMutation = useEndCampaign(campaignId);
   const captureLinkMutation = useCaptureLink(campaignId);
   const addInfluencerMutation = useAddInfluencer(campaignId);
   const updateCampaignMutation = useUpdateCampaign(campaignId);
@@ -106,7 +109,9 @@ export function useCampaignDetail() {
 
   const { brands: workspaceBrands } = useWorkspaceStore();
   const isTogglingStatus = restartMutation.isPending || stopMutation.isPending;
+  const isEndingCampaign = endMutation.isPending;
   const isApproving = approveMutation.isPending;
+  const [isEndConfirmOpen, setIsEndConfirmOpen] = useState(false);
   const [isCompilingReport, setIsCompilingReport] = useState(false);
 
   // Edit Campaign & Roster Management Modal States
@@ -800,6 +805,18 @@ export function useCampaignDetail() {
     }
   };
 
+  const executeEndCampaign = async () => {
+    if (!campaign) return;
+    try {
+      await endMutation.mutateAsync();
+      setIsEndConfirmOpen(false);
+      addToast('Campaign ended and marked as completed.', 'success');
+    } catch (err: any) {
+      console.error('Failed ending campaign:', err);
+      addToast(err?.message || 'Failed to end campaign.', 'error');
+    }
+  };
+
   const hasPendingPosts = useMemo(
     () =>
       allPosts.some(
@@ -1064,9 +1081,19 @@ export function useCampaignDetail() {
     }
   };
 
+  const handleCancelDownload = () => {
+    compileSessionIdRef.current += 1;
+    activeIntervalsRef.current.forEach(clearInterval);
+    activeIntervalsRef.current = [];
+    setIsCompilingReport(false);
+    setDownloadModalOpen(false);
+    addToast('Report download cancelled.', 'info');
+  };
+
   // PDF Report Download
   const handleDownloadPDF = async (reportType: string = 'CAMPAIGN_PERFORMANCE') => {
     if (isCompilingReport) return;
+    const sessionId = ++compileSessionIdRef.current;
     setDownloadReportType(reportType);
     setDownloadProgress(8);
     setDownloadStage('Initiating PDF report compilation on server...');
@@ -1078,6 +1105,10 @@ export function useCampaignDetail() {
 
     let seconds = 0;
     const timerInterval = setInterval(() => {
+      if (sessionId !== compileSessionIdRef.current) {
+        clearInterval(timerInterval);
+        return;
+      }
       seconds++;
       setDownloadElapsed(seconds);
       if (seconds === 2) {
@@ -1103,6 +1134,7 @@ export function useCampaignDetail() {
         campaign_id: Number(campaignId),
         report_type: reportType,
       });
+      if (sessionId !== compileSessionIdRef.current) return;
 
       if (report && report.id) {
         let attempts = 0;
@@ -1111,12 +1143,16 @@ export function useCampaignDetail() {
         let isHandled = false;
         const maxAttempts = 180;
         const pollInterval = setInterval(async () => {
+          if (sessionId !== compileSessionIdRef.current) {
+            clearInterval(pollInterval);
+            return;
+          }
           if (isHandled || isPolling) return;
           isPolling = true;
           attempts++;
           try {
             const statusRes = await fetchReportStatus(report.id);
-            if (isHandled) return;
+            if (isHandled || sessionId !== compileSessionIdRef.current) return;
             consecutiveErrors = 0;
             if (statusRes.status === 'READY' || statusRes.status === 'COMPLETED') {
               isHandled = true;
@@ -1138,8 +1174,10 @@ export function useCampaignDetail() {
                 const res = await fetch(dlUrl, {
                   headers: currentToken ? { Authorization: `Bearer ${currentToken}` } : {},
                 });
+                if (sessionId !== compileSessionIdRef.current) return;
                 if (res.ok) {
                   const blob = await res.blob();
+                  if (sessionId !== compileSessionIdRef.current) return;
                   const blobUrl = window.URL.createObjectURL(blob);
                   const link = document.createElement('a');
                   link.href = blobUrl;
@@ -1159,6 +1197,7 @@ export function useCampaignDetail() {
                   document.body.removeChild(link);
                 }
               } catch (dlErr) {
+                if (sessionId !== compileSessionIdRef.current) return;
                 console.error('Direct download error:', dlErr);
                 const currentToken =
                   token ||
@@ -1173,7 +1212,9 @@ export function useCampaignDetail() {
 
               addToast('PDF report compiled and downloaded successfully!', 'success');
               setTimeout(() => {
-                setDownloadModalOpen(false);
+                if (sessionId === compileSessionIdRef.current) {
+                  setDownloadModalOpen(false);
+                }
               }, 2200);
             } else if (statusRes.status === 'FAILED' || attempts >= maxAttempts) {
               isHandled = true;
@@ -1368,6 +1409,10 @@ export function useCampaignDetail() {
     handleApproveProposal,
     handleToggleCampaignStatus,
     executeStopCampaign,
+    isEndingCampaign,
+    isEndConfirmOpen,
+    setIsEndConfirmOpen,
+    executeEndCampaign,
     handleCaptureLink,
     handleGenerateLLMInsights,
     handleSaveLLMInsights,
@@ -1376,6 +1421,7 @@ export function useCampaignDetail() {
     handleUpdateCreatorAnalysis,
     handleUpdateComment,
     handleDownloadPDF,
+    handleCancelDownload,
     id: campaignId,
     token,
     activeWorkspace,

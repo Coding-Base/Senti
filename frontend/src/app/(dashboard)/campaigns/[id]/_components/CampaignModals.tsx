@@ -20,11 +20,12 @@ export function CampaignModals({ c }: { c: CampaignCtx }) {
     postUrl, setPostUrl, isSubmitting,
     selectedPostIdForCompare, setSelectedPostIdForCompare, comparisonData, setComparisonData, isLoadingCompare,
     isStopConfirmOpen, setIsStopConfirmOpen, executeStopCampaign, isTogglingStatus,
+    isEndConfirmOpen, setIsEndConfirmOpen, executeEndCampaign, isEndingCampaign,
     sentimentModalOpen, setSentimentModalOpen, sentimentModalType, sentimentModalInfluencerId, sentimentModalComments,
     isLoadingSentimentModalComments, openSentimentModal,
     allCommentsModalOpen, setAllCommentsModalOpen, allCommentsSentiment, allCommentsItems, allCommentsCounts,
     allCommentsHasMore, isLoadingAllComments, allCommentsError, changeAllCommentsSentiment, loadMoreAllComments, retryAllComments,
-    downloadModalOpen, setDownloadModalOpen, downloadReportType, downloadProgress, downloadStage, downloadElapsed, downloadStatus, downloadErrorMessage,
+    downloadModalOpen, setDownloadModalOpen, downloadReportType, downloadProgress, downloadStage, downloadElapsed, downloadStatus, downloadErrorMessage, handleCancelDownload,
   } = c;
 
   const closeCompare = () => { setSelectedPostIdForCompare(null); setComparisonData(null); };
@@ -179,6 +180,43 @@ export function CampaignModals({ c }: { c: CampaignCtx }) {
           <div className="flex gap-3 border-t border-[var(--line)] pt-4">
             <Button variant="secondary" onClick={() => setIsStopConfirmOpen(false)} className="flex-1">Keep running</Button>
             <Button variant="danger" onClick={executeStopCampaign} isLoading={isTogglingStatus} className="flex-1">Pause tracking</Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* End campaign confirmation */}
+      <Modal
+        isOpen={isEndConfirmOpen}
+        onClose={() => { if (!isEndingCampaign) setIsEndConfirmOpen(false); }}
+        title="End campaign"
+      >
+        <div className="space-y-5 text-center">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[var(--neg-soft)] text-[var(--neg)]">
+            <AlertTriangle size={26} />
+          </div>
+          <div className="space-y-2">
+            <h4 className="text-base font-medium">Are you sure you want to end this campaign?</h4>
+            <p className="text-[13px] leading-relaxed text-[var(--muted)]">
+              Ending “{campaign.name}” will mark it as completed and permanently stop all automated background monitoring and polling. This action cannot be undone.
+            </p>
+          </div>
+          <div className="flex flex-col-reverse sm:flex-row gap-2.5 sm:gap-3 border-t border-[var(--line)] pt-4">
+            <Button
+              variant="secondary"
+              disabled={isEndingCampaign}
+              onClick={() => setIsEndConfirmOpen(false)}
+              className="flex-1"
+            >
+              Keep running
+            </Button>
+            <Button
+              variant="danger"
+              onClick={executeEndCampaign}
+              isLoading={isEndingCampaign}
+              className="flex-1"
+            >
+              End campaign
+            </Button>
           </div>
         </div>
       </Modal>
@@ -417,6 +455,7 @@ export function CampaignModals({ c }: { c: CampaignCtx }) {
       <ReportProgressModal
         isOpen={downloadModalOpen}
         onClose={() => setDownloadModalOpen(false)}
+        onCancel={handleCancelDownload}
         reportType={downloadReportType}
         progress={downloadProgress}
         stage={downloadStage}

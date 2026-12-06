@@ -1,67 +1,88 @@
-import logging
+"""
+Campaign Lifecycle Service
+==========================
+Handles manual campaign completion (`end_campaign`) and automatic completion
+(`complete_expired_campaigns`) when a campaign's `end_date` has passed.
+Campaigns without an `end_date` remain active until ended manually.
+"""
+
+from django.db import transaction
 from django.utils import timezone
-from apps.campaigns.models import Campaign
 
-logger = logging.getLogger(__name__)
+from apps.campaigns.models import Campaign, TrackedPost
+
+ENDABLE_CAMPAIGN_STATUSES = (
+    Campaign.Statuses.ACTIVE,
+    Campaign.Statuses.STOPPED,
+    Campaign.Statuses.APPROVED,
+)
 
 
-class CampaignLifecycleManager:
-    @classmethod
-    def activate_campaign(cls, campaign_id):
-        """Transitions a campaign from DRAFT to ACTIVE."""
-        try:
-            campaign = Campaign.objects.get(pk=campaign_id)
-        except Campaign.DoesNotExist:
-            return False
+class CampaignLifecycleError(Exception):
+    """Raised when a campaign status transition is invalid."""
 
-        if campaign.status == Campaign.Statuses.DRAFT:
-            campaign.status = Campaign.Statuses.ACTIVE
-            campaign.save()
-            logger.info(f"Campaign {campaign.name} is now ACTIVE.")
-            
-            # Start tracking the posts (Celery task will start polling)
-            return True
-        return False
 
-    @classmethod
-    def complete_campaign(cls, campaign_id):
-        """Transitions a campaign to COMPLETED and generates reports."""
-        try:
-            campaign = Campaign.objects.get(pk=campaign_id)
-        except Campaign.DoesNotExist:
-            return False
+def complete_expired_campaigns(campaign_qs=None) -> int:
+    """
+    Transition any running/paused/approved campaign whose `end_date` is strictly
+    before today (`end_date < localdate()`) to `COMPLETED` and pause its tracked posts.
+    Campaigns with `end_date=None` are never auto-ended.
+    Returns the number of campaigns completed.
+    """
+    today = timezone.localdate()
+    base_qs = campaign_qs if campaign_qs is not None else Campaign.objects.all()
+    expired_ids = list(
+        base_qs.filter(
+            status__in=ENDABLE_CAMPAIGN_STATUSES,
+            end_date__isnull=False,
+            end_date__lt=today,
+        ).values_list("id", flat=True)
+    )
+    if not expired_ids:
+        return 0
 
-        if campaign.status == Campaign.Statuses.ACTIVE:
-            campaign.status = Campaign.Statuses.COMPLETED
-            campaign.save()
-            logger.info(f"Campaign {campaign.name} is now COMPLETED.")
-
-            # Trigger async post-campaign analysis report compilation
-            from apps.reports.models import GeneratedReport
-            # In celery tasks we will compile PDF, let's trigger it here
-            return True
-        return False
-
-    @classmethod
-    def check_campaign_dates(cls):
-        """
-        Periodic task helper. Activates campaigns whose start date is today,
-        and completes campaigns whose end date is past.
-        """
-        today = timezone.now().date()
-        
-        # 1. Activate draft campaigns starting today
-        drafts = Campaign.objects.filter(
-            status=Campaign.Statuses.DRAFT,
-            start_date__lte=today
+    with transaction.atomic():
+        locked_ids = list(
+            Campaign.objects.select_for_update()
+            .filter(
+                id__in=expired_ids,
+                status__in=ENDABLE_CAMPAIGN_STATUSES,
+                end_date__isnull=False,
+                end_date__lt=today,
+            )
+            .values_list("id", flat=True)
         )
-        for campaign in drafts:
-            cls.activate_campaign(campaign.id)
-
-        # 2. Complete active campaigns ending yesterday or earlier
-        actives = Campaign.objects.filter(
-            status=Campaign.Statuses.ACTIVE,
-            end_date__lt=today
+        if not locked_ids:
+            return 0
+        Campaign.objects.filter(id__in=locked_ids).update(
+            status=Campaign.Statuses.COMPLETED
         )
-        for campaign in actives:
-            cls.complete_campaign(campaign.id)
+        TrackedPost.objects.filter(campaign_inf__campaign_id__in=locked_ids).update(
+            status=TrackedPost.Statuses.PAUSED,
+            next_poll_at=None,
+        )
+    return len(locked_ids)
+
+
+def end_campaign(campaign_id: int) -> Campaign:
+    """
+    Atomically end a campaign (`COMPLETED`) and pause all background polling on
+    its tracked posts. Rejects unlaunched (`PROPOSAL`/`DRAFT`) or already-ended campaigns.
+    """
+    with transaction.atomic():
+        campaign = Campaign.objects.select_for_update().get(pk=campaign_id)
+        if campaign.status == Campaign.Statuses.COMPLETED:
+            raise CampaignLifecycleError("Campaign has already ended.")
+        if campaign.status not in ENDABLE_CAMPAIGN_STATUSES:
+            raise CampaignLifecycleError(
+                f"Campaigns in {campaign.status} status cannot be ended."
+            )
+
+        campaign.status = Campaign.Statuses.COMPLETED
+        campaign.save(update_fields=["status"])
+
+        TrackedPost.objects.filter(campaign_inf__campaign=campaign).update(
+            status=TrackedPost.Statuses.PAUSED,
+            next_poll_at=None,
+        )
+        return campaign

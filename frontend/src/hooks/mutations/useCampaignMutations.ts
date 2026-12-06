@@ -135,6 +135,32 @@ export function useStopCampaign(campaignId?: string | number) {
 }
 
 /**
+ * Mutation for permanently ending a campaign (COMPLETED).
+ * Endpoint: POST /api/v1/campaigns/${id}/end/
+ */
+export function useEndCampaign(campaignId?: string | number) {
+  const queryClient = useQueryClient();
+
+  return useMutation<Campaign, Error, string | number | void>({
+    mutationFn: async (overrideId?: string | number | void) => {
+      const targetId = String(overrideId || campaignId);
+      if (!targetId || targetId === 'undefined') throw new Error('Campaign ID is required.');
+      const res = await api.post<CampaignActionResponse>(`/campaigns/${targetId}/end/`, {});
+      return res?.campaign || (res as unknown as Campaign);
+    },
+    onSuccess: (updatedCampaign, variables) => {
+      const targetId = String(variables || campaignId);
+      if (updatedCampaign && updatedCampaign.id) {
+        queryClient.setQueryData(queryKeys.campaigns.detail(targetId), updatedCampaign);
+      }
+      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.detail(targetId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.lists() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.analytics(targetId) });
+    },
+  });
+}
+
+/**
  * Mutation for capturing a sponsored social post link.
  * Endpoint: POST /api/v1/campaigns/${id}/capture_link/
  */

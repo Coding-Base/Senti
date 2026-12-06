@@ -4,6 +4,7 @@ import { FileText, CheckCircle2, AlertCircle, X, Clock } from 'lucide-react';
 interface ReportProgressModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onCancel?: () => void;
   reportType?: string;
   progress: number;
   stage: string;
@@ -15,6 +16,7 @@ interface ReportProgressModalProps {
 export const ReportProgressModal: React.FC<ReportProgressModalProps> = ({
   isOpen,
   onClose,
+  onCancel,
   reportType = 'CAMPAIGN_PERFORMANCE',
   progress,
   stage,
@@ -28,6 +30,14 @@ export const ReportProgressModal: React.FC<ReportProgressModalProps> = ({
     reportType === 'CAMPAIGN_PROPOSAL' || reportType.toLowerCase().includes('proposal');
   const title = isProposal ? 'Campaign Proposal' : 'Campaign Audit Report';
   const clampedProgress = Math.min(100, Math.max(0, Math.round(progress)));
+
+  const handleDismiss = () => {
+    if (status === 'compiling' && onCancel) {
+      onCancel();
+    } else {
+      onClose();
+    }
+  };
 
   const formatTime = (secs: number) => {
     const mins = Math.floor(secs / 60);
@@ -61,7 +71,7 @@ export const ReportProgressModal: React.FC<ReportProgressModalProps> = ({
         };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-3 sm:p-4 overflow-y-auto">
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity"
@@ -71,7 +81,12 @@ export const ReportProgressModal: React.FC<ReportProgressModalProps> = ({
       />
 
       {/* Modal Card */}
-      <div className="relative z-10 w-full max-w-md overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)] text-[var(--text)] shadow-2xl">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="report-progress-title"
+        className="relative z-10 w-full max-w-[calc(100vw-1.5rem)] sm:max-w-md overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)] text-[var(--text)] shadow-2xl"
+      >
         {/* Top subtle accent line */}
         <div className="h-1 w-full bg-[var(--bg)]">
           <div
@@ -80,51 +95,52 @@ export const ReportProgressModal: React.FC<ReportProgressModalProps> = ({
           />
         </div>
 
-        <div className="p-6 space-y-5">
+        <div className="p-4 sm:p-6 space-y-4 sm:space-y-5">
           {/* Header */}
           <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-3.5">
+            <div className="flex items-center gap-3 min-w-0">
               <div
-                className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 ${statusConfig.badgeBg}`}
+                className={`w-10 h-10 sm:w-11 sm:h-11 rounded-xl border flex items-center justify-center shrink-0 ${statusConfig.badgeBg}`}
               >
                 {status === 'ready' ? (
-                  <CheckCircle2 size={21} />
+                  <CheckCircle2 size={20} />
                 ) : status === 'failed' ? (
-                  <AlertCircle size={21} />
+                  <AlertCircle size={20} />
                 ) : (
-                  <FileText size={21} />
+                  <FileText size={20} />
                 )}
               </div>
 
-              <div>
-                <h3 className="text-base font-bold tracking-tight text-[var(--text)]">
+              <div className="min-w-0">
+                <h3
+                  id="report-progress-title"
+                  className="text-sm sm:text-base font-bold tracking-tight text-[var(--text)] truncate"
+                >
                   {title}
                 </h3>
-                <div className="flex items-center gap-2 mt-1">
-                  <span className={`inline-block h-2 w-2 rounded-full ${statusConfig.dotBg}`} />
-                  <span className="text-xs font-medium text-[var(--muted)]">
+                <div className="flex items-center gap-2 mt-0.5 sm:mt-1">
+                  <span className={`inline-block h-2 w-2 rounded-full shrink-0 ${statusConfig.dotBg}`} />
+                  <span className="text-xs font-medium text-[var(--muted)] truncate">
                     {statusConfig.label}
                   </span>
                 </div>
               </div>
             </div>
 
-            {status !== 'compiling' && (
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close"
-                className="p-1.5 rounded-lg text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--bg)] transition-colors cursor-pointer"
-              >
-                <X size={18} />
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={handleDismiss}
+              aria-label={status === 'compiling' ? 'Cancel download' : 'Close'}
+              className="p-1.5 rounded-lg text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--bg)] transition-colors cursor-pointer shrink-0"
+            >
+              <X size={18} />
+            </button>
           </div>
 
           {/* Progress Section */}
-          <div className="rounded-xl border border-[var(--line)] bg-[var(--bg)]/60 p-4 space-y-3">
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-xs font-medium text-[var(--text)] truncate">
+          <div className="rounded-xl border border-[var(--line)] bg-[var(--bg)]/60 p-3.5 sm:p-4 space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-xs font-medium text-[var(--text)] leading-snug break-words min-w-0 flex-1">
                 {stage}
               </span>
               <span className="text-xs font-bold tabular-nums text-[var(--accent)] shrink-0">
@@ -139,7 +155,7 @@ export const ReportProgressModal: React.FC<ReportProgressModalProps> = ({
               />
             </div>
 
-            <div className="flex items-center justify-between pt-1 text-[11px] text-[var(--muted)]">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-[var(--muted)]">
               <span className="inline-flex items-center gap-1.5 font-medium">
                 <Clock size={12} className="shrink-0" />
                 <span>Elapsed</span>
@@ -155,23 +171,31 @@ export const ReportProgressModal: React.FC<ReportProgressModalProps> = ({
 
           {/* Error Notification */}
           {status === 'failed' && (
-            <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3.5 text-xs text-rose-500 font-medium">
+            <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-500 font-medium break-words">
               {errorMessage || 'Report generation failed. Please try again.'}
             </div>
           )}
 
           {/* Footer Action */}
-          {status !== 'compiling' && (
-            <div className="flex justify-end">
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+            {status === 'compiling' ? (
+              <button
+                type="button"
+                onClick={handleDismiss}
+                className="w-full sm:w-auto px-4 py-2.5 sm:py-2 rounded-xl text-xs font-semibold border border-[var(--line)] bg-[var(--bg)] hover:bg-[var(--surface-hover)] text-[var(--text)] transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+            ) : (
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 rounded-xl text-xs font-bold bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white transition-colors cursor-pointer"
+                className="w-full sm:w-auto px-4 py-2.5 sm:py-2 rounded-xl text-xs font-bold bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white transition-colors cursor-pointer"
               >
                 {status === 'ready' ? 'Done' : 'Dismiss'}
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
     </div>

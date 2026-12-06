@@ -420,7 +420,12 @@ def poll_active_posts_scheduled():
     Scheduled cron task (runs every 1-2 hours via Celery Beat).
     Finds all active monitored posts due for polling.
     """
+    from apps.campaigns.models import Campaign
+    from apps.campaigns.services.lifecycle import complete_expired_campaigns
+    complete_expired_campaigns()
+
     now = timezone.now()
+    today = timezone.localdate()
     active_posts = TrackedPost.objects.filter(
         status=TrackedPost.Statuses.MONITORING,
         next_poll_at__lte=now
@@ -432,6 +437,15 @@ def poll_active_posts_scheduled():
     dispatched = 0
     for post in active_posts:
         campaign = post.campaign_inf.campaign if post.campaign_inf else None
+        if (
+            campaign is None
+            or campaign.status != Campaign.Statuses.ACTIVE
+            or (campaign.end_date and campaign.end_date < today)
+        ):
+            post.status = TrackedPost.Statuses.PAUSED
+            post.next_poll_at = None
+            post.save(update_fields=['status', 'next_poll_at'])
+            continue
         workspace = campaign.workspace if campaign else None
         owner = workspace.owner if workspace else None
         if owner is None or not wallet.has_sufficient_credits(owner, 1):

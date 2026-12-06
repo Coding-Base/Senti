@@ -103,6 +103,9 @@ class CampaignViewSet(viewsets.ModelViewSet):
             Q(workspace__owner=self.request.user) | Q(workspace__memberships__user=self.request.user)
         ).distinct()
 
+        from apps.campaigns.services.lifecycle import complete_expired_campaigns
+        complete_expired_campaigns(qs)
+
         if workspace_id:
             qs = qs.filter(workspace_id=workspace_id)
 
@@ -187,10 +190,15 @@ class CampaignViewSet(viewsets.ModelViewSet):
         """Stops/Pauses a campaign and revokes active monitoring on its tracked posts."""
         from django.db import transaction
         with transaction.atomic():
-            campaign = self.get_object()
+            campaign = Campaign.objects.select_for_update().get(pk=self.get_object().pk)
+            if campaign.status == Campaign.Statuses.COMPLETED:
+                return Response(
+                    {'error': 'Ended campaigns cannot be paused.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             campaign.status = Campaign.Statuses.STOPPED
-            campaign.save()
-    
+            campaign.save(update_fields=['status'])
+
             # Pause all associated tracked posts and clear next_poll_at to stop Celery tasks
             posts = TrackedPost.objects.filter(campaign_inf__campaign=campaign)
             posts.update(
@@ -202,6 +210,23 @@ class CampaignViewSet(viewsets.ModelViewSet):
             'status': campaign.status,
             'message': 'Campaign stopped successfully. Background monitoring paused.',
             'campaign': CampaignSerializer(campaign).data
+        }, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['post'])
+    def end(self, request, pk=None):
+        """Permanently ends a campaign (COMPLETED) and stops all background polling."""
+        from apps.campaigns.services.lifecycle import CampaignLifecycleError, end_campaign
+
+        campaign_pk = self.get_object().pk
+        try:
+            campaign = end_campaign(campaign_pk)
+        except CampaignLifecycleError as exc:
+            return Response({'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        return Response({
+            'status': campaign.status,
+            'message': 'Campaign ended successfully.',
+            'campaign': CampaignSerializer(campaign).data,
         }, status=status.HTTP_200_OK)
 
     @action(detail=False, methods=['post'])
@@ -490,6 +515,16 @@ class CampaignViewSet(viewsets.ModelViewSet):
         from apps.billing.services.enforcement import require_workspace_credits, should_use_personal_credits
 
         campaign = self.get_object()
+        if campaign.status == Campaign.Statuses.COMPLETED:
+            return Response(
+                {'error': 'Ended campaigns cannot be resumed.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if campaign.end_date and campaign.end_date < timezone.localdate():
+            return Response(
+                {'error': 'Cannot resume a campaign whose end date has already passed.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         restart_posts_count = TrackedPost.objects.filter(campaign_inf__campaign=campaign).count()
         credit_err = require_workspace_credits(
             campaign.workspace,

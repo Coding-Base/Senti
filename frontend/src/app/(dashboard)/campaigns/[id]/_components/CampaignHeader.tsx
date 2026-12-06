@@ -2,20 +2,21 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Calendar, ChevronLeft, Copy, Download, Eye, Pause, Pencil, Play, Plus, MoreHorizontal, CheckCircle2 } from 'lucide-react';
+import { Calendar, ChevronLeft, Copy, Download, Eye, Pause, Pencil, Play, Plus, MoreHorizontal, CheckCircle2, Square } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Dropdown, MenuItem, Panel, StatusPill } from '@/components/ui/kit';
 import type { CampaignCtx } from './shared';
 
 export function CampaignHeader({ c }: { c: CampaignCtx }) {
   const {
-    campaign, currencySymbol, router, addToast, isTogglingStatus, isApproving, isCompilingReport,
-    canManageCampaign, isCampaignEditable, setIsEditCampaignOpen,
+    campaign, currencySymbol, router, addToast, isTogglingStatus, isEndingCampaign, isApproving, isCompilingReport,
+    canManageCampaign, isCampaignEditable, setIsEditCampaignOpen, setIsEndConfirmOpen,
     handleToggleCampaignStatus, handleApproveProposal, handleDownloadPDF, setIsModalOpen,
   } = c;
   const isProposal = campaign.status === 'PROPOSAL' || campaign.status === 'DRAFT';
   const isActive = campaign.status === 'ACTIVE';
   const isStopped = campaign.status === 'STOPPED';
+  const canEndCampaign = canManageCampaign && ['ACTIVE', 'STOPPED', 'APPROVED'].includes(campaign.status);
 
   return (
     <header className="space-y-4">
@@ -79,6 +80,18 @@ export function CampaignHeader({ c }: { c: CampaignCtx }) {
                 title="Preview executive report presentation"
               >
                 <Eye size={15} className="text-amber-500" /> Preview report
+              </Button>
+            )}
+
+            {canEndCampaign && (
+              <Button
+                variant="secondary"
+                disabled={isEndingCampaign}
+                onClick={() => setIsEndConfirmOpen(true)}
+                title="End this campaign and stop all background monitoring"
+                className="text-rose-500 hover:border-rose-500/40 hover:bg-rose-500/10"
+              >
+                <Square size={13} className="fill-current" /> End campaign
               </Button>
             )}
           </div>
