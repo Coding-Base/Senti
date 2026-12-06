@@ -151,8 +151,26 @@ class GlobalCreatorCatalogTests(TestCase):
         self.assertEqual(res_detail.status_code, 200)
         self.assertEqual(res_detail.data['display_name'], 'Mercy Chinwo')
         self.assertEqual(res_detail.data['senti_score'], 84)
-        self.assertIsNotNone(res_detail.data['authenticity_breakdown'])
+        self.assertTrue(res_detail.data['authenticity_locked'])
+        self.assertIsNone(res_detail.data['authenticity_breakdown'])
         self.assertIsNotNone(res_detail.data['senti_components'])
+
+        # Grant active Enterprise subscription -> authenticity unlocks
+        from apps.billing.models import SubscriptionPlan, UserSubscription
+        ent_plan, _ = SubscriptionPlan.objects.get_or_create(
+            slug='enterprise',
+            defaults={'name': 'Enterprise', 'price_ngn': 150000, 'credits_per_cycle': 5000},
+        )
+        sub, _ = UserSubscription.objects.get_or_create(user=self.user_b)
+        sub.plan = ent_plan
+        sub.subscription_status = 'active'
+        sub.save()
+        res_ent = self.client.get(
+            f'/api/v1/influencers/global/{self.global_inf.id}/?workspace_id={self.ws_b.id}'
+        )
+        self.assertEqual(res_ent.status_code, 200)
+        self.assertFalse(res_ent.data['authenticity_locked'])
+        self.assertIsNotNone(res_ent.data['authenticity_breakdown'])
 
         res_bench = self.client.get(
             f'/api/v1/influencers/global/{self.global_inf.id}/benchmarks/?workspace_id={self.ws_b.id}'

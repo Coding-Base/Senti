@@ -229,9 +229,9 @@ export default function AdminCampaignsPage() {
         </button>
       </div>
 
-      {errorMsg && (
+      {(errorMsg || error) && (
         <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold">
-          {errorMsg}
+          {errorMsg || (error instanceof Error ? error.message : 'Failed to load campaigns.')}
         </div>
       )}
 

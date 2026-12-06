@@ -19,6 +19,7 @@ import { Influencer } from "@/lib/types";
 import { useToastStore } from "@/stores/toastStore";
 import { useAuthStore } from "@/stores/authStore";
 import { usePaywallStore } from "@/stores/paywallStore";
+import { useIsEnterprisePlan } from "@/hooks/queries/useBilling";
 
 const INPUT = "h-10 w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] outline-none transition-colors placeholder:text-[var(--muted)] focus:border-[var(--accent)]";
 const LABEL = "mb-1.5 block text-[13px] text-[var(--muted)]";
@@ -181,6 +182,13 @@ function InfluencerDetailContent() {
   // Authenticity Audit state
   const [showAuthenticity, setShowAuthenticity] = useState(false);
   const [workspaceShowAuth, setWorkspaceShowAuth] = useState(false);
+  const [hasEnterpriseAuth, setHasEnterpriseAuth] = useState<boolean | null>(null);
+
+  const isWalletEnterprise = useIsEnterprisePlan(activeWorkspace?.id);
+  const isEnterprisePlan =
+    hasEnterpriseAuth !== null
+      ? hasEnterpriseAuth
+      : isWalletEnterprise && !(influencer as any)?.authenticity_locked;
 
   const handleToggleVisibility = async () => {
     const targetWsId = influencer?.workspace || activeWorkspace?.id;
@@ -306,6 +314,9 @@ function InfluencerDetailContent() {
             const wsData = await api.get<any>(`/influencers/workspace-settings/?workspace_id=${targetWsId}`);
             setWorkspaceShowAuth(wsData.show_authenticity_scores);
             setShowAuthenticity(wsData.show_authenticity_scores);
+            if (typeof wsData.has_enterprise_authenticity === "boolean") {
+              setHasEnterpriseAuth(wsData.has_enterprise_authenticity);
+            }
           } catch (e) {
             console.error("Failed to load workspace settings:", e);
           }
@@ -439,13 +450,16 @@ function InfluencerDetailContent() {
     const c1Score = influencer.senti_components?.c1_net_sentiment?.score || 0;
     const authScore = influencer.fake_follower_score || 0;
 
-    return [
+    const rows = [
       { metric: "Audience Pool", IG: normFollowers(igPm.followers), TT: normFollowers(ttPm.followers), X: normFollowers(xPm.followers) },
       { metric: "AAR (Attention)", IG: igPm.aar || 0, TT: ttPm.aar || 0, X: xPm.aar || 0 },
       { metric: "CR (Comments)", IG: igPm.cr || 0, TT: ttPm.cr || 0, X: xPm.cr || 0 },
       { metric: "Net Sentiment", IG: c1Score, TT: c1Score, X: c1Score },
-      { metric: "Authenticity", IG: authScore, TT: authScore, X: authScore },
     ];
+    if (isEnterprisePlan) {
+      rows.push({ metric: "Authenticity", IG: authScore, TT: authScore, X: authScore });
+    }
+    return rows;
   })();
 
   const handleSaveHandles = async () => {
@@ -857,13 +871,16 @@ function InfluencerDetailContent() {
               aria-selected={section === s.value}
               onClick={() => setSection(s.value)}
               className={cx(
-                "whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-medium transition-all",
+                "inline-flex items-center whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-medium transition-all",
                 section === s.value
                   ? "bg-white text-[#4f46e5] shadow-xs ring-1 ring-[#dce6fb] dark:bg-[var(--surface)] dark:text-[var(--accent-text)] dark:ring-[var(--line)]"
                   : "text-[var(--muted)] hover:bg-white/60 hover:text-[var(--text)] dark:hover:bg-white/5"
               )}
             >
               {s.label}
+              {s.value === "authenticity" && !isEnterprisePlan && (
+                <Lock size={13} className="ml-1.5 text-[var(--muted)]" aria-label="Enterprise only" />
+              )}
             </button>
           ))}
         </div>
@@ -897,7 +914,14 @@ function InfluencerDetailContent() {
 
         {section === "profile" && (
           <Panel>
-            <PanelHeader title="Cross-platform quality profile" subtitle="Radar comparison across audience, attention, comments, sentiment and authenticity" />
+            <PanelHeader
+              title="Cross-platform quality profile"
+              subtitle={
+                isEnterprisePlan
+                  ? "Radar comparison across audience, attention, comments, sentiment and authenticity"
+                  : "Radar comparison across audience, attention, comments and sentiment (Authenticity requires Enterprise)"
+              }
+            />
             <div className="h-[320px]">
               <ResponsiveContainer width="100%" height="100%">
                 <RadarChart data={radarData} cx="50%" cy="50%" outerRadius={105}>
@@ -915,6 +939,22 @@ function InfluencerDetailContent() {
         )}
 
         {section === "authenticity" && (
+          !isEnterprisePlan ? (
+            <Panel className="py-12 text-center">
+              <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--accent-soft)] text-[var(--accent-text)]">
+                <Lock size={24} />
+              </div>
+              <h3 className="text-lg font-semibold text-[var(--text)]">Enterprise Plan Required</h3>
+              <p className="mx-auto mt-1.5 max-w-md text-sm text-[var(--muted)]">
+                Audience authenticity audits, bot detection, and risk signal breakdowns are available exclusively on the Enterprise plan. Upgrade your workspace to unlock this tab.
+              </p>
+              <div className="mt-6 flex justify-center">
+                <Link href="/billing#plans" className={buttonClass({})}>
+                  <Zap size={15} /> Upgrade to Enterprise
+                </Link>
+              </div>
+            </Panel>
+          ) : (
           <div className="space-y-3.5">
             <Panel className="flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -1020,6 +1060,7 @@ function InfluencerDetailContent() {
               </>
             )}
           </div>
+          )
         )}
 
         {section === "posts" && (

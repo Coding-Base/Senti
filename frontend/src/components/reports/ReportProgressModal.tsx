@@ -1,5 +1,5 @@
 import React from 'react';
-import { FileText, Sparkles, CheckCircle2, AlertCircle, X, Clock } from 'lucide-react';
+import { FileText, CheckCircle2, AlertCircle, X, Clock } from 'lucide-react';
 
 interface ReportProgressModalProps {
   isOpen: boolean;
@@ -24,144 +24,155 @@ export const ReportProgressModal: React.FC<ReportProgressModalProps> = ({
 }) => {
   if (!isOpen) return null;
 
-  const isProposal = reportType === 'CAMPAIGN_PROPOSAL' || reportType.toLowerCase().includes('proposal');
-  const title = isProposal ? 'Compiling Campaign Proposal' : 'Compiling Campaign Audit Report';
+  const isProposal =
+    reportType === 'CAMPAIGN_PROPOSAL' || reportType.toLowerCase().includes('proposal');
+  const title = isProposal ? 'Campaign Proposal' : 'Campaign Audit Report';
+  const clampedProgress = Math.min(100, Math.max(0, Math.round(progress)));
 
   const formatTime = (secs: number) => {
     const mins = Math.floor(secs / 60);
     const remainingSecs = secs % 60;
-    return `${mins.toString().padStart(2, '0')}:${remainingSecs.toString().padStart(2, '0')}s`;
+    return `${mins.toString().padStart(2, '0')}:${remainingSecs.toString().padStart(2, '0')}`;
   };
+
+  const statusConfig =
+    status === 'ready'
+      ? {
+          badgeBg: 'bg-emerald-500/10 border-emerald-500/25 text-emerald-500',
+          dotBg: 'bg-emerald-500',
+          barBg: 'bg-emerald-500',
+          label: 'Ready for download',
+          pill: 'Complete',
+        }
+      : status === 'failed'
+      ? {
+          badgeBg: 'bg-rose-500/10 border-rose-500/25 text-rose-500',
+          dotBg: 'bg-rose-500',
+          barBg: 'bg-rose-500',
+          label: 'Compilation failed',
+          pill: 'Failed',
+        }
+      : {
+          badgeBg: 'bg-indigo-500/10 border-indigo-500/25 text-[var(--accent)]',
+          dotBg: 'bg-[var(--accent)]',
+          barBg: 'bg-gradient-to-r from-indigo-500 to-violet-500',
+          label: 'Generating PDF',
+          pill: 'In Progress',
+        };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       {/* Backdrop */}
-      <div 
-        className="fixed inset-0 bg-black/80 backdrop-blur-md transition-opacity"
+      <div
+        className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity"
         onClick={() => {
           if (status !== 'compiling') onClose();
         }}
       />
 
-      {/* Content Card */}
-      <div className="relative bg-brand-card border border-brand-border/80 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.6)] w-full max-w-lg z-10 p-6 md:p-8 space-y-6 animate-in fade-in zoom-in-95 duration-200">
-        
-        {/* Header */}
-        <div className="flex items-start justify-between">
-          <div className="flex items-center gap-3.5">
-            <div className={`w-12 h-12 rounded-xl flex items-center justify-center border shadow-inner ${
-              status === 'ready'
-                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
-                : status === 'failed'
-                ? 'bg-red-500/10 border-red-500/30 text-red-400'
-                : 'bg-brand-primary/10 border-brand-primary/30 text-brand-primary'
-            }`}>
-              {status === 'ready' ? (
-                <CheckCircle2 size={24} className="animate-bounce" />
-              ) : status === 'failed' ? (
-                <AlertCircle size={24} />
-              ) : (
-                <Sparkles size={24} className="animate-spin text-brand-primary" style={{ animationDuration: '3s' }} />
-              )}
-            </div>
-            <div>
-              <h3 className="text-base font-black text-brand-text tracking-tight">
-                {title}
-              </h3>
-              <div className="flex items-center gap-2 mt-1">
-                <span className="flex h-2 w-2 relative">
-                  <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
-                    status === 'ready' ? 'bg-emerald-400' : status === 'failed' ? 'bg-red-400' : 'bg-brand-primary'
-                  }`} />
-                  <span className={`relative inline-flex rounded-full h-2 w-2 ${
-                    status === 'ready' ? 'bg-emerald-500' : status === 'failed' ? 'bg-red-500' : 'bg-brand-primary'
-                  }`} />
-                </span>
-                <span className="text-xs font-semibold text-brand-muted">
-                  {status === 'ready' ? 'Ready for download' : status === 'failed' ? 'Compilation error' : 'Server worker compiling PDF'}
-                </span>
+      {/* Modal Card */}
+      <div className="relative z-10 w-full max-w-md overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)] text-[var(--text)] shadow-2xl">
+        {/* Top subtle accent line */}
+        <div className="h-1 w-full bg-[var(--bg)]">
+          <div
+            className={`h-full transition-all duration-300 ease-out ${statusConfig.barBg}`}
+            style={{ width: `${Math.max(status === 'compiling' ? 6 : 100, clampedProgress)}%` }}
+          />
+        </div>
+
+        <div className="p-6 space-y-5">
+          {/* Header */}
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3.5">
+              <div
+                className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 ${statusConfig.badgeBg}`}
+              >
+                {status === 'ready' ? (
+                  <CheckCircle2 size={21} />
+                ) : status === 'failed' ? (
+                  <AlertCircle size={21} />
+                ) : (
+                  <FileText size={21} />
+                )}
+              </div>
+
+              <div>
+                <h3 className="text-base font-bold tracking-tight text-[var(--text)]">
+                  {title}
+                </h3>
+                <div className="flex items-center gap-2 mt-1">
+                  <span className={`inline-block h-2 w-2 rounded-full ${statusConfig.dotBg}`} />
+                  <span className="text-xs font-medium text-[var(--muted)]">
+                    {statusConfig.label}
+                  </span>
+                </div>
               </div>
             </div>
+
+            {status !== 'compiling' && (
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close"
+                className="p-1.5 rounded-lg text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--bg)] transition-colors cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            )}
           </div>
 
-          {status !== 'compiling' && (
-            <button
-              onClick={onClose}
-              className="text-brand-muted hover:text-brand-text p-1.5 rounded-lg hover:bg-brand-border/60 transition-colors"
-            >
-              <X size={18} />
-            </button>
-          )}
-        </div>
+          {/* Progress Section */}
+          <div className="rounded-xl border border-[var(--line)] bg-[var(--bg)]/60 p-4 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-xs font-medium text-[var(--text)] truncate">
+                {stage}
+              </span>
+              <span className="text-xs font-bold tabular-nums text-[var(--accent)] shrink-0">
+                {clampedProgress}%
+              </span>
+            </div>
 
-        {/* Progress Bar Container */}
-        <div className="space-y-2.5">
-          <div className="flex justify-between items-center text-xs font-bold">
-            <span className="text-brand-text flex items-center gap-1.5">
-              <FileText size={14} className="text-brand-primary" />
-              <span>{stage}</span>
-            </span>
-            <span className="text-brand-primary font-black text-sm">
-              {Math.min(100, Math.max(0, Math.round(progress)))}%
-            </span>
-          </div>
+            <div className="w-full h-2 rounded-full bg-[var(--line)]/60 overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ease-out ${statusConfig.barBg}`}
+                style={{ width: `${Math.max(4, clampedProgress)}%` }}
+              />
+            </div>
 
-          <div className="w-full h-3.5 bg-brand-bg rounded-full overflow-hidden border border-brand-border/60 p-0.5 relative shadow-inner">
-            <div
-              className={`h-full rounded-full transition-all duration-300 ease-out relative ${
-                status === 'ready'
-                  ? 'bg-emerald-500 shadow-[0_0_12px_rgba(16,185,129,0.5)]'
-                  : status === 'failed'
-                  ? 'bg-red-500'
-                  : 'bg-gradient-to-r from-brand-primary via-purple-500 to-indigo-500 shadow-[0_0_12px_rgba(139,92,246,0.4)]'
-              }`}
-              style={{ width: `${Math.min(100, Math.max(4, progress))}%` }}
-            >
-              {status === 'compiling' && (
-                <div className="absolute inset-0 bg-white/20 animate-pulse rounded-full" />
-              )}
+            <div className="flex items-center justify-between pt-1 text-[11px] text-[var(--muted)]">
+              <span className="inline-flex items-center gap-1.5 font-medium">
+                <Clock size={12} className="shrink-0" />
+                <span>Elapsed</span>
+                <span className="font-mono font-semibold text-[var(--text)] tabular-nums">
+                  {formatTime(elapsedSeconds)}
+                </span>
+              </span>
+              <span className="px-2 py-0.5 rounded-md border border-[var(--line)] bg-[var(--surface)] font-semibold uppercase tracking-wider text-[10px]">
+                {statusConfig.pill}
+              </span>
             </div>
           </div>
+
+          {/* Error Notification */}
+          {status === 'failed' && (
+            <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3.5 text-xs text-rose-500 font-medium">
+              {errorMessage || 'Report generation failed. Please try again.'}
+            </div>
+          )}
+
+          {/* Footer Action */}
+          {status !== 'compiling' && (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white transition-colors cursor-pointer"
+              >
+                {status === 'ready' ? 'Done' : 'Dismiss'}
+              </button>
+            </div>
+          )}
         </div>
-
-        {/* Elapsed Time & Status Notice */}
-        <div className="bg-brand-bg/60 border border-brand-border/50 rounded-xl p-3.5 flex items-center justify-between text-xs">
-          <div className="flex items-center gap-2 text-brand-muted font-medium">
-            <Clock size={14} className="text-brand-primary shrink-0" />
-            <span>Elapsed Time:</span>
-            <span className="font-bold text-brand-text font-mono">{formatTime(elapsedSeconds)}</span>
-          </div>
-          <span className="text-xxs font-bold uppercase tracking-wider text-brand-muted/80">
-            {status === 'compiling' ? 'Worker Active' : status === 'ready' ? 'Complete' : 'Stopped'}
-          </span>
-        </div>
-
-        {/* Error Notification if any */}
-        {status === 'failed' && (
-          <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-3.5 text-xs text-red-300 font-medium">
-            {errorMessage || 'Report generation failed. Please try again or inspect server logs.'}
-          </div>
-        )}
-
-        {/* Informative Guidance */}
-        {status === 'compiling' && (
-          <p className="text-xxs text-brand-muted/80 text-center leading-relaxed font-medium">
-            Compiling high-resolution charts, aggregating creator metrics, and formatting PDF pages with WeasyPrint. Please keep this browser window open.
-          </p>
-        )}
-
-        {/* Footer Action for Complete / Failed */}
-        {status !== 'compiling' && (
-          <div className="pt-1 flex justify-end">
-            <button
-              onClick={onClose}
-              className="px-4 py-2 rounded-xl text-xs font-bold bg-brand-primary text-white hover:bg-brand-primary/90 transition-colors shadow-md"
-            >
-              {status === 'ready' ? 'Done' : 'Dismiss'}
-            </button>
-          </div>
-        )}
-
       </div>
     </div>
   );

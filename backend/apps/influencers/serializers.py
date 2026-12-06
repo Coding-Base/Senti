@@ -59,6 +59,9 @@ class GlobalInfluencerSerializer(serializers.ModelSerializer):
     def get_total_followers(self, obj):
         return sum(m.followers for m in obj.platform_metrics.all())
 
+    def to_representation(self, instance):
+        return _apply_authenticity_gate(self, super().to_representation(instance))
+
 
 class GlobalInfluencerSearchResultSerializer(serializers.ModelSerializer):
     platform_metrics = PlatformMetricsSerializer(many=True, read_only=True)
@@ -88,6 +91,9 @@ class GlobalInfluencerSearchResultSerializer(serializers.ModelSerializer):
     def get_total_followers(self, obj):
         return sum(m.followers for m in obj.platform_metrics.all())
 
+    def to_representation(self, instance):
+        return _apply_authenticity_gate(self, super().to_representation(instance))
+
     def get_is_in_workspace(self, obj):
         in_ws_ids = self.context.get('in_workspace_ids')
         if in_ws_ids is not None:
@@ -105,6 +111,39 @@ class GlobalInfluencerSearchResultSerializer(serializers.ModelSerializer):
         if not workspace_id:
             return None
         return Influencer.objects.filter(workspace_id=workspace_id, global_influencer=obj).values_list('id', flat=True).first()
+
+    def to_representation(self, instance):
+        return _apply_authenticity_gate(self, super().to_representation(instance))
+
+
+def _has_enterprise_authenticity(serializer, workspace=None) -> bool:
+    ctx = getattr(serializer, 'context', None) or {}
+    if 'has_enterprise_authenticity' in ctx:
+        return bool(ctx['has_enterprise_authenticity'])
+    request = ctx.get('request')
+    if request is None:
+        return False
+    from apps.billing.services.enforcement import has_enterprise_plan
+    return has_enterprise_plan(
+        request=request,
+        workspace_id=ctx.get('workspace_id'),
+        workspace=workspace,
+    )
+
+
+def _apply_authenticity_gate(serializer, data: dict, workspace=None) -> dict:
+    unlocked = _has_enterprise_authenticity(serializer, workspace=workspace)
+    data['authenticity_locked'] = not unlocked
+    if not unlocked:
+        if 'fake_follower_score' in data:
+            data['fake_follower_score'] = None
+        if 'authenticity_confidence' in data:
+            data['authenticity_confidence'] = None
+        if 'authenticity_risk_flags' in data:
+            data['authenticity_risk_flags'] = []
+        if 'authenticity_breakdown' in data:
+            data['authenticity_breakdown'] = None
+    return data
 
 
 class GlobalInfluencerDetailSerializer(GlobalInfluencerSearchResultSerializer):
@@ -165,6 +204,8 @@ class GlobalInfluencerDetailSerializer(GlobalInfluencerSearchResultSerializer):
         }
 
     def get_authenticity_breakdown(self, obj):
+        if not _has_enterprise_authenticity(self):
+            return None
         from apps.scoring.models import AuthenticityScoreHistory
         latest = AuthenticityScoreHistory.objects.filter(influencer__global_influencer=obj).order_by('-calculated_at').first()
         if latest:
@@ -181,6 +222,9 @@ class GlobalInfluencerDetailSerializer(GlobalInfluencerSearchResultSerializer):
             return FakeFollowerDetector.compute_authenticity_for_global_readonly(obj)
         except Exception:
             return None
+
+    def to_representation(self, instance):
+        return _apply_authenticity_gate(self, super().to_representation(instance))
 
 
 class AddFromCatalogSerializer(serializers.Serializer):
@@ -333,6 +377,8 @@ class InfluencerSerializer(serializers.ModelSerializer):
         return None
 
     def get_authenticity_breakdown(self, obj):
+        if not _has_enterprise_authenticity(self, workspace=getattr(obj, 'workspace', None)):
+            return None
         from apps.scoring.models import AuthenticityScoreHistory
         latest = AuthenticityScoreHistory.objects.filter(influencer=obj).order_by('-calculated_at').first()
         if not latest and obj.global_influencer:
@@ -357,6 +403,13 @@ class InfluencerSerializer(serializers.ModelSerializer):
                 'calculated_at': latest.calculated_at
             }
         return None
+
+    def to_representation(self, instance):
+        return _apply_authenticity_gate(
+            self,
+            super().to_representation(instance),
+            workspace=getattr(instance, 'workspace', None),
+        )
 
 
 class AddInfluencerSerializer(serializers.Serializer):

@@ -17,12 +17,17 @@ from django.conf import settings
 logger = logging.getLogger(__name__)
 
 
+def _clean_setting(name: str, default: str = "") -> str:
+    val = getattr(settings, name, default) or default
+    return str(val).strip().strip('"').strip("'")
+
+
 def is_supabase_configured() -> bool:
     """Return True when Supabase URL, service role key, and bucket are configured."""
     return bool(
-        getattr(settings, "SUPABASE_URL", "").strip()
-        and getattr(settings, "SUPABASE_SERVICE_ROLE_KEY", "").strip()
-        and getattr(settings, "SUPABASE_STORAGE_BUCKET", "").strip()
+        _clean_setting("SUPABASE_URL")
+        and _clean_setting("SUPABASE_SERVICE_ROLE_KEY")
+        and _clean_setting("SUPABASE_STORAGE_BUCKET")
     )
 
 
@@ -36,11 +41,12 @@ def _normalize_object_path(object_path: str) -> str:
 
 
 def _supabase_headers(content_type: Optional[str] = None) -> dict:
-    key = getattr(settings, "SUPABASE_SERVICE_ROLE_KEY", "").strip()
-    headers = {
-        "Authorization": f"Bearer {key}",
-        "apikey": key,
-    }
+    key = _clean_setting("SUPABASE_SERVICE_ROLE_KEY")
+    headers = {"apikey": key}
+    # Only send Authorization: Bearer for JWT service_role keys (eyJ...);
+    # Supabase's newer sb_secret_* opaque keys fail JWT signature verification if sent as Bearer.
+    if key.count(".") == 2:
+        headers["Authorization"] = f"Bearer {key}"
     if content_type:
         headers["Content-Type"] = content_type
     return headers
@@ -68,8 +74,8 @@ def upload_bytes(
     resolved_ct = content_type or _guess_content_type(rel_path)
 
     if is_supabase_configured():
-        base_url = getattr(settings, "SUPABASE_URL", "").rstrip("/")
-        bucket = quote(getattr(settings, "SUPABASE_STORAGE_BUCKET", "publications"), safe="")
+        base_url = _clean_setting("SUPABASE_URL").rstrip("/")
+        bucket = quote(_clean_setting("SUPABASE_STORAGE_BUCKET", "publications"), safe="")
         encoded_path = quote(rel_path, safe="/")
         url = f"{base_url}/storage/v1/object/{bucket}/{encoded_path}"
 
@@ -115,8 +121,8 @@ def download_bytes(object_path: str) -> Optional[Tuple[bytes, str]]:
     content_type = _guess_content_type(rel_path)
 
     if is_supabase_configured():
-        base_url = getattr(settings, "SUPABASE_URL", "").rstrip("/")
-        bucket = quote(getattr(settings, "SUPABASE_STORAGE_BUCKET", "publications"), safe="")
+        base_url = _clean_setting("SUPABASE_URL").rstrip("/")
+        bucket = quote(_clean_setting("SUPABASE_STORAGE_BUCKET", "publications"), safe="")
         encoded_path = quote(rel_path, safe="/")
         url = f"{base_url}/storage/v1/object/authenticated/{bucket}/{encoded_path}"
 

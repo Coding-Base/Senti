@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Plus, RefreshCw, Search, X, Sparkles, Check, ChevronDown, Lock, Zap } from 'lucide-react';
+import { Plus, RefreshCw, Search, X, Sparkles, Check, ChevronDown, ChevronLeft, ChevronRight, Lock, Zap } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Dropdown, EmptyState, Pill, ScoreRing, Select, buttonClass, cx } from '@/components/ui/kit';
@@ -61,13 +61,18 @@ function getInfluencerTier(inf: GlobalInfluencerSearchResult | Influencer): 'NAN
   return 'NANO';
 }
 
+const PAGE_SIZE = 12;
+
 export default function InfluencersRoster() {
   const { activeWorkspace } = useAuthStore();
   const [influencers, setInfluencers] = useState<GlobalInfluencerSearchResult[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [catalogLocked, setCatalogLocked] = useState(false);
-  const [isRefreshingAll, setIsRefreshingAll] = useState(false);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
 
   // Filters
   const [platformFilters, setPlatformFilters] = useState<{ ig: boolean; tiktok: boolean; x: boolean }>({
@@ -90,66 +95,83 @@ export default function InfluencersRoster() {
   const [noticeMsg, setNoticeMsg] = useState('');
   const lastAutoOpenedSearchRef = useRef<string | null>(null);
 
-  // Fetch influencers from the global catalog — shared across all workspaces
-  const loadInfluencers = async () => {
+  const abortControllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+    }, 300);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  const filterKey = `${activeWorkspace?.id ?? ''}|${debouncedSearch}|${platformFilters.ig}|${platformFilters.tiktok}|${platformFilters.x}|${selectedTier}|${sentiRange[0]}|${sentiRange[1]}|${sortOption}`;
+  const prevFilterKeyRef = useRef(filterKey);
+
+  // Fetch paginated influencers from the global catalog — shared across all workspaces
+  const loadInfluencers = async (targetPage: number, signal?: AbortSignal) => {
     if (!activeWorkspace) return;
     try {
       setIsLoading(true);
       setCatalogLocked(false);
+      const selectedPlatforms: string[] = [];
+      if (platformFilters.ig) selectedPlatforms.push('IG');
+      if (platformFilters.tiktok) selectedPlatforms.push('TT');
+      if (platformFilters.x) selectedPlatforms.push('X');
+
       const data = await api.get<any>('/influencers/global-catalog/', {
-        params: { workspace_id: activeWorkspace.id },
+        params: {
+          workspace_id: activeWorkspace.id,
+          page: targetPage,
+          page_size: PAGE_SIZE,
+          ...(debouncedSearch ? { q: debouncedSearch } : {}),
+          ...(selectedPlatforms.length > 0 ? { platforms: selectedPlatforms.join(',') } : {}),
+          ...(selectedTier !== 'ALL' ? { tier: selectedTier } : {}),
+          ...(sentiRange[0] > 0 ? { min_score: sentiRange[0] } : {}),
+          ...(sentiRange[1] < 100 ? { max_score: sentiRange[1] } : {}),
+          sort: sortOption,
+        },
+        signal,
         suppressPaywall: true,
       });
-      setInfluencers(Array.isArray(data) ? data : data.results || []);
-    } catch (err) {
+      if (signal?.aborted) return;
+      if (Array.isArray(data)) {
+        setInfluencers(data);
+        setTotalCount(data.length);
+        setTotalPages(Math.max(1, Math.ceil(data.length / PAGE_SIZE)));
+      } else {
+        setInfluencers(data?.results || []);
+        setTotalCount(data?.count ?? (data?.results?.length || 0));
+        setTotalPages(Math.max(1, data?.total_pages ?? 1));
+      }
+      setIsLoading(false);
+    } catch (err: any) {
+      if (err?.name === 'AbortError' || signal?.aborted) return;
       if (err instanceof InsufficientCreditsError) {
         setCatalogLocked(true);
         setInfluencers([]);
+        setTotalCount(0);
+        setTotalPages(1);
       } else {
         console.error('Failed to load global catalog:', err);
       }
-    } finally {
       setIsLoading(false);
     }
   };
 
   useEffect(() => {
-    loadInfluencers();
-  }, [activeWorkspace]);
-
-  // Recalculate stale global creators (avoids re-scraping already-fresh catalog profiles)
-  const handleRefreshAll = async () => {
-    if (!activeWorkspace || influencers.length === 0) return;
-    const staleOnes = influencers.filter((inf) => inf.is_data_stale);
-    if (staleOnes.length === 0) {
-      useToastStore.getState().addToast('All catalog creator metrics are already fresh!', 'info', 4000);
-      return;
-    }
-    setIsRefreshingAll(true);
-    try {
-      const results = await Promise.allSettled(
-        staleOnes.map((inf) =>
-          api.post(`/influencers/global/${inf.id}/refresh/`, { workspace_id: activeWorkspace.id }, { suppressPaywall: true })
-        )
-      );
-      const failedCount = results.filter((r) => r.status === 'rejected').length;
-      const startedCount = results.length - failedCount;
-      if (failedCount > 0 && startedCount === 0) {
-        useToastStore.getState().addToast(`Could not refresh ${failedCount} creator(s). Check workspace credits.`, 'error', 5000);
-      } else if (failedCount > 0) {
-        useToastStore.getState().addToast(`Started refresh for ${startedCount} creator(s); ${failedCount} failed.`, 'warning', 5000);
-      } else {
-        useToastStore.getState().addToast(`Started refresh for ${startedCount} stale creator(s).`, 'success', 4000);
+    if (prevFilterKeyRef.current !== filterKey) {
+      prevFilterKeyRef.current = filterKey;
+      if (page !== 1) {
+        setPage(1);
+        return;
       }
-      setTimeout(() => {
-        loadInfluencers();
-        setIsRefreshingAll(false);
-      }, 1200);
-    } catch (err) {
-      console.error('Failed to trigger bulk recalculate:', err);
-      setIsRefreshingAll(false);
     }
-  };
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    loadInfluencers(page, controller.signal);
+    return () => controller.abort();
+  }, [filterKey, page]);
 
   // Submit new creator scraping request
   const handleAddInfluencer = async (e: React.FormEvent) => {
@@ -202,7 +224,7 @@ export default function InfluencersRoster() {
       lastAutoOpenedSearchRef.current = null;
       setIsModalOpen(false);
 
-      await loadInfluencers();
+      await loadInfluencers(1);
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to add creator. Please check your inputs.');
     } finally {
@@ -212,100 +234,25 @@ export default function InfluencersRoster() {
 
   const scoreOf = (i: GlobalInfluencerSearchResult) => i.senti_score ?? 0;
 
-  // Filter and sort
-  const filtered = useMemo(() => {
-    const q = search.toLowerCase().trim();
-    let result = influencers.filter((i) => {
-      if (!q) return true;
-      return (
-        i.display_name?.toLowerCase().includes(q) ||
-        (i.niche && i.niche.toLowerCase().includes(q)) ||
-        (i.ig_handle && i.ig_handle.toLowerCase().includes(q)) ||
-        (i.tiktok_handle && i.tiktok_handle.toLowerCase().includes(q)) ||
-        (i.x_handle && i.x_handle.toLowerCase().includes(q))
-      );
-    });
-
-    if (platformFilters.ig) result = result.filter((i) => !!i.ig_handle);
-    if (platformFilters.tiktok) result = result.filter((i) => !!i.tiktok_handle);
-    if (platformFilters.x) result = result.filter((i) => !!i.x_handle);
-
-    result = result.filter((i) => {
-      const s = scoreOf(i);
-      return s >= sentiRange[0] && s <= sentiRange[1];
-    });
-
-    if (selectedTier !== 'ALL') {
-      result = result.filter((i) => getInfluencerTier(i) === selectedTier);
-    }
-
-    switch (sortOption) {
-      case 'senti_desc':
-        result.sort((a, b) => scoreOf(b) - scoreOf(a));
-        break;
-      case 'senti_asc':
-        result.sort((a, b) => scoreOf(a) - scoreOf(b));
-        break;
-      case 'name_az':
-        result.sort((a, b) => a.display_name.localeCompare(b.display_name));
-        break;
-      case 'followers':
-        result.sort((a, b) => (b.total_followers || 0) - (a.total_followers || 0));
-        break;
-    }
-    return result;
-  }, [influencers, search, platformFilters, sentiRange, selectedTier, sortOption]);
-
   const anyPlatform = platformFilters.ig || platformFilters.tiktok || platformFilters.x;
   const hasFilters = Boolean(search || anyPlatform || selectedTier !== 'ALL' || sentiRange[0] > 0);
 
   const resetFilters = () => {
     setSearch('');
+    setDebouncedSearch('');
     setPlatformFilters({ ig: false, tiktok: false, x: false });
     setSelectedTier('ALL');
     setSentiRange([0, 100]);
+    setPage(1);
   };
 
   const trimmedSearch = search.trim();
-  const hasSearchMatchInCatalog = useMemo(() => {
-    const q = trimmedSearch.toLowerCase();
-    if (!q) return true;
-    return influencers.some((i) =>
-      i.display_name?.toLowerCase().includes(q) ||
-      (i.niche && i.niche.toLowerCase().includes(q)) ||
-      (i.ig_handle && i.ig_handle.toLowerCase().includes(q)) ||
-      (i.tiktok_handle && i.tiktok_handle.toLowerCase().includes(q)) ||
-      (i.x_handle && i.x_handle.toLowerCase().includes(q))
-    );
-  }, [influencers, trimmedSearch]);
+  const hasSearchMatchInCatalog = influencers.length > 0;
 
   const openRequestModal = () => {
-    if (trimmedSearch) {
-      lastAutoOpenedSearchRef.current = trimmedSearch;
-    }
     setErrorMsg('');
     setIsModalOpen(true);
   };
-
-  // Automatically route unmatched creator search to the request modal (debounced to avoid popping mid-typing)
-  useEffect(() => {
-    if (!trimmedSearch) {
-      lastAutoOpenedSearchRef.current = null;
-      return;
-    }
-    if (isLoading || catalogLocked || isModalOpen) return;
-    if (hasSearchMatchInCatalog) {
-      lastAutoOpenedSearchRef.current = null;
-      return;
-    }
-    if (lastAutoOpenedSearchRef.current === trimmedSearch) return;
-
-    const timer = setTimeout(() => {
-      openRequestModal();
-    }, 750);
-
-    return () => clearTimeout(timer);
-  }, [trimmedSearch, isLoading, catalogLocked, isModalOpen, hasSearchMatchInCatalog]);
 
   return (
     <div className="mx-auto max-w-[1240px] space-y-6 pb-16">
@@ -318,15 +265,6 @@ export default function InfluencersRoster() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2.5">
-          <Button
-            variant="secondary"
-            onClick={handleRefreshAll}
-            disabled={isRefreshingAll}
-            title="Recalculate Senti scores across live social channels"
-          >
-            <RefreshCw size={15} className={cx(isRefreshingAll && 'animate-spin text-[var(--accent)]')} />
-            {isRefreshingAll ? 'Recalculating…' : 'Recalculate all'}
-          </Button>
           <Button onClick={openRequestModal}>
             <Plus size={16} strokeWidth={2} /> Request creator
           </Button>
@@ -473,7 +411,7 @@ export default function InfluencersRoster() {
             </Button>
           </div>
         </div>
-      ) : filtered.length === 0 ? (
+      ) : influencers.length === 0 ? (
         <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-12 text-center">
           <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--surface-hover)] text-[var(--muted)]">
             <Search size={24} />
@@ -499,7 +437,7 @@ export default function InfluencersRoster() {
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {filtered.map((inf) => {
+          {influencers.map((inf) => {
             const score = scoreOf(inf);
             const proxyUrl = `${BASE_URL}/influencers/global/${inf.id}/avatar/`;
             const avatarSrc = inf.avatar_url && !inf.avatar_url.includes('default_profile') && !inf.avatar_url.includes('/api/v1')
@@ -577,6 +515,77 @@ export default function InfluencersRoster() {
               </Link>
             );
           })}
+        </div>
+      )}
+
+      {/* Server & Frontend Pagination Controls */}
+      {!isLoading && !catalogLocked && influencers.length > 0 && totalCount > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] pt-4">
+          <p className="text-xs text-[var(--muted)]">
+            Showing{' '}
+            <span className="font-medium text-[var(--text)]">
+              {(page - 1) * PAGE_SIZE + 1}–{Math.min((page - 1) * PAGE_SIZE + influencers.length, totalCount)}
+            </span>{' '}
+            of <span className="font-medium text-[var(--text)]">{totalCount}</span> creators
+          </p>
+
+          {totalPages > 1 && (
+            <nav aria-label="Pagination" className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => {
+                  setPage((p) => Math.max(1, p - 1));
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 text-xs font-medium text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+              >
+                <ChevronLeft size={14} /> Previous
+              </button>
+
+              {Array.from({ length: totalPages }, (_, i) => i + 1)
+                .filter((pNum) => pNum === 1 || pNum === totalPages || Math.abs(pNum - page) <= 1)
+                .map((pNum, idx, arr) => {
+                  const prev = arr[idx - 1];
+                  return (
+                    <React.Fragment key={pNum}>
+                      {prev && pNum - prev > 1 && (
+                        <span className="px-1 text-xs text-[var(--muted)]">…</span>
+                      )}
+                      <button
+                        type="button"
+                        aria-label={`Page ${pNum}`}
+                        aria-current={pNum === page ? 'page' : undefined}
+                        onClick={() => {
+                          setPage(pNum);
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className={cx(
+                          'inline-flex h-8 min-w-[32px] items-center justify-center rounded-lg border px-2 text-xs font-medium transition-colors cursor-pointer',
+                          pNum === page
+                            ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                            : 'border-[var(--line)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-hover)]'
+                        )}
+                      >
+                        {pNum}
+                      </button>
+                    </React.Fragment>
+                  );
+                })}
+
+              <button
+                type="button"
+                disabled={page >= totalPages}
+                onClick={() => {
+                  setPage((p) => Math.min(totalPages, p + 1));
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 text-xs font-medium text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+              >
+                Next <ChevronRight size={14} />
+              </button>
+            </nav>
+          )}
         </div>
       )}
 

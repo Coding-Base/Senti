@@ -976,24 +976,20 @@ class PDFReportGenerator:
         object_path = f"reports/{filename}"
         try:
             from weasyprint import HTML
-            pdf_bytes = HTML(string=html_content).write_pdf()
-            saved_path = upload_bytes(object_path, pdf_bytes, content_type="application/pdf")
-            report.file_path = saved_path
-            report.save(update_fields=["file_path"])
-            logger.info("Successfully saved PDF report at: %s", saved_path)
-            return True
+            file_bytes = HTML(string=html_content).write_pdf()
+            content_type = "application/pdf"
+            target_path = object_path
         except Exception as e:
             logger.error("WeasyPrint PDF compilation failed: %s", str(e))
-            fallback_path = object_path.replace(".pdf", ".html")
-            saved_path = upload_bytes(
-                fallback_path,
-                html_content.encode("utf-8"),
-                content_type="text/html; charset=utf-8",
-            )
-            report.file_path = saved_path
-            report.save(update_fields=["file_path"])
-            logger.warning("Compiled HTML report fallback saved at: %s", saved_path)
-            return True
+            file_bytes = html_content.encode("utf-8")
+            content_type = "text/html; charset=utf-8"
+            target_path = object_path.replace(".pdf", ".html")
+
+        saved_path = upload_bytes(target_path, file_bytes, content_type=content_type)
+        report.file_path = saved_path
+        report.save(update_fields=["file_path"])
+        logger.info("Successfully saved report artifact at: %s", saved_path)
+        return True
 
     # ========================================================================
     # HELPER METHODS

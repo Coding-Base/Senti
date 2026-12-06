@@ -170,8 +170,13 @@ def _check_global_catalog_access(request, workspace_id=None):
 
 def _catalog_serializer_context(request, workspace_id=None):
     """Build serializer context with precomputed workspace link maps to avoid N+1 queries."""
+    from apps.billing.services.enforcement import has_enterprise_plan
     from apps.influencers.models import WorkspaceInfluencer
-    ctx = {'request': request, 'workspace_id': workspace_id}
+    ctx = {
+        'request': request,
+        'workspace_id': workspace_id,
+        'has_enterprise_authenticity': has_enterprise_plan(request=request, workspace_id=workspace_id),
+    }
     if workspace_id:
         ctx['in_workspace_ids'] = set(
             WorkspaceInfluencer.objects.filter(workspace_id=workspace_id)
@@ -394,10 +399,11 @@ class InfluencerViewSet(viewsets.ModelViewSet):
     def global_catalog(self, request):
         """
         Browse the full Global Influencer catalog — shared platform-wide across all workspaces.
-        Any authenticated user with >= 1 credit can view all global creators without manually
-        re-adding them. Workspace links are created seamlessly when selected for a campaign.
+        Supports server-side pagination (page, page_size) and filtering/sorting.
         """
-        from django.db.models import Q
+        from django.core.paginator import Paginator
+        from django.db.models import Q, Sum, Value
+        from django.db.models.functions import Coalesce
         from apps.influencers.models import GlobalInfluencer
         from apps.influencers.serializers import GlobalInfluencerSearchResultSerializer
 
@@ -410,12 +416,12 @@ class InfluencerViewSet(viewsets.ModelViewSet):
         tier = request.query_params.get('tier', '').upper()
         niche = request.query_params.get('niche', '').strip()
         platform = request.query_params.get('platform', '').upper()
-        try:
-            limit = min(max(int(request.query_params.get('limit', 100)), 1), 200)
-        except (TypeError, ValueError):
-            limit = 100
+        platforms_param = request.query_params.get('platforms', '').upper()
+        sort_param = request.query_params.get('sort', 'senti_desc').strip()
 
-        qs = GlobalInfluencer.objects.prefetch_related('platform_metrics')
+        qs = GlobalInfluencer.objects.prefetch_related('platform_metrics').annotate(
+            followers_sum=Coalesce(Sum('platform_metrics__followers'), Value(0))
+        )
 
         if q:
             clean_handle = q.lstrip('@').lower()
@@ -428,20 +434,81 @@ class InfluencerViewSet(viewsets.ModelViewSet):
             )
 
         if tier and tier != 'ALL':
-            qs = qs.filter(senti_label=tier)
+            if tier == 'MEGA':
+                qs = qs.filter(followers_sum__gte=1_000_000)
+            elif tier == 'MACRO':
+                qs = qs.filter(followers_sum__gte=100_000, followers_sum__lt=1_000_000)
+            elif tier == 'MICRO':
+                qs = qs.filter(followers_sum__gte=10_000, followers_sum__lt=100_000)
+            elif tier == 'NANO':
+                qs = qs.filter(followers_sum__lt=10_000)
+            else:
+                qs = qs.filter(senti_label=tier)
 
         if niche:
             qs = qs.filter(niche__icontains=niche)
 
-        if platform == 'IG':
-            qs = qs.filter(ig_handle__isnull=False).exclude(ig_handle='')
-        elif platform in ('TT', 'TIKTOK'):
-            qs = qs.filter(tiktok_handle__isnull=False).exclude(tiktok_handle='')
-        elif platform in ('X', 'TWITTER'):
-            qs = qs.filter(x_handle__isnull=False).exclude(x_handle='')
+        selected_platforms = [p.strip() for p in platforms_param.split(',') if p.strip()] if platforms_param else ([platform] if platform else [])
+        for plat in selected_platforms:
+            if plat == 'IG':
+                qs = qs.filter(ig_handle__isnull=False).exclude(ig_handle='')
+            elif plat in ('TT', 'TIKTOK'):
+                qs = qs.filter(tiktok_handle__isnull=False).exclude(tiktok_handle='')
+            elif plat in ('X', 'TWITTER'):
+                qs = qs.filter(x_handle__isnull=False).exclude(x_handle='')
 
-        qs = qs.order_by('-senti_score', '-created_at')[:limit]
+        min_score = request.query_params.get('min_score')
+        max_score = request.query_params.get('max_score')
+        try:
+            if min_score is not None and str(min_score).strip() != '':
+                qs = qs.filter(senti_score__gte=int(min_score))
+        except (TypeError, ValueError):
+            pass
+        try:
+            if max_score is not None and str(max_score).strip() != '':
+                qs = qs.filter(senti_score__lte=int(max_score))
+        except (TypeError, ValueError):
+            pass
 
+        if sort_param == 'senti_asc':
+            qs = qs.order_by('senti_score', '-created_at')
+        elif sort_param == 'name_az':
+            qs = qs.order_by('display_name', '-created_at')
+        elif sort_param == 'followers':
+            qs = qs.order_by('-followers_sum', '-senti_score')
+        else:
+            qs = qs.order_by('-senti_score', '-created_at')
+
+        has_pagination = ('page' in request.query_params) or ('page_size' in request.query_params)
+        if has_pagination:
+            try:
+                page_num = max(int(request.query_params.get('page', 1)), 1)
+            except (TypeError, ValueError):
+                page_num = 1
+            try:
+                page_size = min(max(int(request.query_params.get('page_size', 12)), 1), 48)
+            except (TypeError, ValueError):
+                page_size = 12
+
+            paginator = Paginator(qs, page_size)
+            page_obj = paginator.get_page(page_num)
+            serializer = GlobalInfluencerSearchResultSerializer(
+                page_obj.object_list, many=True, context=_catalog_serializer_context(request, workspace_id)
+            )
+            return Response({
+                'count': paginator.count,
+                'total_pages': paginator.num_pages,
+                'current_page': page_obj.number,
+                'page_size': page_size,
+                'results': serializer.data,
+            })
+
+        try:
+            limit = min(max(int(request.query_params.get('limit', 100)), 1), 200)
+        except (TypeError, ValueError):
+            limit = 100
+
+        qs = qs[:limit]
         serializer = GlobalInfluencerSearchResultSerializer(
             qs, many=True, context=_catalog_serializer_context(request, workspace_id)
         )
@@ -927,6 +994,15 @@ class InfluencerViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['get'])
     def authenticity_history(self, request, pk=None):
         influencer = self.get_object()
+        from apps.billing.services.enforcement import has_enterprise_plan
+        if not has_enterprise_plan(request=request, workspace=getattr(influencer, 'workspace', None)):
+            return Response(
+                {
+                    'code': 'ENTERPRISE_PLAN_REQUIRED',
+                    'detail': 'Audience authenticity audits are available exclusively on the Enterprise plan.',
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
         from apps.scoring.models import AuthenticityScoreHistory
         history = AuthenticityScoreHistory.objects.filter(influencer=influencer).order_by('calculated_at')
         data = [
@@ -955,14 +1031,26 @@ class InfluencerViewSet(viewsets.ModelViewSet):
         if not user_can_access_workspace(request.user, workspace):
             return Response({'detail': 'You do not have admin permission for this workspace.'}, status=403)
         
+        from apps.billing.services.enforcement import has_enterprise_plan
+        enterprise_enabled = has_enterprise_plan(request=request, workspace=workspace)
+
         if request.method == 'POST':
             show = request.data.get('show_authenticity_scores')
             if show is not None:
+                if bool(show) and not enterprise_enabled:
+                    return Response(
+                        {
+                            'code': 'ENTERPRISE_PLAN_REQUIRED',
+                            'detail': 'Audience authenticity audits are available exclusively on the Enterprise plan.',
+                        },
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
                 workspace.show_authenticity_scores = bool(show)
                 workspace.save(update_fields=['show_authenticity_scores'])
         
         return Response({
-            'show_authenticity_scores': workspace.show_authenticity_scores,
+            'show_authenticity_scores': workspace.show_authenticity_scores if enterprise_enabled else False,
+            'has_enterprise_authenticity': enterprise_enabled,
         })
 
 

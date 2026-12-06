@@ -1,10 +1,12 @@
 'use client';
 
 import React from 'react';
-import { CheckCircle2, Pencil, Trash2, UserPlus } from 'lucide-react';
+import Link from 'next/link';
+import { CheckCircle2, Lock, Pencil, Trash2, UserPlus, Zap } from 'lucide-react';
 import { BASE_URL } from '@/lib/api';
 import { Button } from '@/components/ui/Button';
-import { Panel, PanelHeader, Pill, cx, scoreTier } from '@/components/ui/kit';
+import { Panel, PanelHeader, Pill, buttonClass, cx, scoreTier } from '@/components/ui/kit';
+import { useIsEnterprisePlan } from '@/hooks/queries/useBilling';
 import { InsightsPanel } from './InsightsPanel';
 import { DataTable, INPUT, LABEL, Metric, TH, TD, fmt } from './shared';
 import type { CampaignCtx } from './shared';
@@ -19,6 +21,7 @@ export function ProposalTab({ c }: { c: CampaignCtx }) {
     handleGenerateLLMInsights, handleSaveLLMInsights, handleUpdateCreatorAnalysis, handleUpdateComment,
   } = c;
   const roster: any[] = campaign.campaign_influencers || [];
+  const isEnterprisePlan = useIsEnterprisePlan(activeWorkspace?.id);
 
   return (
     <div className="space-y-5">
@@ -121,7 +124,20 @@ export function ProposalTab({ c }: { c: CampaignCtx }) {
                   </div>
                 </td>
                 <td className={TD}><Pill tone={tier.tone}>{score} · {tier.label}</Pill></td>
-                <td className={TD}>{inf?.fake_follower_score || 0}%</td>
+                <td className={TD}>
+                  {isEnterprisePlan && !inf?.authenticity_locked ? (
+                    inf?.fake_follower_score != null ? `${inf.fake_follower_score}%` : '—'
+                  ) : (
+                    <Link
+                      href="/billing#plans"
+                      onClick={(e) => e.stopPropagation()}
+                      aria-label="Upgrade to Enterprise to unlock audience authenticity scores"
+                      className="inline-flex items-center gap-1 rounded-md bg-[var(--accent-soft)] px-2 py-0.5 text-xs font-medium text-[var(--accent-text)] transition-opacity hover:opacity-85"
+                    >
+                      <Lock size={11} /> Enterprise
+                    </Link>
+                  )}
+                </td>
                 <td className={TD}>{currencySymbol}{Number(ci.fee || 0).toLocaleString()}</td>
                 <td className={`${TD} ${!isCampaignEditable ? 'pr-6' : ''} text-right text-[var(--muted)]`}>
                   ~{(inf?.total_followers ? Math.round(inf.total_followers * 0.25) : 0).toLocaleString()} views, {campaign.estimated_cr ? campaign.estimated_cr + '% CR' : '—'}
@@ -154,6 +170,19 @@ export function ProposalTab({ c }: { c: CampaignCtx }) {
             );
           })}
         </DataTable>
+        {!isEnterprisePlan && roster.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] bg-[var(--surface-hover)]/60 px-6 py-3.5">
+            <div className="flex items-center gap-2.5 text-xs text-[var(--muted)]">
+              <Lock size={14} className="shrink-0 text-[var(--accent-text)]" />
+              <span>
+                Audience authenticity scores &amp; bot detection are exclusive to the <strong className="text-[var(--text)]">Enterprise</strong> plan.
+              </span>
+            </div>
+            <Link href="/billing#plans" className={buttonClass({ variant: 'secondary', size: 'sm' })}>
+              <Zap size={13} /> Upgrade to Enterprise
+            </Link>
+          </div>
+        )}
       </Panel>
 
       {/* AI proposal analysis */}

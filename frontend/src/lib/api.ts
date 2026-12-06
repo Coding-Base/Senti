@@ -159,6 +159,8 @@ export function createApiClient(baseUrl: string, tokenKey: string, loginRedirect
             if (tokenKey === 'access_token') {
               localStorage.removeItem('active_brand_id');
               window.dispatchEvent(new CustomEvent('senti:auth-expired'));
+            } else if (tokenKey === 'admin_access_token') {
+              window.dispatchEvent(new CustomEvent('senti:admin-auth-expired'));
             }
           } catch (_) {}
           if (!window.location.pathname.includes(loginRedirect)) {

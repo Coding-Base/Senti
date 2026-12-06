@@ -1,40 +1,49 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Mail, Lock, Eye, EyeOff, ArrowRight, ShieldAlert, Activity, Database } from 'lucide-react';
-import { useAdminLogin } from '@/hooks/mutations/useAdminBillingMutations';
-import { useAdminAuthStore } from '@/stores/adminAuthStore';
+import { useAdminLogin } from '@/hooks/mutations/useAdminMutations';
 import { SentiMark } from '@/components/brand/SentiLogo';
 import { PublicHeader } from '@/components/layout/PublicHeader';
 
 export default function AdminLoginPage() {
   const router = useRouter();
-  const { login } = useAdminAuthStore();
   const adminLoginMutation = useAdminLogin();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [expiredNotice, setExpiredNotice] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('expired') === '1') {
+        setExpiredNotice(true);
+      }
+    }
+  }, []);
 
   const isLoading = adminLoginMutation.isPending;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
+    setExpiredNotice(false);
 
     try {
-      const res = await adminLoginMutation.mutateAsync({
+      await adminLoginMutation.mutateAsync({
         email: email.trim(),
         password,
       });
 
-      await login(res.access);
       router.push('/admin');
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Invalid administrator credentials. Access logged.');
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : '';
+      setErrorMsg(message || 'Invalid administrator credentials. Access logged.');
     }
   };
 
@@ -139,6 +148,13 @@ export default function AdminLoginPage() {
                 Operations Sign In
               </h2>
             </div>
+
+            {/* Session expired notice */}
+            {expiredNotice && !errorMsg && (
+              <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-700 dark:text-amber-300 text-xs font-semibold leading-relaxed">
+                Your admin session has expired. Please sign in again to continue.
+              </div>
+            )}
 
             {/* Error banner */}
             {errorMsg && (

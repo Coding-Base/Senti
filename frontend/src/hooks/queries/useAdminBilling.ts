@@ -3,6 +3,7 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import { adminApi } from '@/lib/adminApi';
 import { queryKeys } from '@/lib/queryKeys';
+import { useIsAdminAuthed } from './useAdmin';
 import {
   AdminBillingOverview,
   AdminDashboardData,
@@ -35,7 +36,8 @@ export const adminUsersOptions = (filters: {
         },
         signal,
       }),
-    staleTime: 30 * 1000,
+    staleTime: 2 * 60 * 1000,
+    gcTime: 15 * 60 * 1000,
   });
 
 export const adminInvitationsOptions = (enabled = true) =>
@@ -46,14 +48,16 @@ export const adminInvitationsOptions = (enabled = true) =>
       return data?.results || (Array.isArray(data) ? data : []);
     },
     enabled,
-    staleTime: 30 * 1000,
+    staleTime: 2 * 60 * 1000,
+    gcTime: 15 * 60 * 1000,
   });
 
 export const adminBillingOverviewOptions = () =>
   queryOptions<AdminBillingOverview>({
     queryKey: queryKeys.admin.billing.overview,
     queryFn: ({ signal }) => adminApi.get('/billing/overview/', { signal }),
-    staleTime: 30 * 1000,
+    staleTime: 2 * 60 * 1000,
+    gcTime: 15 * 60 * 1000,
   });
 
 export const adminBillingPlansOptions = () =>
@@ -63,14 +67,16 @@ export const adminBillingPlansOptions = () =>
       const data = await adminApi.get<any>('/billing/plans/', { signal });
       return Array.isArray(data) ? data : (data?.results || []);
     },
-    staleTime: 60 * 1000,
+    staleTime: 5 * 60 * 1000,
+    gcTime: 15 * 60 * 1000,
   });
 
 export const adminTopUpConfigOptions = () =>
   queryOptions<CreditTopUpConfig>({
     queryKey: queryKeys.admin.billing.topupConfig,
     queryFn: ({ signal }) => adminApi.get('/billing/topup-config/', { signal }),
-    staleTime: 60 * 1000,
+    staleTime: 5 * 60 * 1000,
+    gcTime: 15 * 60 * 1000,
   });
 
 export const adminBillingTransactionsOptions = (filters: {
@@ -136,15 +142,18 @@ export const adminUserWalletOptions = (userId: number | null) =>
   });
 
 export function useAdminBillingOverview() {
-  return useQuery(adminBillingOverviewOptions());
+  const isAuthed = useIsAdminAuthed();
+  return useQuery({ ...adminBillingOverviewOptions(), enabled: isAuthed });
 }
 
 export function useAdminBillingPlans() {
-  return useQuery(adminBillingPlansOptions());
+  const isAuthed = useIsAdminAuthed();
+  return useQuery({ ...adminBillingPlansOptions(), enabled: isAuthed });
 }
 
 export function useAdminTopUpConfig() {
-  return useQuery(adminTopUpConfigOptions());
+  const isAuthed = useIsAdminAuthed();
+  return useQuery({ ...adminTopUpConfigOptions(), enabled: isAuthed });
 }
 
 export function useAdminBillingTransactions(filters: {
@@ -153,11 +162,13 @@ export function useAdminBillingTransactions(filters: {
   transaction_type?: string;
   search?: string;
 } = {}) {
-  return useQuery(adminBillingTransactionsOptions(filters));
+  const isAuthed = useIsAdminAuthed();
+  return useQuery({ ...adminBillingTransactionsOptions(filters), enabled: isAuthed });
 }
 
 export function useAdminBlockedDomains(filters: { page?: number; search?: string } = {}) {
-  return useQuery(adminBlockedDomainsOptions(filters));
+  const isAuthed = useIsAdminAuthed();
+  return useQuery({ ...adminBlockedDomainsOptions(filters), enabled: isAuthed });
 }
 
 export function useAdminIPBlacklist(filters: {
@@ -165,33 +176,21 @@ export function useAdminIPBlacklist(filters: {
   search?: string;
   is_active?: string;
 } = {}) {
-  return useQuery(adminIPBlacklistOptions(filters));
+  const isAuthed = useIsAdminAuthed();
+  return useQuery({ ...adminIPBlacklistOptions(filters), enabled: isAuthed });
 }
 
 export function useAdminUserWallet(userId: number | null) {
-  return useQuery(adminUserWalletOptions(userId));
+  const isAuthed = useIsAdminAuthed();
+  return useQuery({ ...adminUserWalletOptions(userId), enabled: isAuthed && Boolean(userId) });
 }
 
-export function useAdminUsers(filters: {
-  page?: number;
-  search?: string;
-  role?: string;
-  admin_role?: string;
-} = {}) {
-  return useQuery(adminUsersOptions(filters));
-}
-
-export function useAdminInvitations(enabled = true) {
-  return useQuery(adminInvitationsOptions(enabled));
-}
+export { useAdminUsers, useAdminInvitations, useAdminOverview } from './useAdmin';
 
 export const adminOverviewOptions = () =>
   queryOptions<AdminDashboardData>({
     queryKey: queryKeys.admin.overview,
     queryFn: ({ signal }) => adminApi.get<AdminDashboardData>('/dashboard/overview/', { signal }),
-    staleTime: 30 * 1000,
+    staleTime: 2 * 60 * 1000,
+    gcTime: 15 * 60 * 1000,
   });
-
-export function useAdminOverview() {
-  return useQuery(adminOverviewOptions());
-}

@@ -81,3 +81,17 @@ export function useCreditLedger(filters: { page?: number; entry_type?: string } 
   const isHydrated = useAuthStore((s) => s.isHydrated);
   return useQuery(creditLedgerOptions(filters, isHydrated && Boolean(token)));
 }
+
+export function useIsEnterprisePlan(workspaceId?: number | null): boolean {
+  const token = useAuthStore((s) => s.token);
+  const isHydrated = useAuthStore((s) => s.isHydrated);
+  const { data: wallet } = useQuery(
+    walletOptions(isHydrated && Boolean(token) && Boolean(workspaceId), workspaceId)
+  );
+  const slug = (wallet?.plan?.slug || '').toLowerCase();
+  const name = (wallet?.plan?.name || '').toLowerCase();
+  return Boolean(
+    wallet?.subscription_status === 'active' &&
+      (slug.includes('enterprise') || name.includes('enterprise'))
+  );
+}

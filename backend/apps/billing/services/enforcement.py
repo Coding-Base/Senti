@@ -355,3 +355,42 @@ def pause_post_for_insufficient_credits(post) -> None:
     post.next_poll_at = None
     post.last_fetch_error = 'Paused: insufficient credits. Top up or renew plan to resume.'
     post.save(update_fields=['status', 'next_poll_at', 'last_fetch_error'])
+
+
+def has_enterprise_plan(request=None, workspace_id=None, workspace=None) -> bool:
+    """
+    Return True if the resolved billing owner's active, non-expired subscription is an Enterprise plan.
+    Super admins also have access.
+    """
+    from django.utils import timezone
+
+    user = getattr(request, 'user', None) if request is not None else None
+    if user and (
+        getattr(user, 'is_superuser', False)
+        or (getattr(user, 'is_platform_admin', False) and getattr(user, 'admin_role', None) == 'SUPER_ADMIN')
+    ):
+        return True
+
+    billing_user = None
+    if workspace is not None and getattr(workspace, 'owner', None) is not None:
+        billing_user = workspace.owner
+    elif request is not None:
+        billing_user, _ = resolve_workspace_billing_context(request, workspace_id=workspace_id)
+
+    if billing_user is None:
+        return False
+
+    from apps.billing.models import UserSubscription
+    sub = (
+        UserSubscription.objects.select_related('plan')
+        .filter(user=billing_user, subscription_status='active')
+        .order_by('-updated_at')
+        .first()
+    )
+    if not sub or not sub.plan:
+        return False
+    if sub.current_period_end and sub.current_period_end < timezone.now():
+        return False
+    slug = (sub.plan.slug or '').lower()
+    name = (sub.plan.name or '').lower()
+    return 'enterprise' in slug or 'enterprise' in name

@@ -141,7 +141,7 @@ export const AdminSidebar: React.FC<{ mobileOpen?: boolean; onMobileClose?: () =
       <div className={`border-b transition-all duration-200 ${
         isAdminCollapsed ? 'p-3 flex flex-col items-center gap-2' : 'p-5 flex items-center justify-between'
       } ${isDark ? 'border-white/[0.08]' : 'border-slate-200 bg-slate-50/50'}`}>
-        <Link href="/admin" className="flex items-center gap-3 group min-w-0" title="Admin Command Center">
+        <Link href="/admin" onClick={onMobileClose} className="flex items-center gap-3 group min-w-0" title="Admin Command Center">
           <SentiMark size={30} className="group-hover:scale-105 transition-transform shrink-0" />
           {!isAdminCollapsed && (
             <div className="min-w-0">

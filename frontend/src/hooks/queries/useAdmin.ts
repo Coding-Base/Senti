@@ -3,23 +3,46 @@
 import { useQuery } from '@tanstack/react-query';
 import { queryKeys } from '@/lib/queryKeys';
 import { adminApi } from '@/lib/adminApi';
-import { useAdminAuthStore } from '@/stores/adminAuthStore';
+import { useAdminAuthStore, isAdminTokenExpired, hasAdminAccess } from '@/stores/adminAuthStore';
 import {
   AdminDashboardData,
   AdminNotification,
   AdminAuditLog,
+  AdminUser,
+  PaginatedResponse,
   SystemConfig,
   AdminSystemHealth,
 } from '@/lib/types';
 
-function useIsAdminAuthed(): boolean {
+export function useIsAdminAuthed(): boolean {
+  const isHydrated = useAdminAuthStore((s) => s.isHydrated);
   const isAuthed = useAdminAuthStore((s) => s.isAuthenticated);
   const token = useAdminAuthStore((s) => s.adminToken);
-  if (isAuthed || Boolean(token)) return true;
-  if (typeof window !== 'undefined') {
-    return Boolean(localStorage.getItem('admin_access_token'));
-  }
-  return false;
+  return isHydrated && (isAuthed || Boolean(token)) && (!token || !isAdminTokenExpired(token));
+}
+
+/**
+ * Current Platform Admin Profile (cached across admin page navigations).
+ * Endpoint: GET /api/v1/admin/auth/me/
+ */
+export function useAdminMe() {
+  const isAuthed = useIsAdminAuthed();
+
+  return useQuery<AdminUser>({
+    queryKey: queryKeys.admin.me,
+    queryFn: async ({ signal }) => {
+      const profile = await adminApi.get<AdminUser>('/auth/me/', { signal });
+      if (!hasAdminAccess(profile)) {
+        throw new Error('Not authorized as platform admin.');
+      }
+      return profile;
+    },
+    enabled: isAuthed,
+    staleTime: 1000 * 60 * 10, // 10 minutes
+    gcTime: 1000 * 60 * 30, // 30 minutes
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
 }
 
 export interface TaskMetric {
@@ -70,8 +93,8 @@ export function useAdminOverview(options?: { refetchInterval?: number | false })
       return adminApi.get<AdminDashboardData>('/dashboard/overview/', { signal });
     },
     enabled: isAuthed,
-    staleTime: 1000 * 30, // 30s
-    gcTime: 1000 * 60 * 10,
+    staleTime: 1000 * 60 * 2, // 2 minutes
+    gcTime: 1000 * 60 * 15,
     refetchInterval: options?.refetchInterval,
   });
 }
@@ -111,8 +134,8 @@ export function useAdminAuditLogs(params?: Record<string, unknown>) {
       );
     },
     enabled: isAuthed,
-    staleTime: 1000 * 30,
-    gcTime: 1000 * 60 * 10,
+    staleTime: 1000 * 60 * 2,
+    gcTime: 1000 * 60 * 15,
   });
 }
 
@@ -129,8 +152,8 @@ export function useAdminCampaigns(params?: Record<string, unknown>) {
       return adminApi.get<any>('/campaigns/', { params, signal });
     },
     enabled: isAuthed,
-    staleTime: 1000 * 30,
-    gcTime: 1000 * 60 * 10,
+    staleTime: 1000 * 60 * 2,
+    gcTime: 1000 * 60 * 15,
   });
 }
 
@@ -202,8 +225,8 @@ export function useAdminInfluencers(params?: Record<string, unknown>) {
       return adminApi.get<any>('/influencers/', { params, signal });
     },
     enabled: isAuthed,
-    staleTime: 1000 * 30,
-    gcTime: 1000 * 60 * 10,
+    staleTime: 1000 * 60 * 2,
+    gcTime: 1000 * 60 * 15,
   });
 }
 
@@ -238,8 +261,8 @@ export function useAdminReports(params?: Record<string, unknown>) {
       return adminApi.get<any>('/reports/', { params, signal });
     },
     enabled: isAuthed,
-    staleTime: 1000 * 30,
-    gcTime: 1000 * 60 * 10,
+    staleTime: 1000 * 60 * 2,
+    gcTime: 1000 * 60 * 15,
   });
 }
 
@@ -400,14 +423,14 @@ export function useAdminScraperJobs(params?: Record<string, unknown>) {
 export function useAdminUsers(params?: Record<string, unknown>) {
   const isAuthed = useIsAdminAuthed();
 
-  return useQuery<{ count?: number; total_pages?: number; current_page?: number; results: any[] } | any[]>({
+  return useQuery<PaginatedResponse<AdminUser>>({
     queryKey: queryKeys.admin.users(params),
     queryFn: async ({ signal }) => {
-      return adminApi.get<any>('/users/', { params, signal });
+      return adminApi.get<PaginatedResponse<AdminUser>>('/users/', { params, signal });
     },
     enabled: isAuthed,
-    staleTime: 1000 * 30,
-    gcTime: 1000 * 60 * 10,
+    staleTime: 1000 * 60 * 2,
+    gcTime: 1000 * 60 * 15,
   });
 }
 
@@ -425,8 +448,8 @@ export function useAdminInvitations(enabled = true) {
       return data?.results || (Array.isArray(data) ? data : []);
     },
     enabled: isAuthed && enabled,
-    staleTime: 1000 * 60,
-    gcTime: 1000 * 60 * 10,
+    staleTime: 1000 * 60 * 2,
+    gcTime: 1000 * 60 * 15,
   });
 }
 
@@ -443,7 +466,7 @@ export function useAdminWorkspaces(params?: Record<string, unknown>) {
       return adminApi.get<any>('/workspaces/', { params, signal });
     },
     enabled: isAuthed,
-    staleTime: 1000 * 30,
-    gcTime: 1000 * 60 * 10,
+    staleTime: 1000 * 60 * 2,
+    gcTime: 1000 * 60 * 15,
   });
 }

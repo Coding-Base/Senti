@@ -61,6 +61,7 @@ export default function AdminUsersPage() {
   const {
     data: usersData,
     isLoading,
+    isFetching,
     isError: usersError,
     refetch: refetchUsers,
   } = useAdminUsers({
@@ -346,17 +347,18 @@ export default function AdminUsersPage() {
 
           <button
             type="button"
+            disabled={isFetching}
             onClick={() => {
               refetchUsers();
               if (isSuperAdmin) refetchInvitations();
             }}
-            className={`p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 cursor-pointer ${
+            className={`p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 cursor-pointer disabled:opacity-60 ${
               isDark
                 ? 'bg-white/[0.03] border-white/[0.08] text-slate-300 hover:bg-white/[0.08]'
                 : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
             }`}
           >
-            <RefreshCw size={13} className={isLoading ? 'animate-spin text-amber-500' : ''} />
+            <RefreshCw size={13} className={isLoading || isFetching ? 'animate-spin text-amber-500' : ''} />
             <span>Refresh</span>
           </button>
         </div>

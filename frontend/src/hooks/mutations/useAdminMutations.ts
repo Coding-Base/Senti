@@ -11,24 +11,26 @@ import { useAdminAuthStore } from '@/stores/adminAuthStore';
 // ==========================================
 
 export function useAdminLogin() {
-  const fetchAdminProfile = useAdminAuthStore((s) => s.fetchAdminProfile);
-  const setToken = useAdminAuthStore((s) => s.setToken);
+  const login = useAdminAuthStore((s) => s.login);
 
   return useMutation({
     mutationFn: async (credentials: { email: string; password: string }) => {
-      const res = await adminApi.post<{ access: string; user: any }>('/auth/login/', credentials);
+      const res = await adminApi.post<{ access: string; user: AdminUser }>(
+        '/auth/login/',
+        { email: credentials.email.trim(), password: credentials.password },
+        { skipAuth: true }
+      );
       if (res?.access) {
-        setToken(res.access);
-        await fetchAdminProfile();
+        await login(res.access, res.user);
       }
       return res;
     },
+    meta: { suppressGlobalError: true },
   });
 }
 
 export function useAdminRegister() {
-  const fetchAdminProfile = useAdminAuthStore((s) => s.fetchAdminProfile);
-  const setToken = useAdminAuthStore((s) => s.setToken);
+  const login = useAdminAuthStore((s) => s.login);
 
   return useMutation({
     mutationFn: async (payload: {
@@ -39,13 +41,17 @@ export function useAdminRegister() {
       role?: string;
       workspace_name?: string;
     }) => {
-      const res = await adminApi.post<{ access: string; user: any; message: string }>('/auth/register/', payload);
+      const res = await adminApi.post<{ access: string; user: AdminUser; message: string }>(
+        '/auth/register/',
+        payload,
+        { skipAuth: true }
+      );
       if (res?.access) {
-        setToken(res.access);
-        await fetchAdminProfile();
+        await login(res.access, res.user);
       }
       return res;
     },
+    meta: { suppressGlobalError: true },
   });
 }
 
@@ -58,18 +64,14 @@ export function useAdminAcceptInvite(options?: UseMutationOptions<any, Error, { 
         message: string;
         access: string;
         refresh: string;
-        user: any;
-      }>('/auth/accept-invite/', payload);
+        user: AdminUser;
+      }>('/auth/accept-invite/', payload, { skipAuth: true });
       if (res?.access) {
-        localStorage.setItem('admin_access_token', res.access);
-        try {
-          await login(res.access);
-        } catch (e) {
-          console.error(e);
-        }
+        await login(res.access, res.user);
       }
       return res;
     },
+    meta: { suppressGlobalError: true },
     ...options,
   });
 }

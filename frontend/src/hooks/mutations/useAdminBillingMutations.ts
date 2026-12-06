@@ -339,14 +339,3 @@ export function useRevokeAdminInvite() {
     },
   });
 }
-
-export function useAdminLogin() {
-  return useMutation({
-    mutationFn: (payload: { email: string; password: string }) =>
-      adminApi.post<{ access: string; user: AdminUser }>('/auth/login/', {
-        email: payload.email.trim(),
-        password: payload.password,
-      }),
-    meta: { suppressGlobalError: true },
-  });
-}

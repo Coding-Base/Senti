@@ -13,7 +13,7 @@ from apps.reports.models import GeneratedReport
 class SupabaseStorageServiceTests(TestCase):
     @override_settings(
         SUPABASE_URL="https://proj.supabase.co",
-        SUPABASE_SERVICE_ROLE_KEY="service-role-secret",
+        SUPABASE_SERVICE_ROLE_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.sig",
         SUPABASE_STORAGE_BUCKET="publications",
     )
     @patch("apps.core.services.storage.requests.post")
@@ -29,9 +29,26 @@ class SupabaseStorageServiceTests(TestCase):
             call_url,
             "https://proj.supabase.co/storage/v1/object/publications/reports/campaign_1.pdf",
         )
-        self.assertEqual(call_headers["Authorization"], "Bearer service-role-secret")
+        self.assertEqual(
+            call_headers["Authorization"],
+            "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.sig",
+        )
         self.assertEqual(call_headers["Content-Type"], "application/pdf")
         self.assertEqual(call_headers["x-upsert"], "true")
+
+    @override_settings(
+        SUPABASE_URL="https://proj.supabase.co",
+        SUPABASE_SERVICE_ROLE_KEY="sb_secret_test_key_value",
+        SUPABASE_STORAGE_BUCKET="publications",
+    )
+    @patch("apps.core.services.storage.requests.post")
+    def test_upload_bytes_with_sb_secret_omits_bearer_header(self, mock_post):
+        mock_post.return_value = MagicMock(status_code=200, text="{}")
+
+        upload_bytes("reports/campaign_1.pdf", b"%PDF-1.4 test")
+        call_headers = mock_post.call_args.kwargs["headers"]
+        self.assertEqual(call_headers["apikey"], "sb_secret_test_key_value")
+        self.assertNotIn("Authorization", call_headers)
 
     @override_settings(
         SUPABASE_URL="https://proj.supabase.co",
