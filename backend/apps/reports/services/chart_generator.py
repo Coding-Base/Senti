@@ -75,7 +75,7 @@ def _get_theme_palette(theme='DARK'):
 def _fig_to_base64(fig):
     """Convert a matplotlib figure to a base64-encoded PNG string."""
     buf = io.BytesIO()
-    fig.savefig(buf, format='png', dpi=150, bbox_inches='tight',
+    fig.savefig(buf, format='png', dpi=110, bbox_inches='tight',
                 facecolor=fig.get_facecolor(), edgecolor='none')
     buf.seek(0)
     b64 = base64.b64encode(buf.read()).decode('utf-8')

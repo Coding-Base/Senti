@@ -91,6 +91,8 @@ interface AuthState {
   isAuthenticated: boolean;
   isLoading: boolean;
   isHydrated: boolean;
+  isSwitchingWorkspace: boolean;
+  setSwitchingWorkspace: (switching: boolean) => void;
 
   // Backward-compatibility references for Phase 3/4 unmigrated components
   user: User | null;
@@ -122,6 +124,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   isAuthenticated: false,
   isLoading: true,
   isHydrated: false,
+  isSwitchingWorkspace: false,
+  setSwitchingWorkspace: (switching: boolean) => set({ isSwitchingWorkspace: switching }),
 
   user: null,
   activeWorkspace: null,
@@ -302,6 +306,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   switchWorkspace: (workspaceId: number) => {
     const priorWorkspaceId = get().activeWorkspaceId;
+    if (priorWorkspaceId === workspaceId) return;
+
+    set({ isSwitchingWorkspace: true });
     get().setActiveWorkspaceId(workspaceId);
 
     // Purge brand state to prevent Workspace 1 brands leaking into Workspace 2
@@ -402,6 +409,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       activeWorkspaceId: preservedWsId,
       isAuthenticated: false,
       isLoading: false,
+      isSwitchingWorkspace: false,
     });
   },
 }));

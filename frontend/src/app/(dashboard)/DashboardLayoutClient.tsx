@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
+import { useIsFetching } from '@tanstack/react-query';
 import { Loader2, AlertCircle } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
@@ -22,9 +23,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const isHydrated = useAuthStore((s) => s.isHydrated);
   const activeWorkspace = useAuthStore((s) => s.activeWorkspace);
   const activeWorkspaceId = useAuthStore((s) => s.activeWorkspaceId);
+  const isSwitchingWorkspace = useAuthStore((s) => s.isSwitchingWorkspace);
+  const setSwitchingWorkspace = useAuthStore((s) => s.setSwitchingWorkspace);
   const initSession = useAuthStore((s) => s.initSession);
   const syncServerState = useAuthStore((s) => s.syncServerState);
   const logout = useAuthStore((s) => s.logout);
+  const activeFetchingCount = useIsFetching();
 
   const setBrandsData = useWorkspaceStore((s) => s.setBrandsData);
   const isCollapsed = useSidebarStore((s) => s.isCollapsed);
@@ -48,13 +52,36 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }, [user, workspaces, syncServerState]);
 
   // 4. Prefetch brands for active workspace
-  const { data: brands } = useWorkspaceBrands(activeWorkspaceId);
+  const { data: brands, isFetching: isBrandsFetching } = useWorkspaceBrands(activeWorkspaceId);
 
   useEffect(() => {
     if (brands !== undefined) {
       setBrandsData(brands);
     }
   }, [brands, setBrandsData]);
+
+  // 4b. Keep blocking workspace-switch loader visible until new workspace queries finish
+  useEffect(() => {
+    if (!isSwitchingWorkspace) return;
+
+    const safetyTimer = setTimeout(() => {
+      setSwitchingWorkspace(false);
+    }, 10000);
+
+    if (!isBrandsFetching && activeFetchingCount === 0) {
+      const settleTimer = setTimeout(() => {
+        setSwitchingWorkspace(false);
+      }, 150);
+      return () => {
+        clearTimeout(safetyTimer);
+        clearTimeout(settleTimer);
+      };
+    }
+
+    return () => {
+      clearTimeout(safetyTimer);
+    };
+  }, [isSwitchingWorkspace, isBrandsFetching, activeFetchingCount, setSwitchingWorkspace]);
 
   // 5. Post-hydration authentication guard (uses replace to prevent history traps, preserving destination)
   useEffect(() => {
@@ -141,6 +168,27 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </main>
         <PaywallModal />
       </div>
+
+      {isSwitchingWorkspace && (
+        <div
+          role="status"
+          aria-live="polite"
+          aria-busy="true"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-[var(--bg)]/80 backdrop-blur-sm p-4"
+        >
+          <div className="flex flex-col items-center gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-7 py-6 shadow-2xl text-center max-w-xs w-full">
+            <Loader2 className="animate-spin text-[var(--accent)]" size={28} />
+            <div className="space-y-1">
+              <p className="text-sm font-semibold text-[var(--text)]">Switching workspace…</p>
+              {activeWorkspace?.name && (
+                <p className="text-xs text-[var(--muted)] truncate">
+                  Loading {activeWorkspace.name}
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

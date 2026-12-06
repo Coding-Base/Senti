@@ -986,8 +986,11 @@ class PDFReportGenerator:
             target_path = object_path.replace(".pdf", ".html")
 
         saved_path = upload_bytes(target_path, file_bytes, content_type=content_type)
+        del file_bytes, html_content
         report.file_path = saved_path
         report.save(update_fields=["file_path"])
+        import gc
+        gc.collect()
         logger.info("Successfully saved report artifact at: %s", saved_path)
         return True
 

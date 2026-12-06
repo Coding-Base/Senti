@@ -140,7 +140,13 @@ export const Sidebar: React.FC<{ mobileOpen?: boolean; onMobileClose?: () => voi
                 <MenuItem
                   key={ws.id}
                   selected={ws.id === activeWorkspace?.id}
-                  onClick={() => { switchWorkspace(ws.id); close(); onMobileClose?.(); }}
+                  onClick={() => {
+                    if (ws.id !== activeWorkspace?.id) {
+                      switchWorkspace(ws.id);
+                    }
+                    close();
+                    onMobileClose?.();
+                  }}
                   icon={<span className="flex h-6 w-6 items-center justify-center rounded-md bg-[var(--accent-soft)] text-[10px] font-semibold text-[var(--accent-text)]">{initials(ws.name)}</span>}
                 >
                   <span className="block truncate">{ws.name}</span>
