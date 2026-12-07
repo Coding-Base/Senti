@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { useIsFetching } from '@tanstack/react-query';
 import { Loader2, AlertCircle } from 'lucide-react';
@@ -52,7 +52,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }, [user, workspaces, syncServerState]);
 
   // 4. Prefetch brands for active workspace
-  const { data: brands, isFetching: isBrandsFetching } = useWorkspaceBrands(activeWorkspaceId);
+  const { data: brands, isFetching: isBrandsFetching, isPending: isBrandsPending } = useWorkspaceBrands(activeWorkspaceId);
 
   useEffect(() => {
     if (brands !== undefined) {
@@ -61,27 +61,35 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }, [brands, setBrandsData]);
 
   // 4b. Keep blocking workspace-switch loader visible until new workspace queries finish
+  const hasObservedSwitchFetchRef = useRef(false);
+
+  useEffect(() => {
+    if (!isSwitchingWorkspace) {
+      hasObservedSwitchFetchRef.current = false;
+      return;
+    }
+    const safetyTimer = setTimeout(() => {
+      setSwitchingWorkspace(false);
+    }, 45000);
+    return () => clearTimeout(safetyTimer);
+  }, [isSwitchingWorkspace, setSwitchingWorkspace]);
+
   useEffect(() => {
     if (!isSwitchingWorkspace) return;
 
-    const safetyTimer = setTimeout(() => {
-      setSwitchingWorkspace(false);
-    }, 10000);
-
-    if (!isBrandsFetching && activeFetchingCount === 0) {
-      const settleTimer = setTimeout(() => {
-        setSwitchingWorkspace(false);
-      }, 150);
-      return () => {
-        clearTimeout(safetyTimer);
-        clearTimeout(settleTimer);
-      };
+    const isStillLoading = isBrandsPending || isBrandsFetching || activeFetchingCount > 0;
+    if (isStillLoading) {
+      hasObservedSwitchFetchRef.current = true;
+      return;
     }
 
-    return () => {
-      clearTimeout(safetyTimer);
-    };
-  }, [isSwitchingWorkspace, isBrandsFetching, activeFetchingCount, setSwitchingWorkspace]);
+    const settleDelayMs = hasObservedSwitchFetchRef.current ? 500 : 1500;
+    const settleTimer = setTimeout(() => {
+      setSwitchingWorkspace(false);
+    }, settleDelayMs);
+
+    return () => clearTimeout(settleTimer);
+  }, [isSwitchingWorkspace, isBrandsPending, isBrandsFetching, activeFetchingCount, setSwitchingWorkspace]);
 
   // 5. Post-hydration authentication guard (uses replace to prevent history traps, preserving destination)
   useEffect(() => {
