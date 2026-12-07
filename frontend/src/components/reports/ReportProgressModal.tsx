@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { FileText, CheckCircle2, AlertCircle, X, Clock } from 'lucide-react';
 
 interface ReportProgressModalProps {
@@ -24,7 +25,22 @@ export const ReportProgressModal: React.FC<ReportProgressModalProps> = ({
   status,
   errorMessage,
 }) => {
-  if (!isOpen) return null;
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isOpen]);
+
+  if (!isOpen || !mounted) return null;
 
   const isProposal =
     reportType === 'CAMPAIGN_PROPOSAL' || reportType.toLowerCase().includes('proposal');
@@ -70,8 +86,8 @@ export const ReportProgressModal: React.FC<ReportProgressModalProps> = ({
           pill: 'In Progress',
         };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-3 sm:p-4 overflow-y-auto">
+  return createPortal(
+    <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-3 sm:p-4 overflow-y-auto">
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity"
@@ -85,7 +101,7 @@ export const ReportProgressModal: React.FC<ReportProgressModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="report-progress-title"
-        className="relative z-10 w-full max-w-[calc(100vw-1.5rem)] sm:max-w-md overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)] text-[var(--text)] shadow-2xl"
+        className="relative z-10 w-full max-w-[calc(100vw-1.5rem)] sm:max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl border border-[var(--line)] bg-[var(--surface)] text-[var(--text)] shadow-2xl"
       >
         {/* Top subtle accent line */}
         <div className="h-1 w-full bg-[var(--bg)]">
@@ -198,6 +214,7 @@ export const ReportProgressModal: React.FC<ReportProgressModalProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

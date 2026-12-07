@@ -198,7 +198,7 @@ export function ExecutionTab({ c }: { c: CampaignCtx }) {
 
       {/* Charts */}
       <section className="grid gap-3.5 lg:grid-cols-2">
-        <Panel>
+        <Panel className="min-w-0">
           <PanelHeader
             title="Comment sentiment"
             subtitle={hasSentiment ? 'Distribution across audited comments' : 'Add post links to start auditing comments'}

@@ -218,12 +218,14 @@ html[data-mode="dark"] {
 
 html {
   scroll-padding-top: 5rem;
+  overflow-x: clip;
 }
 
 /* base styles */
 @layer base {
   body {
     margin: 0;
+    overflow-x: clip;
     background-color: var(--bg);
     color: var(--text);
     font-family: var(--font-body);

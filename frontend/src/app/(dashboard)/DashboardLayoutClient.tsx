@@ -165,12 +165,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <Sidebar mobileOpen={mobileNavOpen} onMobileClose={() => setMobileNavOpen(false)} />
       <div
         className={cx(
-          'flex min-h-screen flex-col transition-all duration-300 ease-in-out',
+          'flex min-h-screen min-w-0 flex-col overflow-x-clip transition-all duration-300 ease-in-out',
           isCollapsed ? 'lg:pl-[72px]' : 'lg:pl-64'
         )}
       >
         <DashboardTopBar onMenuClick={() => setMobileNavOpen(true)} />
-        <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        <main className="mx-auto w-full min-w-0 max-w-[1600px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
           <VerificationBanner />
           {children}
         </main>
