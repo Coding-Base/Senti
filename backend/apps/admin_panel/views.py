@@ -1114,35 +1114,6 @@ class AdminInfluencerViewSet(viewsets.ModelViewSet):
         )
         return Response({'message': f"Refresh task queued for {global_inf.display_name}."})
 
-    @action(detail=False, methods=['post'], url_path='refetch-all')
-    def refetch_all(self, request):
-        only_stale = request.data.get('only_stale', False)
-        qs = GlobalInfluencer.objects.filter(scrape_in_progress=False)
-        if only_stale:
-            now = timezone.now()
-            qs = qs.filter(Q(data_expires_at__lt=now) | Q(last_scraped_at__isnull=True))
-
-        target_ids = list(qs.values_list('id', flat=True)[:100])
-        from tasks.influencer_tasks import refresh_global_influencer_task
-
-        for inf_id in target_ids:
-            refresh_global_influencer_task.delay(inf_id)
-        
-        GlobalInfluencer.objects.filter(id__in=target_ids).update(scrape_in_progress=True)
-
-        AdminAuditLog.log_action(
-            admin_user=request.user,
-            action=AdminAuditLog.Actions.RETRY,
-            entity_type='GlobalInfluencer',
-            description=f"Admin triggered bulk background refresh for {len(target_ids)} creators",
-            request=request
-        )
-
-        return Response({
-            'message': f"Queued {len(target_ids)} creators for background refresh.",
-            'count': len(target_ids)
-        })
-
     @action(detail=False, methods=['get', 'post'], url_path='staleness-config')
     def staleness_config(self, request):
         from apps.influencers.utils import get_influencer_staleness_hours, set_influencer_staleness_hours

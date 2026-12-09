@@ -233,21 +233,6 @@ export function useAdminResetInfluencerFailures() {
   });
 }
 
-export function useAdminRefetchAllInfluencers() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: async ({ only_stale }: { only_stale: boolean }) => {
-      return adminApi.post<{ message?: string; count?: number }>('/influencers/refetch-all/', {
-        only_stale,
-      });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'influencers'] });
-    },
-  });
-}
-
 export interface CreateAdminInfluencerPayload {
   display_name: string;
   niche: string;

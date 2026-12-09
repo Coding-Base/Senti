@@ -68,6 +68,74 @@ def _serve_avatar_proxy(display_name: str, avatar_url: str | None):
     return _avatar_http_response(data, clean_ct, max_age=86400)
 
 
+def _maybe_queue_stale_refresh(global_inf, workspace):
+    """
+    Under a row lock, check if `global_inf` is stale and not already scraping.
+    If `workspace` has sufficient credits, deduct and queue `refresh_global_influencer_task`.
+    Returns (is_stale, age_display, refresh_queued, stale_message).
+    """
+    from django.db import transaction
+    from apps.influencers.models import GlobalInfluencer
+
+    if global_inf is None:
+        return False, "", False, ""
+
+    refresh_queued = False
+    stale_message = ""
+    with transaction.atomic():
+        locked_gi = GlobalInfluencer.objects.select_for_update().get(pk=global_inf.pk)
+        is_stale = locked_gi.is_data_stale
+        age_display = locked_gi.age_display
+        if is_stale:
+            if locked_gi.scrape_in_progress:
+                refresh_queued = True
+                stale_message = (
+                    f"The current details for {locked_gi.display_name} are {age_display}. "
+                    f"A background refresh is already in progress."
+                )
+            elif workspace is not None:
+                from apps.billing.models import CreditLedger
+                from apps.billing.services.enforcement import (
+                    calculate_profile_pull_credits,
+                    check_and_deduct_for_workspace,
+                    make_ledger_ref,
+                )
+
+                required = calculate_profile_pull_credits(
+                    locked_gi.ig_handle, locked_gi.tiktok_handle, locked_gi.x_handle
+                )
+                ok, _avail = check_and_deduct_for_workspace(
+                    workspace=workspace,
+                    required_credits=required,
+                    entry_type=CreditLedger.EntryType.INFLUENCER_PULL,
+                    description=f"Refresh stale catalog influencer {locked_gi.display_name}",
+                    reference=make_ledger_ref('catalog_refresh', locked_gi.id),
+                )
+                if ok:
+                    locked_gi.scrape_in_progress = True
+                    locked_gi.save(update_fields=['scrape_in_progress'])
+                    from tasks.influencer_tasks import refresh_global_influencer_task
+                    transaction.on_commit(lambda gid=locked_gi.id: refresh_global_influencer_task.delay(gid))
+                    refresh_queued = True
+                    stale_message = (
+                        f"The current details for {locked_gi.display_name} are {age_display}. "
+                        f"A background update has been started to refresh comments, sentiment, and Senti score. "
+                        f"You can proceed with the current details in the meantime."
+                    )
+                else:
+                    stale_message = (
+                        f"The cached details for {locked_gi.display_name} are {age_display}. "
+                        f"Top up credits to run a fresh SociaVault refresh."
+                    )
+            else:
+                stale_message = (
+                    f"The current metrics for {locked_gi.display_name} are {age_display}. "
+                    f"Use Refresh to fetch the latest social metrics and recalculate Senti Score."
+                )
+
+    return is_stale, age_display, refresh_queued, stale_message
+
+
 def _check_global_catalog_access(request, workspace_id=None):
     """
     Verify caller belongs to the target workspace (if provided) and has > 0 credits
@@ -176,21 +244,18 @@ class InfluencerViewSet(viewsets.ModelViewSet):
         instance = self.get_object()
         global_inf = instance.global_influencer
 
-        is_stale = bool(global_inf and global_inf.is_data_stale)
-        age_display = global_inf.age_display if global_inf else ""
-        stale_message = ""
-        if is_stale:
-            stale_message = (
-                f"The current metrics for {instance.display_name} are {age_display}. "
-                f"Use Refresh to fetch the latest social metrics and recalculate Senti Score."
-            )
+        is_stale, age_display, refresh_queued, stale_message = _maybe_queue_stale_refresh(
+            global_inf, instance.workspace
+        )
+        if refresh_queued and global_inf is not None:
+            global_inf.refresh_from_db()
 
         serializer = self.get_serializer(instance)
         data = dict(serializer.data)
         data['is_stale'] = is_stale
         data['age_display'] = age_display
         data['stale_message'] = stale_message
-        data['refresh_queued'] = bool(global_inf and global_inf.scrape_in_progress)
+        data['refresh_queued'] = refresh_queued
         return Response(data)
 
     def list(self, request, *args, **kwargs):
@@ -507,12 +572,20 @@ class InfluencerViewSet(viewsets.ModelViewSet):
             gate_err = _check_global_catalog_access(request, workspace_id)
             if gate_err is not None:
                 return gate_err
+            workspace = Workspace.objects.filter(id=workspace_id).first() if workspace_id else None
+            is_stale, age_display, refresh_queued, stale_message = _maybe_queue_stale_refresh(
+                global_inf, workspace
+            )
+            if refresh_queued:
+                global_inf.refresh_from_db()
             serializer = GlobalInfluencerDetailSerializer(
                 global_inf, context=_catalog_serializer_context(request, workspace_id)
             )
             data = dict(serializer.data)
-            data['refresh_queued'] = False
-            data['stale_message'] = ''
+            data['is_stale'] = is_stale
+            data['age_display'] = age_display
+            data['refresh_queued'] = refresh_queued
+            data['stale_message'] = stale_message
             return Response(data)
 
         # PATCH handles on GlobalInfluencer — restricted to platform administrators
@@ -743,50 +816,9 @@ class InfluencerViewSet(viewsets.ModelViewSet):
         influencer = link_global_influencer_to_workspace(workspace, global_inf)
 
         # Freshness check against dynamic threshold under lock
-        from django.db import transaction
-        is_stale = global_inf.is_data_stale
-        age_display = global_inf.age_display
-        refresh_queued = False
-        stale_message = ""
-
-        with transaction.atomic():
-            locked_gi = GlobalInfluencer.objects.select_for_update().get(pk=global_inf.pk)
-            is_stale = locked_gi.is_data_stale
-            age_display = locked_gi.age_display
-            if is_stale and not locked_gi.scrape_in_progress:
-                from apps.billing.models import CreditLedger
-                from apps.billing.services.enforcement import (
-                    calculate_profile_pull_credits,
-                    check_and_deduct_for_workspace,
-                    make_ledger_ref,
-                )
-
-                required = calculate_profile_pull_credits(
-                    locked_gi.ig_handle, locked_gi.tiktok_handle, locked_gi.x_handle
-                )
-                ok, _avail = check_and_deduct_for_workspace(
-                    workspace=workspace,
-                    required_credits=required,
-                    entry_type=CreditLedger.EntryType.INFLUENCER_PULL,
-                    description=f"Refresh stale catalog influencer {locked_gi.display_name}",
-                    reference=make_ledger_ref('catalog_refresh', locked_gi.id),
-                )
-                if ok:
-                    stale_message = (
-                        f"The current details for {locked_gi.display_name} are {age_display}. "
-                        f"A background update has been started to refresh comments, sentiment, and Senti score. "
-                        f"You can proceed with the current details in the meantime."
-                    )
-                    locked_gi.scrape_in_progress = True
-                    locked_gi.save(update_fields=['scrape_in_progress'])
-                    from tasks.influencer_tasks import refresh_global_influencer_task
-                    transaction.on_commit(lambda gid=locked_gi.id: refresh_global_influencer_task.delay(gid))
-                    refresh_queued = True
-                else:
-                    stale_message = (
-                        f"The cached details for {locked_gi.display_name} are {age_display}. "
-                        f"Top up credits to run a fresh SociaVault refresh."
-                    )
+        is_stale, age_display, refresh_queued, stale_message = _maybe_queue_stale_refresh(
+            global_inf, workspace
+        )
 
         resp_serializer = InfluencerSerializer(influencer, context={'request': request})
         return Response({

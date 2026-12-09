@@ -24,7 +24,6 @@ import {
   useAdminUpdateStalenessConfig,
   useAdminForceRefreshInfluencer,
   useAdminResetInfluencerFailures,
-  useAdminRefetchAllInfluencers,
   useAdminCreateInfluencer,
   useAdminDeleteInfluencer,
 } from '@/hooks/mutations/useAdminMutations';
@@ -88,16 +87,11 @@ export default function AdminInfluencersPage() {
   // Delete modal state
   const [creatorToDelete, setCreatorToDelete] = useState<AdminGlobalInfluencerItem | null>(null);
 
-  // Refetch All modal state
-  const [isRefetchAllModalOpen, setIsRefetchAllModalOpen] = useState(false);
-  const [refetchOnlyStale, setRefetchOnlyStale] = useState(true);
-
   // TanStack Query & Mutations
   const { data: stalenessData } = useAdminInfluencerStalenessConfig();
   const updateStalenessMutation = useAdminUpdateStalenessConfig();
   const forceRefreshMutation = useAdminForceRefreshInfluencer();
   const resetFailuresMutation = useAdminResetInfluencerFailures();
-  const refetchAllMutation = useAdminRefetchAllInfluencers();
   const createInfluencerMutation = useAdminCreateInfluencer();
   const deleteInfluencerMutation = useAdminDeleteInfluencer();
 
@@ -164,20 +158,6 @@ export default function AdminInfluencersPage() {
       setSuccessMsg(`Failure counter reset for ${inf.display_name}.`);
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to reset failures.');
-    }
-  };
-
-  // Trigger refetch all
-  const handleRefetchAllConfirm = async () => {
-    try {
-      setErrorMsg('');
-      const res = await refetchAllMutation.mutateAsync({
-        only_stale: refetchOnlyStale,
-      });
-      setSuccessMsg(res.message || `Queued creators for background update.`);
-      setIsRefetchAllModalOpen(false);
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to trigger bulk refresh.');
     }
   };
 
@@ -426,18 +406,6 @@ export default function AdminInfluencersPage() {
         </div>
 
         <div className="flex items-center gap-2.5">
-          <button
-            onClick={() => setIsRefetchAllModalOpen(true)}
-            className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
-              isDark
-                ? 'bg-white/[0.03] border-white/[0.08] text-slate-200 hover:bg-white/[0.08]'
-                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            <RefreshCw size={13} />
-            <span>Refetch All</span>
-          </button>
-
           <button
             onClick={() => setIsAddModalOpen(true)}
             className="py-2 px-3.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shadow-md shadow-amber-500/20 transition-all"
@@ -774,75 +742,6 @@ export default function AdminInfluencersPage() {
               >
                 {deleteInfluencerMutation.isPending ? <RefreshCw size={12} className="animate-spin" /> : <Trash2 size={12} />}
                 <span>Confirm Delete</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Refetch All Modal */}
-      {isRefetchAllModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
-          <div
-            className={`w-full max-w-md rounded-2xl border p-6 space-y-4 shadow-2xl transition-all ${
-              isDark ? 'bg-[#0E1017] border-white/[0.1] text-slate-200' : 'bg-white border-slate-200 text-slate-800'
-            }`}
-          >
-            <div className="flex items-center gap-2.5 text-amber-400">
-              <RefreshCw size={18} />
-              <h3 className="text-sm font-extrabold uppercase tracking-wider">
-                Bulk Profile Refresh
-              </h3>
-            </div>
-
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Dispatch background tasks to re-scrape SociaVault, recalculate comments, sentiment, and Senti scores across the catalog.
-            </p>
-
-            <div className="space-y-2 p-3.5 rounded-xl border border-slate-200 dark:border-white/[0.06] bg-slate-50 dark:bg-white/[0.02]">
-              <label className="flex items-center gap-2.5 cursor-pointer text-xs">
-                <input
-                  type="radio"
-                  name="refetch_scope"
-                  checked={refetchOnlyStale}
-                  onChange={() => setRefetchOnlyStale(true)}
-                  className="accent-amber-500"
-                />
-                <span className="font-bold text-slate-200">
-                  Only Stale Creators (&gt;{savedThresholdHours}h old or unscraped)
-                </span>
-              </label>
-
-              <label className="flex items-center gap-2.5 cursor-pointer text-xs">
-                <input
-                  type="radio"
-                  name="refetch_scope"
-                  checked={!refetchOnlyStale}
-                  onChange={() => setRefetchOnlyStale(false)}
-                  className="accent-amber-500"
-                />
-                <span className="font-bold text-slate-200">
-                  All Creators in Catalog (up to 100 batch)
-                </span>
-              </label>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setIsRefetchAllModalOpen(false)}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-400 hover:text-white cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={refetchAllMutation.isPending}
-                onClick={handleRefetchAllConfirm}
-                className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-white text-xs font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-40 shadow-md shadow-amber-500/20"
-              >
-                {refetchAllMutation.isPending ? <RefreshCw size={12} className="animate-spin" /> : <RefreshCw size={12} />}
-                <span>Start Background Refetch</span>
               </button>
             </div>
           </div>
