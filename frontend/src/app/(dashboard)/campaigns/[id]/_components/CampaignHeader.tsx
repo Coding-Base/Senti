@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Calendar, ChevronLeft, Copy, Download, Eye, Pause, Pencil, Play, Plus, MoreHorizontal, CheckCircle2, Square } from 'lucide-react';
+import { Calendar, ChevronLeft, Copy, Download, Eye, Pause, Pencil, Play, Plus, MoreHorizontal, CheckCircle2, Presentation, Square } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Dropdown, MenuItem, Panel, StatusPill } from '@/components/ui/kit';
 import type { CampaignCtx } from './shared';
@@ -72,15 +72,24 @@ export function CampaignHeader({ c }: { c: CampaignCtx }) {
               </Button>
             )}
 
-            {/* Secondary Action: Preview Report (outside in execution mode) */}
+            {/* Secondary Action: Preview Report & Slide Studio (outside in execution mode) */}
             {!isProposal && (
-              <Button
-                variant="secondary"
-                onClick={() => router.push(`/campaigns/${campaign.id}/report-preview`)}
-                title="Preview executive report presentation"
-              >
-                <Eye size={15} className="text-amber-500" /> Preview report
-              </Button>
+              <>
+                <Button
+                  variant="secondary"
+                  onClick={() => router.push(`/campaigns/${campaign.id}/report-preview`)}
+                  title="Preview executive report presentation"
+                >
+                  <Eye size={15} className="text-amber-500" /> Preview report
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => router.push(`/campaigns/${campaign.id}/slide-studio`)}
+                  title="Customize and export PowerPoint (.pptx) slides"
+                >
+                  <Presentation size={15} className="text-indigo-400" /> Slide Studio (.pptx)
+                </Button>
+              </>
             )}
 
             {canEndCampaign && (
