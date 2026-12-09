@@ -15,6 +15,7 @@ import {
   PanelLeftOpen, 
   Plus, 
   Settings, 
+  Store,
   User as UserIcon, 
   UserCheck, 
   Users 
@@ -34,6 +35,7 @@ const NAV = [
   { name: 'Influencer roster', path: '/influencers', icon: Users },
   { name: 'Campaigns', path: '/campaigns', icon: Megaphone },
   { name: 'Reports and export', path: '/reports', icon: FileText },
+  { name: 'Workspace store', path: '/workspace-store', icon: Store },
   { name: 'System analytics', path: '/analytics', icon: Activity },
   { name: 'Billing & credits', path: '/billing', icon: CreditCard },
 ];

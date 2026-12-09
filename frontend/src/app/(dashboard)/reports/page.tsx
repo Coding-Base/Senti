@@ -182,15 +182,29 @@ export default function ReportsPage() {
                       <td className="whitespace-nowrap px-6 py-3.5 font-medium">
                         <span className="flex items-center gap-2">
                           <FileText size={16} className="text-[var(--accent-text)]" />
-                          {r.report_type === 'CAMPAIGN_PERFORMANCE' ? 'Campaign performance' : r.report_type}
+                          {r.report_type === 'CAMPAIGN_PERFORMANCE'
+                            ? 'Campaign performance (PDF)'
+                            : r.report_type === 'CAMPAIGN_SLIDES_PPTX'
+                            ? 'Campaign slides (.pptx)'
+                            : r.report_type}
                         </span>
                       </td>
-                      <td className="max-w-[200px] truncate px-4 py-3.5 text-[var(--muted)]">{r.file_path}</td>
+                      <td className="max-w-[200px] truncate px-4 py-3.5 text-[var(--muted)]">
+                        {r.file_path ? r.file_path.split('/').pop() : 'Processing...'}
+                      </td>
                       <td className="whitespace-nowrap px-4 py-3.5 text-[var(--muted)]">{new Date(r.generated_at).toLocaleDateString()}</td>
                       <td className="whitespace-nowrap px-6 py-3.5 text-right">
                         <button
                           type="button"
-                          onClick={() => downloadAuthenticatedFile(`${BASE_URL}/reports/${r.id}/download/`, `report_${r.id}.pdf`)}
+                          disabled={Boolean((r as any).status && (r as any).status !== 'COMPLETED')}
+                          onClick={() =>
+                            downloadAuthenticatedFile(
+                              `${BASE_URL}/reports/${r.id}/download/`,
+                              r.report_type === 'CAMPAIGN_SLIDES_PPTX'
+                                ? `campaign_slides_${r.id}.pptx`
+                                : `report_${r.id}.pdf`
+                            )
+                          }
                           className={buttonClass({ size: 'sm' })}
                         >
                           Download <Download size={14} />

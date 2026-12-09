@@ -24,6 +24,9 @@ def generate_pdf_report_task(report_id):
         
         if report.report_type == GeneratedReport.ReportTypes.CAMPAIGN_PROPOSAL:
             success = PDFReportGenerator.generate_proposal_pdf_report(report)
+        elif report.report_type == GeneratedReport.ReportTypes.CAMPAIGN_SLIDES_PPTX:
+            from apps.reports.services.pptx_generator import PPTXReportGenerator
+            success = PPTXReportGenerator.generate_campaign_pptx_report(report)
         else:
             success = PDFReportGenerator.generate_campaign_pdf_report(report)
         if success:
@@ -31,7 +34,7 @@ def generate_pdf_report_task(report_id):
             logger.info(f"Report {report_id}: Successfully generated. File: {report.file_path}")
         else:
             report.status = GeneratedReport.ReportStatus.FAILED
-            logger.error(f"Report {report_id}: PDFReportGenerator returned False.")
+            logger.error(f"Report {report_id}: Report generator returned False.")
         report.save()
         return success
     except SoftTimeLimitExceeded:

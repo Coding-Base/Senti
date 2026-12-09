@@ -391,7 +391,7 @@ export interface CampaignAnalyticsData {
 export interface GeneratedReport {
   id: number;
   campaign?: number;
-  report_type: 'CAMPAIGN_PERFORMANCE' | 'INFLUENCER_BENCHMARK' | 'SENTIMENT_ANALYSIS' | 'CAMPAIGN_PROPOSAL';
+  report_type: 'CAMPAIGN_PERFORMANCE' | 'INFLUENCER_BENCHMARK' | 'SENTIMENT_ANALYSIS' | 'CAMPAIGN_PROPOSAL' | 'CAMPAIGN_SLIDES_PPTX';
   file_path: string;
   generated_at: string;
   generated_by?: number;

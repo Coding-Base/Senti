@@ -435,7 +435,22 @@ export default function ReportPreviewPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button 
+            type="button"
+            onClick={() => {
+              if (hasUnsavedChanges) {
+                addToast('Save or discard your draft edits before opening Slide Studio.', 'info');
+                setIsExitModalOpen(true);
+                return;
+              }
+              router.push(`/campaigns/${id}/slide-studio`);
+            }}
+            className={buttonClass({ variant: 'secondary', size: 'sm' })}
+          >
+            <Sparkles size={14} /> Customize Slides (.pptx)
+          </button>
+
           <button 
             type="button"
             onClick={handleSaveDraft}
@@ -857,6 +872,14 @@ export default function ReportPreviewPage() {
       <div className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-[var(--surface)] border border-[var(--line)] rounded-2xl py-2.5 px-5 shadow-[var(--shadow-xl)] flex items-center gap-4 z-40 shrink-0">
         <span className="text-xs text-[var(--muted)] hidden sm:inline">Report Compiler</span>
         <div className="flex items-center gap-2.5">
+          <button 
+            type="button"
+            onClick={() => router.push(`/campaigns/${id}/slide-studio`)}
+            className={buttonClass({ variant: 'secondary', size: 'sm' })}
+          >
+            <Sparkles size={14} /> Customize Slides (.pptx)
+          </button>
+
           <button 
             type="button"
             onClick={handleSaveDraft}

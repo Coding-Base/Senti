@@ -60,6 +60,8 @@ def _guess_content_type(object_path: str) -> str:
         return "text/csv; charset=utf-8"
     if lower.endswith(".pdf"):
         return "application/pdf"
+    if lower.endswith(".pptx"):
+        return "application/vnd.openxmlformats-officedocument.presentationml.presentation"
     if lower.endswith((".jpg", ".jpeg")):
         return "image/jpeg"
     if lower.endswith(".png"):
@@ -193,3 +195,44 @@ def download_bytes(
     except OSError as exc:
         logger.error("Local storage read error for %s: %s", rel_path, exc)
         return None
+
+
+def delete_bytes(object_path: str) -> bool:
+    """
+    Delete an object from Supabase Storage (or local MEDIA_ROOT fallback).
+    Returns True if deleted or already absent, False on error.
+    """
+    try:
+        rel_path = _normalize_object_path(object_path)
+    except ValueError:
+        return False
+
+    deleted = True
+    if is_supabase_configured():
+        url = _supabase_object_url(rel_path, authenticated=False)
+        try:
+            response = requests.delete(url, headers=_supabase_headers(), timeout=15)
+            if response.status_code not in (200, 204, 404):
+                logger.warning(
+                    "Supabase Storage delete returned %s for %s: %s",
+                    response.status_code,
+                    rel_path,
+                    response.text,
+                )
+                deleted = False
+        except Exception as exc:
+            logger.error("Supabase Storage delete error for %s: %s", rel_path, exc)
+            deleted = False
+
+    raw_media_root = getattr(settings, "MEDIA_ROOT", None)
+    if raw_media_root:
+        media_root = os.path.realpath(raw_media_root)
+        filepath = os.path.realpath(os.path.join(media_root, rel_path))
+        if filepath.startswith(media_root + os.sep) and os.path.isfile(filepath):
+            try:
+                os.remove(filepath)
+            except OSError as exc:
+                logger.error("Local storage delete error for %s: %s", rel_path, exc)
+                deleted = False
+
+    return deleted
