@@ -9,6 +9,30 @@ export const SLIDE_FONT_OPTIONS = [
   'Arial',
 ] as const;
 
+export const DARK_THEME_PRESET: SlideTheme = {
+  name: 'Senti Executive Dark',
+  primary_color: '#6366F1',
+  secondary_color: '#0EA5E9',
+  accent_color: '#10B981',
+  background_color: '#0F172A',
+  surface_color: '#1E293B',
+  text_color: '#F8FAFC',
+  muted_color: '#94A3B8',
+  font_family: 'Inter',
+};
+
+export const LIGHT_THEME_PRESET: SlideTheme = {
+  name: 'Senti Executive Light',
+  primary_color: '#6366F1',
+  secondary_color: '#0EA5E9',
+  accent_color: '#10B981',
+  background_color: '#FFFFFF',
+  surface_color: '#F1F5F9',
+  text_color: '#0F172A',
+  muted_color: '#64748B',
+  font_family: 'Inter',
+};
+
 export interface WorkspaceAsset {
   id: number;
   workspace: number;

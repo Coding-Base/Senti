@@ -243,7 +243,7 @@ export const SlideCanvas: React.FC<SlideCanvasProps> = ({
           fontFamily: theme.font_family,
         }}
         className={`relative overflow-hidden rounded-lg transition-shadow ${
-          isDragOver ? 'ring-4 ring-[var(--accent)]' : 'ring-1 ring-white/10'
+          isDragOver ? 'ring-4 ring-[var(--accent)]' : 'ring-1 ring-[var(--line)]'
         }`}
       >
         {isDragOver && (
@@ -256,7 +256,10 @@ export const SlideCanvas: React.FC<SlideCanvasProps> = ({
 
         {slide.elements.length === 0 && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <p className="rounded-xl border border-dashed border-white/15 px-5 py-3 text-xs text-white/40">
+            <p
+              style={{ color: theme.muted_color, borderColor: 'rgba(148, 163, 184, 0.35)' }}
+              className="rounded-xl border border-dashed px-5 py-3 text-xs"
+            >
               Blank slide — add Text, KPI, Shape, or drag a Logo from the right panel
             </p>
           </div>
@@ -399,7 +402,7 @@ export const SlideCanvas: React.FC<SlideCanvasProps> = ({
               )}
 
               {el.type === 'table' && (
-                <div className="h-full w-full overflow-hidden rounded-lg border border-white/10">
+                <div className="h-full w-full overflow-hidden rounded-lg border border-slate-400/25">
                   <table className="h-full w-full border-collapse text-left" style={{ fontSize: st.fontSize ?? 11, color }}>
                     <tbody>
                       {(el.rows || []).slice(0, 8).map((row, rIdx) => (
@@ -417,7 +420,7 @@ export const SlideCanvas: React.FC<SlideCanvasProps> = ({
                           }}
                         >
                           {row.map((cell, cIdx) => (
-                            <td key={cIdx} className="truncate border-b border-white/10 px-2 py-1">
+                            <td key={cIdx} className="truncate border-b border-slate-400/20 px-2 py-1">
                               {cell}
                             </td>
                           ))}

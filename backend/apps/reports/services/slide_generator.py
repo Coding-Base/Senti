@@ -19,6 +19,18 @@ DEFAULT_THEME = {
     'font_family': 'Inter',
 }
 
+DEFAULT_LIGHT_THEME = {
+    'name': 'Senti Executive Light',
+    'primary_color': '#6366F1',
+    'secondary_color': '#0EA5E9',
+    'accent_color': '#10B981',
+    'background_color': '#FFFFFF',
+    'surface_color': '#F1F5F9',
+    'text_color': '#0F172A',
+    'muted_color': '#64748B',
+    'font_family': 'Inter',
+}
+
 
 def _el_id(prefix: str = 'el') -> str:
     return f"{prefix}_{uuid.uuid4().hex[:8]}"
@@ -33,6 +45,8 @@ def resolve_default_theme(workspace) -> Dict[str, Any]:
     if not kit:
         kit = WorkspaceBrandKit.objects.filter(workspace=workspace).first()
     if not kit:
+        if str(getattr(workspace, 'report_theme', 'DARK')).upper() == 'LIGHT':
+            return dict(DEFAULT_LIGHT_THEME)
         return dict(DEFAULT_THEME)
     return {
         'brand_kit_id': kit.id,

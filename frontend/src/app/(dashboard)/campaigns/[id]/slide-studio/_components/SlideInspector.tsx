@@ -18,7 +18,15 @@ import {
   Trash2,
   Unlock,
 } from 'lucide-react';
-import { SLIDE_FONT_OPTIONS, SlideElement, SlideTheme, WorkspaceAsset, WorkspaceStoreSummary } from '@/lib/slideTypes';
+import {
+  DARK_THEME_PRESET,
+  LIGHT_THEME_PRESET,
+  SLIDE_FONT_OPTIONS,
+  SlideElement,
+  SlideTheme,
+  WorkspaceAsset,
+  WorkspaceStoreSummary,
+} from '@/lib/slideTypes';
 import { useAuthenticatedAssetUrl } from '@/hooks/queries/useWorkspaceStore';
 import { Pill, buttonClass } from '@/components/ui/kit';
 import { CANVAS_H, CANVAS_W, resolveThemeColor } from './SlideCanvas';
@@ -419,6 +427,32 @@ export const SlideInspector: React.FC<SlideInspectorProps> = ({
 
         {tab === 'theme' && (
           <div className="space-y-4">
+            <div>
+              <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+                Quick Theme Presets
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={!canEdit}
+                  onClick={() => onUpdateTheme(LIGHT_THEME_PRESET)}
+                  className="flex items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface-hover)] px-2.5 py-2 text-xs font-medium text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-60"
+                >
+                  <span className="h-3.5 w-3.5 rounded-full border border-slate-300 bg-white" />
+                  Light
+                </button>
+                <button
+                  type="button"
+                  disabled={!canEdit}
+                  onClick={() => onUpdateTheme(DARK_THEME_PRESET)}
+                  className="flex items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface-hover)] px-2.5 py-2 text-xs font-medium text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-60"
+                >
+                  <span className="h-3.5 w-3.5 rounded-full border border-slate-600 bg-[#0F172A]" />
+                  Dark
+                </button>
+              </div>
+            </div>
+
             {store && store.brand_kits.length > 0 && (
               <div>
                 <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">

@@ -32,7 +32,7 @@ import {
   useSlideDeck,
 } from '@/hooks/queries/useSlideStudio';
 import { useWorkspaceStore } from '@/hooks/queries/useWorkspaceStore';
-import { Slide, SlideElement, SlideTheme, WorkspaceAsset } from '@/lib/slideTypes';
+import { LIGHT_THEME_PRESET, Slide, SlideElement, SlideTheme, WorkspaceAsset } from '@/lib/slideTypes';
 import { CANVAS_H, CANVAS_W, SlideCanvas } from './_components/SlideCanvas';
 import { SlideInspector } from './_components/SlideInspector';
 
@@ -92,7 +92,13 @@ export default function SlideStudioPage() {
     if (!deckData || initializedRef.current) return;
     initializedRef.current = true;
     setSlides(deckData.slides || []);
-    setTheme(deckData.theme);
+    const isAppLight =
+      typeof document !== 'undefined' && document.documentElement.classList.contains('light');
+    if (deckData.id === null && !deckData.theme?.brand_kit_id && isAppLight) {
+      setTheme({ ...LIGHT_THEME_PRESET, font_family: deckData.theme?.font_family || 'Inter' });
+    } else {
+      setTheme(deckData.theme);
+    }
   }, [deckData]);
 
   useEffect(() => {
@@ -794,7 +800,7 @@ export default function SlideStudioPage() {
         {/* Center 16:9 Canvas Viewport */}
         <main
           ref={viewportRef}
-          className="flex min-w-0 min-h-0 flex-1 items-center justify-center overflow-auto bg-[#090d16] p-6"
+          className="flex min-w-0 min-h-0 flex-1 items-center justify-center overflow-auto bg-[var(--surface-hover)] p-6"
         >
           {activeSlide && (
             <SlideCanvas
