@@ -469,22 +469,28 @@ export default function SlideStudioPage() {
 
       let attempts = 0;
       let consecutiveErrors = 0;
+      let isPolling = false;
+      let isCompleted = false;
       const maxAttempts = 120;
 
       const statusTimer = setInterval(async () => {
-        if (exportSessionRef.current !== sessionId) {
-          clearInterval(statusTimer);
+        if (isPolling || isCompleted || exportSessionRef.current !== sessionId) {
+          if (isCompleted || exportSessionRef.current !== sessionId) {
+            clearInterval(statusTimer);
+          }
           return;
         }
+        isPolling = true;
         attempts++;
         try {
           const st = await fetchReportStatus(report.id);
-          if (exportSessionRef.current !== sessionId) {
+          if (isCompleted || exportSessionRef.current !== sessionId) {
             clearInterval(statusTimer);
             return;
           }
           consecutiveErrors = 0;
           if (st.status === 'COMPLETED' || st.status === 'READY') {
+            isCompleted = true;
             pollRef.current.forEach(clearInterval);
             pollRef.current = [];
             setExportProgress(100);
@@ -512,6 +518,7 @@ export default function SlideStudioPage() {
             a.remove();
             URL.revokeObjectURL(url);
           } else if (st.status === 'FAILED' || attempts >= maxAttempts) {
+            isCompleted = true;
             pollRef.current.forEach(clearInterval);
             pollRef.current = [];
             setExportStatus('failed');
@@ -526,11 +533,14 @@ export default function SlideStudioPage() {
         } catch {
           consecutiveErrors++;
           if (consecutiveErrors >= 5) {
+            isCompleted = true;
             pollRef.current.forEach(clearInterval);
             pollRef.current = [];
             setExportStatus('failed');
             setExportError('Lost connection while checking export status.');
           }
+        } finally {
+          isPolling = false;
         }
       }, 1500);
       pollRef.current.push(statusTimer);
