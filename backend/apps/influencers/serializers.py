@@ -35,9 +35,19 @@ class OrganicBenchmarkSerializer(serializers.ModelSerializer):
 # GLOBAL INFLUENCER SERIALIZERS
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _resolve_global_avatar(serializer, obj):
+    from apps.influencers.services.avatar_storage import resolve_public_avatar_url
+    return resolve_public_avatar_url(
+        obj.avatar_url,
+        global_id=obj.id,
+        request=serializer.context.get('request'),
+    )
+
+
 class GlobalInfluencerSerializer(serializers.ModelSerializer):
     platform_metrics = PlatformMetricsSerializer(many=True, read_only=True)
     total_followers = serializers.SerializerMethodField()
+    avatar_url = serializers.SerializerMethodField()
     data_freshness = serializers.ReadOnlyField()
     is_data_stale = serializers.ReadOnlyField()
     age_hours = serializers.ReadOnlyField()
@@ -59,6 +69,9 @@ class GlobalInfluencerSerializer(serializers.ModelSerializer):
     def get_total_followers(self, obj):
         return sum(m.followers for m in obj.platform_metrics.all())
 
+    def get_avatar_url(self, obj):
+        return _resolve_global_avatar(self, obj)
+
     def to_representation(self, instance):
         return _apply_authenticity_gate(self, super().to_representation(instance))
 
@@ -66,6 +79,7 @@ class GlobalInfluencerSerializer(serializers.ModelSerializer):
 class GlobalInfluencerSearchResultSerializer(serializers.ModelSerializer):
     platform_metrics = PlatformMetricsSerializer(many=True, read_only=True)
     total_followers = serializers.SerializerMethodField()
+    avatar_url = serializers.SerializerMethodField()
     is_in_workspace = serializers.SerializerMethodField()
     workspace_influencer_id = serializers.SerializerMethodField()
     centi_score = serializers.IntegerField(source='senti_score', read_only=True)
@@ -91,8 +105,8 @@ class GlobalInfluencerSearchResultSerializer(serializers.ModelSerializer):
     def get_total_followers(self, obj):
         return sum(m.followers for m in obj.platform_metrics.all())
 
-    def to_representation(self, instance):
-        return _apply_authenticity_gate(self, super().to_representation(instance))
+    def get_avatar_url(self, obj):
+        return _resolve_global_avatar(self, obj)
 
     def get_is_in_workspace(self, obj):
         in_ws_ids = self.context.get('in_workspace_ids')
@@ -270,7 +284,7 @@ class InfluencerSerializer(serializers.ModelSerializer):
             'last_fetch_error', 'consecutive_fetch_failures'
         )
         read_only_fields = (
-            'workspace', 'centi_score', 'sentiment_rating', 'fake_follower_score',
+            'workspace', 'avatar_url', 'centi_score', 'sentiment_rating', 'fake_follower_score',
             'authenticity_confidence', 'authenticity_risk_flags', 'authenticity_breakdown',
             'consistency_score', 'reach_score',
             'senti_score', 'senti_label',
@@ -292,8 +306,16 @@ class InfluencerSerializer(serializers.ModelSerializer):
         return sum(m.followers for m in obj.platform_metrics.all())
 
     def get_avatar_url(self, obj):
+        from apps.influencers.services.avatar_storage import is_stored_avatar_ref, resolve_public_avatar_url
         # Prefer global avatar if available, otherwise direct avatar url
         avatar = obj.global_influencer.avatar_url if (obj.global_influencer and obj.global_influencer.avatar_url) else obj.avatar_url
+        if is_stored_avatar_ref(avatar):
+            return resolve_public_avatar_url(
+                avatar,
+                global_id=obj.global_influencer_id,
+                influencer_id=obj.id,
+                request=self.context.get('request'),
+            )
         if avatar and 'default_profile_images/default_profile' not in avatar:
             return avatar
         return 'https://abs.twimg.com/sticky/default_profile_images/default_profile_normal.png'

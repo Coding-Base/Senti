@@ -12,6 +12,7 @@ from apps.influencers.models import (
     FetchJob,
     ApiCostLog,
 )
+from apps.influencers.services.avatar_storage import is_stored_avatar_ref, persist_global_avatar
 from apps.integrations.sociavault.client import sociavault_client
 from apps.scoring.services.calculator import SentiScoreCalculator
 from apps.sentiment.services.llm_service import LLMService
@@ -267,10 +268,20 @@ class ProfileFetcher:
       6. Resets 24-hour freshness tracking via mark_scraped().
     """
 
+    def __init__(self):
+        self._avatar_persisted_ids = set()
+
+    def _persist_avatar_for_run(self, global_inf: GlobalInfluencer, avatar_url: str | None) -> None:
+        if not avatar_url or global_inf.id in self._avatar_persisted_ids:
+            return
+        if persist_global_avatar(global_inf, avatar_url):
+            self._avatar_persisted_ids.add(global_inf.id)
+
     def fetch_and_benchmark_global_influencer(self, global_influencer_id: int) -> bool:
         """
         Primary entry point for fetching and benchmarking a GlobalInfluencer.
         """
+        self._avatar_persisted_ids.discard(global_influencer_id)
         try:
             global_inf = GlobalInfluencer.objects.get(pk=global_influencer_id)
         except GlobalInfluencer.DoesNotExist:
@@ -393,20 +404,27 @@ class ProfileFetcher:
             return success
 
         # Bridge if not linked to global influencer yet
-        global_inf, _ = GlobalInfluencer.objects.get_or_create(
-            ig_handle=inf.ig_handle if inf.ig_handle else None,
-            tiktok_handle=inf.tiktok_handle if inf.tiktok_handle else None,
-            x_handle=inf.x_handle if inf.x_handle else None,
-            defaults={
-                'display_name': inf.display_name,
-                'niche': inf.niche,
-                'avatar_url': inf.avatar_url,
-            }
+        from apps.influencers.utils import find_global_influencer_by_handles
+        global_inf = find_global_influencer_by_handles(
+            inf.ig_handle or None,
+            inf.tiktok_handle or None,
+            inf.x_handle or None,
         )
+        if not global_inf:
+            global_inf = GlobalInfluencer.objects.create(
+                ig_handle=inf.ig_handle or None,
+                tiktok_handle=inf.tiktok_handle or None,
+                x_handle=inf.x_handle or None,
+                display_name=inf.display_name,
+                niche=inf.niche,
+                avatar_url=inf.avatar_url,
+            )
         inf.global_influencer = global_inf
         inf.save(update_fields=['global_influencer'])
 
-        return self.fetch_and_benchmark_global_influencer(global_inf.id)
+        success = self.fetch_and_benchmark_global_influencer(global_inf.id)
+        inf.refresh_from_db()
+        return success
 
     # ─────────────────────────────────────────────────────────────────────────
     # INSTAGRAM (SociaVault)
@@ -467,15 +485,14 @@ class ProfileFetcher:
                 user.get('edge_follow', {}).get('count') or 0
             )
 
-            # Extract avatar if not set
+            # Extract and persist avatar to durable storage
             avatar = (
                 user.get('profile_pic_url_hd') or
                 user.get('profile_pic_url') or
                 user.get('avatar')
             )
-            if avatar and (not global_inf.avatar_url or 'default_profile' in global_inf.avatar_url):
-                global_inf.avatar_url = avatar
-                global_inf.save(update_fields=['avatar_url'])
+            if not (used_cached_profile and is_stored_avatar_ref(global_inf.avatar_url)):
+                self._persist_avatar_for_run(global_inf, avatar)
 
             if update_display_name and not used_cached_profile:
                 official_name = user.get('full_name') or user.get('name')
@@ -676,9 +693,8 @@ class ProfileFetcher:
                 d.get('avatarLarger') or
                 d.get('avatarMedium')
             )
-            if avatar and (not global_inf.avatar_url or 'default_profile' in global_inf.avatar_url):
-                global_inf.avatar_url = avatar
-                global_inf.save(update_fields=['avatar_url'])
+            if not (used_cached_profile and is_stored_avatar_ref(global_inf.avatar_url)):
+                self._persist_avatar_for_run(global_inf, avatar)
 
             if update_display_name and not used_cached_profile:
                 tt_user = d.get('user') if isinstance(d.get('user'), dict) else {}
@@ -937,10 +953,9 @@ class ProfileFetcher:
                 name_updated = _apply_official_display_name(global_inf, official_name)
 
             if avatar:
-                avatar = avatar.replace('_normal', '_400x400')
-                if not global_inf.avatar_url or 'default_profile' in global_inf.avatar_url:
-                    global_inf.avatar_url = avatar
-                    global_inf.save(update_fields=['avatar_url'])
+                avatar = re.sub(r'_normal(\.[a-zA-Z0-9]+)$', r'_400x400\1', avatar)
+                if not (used_cached_profile and is_stored_avatar_ref(global_inf.avatar_url)):
+                    self._persist_avatar_for_run(global_inf, avatar)
 
             tweets_count = len(tweets)
             likes_total = 0

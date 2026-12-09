@@ -1,10 +1,18 @@
+import html
 from django.db.models import F, Q
+from django.http import HttpResponse
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from apps.influencers.models import Influencer, OrganicBenchmark
 from apps.scoring.models import CentiScoreHistory
 from apps.accounts.permissions import IsWorkspaceAdmin
+from apps.influencers.services.avatar_storage import (
+    ALLOWED_IMAGE_EXTENSIONS,
+    fetch_remote_avatar_bytes,
+    is_stored_avatar_ref,
+    load_stored_avatar_bytes,
+)
 from apps.influencers.serializers import (
     InfluencerSerializer,
     AddInfluencerSerializer,
@@ -12,15 +20,16 @@ from apps.influencers.serializers import (
 )
 
 
+def _avatar_http_response(data: bytes | str, content_type: str, max_age: int = 86400) -> HttpResponse:
+    resp = HttpResponse(data, content_type=content_type)
+    resp['Cache-Control'] = f'public, max-age={max_age}'
+    resp['X-Content-Type-Options'] = 'nosniff'
+    resp['Content-Security-Policy'] = "default-src 'none'; sandbox"
+    return resp
+
+
 def _serve_avatar_proxy(display_name: str, avatar_url: str | None):
     """SSRF-hardened avatar proxy shared between workspace and global influencer endpoints."""
-    from django.http import HttpResponse
-    import html
-    import ipaddress
-    import requests
-    import socket
-    import urllib.parse
-
     def _fallback_svg():
         clean_name = (display_name or 'Creator').strip()
         parts = clean_name.split()
@@ -36,73 +45,27 @@ def _serve_avatar_proxy(display_name: str, avatar_url: str | None):
           <rect width="160" height="160" rx="80" fill="url(#g)"/>
           <text x="50%" y="54%" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="52" font-weight="700" fill="#fafafa" text-anchor="middle" dominant-baseline="middle">{initials}</text>
         </svg>'''
-        resp = HttpResponse(svg, content_type='image/svg+xml')
-        resp['Cache-Control'] = 'public, max-age=3600'
-        resp['X-Content-Type-Options'] = 'nosniff'
-        return resp
+        return _avatar_http_response(svg, 'image/svg+xml', max_age=3600)
 
-    if not avatar_url or 'default_profile_images/default_profile' in avatar_url or 'example.com' in avatar_url:
-        return _fallback_svg()
-
-    parsed = urllib.parse.urlparse(avatar_url)
-    if parsed.scheme not in ('http', 'https'):
-        return _fallback_svg()
-    hostname = parsed.hostname
-    if not hostname:
-        return _fallback_svg()
-
-    allowed_domains = [
-        'cdninstagram.com', 'fbcdn.net', 'twimg.com', 'tiktokcdn.com',
-        'tiktokcdn-us.com', 'tiktokcdn-eu.com', 'tiktokv.com', 'byteoversea.com',
-        'muscdn.com', 'pbs.twimg.com', 'instagram.com', 'googleusercontent.com',
-        'yt3.ggpht.com', 'akamaihd.net'
-    ]
-    if not any(hostname == domain or hostname.endswith('.' + domain) for domain in allowed_domains):
-        return _fallback_svg()
-
-    try:
-        addr_info = socket.getaddrinfo(hostname, None)
-        if not addr_info:
+    if is_stored_avatar_ref(avatar_url):
+        stored = load_stored_avatar_bytes(avatar_url)
+        if not stored:
             return _fallback_svg()
-        for entry in addr_info:
-            ip_str = entry[4][0].split('%')[0]
-            ip_obj = ipaddress.ip_address(ip_str)
-            if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local or ip_obj.is_reserved or ip_obj.is_multicast:
-                return _fallback_svg()
-    except (socket.error, ValueError):
+        data, raw_ct = stored
+        clean_ct = (raw_ct or '').split(';')[0].strip().lower()
+        if clean_ct not in ALLOWED_IMAGE_EXTENSIONS:
+            return _fallback_svg()
+        return _avatar_http_response(data, clean_ct, max_age=86400)
+
+    fetched = fetch_remote_avatar_bytes(avatar_url, timeout=5) if avatar_url else None
+    if not fetched:
         return _fallback_svg()
 
-    try:
-        headers = {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-            'Referer': 'https://www.instagram.com/' if 'instagram' in avatar_url else ''
-        }
-        response = requests.get(avatar_url, headers=headers, timeout=5, allow_redirects=False, stream=True)
-        if 300 <= response.status_code < 400:
-            return _fallback_svg()
-        response.raise_for_status()
-
-        max_bytes = 2 * 1024 * 1024
-        chunks = []
-        total = 0
-        for chunk in response.iter_content(chunk_size=65536):
-            if chunk:
-                total += len(chunk)
-                if total > max_bytes:
-                    return _fallback_svg()
-                chunks.append(chunk)
-
-        allowed_image_types = {'image/jpeg', 'image/png', 'image/webp', 'image/gif'}
-        raw_ct = (response.headers.get('Content-Type') or '').split(';')[0].strip().lower()
-        if raw_ct not in allowed_image_types:
-            return _fallback_svg()
-
-        django_response = HttpResponse(b''.join(chunks), content_type=raw_ct)
-        django_response['Cache-Control'] = 'public, max-age=86400'
-        django_response['X-Content-Type-Options'] = 'nosniff'
-        return django_response
-    except Exception:
+    data, raw_ct = fetched
+    clean_ct = (raw_ct or '').split(';')[0].strip().lower()
+    if clean_ct not in ALLOWED_IMAGE_EXTENSIONS:
         return _fallback_svg()
+    return _avatar_http_response(data, clean_ct, max_age=86400)
 
 
 def _check_global_catalog_access(request, workspace_id=None):
@@ -951,9 +914,11 @@ class InfluencerViewSet(viewsets.ModelViewSet):
 
         return Response({'status': 'refresh_started'})
 
-    @action(detail=True, methods=['get'])
+    @action(detail=True, methods=['get'], permission_classes=[permissions.AllowAny])
     def avatar(self, request, pk=None):
-        influencer = self.get_object()
+        influencer = Influencer.objects.select_related('global_influencer').filter(pk=pk).first()
+        if not influencer:
+            return _serve_avatar_proxy('Creator', None)
         avatar_url = None
         if influencer.global_influencer and influencer.global_influencer.avatar_url:
             avatar_url = influencer.global_influencer.avatar_url

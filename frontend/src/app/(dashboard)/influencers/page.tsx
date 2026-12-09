@@ -7,8 +7,9 @@ import { Plus, RefreshCw, Search, X, Sparkles, Check, ChevronDown, ChevronLeft, 
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Dropdown, EmptyState, Pill, ScoreRing, Select, buttonClass, cx } from '@/components/ui/kit';
+import { CreatorAvatar } from '@/components/ui/CreatorAvatar';
 import { useAuthStore } from '@/stores/authStore';
-import { api, BASE_URL, InsufficientCreditsError } from '@/lib/api';
+import { api, InsufficientCreditsError } from '@/lib/api';
 import { Influencer, GlobalInfluencerSearchResult } from '@/lib/types';
 import { useToastStore } from '@/stores/toastStore';
 import { usePaywallStore } from '@/stores/paywallStore';
@@ -439,17 +440,6 @@ export default function InfluencersRoster() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {influencers.map((inf) => {
             const score = scoreOf(inf);
-            const proxyUrl = `${BASE_URL}/influencers/global/${inf.id}/avatar/`;
-            const avatarSrc = inf.avatar_url && !inf.avatar_url.includes('default_profile') && !inf.avatar_url.includes('/api/v1')
-              ? inf.avatar_url
-              : proxyUrl;
-
-            const initials = (() => {
-              const clean = (inf.display_name || 'Creator').trim();
-              const parts = clean.split(/\s+/);
-              return ((parts[0]?.[0] || '') + (parts[1]?.[0] || parts[0]?.[1] || '')).toUpperCase() || 'CR';
-            })();
-            const fallbackSvg = `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160"><rect width="160" height="160" rx="80" fill="#18181b"/><text x="50%" y="54%" font-family="system-ui,-apple-system,sans-serif" font-size="52" font-weight="700" fill="#fafafa" text-anchor="middle" dominant-baseline="middle">${initials}</text></svg>`)}`;
 
             return (
               <Link
@@ -459,20 +449,12 @@ export default function InfluencersRoster() {
               >
                 {/* Top section: Avatar + Info */}
                 <div className="flex items-center gap-3.5">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={avatarSrc}
-                    referrerPolicy="no-referrer"
-                    onError={(e) => {
-                      const target = e.target as HTMLImageElement;
-                      if (target.src !== proxyUrl) {
-                        target.src = proxyUrl;
-                      } else {
-                        target.src = fallbackSvg;
-                      }
-                    }}
-                    alt={inf.display_name}
-                    className="h-13 w-13 shrink-0 rounded-full border border-[var(--line)] object-cover shadow-xs"
+                  <CreatorAvatar
+                    name={inf.display_name}
+                    avatarUrl={inf.avatar_url}
+                    globalId={inf.id}
+                    version={inf.last_scraped_at}
+                    className="h-13 w-13 shadow-xs text-lg"
                   />
 
                   <div className="min-w-0 flex-1">

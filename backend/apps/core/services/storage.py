@@ -58,7 +58,25 @@ def _guess_content_type(object_path: str) -> str:
         return "text/html; charset=utf-8"
     if lower.endswith(".csv"):
         return "text/csv; charset=utf-8"
-    return "application/pdf"
+    if lower.endswith(".pdf"):
+        return "application/pdf"
+    if lower.endswith((".jpg", ".jpeg")):
+        return "image/jpeg"
+    if lower.endswith(".png"):
+        return "image/png"
+    if lower.endswith(".webp"):
+        return "image/webp"
+    if lower.endswith(".gif"):
+        return "image/gif"
+    return "application/octet-stream"
+
+
+def _supabase_object_url(rel_path: str, *, authenticated: bool = False) -> str:
+    base_url = _clean_setting("SUPABASE_URL").rstrip("/")
+    bucket = quote(_clean_setting("SUPABASE_STORAGE_BUCKET", "publications"), safe="")
+    encoded_path = quote(rel_path, safe="/")
+    prefix = "object/authenticated" if authenticated else "object"
+    return f"{base_url}/storage/v1/{prefix}/{bucket}/{encoded_path}"
 
 
 def upload_bytes(
@@ -74,10 +92,8 @@ def upload_bytes(
     resolved_ct = content_type or _guess_content_type(rel_path)
 
     if is_supabase_configured():
-        base_url = _clean_setting("SUPABASE_URL").rstrip("/")
-        bucket = quote(_clean_setting("SUPABASE_STORAGE_BUCKET", "publications"), safe="")
-        encoded_path = quote(rel_path, safe="/")
-        url = f"{base_url}/storage/v1/object/{bucket}/{encoded_path}"
+        bucket = _clean_setting("SUPABASE_STORAGE_BUCKET", "publications")
+        url = _supabase_object_url(rel_path, authenticated=False)
 
         headers = _supabase_headers(resolved_ct)
         headers["x-upsert"] = "true"
@@ -97,7 +113,10 @@ def upload_bytes(
         return rel_path
 
     # Local MEDIA_ROOT fallback for development without Supabase credentials
-    media_root = os.path.realpath(settings.MEDIA_ROOT)
+    raw_media_root = getattr(settings, "MEDIA_ROOT", None)
+    if not raw_media_root:
+        raise RuntimeError("MEDIA_ROOT is not configured for local storage fallback")
+    media_root = os.path.realpath(raw_media_root)
     filepath = os.path.realpath(os.path.join(media_root, rel_path))
     if not filepath.startswith(media_root + os.sep):
         raise ValueError("Invalid local media path")
@@ -108,10 +127,14 @@ def upload_bytes(
     return rel_path
 
 
-def download_bytes(object_path: str) -> Optional[Tuple[bytes, str]]:
+def download_bytes(
+    object_path: str,
+    max_bytes: Optional[int] = None,
+) -> Optional[Tuple[bytes, str]]:
     """
     Download raw bytes from Supabase Storage (falling back to local MEDIA_ROOT if not found
-    or if Supabase is not configured). Returns (bytes, content_type) or None if missing.
+    or if Supabase is not configured). Returns (bytes, content_type) or None if missing
+    or exceeding max_bytes.
     """
     try:
         rel_path = _normalize_object_path(object_path)
@@ -121,32 +144,52 @@ def download_bytes(object_path: str) -> Optional[Tuple[bytes, str]]:
     content_type = _guess_content_type(rel_path)
 
     if is_supabase_configured():
-        base_url = _clean_setting("SUPABASE_URL").rstrip("/")
-        bucket = quote(_clean_setting("SUPABASE_STORAGE_BUCKET", "publications"), safe="")
-        encoded_path = quote(rel_path, safe="/")
-        url = f"{base_url}/storage/v1/object/authenticated/{bucket}/{encoded_path}"
+        url = _supabase_object_url(rel_path, authenticated=True)
 
         try:
-            response = requests.get(url, headers=_supabase_headers(), timeout=30)
-            if response.status_code == 200:
-                resp_ct = response.headers.get("Content-Type") or content_type
-                return response.content, resp_ct
-            if response.status_code not in (400, 404):
-                logger.warning(
-                    "Supabase Storage download returned %s for %s: %s",
-                    response.status_code,
-                    rel_path,
-                    response.text,
-                )
+            with requests.get(url, headers=_supabase_headers(), timeout=30, stream=True) as response:
+                if response.status_code == 200:
+                    raw_ct = (response.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+                    resp_ct = raw_ct or content_type
+                    chunks = []
+                    total = 0
+                    for chunk in response.iter_content(chunk_size=65536):
+                        if not chunk:
+                            continue
+                        total += len(chunk)
+                        if max_bytes is not None and total > max_bytes:
+                            logger.warning("Supabase Storage object %s exceeded max_bytes=%s", rel_path, max_bytes)
+                            return None
+                        chunks.append(chunk)
+                    return b"".join(chunks), resp_ct
+                if response.status_code not in (400, 404):
+                    logger.warning(
+                        "Supabase Storage download returned %s for %s: %s",
+                        response.status_code,
+                        rel_path,
+                        response.text,
+                    )
         except Exception as exc:
             logger.error("Supabase Storage download error for %s: %s", rel_path, exc)
 
     # Local MEDIA_ROOT fallback
-    media_root = os.path.realpath(settings.MEDIA_ROOT)
+    raw_media_root = getattr(settings, "MEDIA_ROOT", None)
+    if not raw_media_root:
+        return None
+    media_root = os.path.realpath(raw_media_root)
     filepath = os.path.realpath(os.path.join(media_root, rel_path))
     if not filepath.startswith(media_root + os.sep):
         return None
     if not os.path.exists(filepath) or os.path.isdir(filepath):
         return None
-    with open(filepath, "rb") as f:
-        return f.read(), content_type
+    try:
+        if max_bytes is not None and os.path.getsize(filepath) > max_bytes:
+            return None
+        with open(filepath, "rb") as f:
+            data = f.read(max_bytes + 1) if max_bytes is not None else f.read()
+        if max_bytes is not None and len(data) > max_bytes:
+            return None
+        return data, content_type
+    except OSError as exc:
+        logger.error("Local storage read error for %s: %s", rel_path, exc)
+        return None

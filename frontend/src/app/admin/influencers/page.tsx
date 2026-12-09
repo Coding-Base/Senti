@@ -32,6 +32,7 @@ import { useAdminThemeStore } from '@/stores/adminThemeStore';
 import { DataTable, Column } from '@/components/admin/DataTable';
 import { NICHE_CATEGORIES } from '@/lib/constants';
 import { ModernDropdown } from '@/components/ui/ModernDropdown';
+import { CreatorAvatar } from '@/components/ui/CreatorAvatar';
 
 interface AdminGlobalInfluencerItem {
   id: number;
@@ -230,17 +231,12 @@ export default function AdminInfluencersPage() {
       sortable: true,
       render: (i) => (
         <div className="flex items-center gap-3 min-w-0">
-          <img
-            src={i.avatar_url || 'https://abs.twimg.com/sticky/default_profile_images/default_profile_normal.png'}
-            alt={i.display_name}
-            referrerPolicy="no-referrer"
-            onError={(e) => {
-              const clean = (i.display_name || 'Creator').trim();
-              const parts = clean.split(/\s+/);
-              const initials = ((parts[0]?.[0] || '') + (parts[1]?.[0] || parts[0]?.[1] || '')).toUpperCase() || 'CR';
-              (e.target as HTMLImageElement).src = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160"><rect width="160" height="160" rx="80" fill="%2318181b"/><text x="50%" y="54%" font-family="system-ui,-apple-system,sans-serif" font-size="52" font-weight="700" fill="%23fafafa" text-anchor="middle" dominant-baseline="middle">${initials}</text></svg>`;
-            }}
-            className={`w-8 h-8 rounded-full object-cover border border-slate-200 dark:border-white/[0.08] shrink-0`}
+          <CreatorAvatar
+            name={i.display_name}
+            avatarUrl={i.avatar_url}
+            globalId={i.id}
+            version={i.last_scraped_at}
+            className="w-8 h-8 text-xs border-slate-200 dark:border-white/[0.08]"
           />
           <div className="min-w-0">
             <span className="font-bold text-xs truncate block hover:text-amber-400 transition-colors">

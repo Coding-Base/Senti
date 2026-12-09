@@ -11,6 +11,7 @@ import {
 } from "recharts";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
+import { CreatorAvatar } from "@/components/ui/CreatorAvatar";
 import {
   AUTH_BAR, AUTH_LABEL, AUTH_TEXT, EmptyState, PLATFORM_META, Panel, PanelHeader, PlatformDot, Pill, authTone, buttonClass, cx, scoreTier,
 } from "@/components/ui/kit";
@@ -545,10 +546,6 @@ function InfluencerDetailContent() {
   const score = influencer.senti_score ?? influencer.centi_score ?? 0;
   const authScore = influencer.fake_follower_score || 0;
   const aTone = authTone(authScore);
-  const proxyAvatarSrc = `${BASE_URL}${apiBase}/avatar/`;
-  const avatarSrc = influencer.avatar_url && !influencer.avatar_url.includes('/api/v1')
-    ? influencer.avatar_url
-    : proxyAvatarSrc;
   const tier = scoreTier(score);
   const tierDesc = TIER_GUIDE[tier.label];
 
@@ -608,18 +605,14 @@ function InfluencerDetailContent() {
           <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex min-w-0 flex-col gap-5 sm:flex-row sm:items-center sm:gap-7">
               <div className="relative h-32 w-32 shrink-0 sm:h-44 sm:w-44 lg:h-48 lg:w-48">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={avatarSrc}
-                  referrerPolicy="no-referrer"
-                  alt={influencer.display_name}
-                  className="h-full w-full rounded-[28px] border border-[#dce6fb] object-cover shadow-[0_18px_40px_-12px_rgba(59,130,246,0.38)] ring-4 ring-white dark:border-[var(--line)] dark:ring-[var(--surface)]"
-                  onError={(e) => {
-                    const clean = (influencer.display_name || 'Creator').trim();
-                    const parts = clean.split(/\s+/);
-                    const initials = ((parts[0]?.[0] || '') + (parts[1]?.[0] || parts[0]?.[1] || '')).toUpperCase() || 'CR';
-                    (e.target as HTMLImageElement).src = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160"><rect width="160" height="160" rx="80" fill="%2318181b"/><text x="50%" y="54%" font-family="system-ui,-apple-system,sans-serif" font-size="52" font-weight="700" fill="%23fafafa" text-anchor="middle" dominant-baseline="middle">${initials}</text></svg>`;
-                  }}
+                <CreatorAvatar
+                  name={influencer.display_name}
+                  avatarUrl={influencer.avatar_url}
+                  globalId={isGlobal ? influencer.id : ((influencer as { global_influencer_id?: number }).global_influencer_id ?? influencer.global_influencer)}
+                  influencerId={isGlobal ? null : influencer.id}
+                  version={(influencer as { last_scraped_at?: string }).last_scraped_at || influencer.updated_at}
+                  shape="squircle"
+                  className="h-full w-full border-[#dce6fb] text-4xl shadow-[0_18px_40px_-12px_rgba(59,130,246,0.38)] ring-4 ring-white dark:border-[var(--line)] dark:ring-[var(--surface)]"
                 />
                 {isSyncing && (
                   <span
@@ -1102,12 +1095,13 @@ function InfluencerDetailContent() {
                       <div className="space-y-3">
                         <div className="flex items-center justify-between gap-3">
                           <div className="flex min-w-0 items-center gap-2.5">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={avatarSrc}
-                              alt=""
-                              className="h-9 w-9 shrink-0 rounded-full border border-[var(--line)] object-cover"
-                              onError={(e) => { (e.target as HTMLImageElement).src = `https://ui-avatars.com/api/?name=${encodeURIComponent(influencer.display_name)}&background=1e1e2d&color=fff&size=150`; }}
+                            <CreatorAvatar
+                              name={influencer.display_name}
+                              avatarUrl={influencer.avatar_url}
+                              globalId={isGlobal ? influencer.id : ((influencer as { global_influencer_id?: number }).global_influencer_id ?? influencer.global_influencer)}
+                              influencerId={isGlobal ? null : influencer.id}
+                              version={(influencer as { last_scraped_at?: string }).last_scraped_at || influencer.updated_at}
+                              className="h-9 w-9 text-xs"
                             />
                             <div className="min-w-0 leading-tight">
                               <div className="truncate text-sm font-medium">{influencer.display_name}</div>

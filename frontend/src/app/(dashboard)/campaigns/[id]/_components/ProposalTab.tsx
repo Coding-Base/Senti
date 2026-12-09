@@ -3,8 +3,8 @@
 import React from 'react';
 import Link from 'next/link';
 import { CheckCircle2, Lock, Pencil, Trash2, UserPlus, Zap } from 'lucide-react';
-import { BASE_URL } from '@/lib/api';
 import { Button } from '@/components/ui/Button';
+import { CreatorAvatar } from '@/components/ui/CreatorAvatar';
 import { Panel, PanelHeader, Pill, buttonClass, cx, scoreTier } from '@/components/ui/kit';
 import { useIsEnterprisePlan } from '@/hooks/queries/useBilling';
 import { InsightsPanel } from './InsightsPanel';
@@ -82,9 +82,6 @@ export function ProposalTab({ c }: { c: CampaignCtx }) {
             const inf = ci.influencer;
             const score = inf?.senti_score ?? inf?.centi_score ?? 0;
             const tier = scoreTier(score);
-            const avatarSrc = inf?.avatar_url && !inf.avatar_url.includes('/api/v1')
-              ? inf.avatar_url
-              : `${BASE_URL}/influencers/${inf?.id || 1}/avatar/`;
             return (
               <tr
                 key={ci.id}
@@ -101,21 +98,13 @@ export function ProposalTab({ c }: { c: CampaignCtx }) {
               >
                 <td className="whitespace-nowrap py-3.5 pl-6 pr-4">
                   <div className="flex items-center gap-3">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={avatarSrc}
-                      referrerPolicy="no-referrer"
-                      alt={inf?.display_name || 'Creator'}
-                      className="h-9 w-9 shrink-0 rounded-full border border-[var(--line)] object-cover"
-                      onError={(e) => {
-                        const target = e.target as HTMLImageElement;
-                        const proxy = `${BASE_URL}/influencers/${inf?.id || 1}/avatar/`;
-                        if (target.src !== proxy) {
-                          target.src = proxy;
-                        } else {
-                          target.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(inf?.display_name || 'C')}&background=18181b&color=fafafa&size=100`;
-                        }
-                      }}
+                    <CreatorAvatar
+                      name={inf?.display_name || 'Creator'}
+                      avatarUrl={inf?.avatar_url}
+                      globalId={inf?.global_influencer_id}
+                      influencerId={inf?.id}
+                      version={inf?.last_successful_fetch_at || inf?.updated_at}
+                      className="h-9 w-9 text-xs"
                     />
                     <div>
                       <div className="text-sm font-medium">{inf?.display_name || 'Unknown'}</div>

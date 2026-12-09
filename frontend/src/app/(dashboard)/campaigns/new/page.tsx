@@ -4,11 +4,12 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight, Check, Sparkles, User, BarChart3, ShieldAlert, Zap, Plus } from 'lucide-react';
+import { CreatorAvatar } from '@/components/ui/CreatorAvatar';
 import { Panel, PanelHeader, Pill, buttonClass, cx, scoreTier } from '@/components/ui/kit';
 import { CampaignGoalsSelect, CampaignGoalsValue, formatCampaignGoal } from '@/components/campaigns/CampaignGoalsSelect';
 import { useAuthStore } from '@/stores/authStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
-import { api, BASE_URL, InsufficientCreditsError } from '@/lib/api';
+import { api, InsufficientCreditsError } from '@/lib/api';
 import { Influencer, Brand, GlobalInfluencerSearchResult } from '@/lib/types';
 import { usePaywallStore } from '@/stores/paywallStore';
 
@@ -593,7 +594,6 @@ export default function CreateCampaignWizard() {
                     const score = inf.senti_score ?? 0;
                     const tier = scoreTier(score);
                     const metrics = getGlobalCreatorMetrics(inf);
-                    const proxyUrl = `${BASE_URL}/influencers/global/${inf.id}/avatar/`;
 
                     return (
                       <div 
@@ -608,21 +608,14 @@ export default function CreateCampaignWizard() {
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           {/* Avatar */}
-                          <div className="relative w-10 h-10 rounded-full overflow-hidden shrink-0 bg-[var(--surface-hover)] border border-[var(--line)] flex items-center justify-center">
-                            {inf.avatar_url ? (
-                              <img
-                                src={inf.avatar_url}
-                                referrerPolicy="no-referrer"
-                                onError={(e) => {
-                                  const t = e.target as HTMLImageElement;
-                                  if (t.src !== proxyUrl) t.src = proxyUrl;
-                                }}
-                                alt={inf.display_name}
-                                className="w-full h-full object-cover"
-                              />
-                            ) : (
-                              <User size={18} className="text-[var(--muted)]" />
-                            )}
+                          <div className="relative w-10 h-10 rounded-full overflow-hidden shrink-0">
+                            <CreatorAvatar
+                              name={inf.display_name}
+                              avatarUrl={inf.avatar_url}
+                              globalId={inf.id}
+                              version={inf.last_scraped_at}
+                              className="w-full h-full text-xs"
+                            />
                             {isSelected && (
                               <div className="absolute inset-0 bg-[var(--accent)]/80 flex items-center justify-center text-white">
                                 <Check size={16} strokeWidth={3} />
@@ -758,13 +751,13 @@ export default function CreateCampaignWizard() {
                         return (
                           <tr key={c.influencer_id} className="hover:bg-[var(--surface-hover)] transition-colors">
                             <td className="py-2.5 px-3 flex items-center gap-2 font-medium text-[var(--text)]">
-                              <div className="w-6 h-6 rounded-full overflow-hidden bg-[var(--surface-hover)] shrink-0 flex items-center justify-center">
-                                {c.avatar_url ? (
-                                  <img src={c.avatar_url} alt={c.name} className="w-full h-full object-cover" />
-                                ) : (
-                                  <User size={12} className="text-[var(--muted)]" />
-                                )}
-                              </div>
+                              <CreatorAvatar
+                                name={c.name}
+                                avatarUrl={c.avatar_url}
+                                globalId={c.global_influencer_id}
+                                influencerId={c.influencer_id}
+                                className="w-6 h-6 text-[10px]"
+                              />
                               <span>{c.name}</span>
                             </td>
                             <td className="py-2.5 px-3">

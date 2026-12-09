@@ -9,9 +9,10 @@ import {
 import { AreaChart, Area, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { useAuthStore } from '@/stores/authStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
-import { api, BASE_URL, InsufficientCreditsError } from '@/lib/api';
+import { api, InsufficientCreditsError } from '@/lib/api';
 import { Campaign, Influencer, GlobalInfluencerSearchResult } from '@/lib/types';
 import { getCurrencySymbol } from '@/lib/currency';
+import { CreatorAvatar } from '@/components/ui/CreatorAvatar';
 import { EmptyState, Panel, PanelHeader, Pill, ScoreRing, Segmented, StatusPill, buttonClass, cx, scoreTier } from '@/components/ui/kit';
 import { usePaywallStore } from '@/stores/paywallStore';
 
@@ -527,23 +528,14 @@ export default function DashboardHome() {
             <div>
               {topCreators.map(({ inf, score }) => {
                 const t = scoreTier(score);
-                const proxyUrl = `${BASE_URL}/influencers/global/${inf.id}/avatar/`;
                 return (
                   <Link key={inf.id} href={`/influencers/${inf.id}?global=true`} className="flex items-center gap-3 border-t border-[var(--line)] py-3 first:border-t-0 first:pt-0 hover:opacity-90">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={inf.avatar_url && !inf.avatar_url.includes('/api/v1') ? inf.avatar_url : proxyUrl}
-                      referrerPolicy="no-referrer"
-                      onError={(e) => {
-                        const target = e.target as HTMLImageElement;
-                        if (target.src !== proxyUrl) {
-                          target.src = proxyUrl;
-                        } else {
-                          target.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(inf.display_name)}&background=18181b&color=fafafa&size=120`;
-                        }
-                      }}
-                      alt={inf.display_name}
-                      className="h-9 w-9 shrink-0 rounded-full border border-[var(--line)] object-cover"
+                    <CreatorAvatar
+                      name={inf.display_name}
+                      avatarUrl={inf.avatar_url}
+                      globalId={inf.id}
+                      version={inf.last_scraped_at}
+                      className="h-9 w-9 text-xs"
                     />
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-medium">{inf.display_name}</div>
