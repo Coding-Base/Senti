@@ -4,7 +4,7 @@ import React, { Suspense, useState, useEffect } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
-  Activity, AlertTriangle, BadgeCheck, BarChart3, CheckCircle2, ChevronLeft, Eye, Heart, Layers, Lightbulb, LineChart, Lock, MessageCircle, MessageSquare, Music, Pencil, RefreshCw, ShieldAlert, Sparkles, Tag, TrendingUp, Trophy, Users, Zap,
+  Activity, AlertTriangle, BadgeCheck, BarChart3, CheckCircle2, ChevronLeft, Eye, Heart, Layers, Lightbulb, LineChart, Lock, MessageCircle, MessageSquare, Music, Pencil, RefreshCw, ShieldAlert, Sparkles, Tag, Trash2, TrendingUp, Trophy, Users, Zap,
 } from "lucide-react";
 import {
   AreaChart, Area, RadarChart, Radar, PolarGrid, PolarAngleAxis, Tooltip, Legend, ResponsiveContainer, CartesianGrid, XAxis, YAxis,
@@ -178,7 +178,10 @@ function InfluencerDetailContent() {
 
   // Organic post benchmarks state
   const [benchmarks, setBenchmarks] = useState<any[]>([]);
+  const [benchmarksLoaded, setBenchmarksLoaded] = useState(false);
   const [isLoadingBenchmarks, setIsLoadingBenchmarks] = useState(false);
+  const [confirmDeletePostId, setConfirmDeletePostId] = useState<number | null>(null);
+  const [deletingPostId, setDeletingPostId] = useState<number | null>(null);
 
   // Authenticity Audit state
   const [showAuthenticity, setShowAuthenticity] = useState(false);
@@ -219,6 +222,7 @@ function InfluencerDetailContent() {
       
       const benchmarksData = await api.get<any[]>(`${apiBase}/benchmarks/`, { params: wsParams, suppressPaywall: true });
       setBenchmarks(benchmarksData);
+      setBenchmarksLoaded(true);
     } catch (err: any) {
       addToast(err.message || "Failed to trigger profile resync and Senti Score calculation", 'error');
     } finally {
@@ -354,6 +358,7 @@ function InfluencerDetailContent() {
         setIsLoadingBenchmarks(true);
         const data = await api.get<any[]>(`${apiBase}/benchmarks/`, { params: wsParams, suppressPaywall: true });
         setBenchmarks(data);
+        setBenchmarksLoaded(true);
       } catch (err) {
         console.error("Failed to load benchmarks:", err);
       } finally {
@@ -362,6 +367,21 @@ function InfluencerDetailContent() {
     };
     if (id) fetchBenchmarks();
   }, [id, apiBase, activeWorkspace?.id]);
+
+  const handleHideOrganicPost = async (postId: number) => {
+    try {
+      setDeletingPostId(postId);
+      const wsParams = activeWorkspace?.id ? { workspace_id: activeWorkspace.id } : undefined;
+      await api.delete(`${apiBase}/benchmarks/${postId}/`, { params: wsParams });
+      setBenchmarks((prev) => prev.filter((item) => item.id !== postId));
+      setConfirmDeletePostId(null);
+      useToastStore.getState().addToast("Post removed from your view. Other users are unaffected.", "success", 3500);
+    } catch (err: any) {
+      useToastStore.getState().addToast(err?.message || "Failed to remove post.", "error", 4000);
+    } finally {
+      setDeletingPostId(null);
+    }
+  };
 
   const filteredBenchmarks = benchmarks.filter((b) => b.platform === activeTab);
 
@@ -376,9 +396,35 @@ function InfluencerDetailContent() {
     if (!influencer) return [];
     const list = [];
     const metrics = influencer.platform_metrics || [];
+    const calcVisibleAvg = (plat: string, pm: any, fallbackMultiplier: number) => {
+      const platPosts = benchmarks.filter((b) => b.platform === plat);
+      if (platPosts.length > 0) {
+        const len = platPosts.length;
+        const avgV = Math.round(platPosts.reduce((s, b) => s + Number(b.views || 0), 0) / len);
+        const avgL = Math.round(platPosts.reduce((s, b) => s + Number(b.likes || 0), 0) / len);
+        const avgC = Math.round(platPosts.reduce((s, b) => s + Number(b.comments_count || 0), 0) / len);
+        if (benchmarksLoaded) {
+        return { views: "0", likes: "0", comments: "0" };
+      }
+      return {
+          views: formatNumber(avgV),
+          likes: formatNumber(avgL),
+          comments: formatNumber(avgC),
+        };
+      }
+      if (benchmarksLoaded) {
+        return { views: "0", likes: "0", comments: "0" };
+      }
+      return {
+        views: pm ? formatNumber(pm.avg_views || Math.round((pm.followers || 0) * fallbackMultiplier)) : "0",
+        likes: pm ? formatNumber(pm.avg_likes || 0) : "0",
+        comments: pm ? formatNumber(pm.avg_comments || 0) : "0",
+      };
+    };
 
     if (influencer.ig_handle) {
       const pm = metrics.find((m) => m.platform === "IG" || m.platform === "INSTAGRAM");
+      const avgs = calcVisibleAvg("IG", pm, 0.2);
       list.push({
         platform: "IG",
         name: "Instagram",
@@ -388,15 +434,16 @@ function InfluencerDetailContent() {
         aar: pm?.aar !== undefined && pm?.aar !== null ? `${pm.aar.toFixed(1)}%` : "N/A",
         cr: pm?.cr !== undefined && pm?.cr !== null ? `${pm.cr.toFixed(2)}%` : "N/A",
         re: pm?.resonance_efficiency !== undefined && pm?.resonance_efficiency !== null ? `${pm.resonance_efficiency.toFixed(1)}` : "N/A",
-        views: pm ? formatNumber(pm.avg_views || Math.round((pm.followers || 0) * 0.2)) : "0",
-        likes: pm ? formatNumber(pm.avg_likes || 0) : "0",
-        comments: pm ? formatNumber(pm.avg_comments || 0) : "0",
+        views: avgs.views,
+        likes: avgs.likes,
+        comments: avgs.comments,
         color: "pink",
       });
     }
 
     if (influencer.tiktok_handle) {
       const pm = metrics.find((m) => m.platform === "TT" || m.platform === "TIKTOK");
+      const avgs = calcVisibleAvg("TT", pm, 0.45);
       list.push({
         platform: "TT",
         name: "TikTok",
@@ -406,15 +453,16 @@ function InfluencerDetailContent() {
         aar: pm?.aar !== undefined && pm?.aar !== null ? `${pm.aar.toFixed(1)}%` : "N/A",
         cr: pm?.cr !== undefined && pm?.cr !== null ? `${pm.cr.toFixed(2)}%` : "N/A",
         re: pm?.resonance_efficiency !== undefined && pm?.resonance_efficiency !== null ? `${pm.resonance_efficiency.toFixed(1)}` : "N/A",
-        views: pm ? formatNumber(pm.avg_views || Math.round((pm.followers || 0) * 0.45)) : "0",
-        likes: pm ? formatNumber(pm.avg_likes || 0) : "0",
-        comments: pm ? formatNumber(pm.avg_comments || 0) : "0",
+        views: avgs.views,
+        likes: avgs.likes,
+        comments: avgs.comments,
         color: "cyan",
       });
     }
 
     if (influencer.x_handle) {
       const pm = metrics.find((m) => m.platform === "X" || m.platform === "TWITTER");
+      const avgs = calcVisibleAvg("X", pm, 0.18);
       list.push({
         platform: "X",
         name: "X (Twitter)",
@@ -424,9 +472,9 @@ function InfluencerDetailContent() {
         aar: pm?.aar !== undefined && pm?.aar !== null ? `${pm.aar.toFixed(1)}%` : "N/A",
         cr: pm?.cr !== undefined && pm?.cr !== null ? `${pm.cr.toFixed(2)}%` : "N/A",
         re: pm?.resonance_efficiency !== undefined && pm?.resonance_efficiency !== null ? `${pm.resonance_efficiency.toFixed(1)}` : "N/A",
-        views: pm ? formatNumber(pm.avg_views || Math.round((pm.followers || 0) * 0.18)) : "0",
-        likes: pm ? formatNumber(pm.avg_likes || 0) : "0",
-        comments: pm ? formatNumber(pm.avg_comments || 0) : "0",
+        views: avgs.views,
+        likes: avgs.likes,
+        comments: avgs.comments,
         color: "blue",
       });
     }
@@ -1108,9 +1156,43 @@ function InfluencerDetailContent() {
                               <div className="truncate text-xs text-[var(--muted)]">@{String(handle || "creator_handle").replace(/^@/, "")}</div>
                             </div>
                           </div>
-                          <span className="shrink-0 text-xs text-[var(--muted)]">
-                            {new Date(b.post_created_at || b.fetched_at || b.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
-                          </span>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span className="text-xs text-[var(--muted)]">
+                              {new Date(b.post_created_at || b.fetched_at || b.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+                            </span>
+                            {confirmDeletePostId === b.id ? (
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  disabled={deletingPostId === b.id}
+                                  onClick={() => handleHideOrganicPost(b.id)}
+                                  aria-label={`Confirm remove post ${b.id} from your view`}
+                                  className="rounded-md bg-[var(--neg)] px-2.5 py-1 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
+                                >
+                                  {deletingPostId === b.id ? "Removing…" : "Remove"}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={deletingPostId === b.id}
+                                  onClick={() => setConfirmDeletePostId(null)}
+                                  aria-label="Cancel post removal"
+                                  className="rounded-md border border-[var(--line)] px-2.5 py-1 text-xs text-[var(--muted)] hover:text-[var(--text)]"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeletePostId(b.id)}
+                                aria-label="Remove post from your view"
+                                title="Remove post (only for your account)"
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[var(--muted)] transition-colors hover:bg-[var(--neg-soft)] hover:text-[var(--neg)]"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            )}
+                          </div>
                         </div>
                         <p className="line-clamp-3 whitespace-pre-line text-sm leading-relaxed">
                           {b.post_text || "Shared an organic deliverable update. Open the original post to view comments, replies and full details."}

@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight, Check, Sparkles, User, BarChart3, ShieldAlert, Zap, Plus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Check, Sparkles, User, BarChart3, ShieldAlert, Zap, Plus, RotateCcw } from 'lucide-react';
 import { CreatorAvatar } from '@/components/ui/CreatorAvatar';
 import { Panel, PanelHeader, Pill, buttonClass, cx, scoreTier } from '@/components/ui/kit';
 import { CampaignGoalsSelect, CampaignGoalsValue, formatCampaignGoal } from '@/components/campaigns/CampaignGoalsSelect';
@@ -59,6 +59,17 @@ export default function CreateCampaignWizard() {
   // Submission & Feedback
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [draftRestored, setDraftRestored] = useState(false);
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
+  const hydratedWorkspaceRef = useRef<number | null>(null);
+  const prevCurrencyRef = useRef<string>('NGN');
+  const currencyRef = useRef<string>('NGN');
+
+  useEffect(() => {
+    currencyRef.current = currency;
+  }, [currency]);
+
+  const draftStorageKey = activeWorkspace ? `senti_campaign_draft_${activeWorkspace.id}` : null;
 
   const currencies = [
     { code: 'NGN', symbol: '₦' },
@@ -70,58 +81,200 @@ export default function CreateCampaignWizard() {
   const currentCurrency = currencies.find(c => c.code === currency) || { code: 'NGN', symbol: '₦' };
   const currencySymbol = currentCurrency.symbol;
 
+  const loadGlobalCatalog = async () => {
+    if (!activeWorkspace) return;
+    try {
+      setCatalogLoading(true);
+      setCatalogLocked(false);
+      const data = await api.get<any>('/influencers/global-catalog/', {
+        params: { workspace_id: activeWorkspace.id },
+        suppressPaywall: true,
+      });
+      const list: GlobalInfluencerSearchResult[] = Array.isArray(data) ? data : data?.results || [];
+      setCatalogCreators(list);
+      const defaultFee = currencyRef.current === 'NGN' ? '50000' : '500';
+      setTempFeeInputs(prev => {
+        const next = { ...prev };
+        list.forEach(inf => {
+          if (!(inf.id in next)) {
+            next[inf.id] = defaultFee;
+          }
+        });
+        return next;
+      });
+    } catch (err) {
+      if (err instanceof InsufficientCreditsError) {
+        setCatalogLocked(true);
+        setCatalogCreators([]);
+      } else {
+        console.error('Failed to load global catalog:', err);
+      }
+    } finally {
+      setCatalogLoading(false);
+    }
+  };
+
   // Load creators from global catalog — shared across all workspaces
   useEffect(() => {
-    async function loadGlobalCatalog() {
-      if (!activeWorkspace) return;
-      try {
-        setCatalogLoading(true);
-        setCatalogLocked(false);
-        const data = await api.get<any>('/influencers/global-catalog/', {
-          params: { workspace_id: activeWorkspace.id },
-          suppressPaywall: true,
-        });
-        const list: GlobalInfluencerSearchResult[] = Array.isArray(data) ? data : data?.results || [];
-        setCatalogCreators(list);
-        const defaultFee = currency === 'NGN' ? '50000' : '500';
-        setTempFeeInputs(prev => {
-          const next = { ...prev };
-          list.forEach(inf => {
-            if (!(inf.id in next)) {
-              next[inf.id] = defaultFee;
-            }
-          });
-          return next;
-        });
-      } catch (err) {
-        if (err instanceof InsufficientCreditsError) {
-          setCatalogLocked(true);
-          setCatalogCreators([]);
-        } else {
-          console.error('Failed to load global catalog:', err);
-        }
-      } finally {
-        setCatalogLoading(false);
-      }
-    }
     loadGlobalCatalog();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeWorkspace]);
 
-  // Update default fees when currency changes (only reset on currency change, not catalog reload)
+  const resetFormToDefaults = () => {
+    setStep(1);
+    setName('');
+    setSelectedBrandOption('');
+    setBrandName('');
+    setBudget('');
+    setCurrency('NGN');
+    prevCurrencyRef.current = 'NGN';
+    setStartDate('');
+    setEndDate('');
+    setGoalsValue({ selectedGoals: [], showCustomGoal: false, customGoal: '' });
+    setSelectedCreators([]);
+    const nextFees: { [key: number]: string } = {};
+    catalogCreators.forEach(inf => {
+      nextFees[inf.id] = '50000';
+    });
+    setTempFeeInputs(nextFees);
+    setDraftRestored(false);
+    setLastSavedAt(null);
+    setErrorMsg('');
+  };
+
+  // Restore auto-saved draft when workspace loads or changes
   useEffect(() => {
-    const defaultFee = currency === 'NGN' ? '50000' : '500';
+    if (!activeWorkspace || !draftStorageKey) return;
+    if (hydratedWorkspaceRef.current === activeWorkspace.id) return;
+    hydratedWorkspaceRef.current = activeWorkspace.id;
+
+    resetFormToDefaults();
+
+    try {
+      const raw = localStorage.getItem(draftStorageKey);
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (!saved || typeof saved !== 'object') return;
+
+      if (saved.step === 1 || saved.step === 2 || saved.step === 3) setStep(saved.step);
+      if (typeof saved.name === 'string') setName(saved.name);
+      if (typeof saved.selectedBrandOption === 'string') setSelectedBrandOption(saved.selectedBrandOption);
+      if (typeof saved.brandName === 'string') setBrandName(saved.brandName);
+      if (typeof saved.budget === 'string') setBudget(saved.budget);
+      if (typeof saved.currency === 'string') {
+        setCurrency(saved.currency);
+        prevCurrencyRef.current = saved.currency;
+      }
+      if (typeof saved.startDate === 'string') setStartDate(saved.startDate);
+      if (typeof saved.endDate === 'string') setEndDate(saved.endDate);
+      if (saved.goalsValue && typeof saved.goalsValue === 'object') {
+        setGoalsValue({
+          selectedGoals: Array.isArray(saved.goalsValue.selectedGoals) ? saved.goalsValue.selectedGoals : [],
+          showCustomGoal: Boolean(saved.goalsValue.showCustomGoal),
+          customGoal: typeof saved.goalsValue.customGoal === 'string' ? saved.goalsValue.customGoal : '',
+        });
+      }
+      if (Array.isArray(saved.selectedCreators)) setSelectedCreators(saved.selectedCreators);
+      if (saved.tempFeeInputs && typeof saved.tempFeeInputs === 'object') setTempFeeInputs(saved.tempFeeInputs);
+      if (typeof saved.savedAt === 'string') setLastSavedAt(saved.savedAt);
+      setDraftRestored(true);
+    } catch {
+      // Ignore malformed draft
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeWorkspace, draftStorageKey]);
+
+  // Auto-save progress to localStorage (debounced)
+  const persistDraft = () => {
+    if (!draftStorageKey) return;
+    const hasProgress =
+      Boolean(name.trim()) ||
+      Boolean(brandName.trim()) ||
+      Boolean(budget.trim()) ||
+      Boolean(startDate) ||
+      Boolean(endDate) ||
+      goalsValue.selectedGoals.length > 0 ||
+      Boolean(goalsValue.customGoal.trim()) ||
+      selectedCreators.length > 0 ||
+      step > 1;
+
+    if (!hasProgress) return;
+    try {
+      const savedAt = new Date().toISOString();
+      localStorage.setItem(
+        draftStorageKey,
+        JSON.stringify({
+          step,
+          name,
+          selectedBrandOption,
+          brandName,
+          budget,
+          currency,
+          startDate,
+          endDate,
+          goalsValue,
+          selectedCreators,
+          tempFeeInputs,
+          savedAt,
+        })
+      );
+      setLastSavedAt(savedAt);
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
+  useEffect(() => {
+    if (!activeWorkspace || hydratedWorkspaceRef.current !== activeWorkspace.id) return;
+    const timer = setTimeout(() => persistDraft(), 300);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    activeWorkspace,
+    step,
+    name,
+    selectedBrandOption,
+    brandName,
+    budget,
+    currency,
+    startDate,
+    endDate,
+    goalsValue,
+    selectedCreators,
+    tempFeeInputs,
+  ]);
+
+  const handleDiscardDraft = () => {
+    if (draftStorageKey) {
+      try {
+        localStorage.removeItem(draftStorageKey);
+      } catch {
+        // Ignore
+      }
+    }
+    resetFormToDefaults();
+  };
+
+  // Update default fees only when currency actually changes from user action (preserve custom fees)
+  useEffect(() => {
+    if (prevCurrencyRef.current === currency) return;
+    const oldDefault = prevCurrencyRef.current === 'NGN' ? '50000' : '500';
+    const newDefault = currency === 'NGN' ? '50000' : '500';
+    prevCurrencyRef.current = currency;
     setTempFeeInputs(prev => {
       const next: { [key: number]: string } = { ...prev };
       catalogCreators.forEach(inf => {
-        next[inf.id] = defaultFee;
+        if (!next[inf.id] || next[inf.id] === oldDefault) {
+          next[inf.id] = newDefault;
+        }
       });
       return next;
     });
     setSelectedCreators(prev => prev.map(c => ({
       ...c,
-      fee: defaultFee
+      fee: !c.fee || c.fee === oldDefault ? newDefault : c.fee
     })));
-  }, [currency]);
+  }, [currency, catalogCreators]);
 
   // Compute live projections for sidebar
   const liveProjections = useMemo(() => {
@@ -297,6 +450,14 @@ export default function CreateCampaignWizard() {
         }))
       });
 
+      if (draftStorageKey) {
+        try {
+          localStorage.removeItem(draftStorageKey);
+        } catch {
+          // Ignore
+        }
+      }
+
       router.push(`/campaigns/${created.id}`);
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to generate proposal. Please check parameters and try again.');
@@ -316,11 +477,24 @@ export default function CreateCampaignWizard() {
           >
             <ChevronLeft size={15} /> Exit to Campaigns
           </Link>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-2xl font-bold tracking-tight text-[var(--text)]">Campaign Planning Studio</h1>
             <Pill tone="accent">
               <Sparkles size={12} className="animate-pulse" /> Stage 1: Proposal
             </Pill>
+            {lastSavedAt && (
+              <div className="inline-flex items-center gap-2 text-xs text-[var(--muted)]">
+                <span>{draftRestored ? 'Draft restored · Auto-saved' : 'Progress auto-saved'}</span>
+                <button
+                  type="button"
+                  onClick={handleDiscardDraft}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-[var(--muted)] hover:text-[var(--text)] underline-offset-2 hover:underline"
+                  title="Clear saved draft and start fresh"
+                >
+                  <RotateCcw size={12} /> Discard draft
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
@@ -516,7 +690,26 @@ export default function CreateCampaignWizard() {
                     Select verified creators from the global catalog. Senti Scores reflect real-time trust and sentiment resonance.
                   </p>
                 </div>
-                <div>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => loadGlobalCatalog()}
+                    disabled={catalogLoading}
+                    className={buttonClass({ variant: 'secondary', size: 'sm' })}
+                    title="Refresh creator catalog"
+                  >
+                    {catalogLoading ? 'Refreshing…' : 'Refresh list'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      persistDraft();
+                      router.push('/influencers?add=1&returnTo=/campaigns/new');
+                    }}
+                    className={buttonClass({ variant: 'secondary', size: 'sm' })}
+                  >
+                    <Plus size={14} /> Profile new creator
+                  </button>
                   <Pill tone="accent">
                     {selectedCreators.length} Selected
                   </Pill>
@@ -584,8 +777,12 @@ export default function CreateCampaignWizard() {
                     <User className="mx-auto text-[var(--muted)] mb-1 opacity-40" size={28} />
                     <p className="text-sm font-medium text-[var(--text)]">No matching creators found in catalog</p>
                     <p className="text-xs text-[var(--muted)] mt-0.5">Try adjusting your filters or request a new creator to add them globally.</p>
-                    <Link href="/influencers" className={buttonClass({ variant: 'secondary', size: 'sm' })}>
-                      <Plus size={14} /> Request new creator
+                    <Link
+                      href="/influencers?add=1&returnTo=/campaigns/new"
+                      onClick={() => persistDraft()}
+                      className={buttonClass({ variant: 'secondary', size: 'sm' })}
+                    >
+                      <Plus size={14} /> Profile new creator
                     </Link>
                   </div>
                 ) : (

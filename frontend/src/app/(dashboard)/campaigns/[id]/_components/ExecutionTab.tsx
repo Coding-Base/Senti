@@ -72,7 +72,12 @@ const postEngagementRate = (p: any) => {
 };
 
 const platformMeta = (p?: string) => PLATFORM_META[(p === 'IG' || p === 'TT' ? p : 'X') as 'IG' | 'TT' | 'X'];
-const dateOf = (p: any) => (p.published_at ? new Date(p.published_at) : new Date(p.created_at)).toLocaleDateString();
+const dateOf = (p: any) => {
+  const raw = p?.published_at || p?.created_at;
+  if (!raw) return '—';
+  const d = new Date(raw);
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString();
+};
 
 export function ExecutionTab({ c }: { c: CampaignCtx }) {
   const {
@@ -128,7 +133,7 @@ export function ExecutionTab({ c }: { c: CampaignCtx }) {
       const label =
         trendGranularity === 'monthly'
           ? d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
-          : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+          : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: '2-digit' });
 
       const existing = buckets.get(key) || { key, label, views: 0, engagement: 0, posts: 0 };
       existing.views += Number(p?.views || 0);
@@ -157,6 +162,11 @@ export function ExecutionTab({ c }: { c: CampaignCtx }) {
     trendMode === 'views_engagement' || trendMode === 'views_er' || trendMode === 'engagement_er';
 
   const liveEngagementRate = totalViews > 0 ? (totalEngagement / totalViews) * 100 : 0;
+  const proposedEngagementRate =
+    Number(campaign.estimated_views || 0) > 0
+      ? (Number(campaign.estimated_engagement || 0) / Number(campaign.estimated_views)) * 100
+      : 0;
+  const displayReach = allPosts.length === 0 ? 0 : followersPool;
 
   const net = totalSentiment > 0 ? Math.round(((totalPos - totalNeg) / totalSentiment) * 100) : 0;
   const pct = (n: number) => (totalSentiment > 0 ? (n / totalSentiment) * 100 : 0);
@@ -178,7 +188,11 @@ export function ExecutionTab({ c }: { c: CampaignCtx }) {
         />
         <Metric label="Total views" value={totalViews.toLocaleString()} sub="Cross-platform, auto-synced" />
         <Metric label="Total engagement" value={totalEngagement.toLocaleString()} sub="Likes, comments, shares, saves/reposts" />
-        <Metric label="Total reach" value={followersPool.toLocaleString()} sub="Followers across lineup" />
+        <Metric
+          label="Total reach"
+          value={displayReach.toLocaleString()}
+          sub={allPosts.length === 0 ? 'Add post links to track reach' : 'Followers across lineup'}
+        />
         <Metric label="Engagement rate" value={`${liveEngagementRate.toFixed(2)}%`} sub="Engagement / Views" />
         <Metric
           label="Net sentiment"
@@ -296,7 +310,16 @@ export function ExecutionTab({ c }: { c: CampaignCtx }) {
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={performanceTrendData} margin={{ top: 10, right: needsRightAxis ? 12 : 16, left: 4, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 4" stroke="var(--line)" vertical={false} />
-                  <XAxis dataKey="label" tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
+                  <XAxis
+                    dataKey="key"
+                    tickFormatter={(val) => {
+                      const pt = performanceTrendData.find((p) => p.key === val);
+                      return pt ? pt.label : String(val);
+                    }}
+                    tick={{ fill: 'var(--muted)', fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
                   <YAxis
                     yAxisId="left"
                     tick={{ fill: 'var(--muted)', fontSize: 11 }}
@@ -481,21 +504,24 @@ export function ExecutionTab({ c }: { c: CampaignCtx }) {
             <div className="p-5 pb-3"><PanelHeader title="Proposal vs live results" subtitle="Projected KPIs next to what the campaign actually delivered." /></div>
             <DataTable head={<><th className={`${TH} pl-6`}>KPI</th><th className={`${TH} text-right`}>Proposed</th><th className={`${TH} text-right`}>Actual</th><th className={`${TH} pr-6 text-right`}>Variance</th></>}>
               {[
-                { label: 'Audience reach (followers)', proposed: campaign.estimated_reach || 0, actual: followersPool, f: 'num' },
+                { label: 'Audience reach (followers)', proposed: campaign.estimated_reach || 0, actual: displayReach, f: 'num' },
                 { label: 'Views / impressions', proposed: campaign.estimated_views || 0, actual: totalViews, f: 'num' },
                 { label: 'Gross interactions', proposed: campaign.estimated_engagement || 0, actual: totalEngagement, f: 'num' },
+                { label: 'Engagement rate', proposed: proposedEngagementRate, actual: liveEngagementRate, f: 'pct' },
                 { label: 'Audience activity rate (AAR)', proposed: campaign.estimated_aar || 0, actual: actualObservedAAR, f: 'pct' },
                 { label: 'Content resonance (CR)', proposed: campaign.estimated_cr || 0, actual: actualObservedCR, f: 'pct' },
                 { label: 'Resonance efficiency (RE)', proposed: campaign.estimated_re || 0, actual: actualObservedRE, f: 'pct' },
               ].map((row) => {
-                const diff = row.actual - row.proposed;
+                const rawDiff = row.actual - row.proposed;
+                const diff = row.f === 'pct' && Math.abs(rawDiff) < 0.005 ? 0 : rawDiff;
                 const show = (n: number) => (row.f === 'pct' ? `${Number(n).toFixed(2)}%` : Number(n).toLocaleString());
+                const showDiff = (n: number) => (row.f === 'pct' ? `${Number(n).toFixed(2)} pp` : Number(n).toLocaleString());
                 return (
                   <tr key={row.label}>
                     <td className={`${TD} pl-6 font-medium`}>{row.label}</td>
                     <td className={`${TD} text-right text-[var(--muted)]`}>{show(row.proposed)}</td>
                     <td className={`${TD} text-right font-medium`}>{show(row.actual)}</td>
-                    <td className={`${TD} pr-6 text-right ${diff >= 0 ? 'text-[var(--pos)]' : 'text-[var(--neg)]'}`}>{diff >= 0 ? '+' : ''}{show(diff)}</td>
+                    <td className={`${TD} pr-6 text-right ${diff >= 0 ? 'text-[var(--pos)]' : 'text-[var(--neg)]'}`}>{diff >= 0 ? '+' : ''}{showDiff(diff)}</td>
                   </tr>
                 );
               })}

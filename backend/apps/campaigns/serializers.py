@@ -16,6 +16,8 @@ EDITABLE_CAMPAIGN_STATUSES = {
 
 
 class TrackedPostSerializer(serializers.ModelSerializer):
+    published_at = serializers.SerializerMethodField()
+
     class Meta:
         model = TrackedPost
         fields = (
@@ -23,13 +25,23 @@ class TrackedPostSerializer(serializers.ModelSerializer):
             'views', 'likes', 'comments_count', 'shares', 'saves', 'retweets', 'watch_time_avg',
             'sentiment_positive', 'sentiment_neutral', 'sentiment_negative',
             'brand_sentiment_pos', 'brand_sentiment_neg', 'status', 'polling_tier',
-            'next_poll_at', 'created_at', 'last_fetched_at',
+            'next_poll_at', 'published_at', 'created_at', 'last_fetched_at',
             'last_successful_fetch_at', 'consecutive_fetch_failures',
         )
         read_only_fields = (
-            'platform', 'status', 'polling_tier', 'next_poll_at', 'last_fetched_at',
+            'platform', 'status', 'polling_tier', 'next_poll_at', 'published_at', 'last_fetched_at',
             'last_successful_fetch_at', 'consecutive_fetch_failures',
         )
+
+    def get_published_at(self, obj):
+        if obj.published_at:
+            return obj.published_at.isoformat()
+        raw = obj.raw_api_response
+        if not isinstance(raw, dict):
+            return None
+        from tasks.fetch_tasks import extract_published_at_from_raw
+        dt = extract_published_at_from_raw(raw, obj.platform)
+        return dt.isoformat() if dt else None
 
 
 class CampaignInfluencerSerializer(serializers.ModelSerializer):

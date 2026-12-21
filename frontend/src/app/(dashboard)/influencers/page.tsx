@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { Suspense, useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Plus, RefreshCw, Search, X, Sparkles, Check, ChevronDown, ChevronLeft, ChevronRight, Lock, Zap } from 'lucide-react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Plus, RefreshCw, Search, X, Sparkles, Check, ChevronDown, ChevronLeft, ChevronRight, Lock, Zap, ArrowLeft } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Dropdown, EmptyState, Pill, ScoreRing, Select, buttonClass, cx } from '@/components/ui/kit';
@@ -34,6 +35,7 @@ const SORT_OPTIONS = [
   { value: 'senti_asc', label: 'Senti score, low to high' },
   { value: 'name_az', label: 'Name, A to Z' },
   { value: 'followers', label: 'Audience size' },
+  { value: 'recently_added', label: 'Recently added' },
 ];
 
 const PLATFORMS = [
@@ -64,7 +66,17 @@ function getInfluencerTier(inf: GlobalInfluencerSearchResult | Influencer): 'NAN
 
 const PAGE_SIZE = 12;
 
-export default function InfluencersRoster() {
+function InfluencersRosterInner() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const rawReturnTo = searchParams.get('returnTo');
+  const returnTo =
+    rawReturnTo &&
+    rawReturnTo.startsWith('/') &&
+    !rawReturnTo.startsWith('//') &&
+    !rawReturnTo.includes('\\')
+      ? rawReturnTo
+      : null;
   const { activeWorkspace } = useAuthStore();
   const [influencers, setInfluencers] = useState<GlobalInfluencerSearchResult[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -97,6 +109,20 @@ export default function InfluencersRoster() {
   const lastAutoOpenedSearchRef = useRef<string | null>(null);
 
   const abortControllerRef = useRef<AbortController | null>(null);
+  const autoOpenedFromQueryRef = useRef(false);
+
+  const clearAddQueryParam = () => {
+    if (searchParams.get('add') !== '1') return;
+    router.replace(returnTo ? `/influencers?returnTo=${encodeURIComponent(returnTo)}` : '/influencers', { scroll: false });
+  };
+
+  useEffect(() => {
+    if (!autoOpenedFromQueryRef.current && searchParams.get('add') === '1') {
+      autoOpenedFromQueryRef.current = true;
+      setErrorMsg('');
+      setIsModalOpen(true);
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -224,6 +250,7 @@ export default function InfluencersRoster() {
       setSearch('');
       lastAutoOpenedSearchRef.current = null;
       setIsModalOpen(false);
+      clearAddQueryParam();
 
       await loadInfluencers(1);
     } catch (err: any) {
@@ -266,6 +293,11 @@ export default function InfluencersRoster() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2.5">
+          {returnTo && (
+            <Button variant="secondary" onClick={() => router.push(returnTo)}>
+              <ArrowLeft size={16} strokeWidth={2} /> Return to campaign
+            </Button>
+          )}
           <Button onClick={openRequestModal}>
             <Plus size={16} strokeWidth={2} /> Request creator
           </Button>
@@ -661,6 +693,7 @@ export default function InfluencersRoster() {
               onClick={() => {
                 setIsModalOpen(false);
                 setErrorMsg('');
+                clearAddQueryParam();
               }}
             >
               Cancel
@@ -672,5 +705,13 @@ export default function InfluencersRoster() {
         </form>
       </Modal>
     </div>
+  );
+}
+
+export default function InfluencersRoster() {
+  return (
+    <Suspense fallback={<div className="mx-auto max-w-[1240px] py-12 text-sm text-[var(--muted)]">Loading creator roster…</div>}>
+      <InfluencersRosterInner />
+    </Suspense>
   );
 }
