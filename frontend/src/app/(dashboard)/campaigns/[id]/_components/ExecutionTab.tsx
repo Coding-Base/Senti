@@ -191,7 +191,7 @@ export function ExecutionTab({ c }: { c: CampaignCtx }) {
         <Metric
           label="Total reach"
           value={displayReach.toLocaleString()}
-          sub={allPosts.length === 0 ? 'Add post links to track reach' : 'Followers across lineup'}
+          sub={allPosts.length === 0 ? 'Add post links to track reach' : 'Audience reach from live posts'}
         />
         <Metric label="Engagement rate" value={`${liveEngagementRate.toFixed(2)}%`} sub="Engagement / Views" />
         <Metric

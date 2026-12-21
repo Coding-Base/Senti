@@ -85,6 +85,7 @@ export function useCampaignDetail() {
 
   const {
     data: recentCommentsData,
+    refetch: loadRecentComments,
   } = useCampaignComments(campaignId, undefined, activeTab === 'execution');
   const recentComments = useMemo(() => recentCommentsData || [], [recentCommentsData]);
 
@@ -620,10 +621,46 @@ export function useCampaignDetail() {
       name: ci.influencer?.display_name || 'Unknown',
     }));
 
-    const pool = (campaign?.campaign_influencers || []).reduce(
-      (sum: number, ci: any) => sum + (ci.influencer?.total_followers || 0),
-      0
-    );
+    const pool = (campaign?.campaign_influencers || []).reduce((sum: number, ci: any) => {
+      const ciPosts: any[] = ci.tracked_posts || [];
+      const fetchedPosts = ciPosts.filter(
+        (p: any) =>
+          Boolean(p?.last_successful_fetch_at) ||
+          Number(p?.views || 0) > 0 ||
+          Number(p?.likes || 0) > 0 ||
+          Number(p?.comments_count || 0) > 0
+      );
+      if (fetchedPosts.length === 0) return sum;
+
+      const pMetrics: any[] = ci.influencer?.platform_metrics || [];
+      const seenPlatforms = new Set<string>();
+      let ciReach = 0;
+
+      for (const p of fetchedPosts) {
+        const plat = String(p?.platform || '').toUpperCase();
+        if (!plat || seenPlatforms.has(plat)) continue;
+        seenPlatforms.add(plat);
+        const pm = pMetrics.find((m: any) => {
+          const mPlat = String(m?.platform || '').toUpperCase();
+          return (
+            mPlat === plat ||
+            (plat === 'TT' && mPlat === 'TIKTOK') ||
+            (plat === 'IG' && mPlat === 'INSTAGRAM') ||
+            (plat === 'X' && mPlat === 'TWITTER')
+          );
+        });
+        if (pm && Number(pm.followers || 0) > 0) {
+          ciReach += Number(pm.followers);
+        } else if (pMetrics.length === 0) {
+          ciReach += Number(ci.influencer?.total_followers || 0);
+        }
+      }
+
+      if (ciReach === 0) {
+        ciReach = Number(ci.influencer?.total_followers || 0);
+      }
+      return sum + ciReach;
+    }, 0);
 
     const totEng = likes + commentsCount + shares + saves + retweets;
     const obsAAR = pool > 0 ? Math.min(100, (views / pool) * 100) : 0;
@@ -819,18 +856,22 @@ export function useCampaignDetail() {
 
   const hasPendingPosts = useMemo(
     () =>
-      allPosts.some(
-        (p) =>
-          p.status === 'MONITORING' &&
-          !p.last_successful_fetch_at &&
-          !(p.consecutive_fetch_failures && p.consecutive_fetch_failures > 0)
-      ),
+      allPosts.some((p) => {
+        if (p.status !== 'MONITORING') return false;
+        if (p.consecutive_fetch_failures && p.consecutive_fetch_failures > 0) return false;
+        if (!p.last_successful_fetch_at) return true;
+        const sentimentSum =
+          Number(p.sentiment_positive || 0) +
+          Number(p.sentiment_neutral || 0) +
+          Number(p.sentiment_negative || 0);
+        return Number(p.comments_count || 0) > 0 && sentimentSum === 0;
+      }),
     [allPosts]
   );
 
   const pollingDeadlineRef = useRef<number>(0);
 
-  // Automatically poll campaign data after a post is added or while posts are awaiting their first fetch
+  // Automatically poll campaign data after a post is added or while posts are awaiting metrics or comment sentiment
   useEffect(() => {
     if (!campaignId || (!hasPendingPosts && !isPollingNewPost)) {
       pollingDeadlineRef.current = 0;
@@ -838,7 +879,7 @@ export function useCampaignDetail() {
     }
 
     if (pollingDeadlineRef.current === 0) {
-      pollingDeadlineRef.current = Date.now() + 60_000;
+      pollingDeadlineRef.current = Date.now() + 90_000;
     }
 
     const interval = setInterval(() => {
@@ -850,20 +891,26 @@ export function useCampaignDetail() {
         return;
       }
       loadCampaign();
+      if (activeTab === 'execution') {
+        loadRecentComments();
+      }
       if (activeTab === 'analytics') {
         loadCampaignAnalytics();
       }
     }, 3000);
 
     return () => clearInterval(interval);
-  }, [campaignId, hasPendingPosts, isPollingNewPost, activeTab, loadCampaign, loadCampaignAnalytics]);
+  }, [campaignId, hasPendingPosts, isPollingNewPost, activeTab, loadCampaign, loadRecentComments, loadCampaignAnalytics]);
 
   useEffect(() => {
     if (isPollingNewPost && !hasPendingPosts && allPosts.length > 0) {
+      if (activeTab === 'execution') {
+        loadRecentComments();
+      }
       const timer = setTimeout(() => setIsPollingNewPost(false), 3500);
       return () => clearTimeout(timer);
     }
-  }, [isPollingNewPost, hasPendingPosts, allPosts.length]);
+  }, [isPollingNewPost, hasPendingPosts, allPosts.length, activeTab, loadRecentComments]);
 
   const handleCaptureLink = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -903,7 +950,7 @@ export function useCampaignDetail() {
       setNewCreatorFee('0');
       setIsAddingNewCreator(false);
       setIsModalOpen(false);
-      pollingDeadlineRef.current = Date.now() + 60_000;
+      pollingDeadlineRef.current = Date.now() + 90_000;
       setIsPollingNewPost(true);
       addToast('Post link captured! Polling live metrics automatically…', 'success');
     } catch (err: any) {
