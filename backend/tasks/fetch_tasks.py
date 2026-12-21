@@ -22,6 +22,56 @@ def _safe_int(val):
         return 0
 
 
+def _parse_pub_date(pub_date_str):
+    """Parse a Unix timestamp or ISO/RFC2822 date string into a timezone-aware datetime."""
+    if not pub_date_str:
+        return None
+    try:
+        from datetime import datetime, timezone as dt_tz
+        from dateutil import parser as date_parser
+        from django.utils import timezone as dj_tz
+        if isinstance(pub_date_str, (int, float)):
+            return datetime.fromtimestamp(pub_date_str, tz=dt_tz.utc)
+        dt = date_parser.parse(str(pub_date_str))
+        if dt is not None and dj_tz.is_naive(dt):
+            dt = dj_tz.make_aware(dt, dt_tz.utc)
+        return dt
+    except Exception:
+        return None
+
+
+def extract_published_at_from_raw(raw, platform):
+    """Best-effort extraction of original post publish date from a SociaVault raw_api_response."""
+    if not isinstance(raw, dict):
+        return None
+    if platform == 'IG':
+        extracted = _extract_ig_post_metrics(raw)
+        return _parse_pub_date(extracted.get('pub_date_str')) if extracted else None
+    if platform == 'TT':
+        cur = raw.get('data') if isinstance(raw.get('data'), dict) else raw
+        aweme = cur.get('aweme_detail') if isinstance(cur, dict) else None
+        pub_date_str = None
+        if isinstance(aweme, dict):
+            pub_date_str = aweme.get('create_time') or aweme.get('createTime')
+        if not pub_date_str and isinstance(cur, dict):
+            pub_date_str = cur.get('createTimeISO') or cur.get('createTime') or cur.get('created_at')
+        return _parse_pub_date(pub_date_str)
+    if platform == 'X':
+        cur = raw.get('data') if isinstance(raw.get('data'), dict) else raw
+        if isinstance(cur, dict) and isinstance(cur.get('tweet_results'), dict):
+            res = cur['tweet_results'].get('result')
+            if isinstance(res, dict):
+                cur = res
+        legacy = cur.get('legacy') if isinstance(cur, dict) and isinstance(cur.get('legacy'), dict) else cur
+        pub_date_str = None
+        if isinstance(legacy, dict):
+            pub_date_str = legacy.get('created_at')
+        if not pub_date_str and isinstance(cur, dict):
+            pub_date_str = cur.get('tweet_created_at') or cur.get('created_at')
+        return _parse_pub_date(pub_date_str)
+    return None
+
+
 def _extract_ig_post_metrics(data):
     """Extract normalized likes, comments, shares, saves, views, and publish timestamp from SociaVault IG payload."""
     cur = data
@@ -176,6 +226,7 @@ def fetch_tracked_post_metrics_task(tracked_post_id, charge_credits: bool = True
     from apps.billing.services.enforcement import (
         CREDITS_PER_POST_COMMENTS_POLL,
         CREDITS_PER_POST_METRICS_POLL,
+        check_and_deduct_for_workspace,
         deduct_for_workspace_tracked,
         make_ledger_ref,
         pause_post_for_insufficient_credits,
@@ -352,8 +403,9 @@ def fetch_tracked_post_metrics_task(tracked_post_id, charge_credits: bool = True
 
         if should_fetch_comments:
             comments_ok = True
+            comment_receipt = None
             if charge_credits:
-                comments_ok, _avail = check_and_deduct_for_workspace(
+                comments_ok, _avail, comment_receipt = deduct_for_workspace_tracked(
                     workspace=workspace,
                     required_credits=CREDITS_PER_POST_COMMENTS_POLL,
                     entry_type=CreditLedger.EntryType.CAMPAIGN_POLL,
@@ -370,8 +422,21 @@ def fetch_tracked_post_metrics_task(tracked_post_id, charge_credits: bool = True
                         post.id,
                     )
             if comments_ok:
-                from tasks.sentiment_tasks import analyze_post_comments_task
-                analyze_post_comments_task.delay(post.id)
+                try:
+                    from tasks.sentiment_tasks import analyze_post_comments_task
+                    analyze_post_comments_task.delay(post.id)
+                except Exception as comment_err:
+                    logger.warning("Failed to enqueue comment analysis for post %s: %s", post.id, comment_err)
+                    if comment_receipt:
+                        try:
+                            refund_workspace_deduction(
+                                comment_receipt,
+                                description=f"Refund failed comment dispatch for tracked post #{post.id}",
+                                reference=f"refund_{poll_ref}_comments",
+                            )
+                            total_poll_credits = max(0, total_poll_credits - CREDITS_PER_POST_COMMENTS_POLL)
+                        except Exception as refund_err:
+                            logger.warning("Failed to refund comment credit for post %s: %s", post.id, refund_err)
 
         fetch_job.status = FetchJob.Statuses.DONE
         fetch_job.cost_credits = float(total_poll_credits)

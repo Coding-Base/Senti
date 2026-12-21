@@ -504,6 +504,8 @@ class InfluencerViewSet(viewsets.ModelViewSet):
             qs = qs.order_by('display_name', '-created_at')
         elif sort_param == 'followers':
             qs = qs.order_by('-followers_sum', '-senti_score')
+        elif sort_param == 'recently_added':
+            qs = qs.order_by('-created_at', '-id')
         else:
             qs = qs.order_by('-senti_score', '-created_at')
 
@@ -716,7 +718,7 @@ class InfluencerViewSet(viewsets.ModelViewSet):
     def global_benchmarks(self, request, global_id=None):
         """Return organic benchmark posts for a GlobalInfluencer (credit-gated read)."""
         from django.db.models import Q
-        from apps.influencers.models import GlobalInfluencer
+        from apps.influencers.models import GlobalInfluencer, UserHiddenOrganicPost
 
         workspace_id = request.query_params.get('workspace_id') or request.headers.get('X-Workspace-ID')
         gate_err = _check_global_catalog_access(request, workspace_id)
@@ -726,11 +728,35 @@ class InfluencerViewSet(viewsets.ModelViewSet):
         if not GlobalInfluencer.objects.filter(pk=global_id).exists():
             return Response({'error': 'Creator not found in global catalog.'}, status=status.HTTP_404_NOT_FOUND)
 
+        hidden_ids = UserHiddenOrganicPost.objects.filter(user=request.user).values_list('organic_post_id', flat=True)
         benchmarks = OrganicBenchmark.objects.filter(
             Q(global_influencer_id=global_id) | Q(influencer__global_influencer_id=global_id)
-        ).distinct().order_by(F('post_created_at').desc(nulls_last=True), '-id')
+        ).exclude(id__in=hidden_ids).distinct().order_by(F('post_created_at').desc(nulls_last=True), '-id')
         serializer = OrganicBenchmarkSerializer(benchmarks, many=True)
         return Response(serializer.data)
+
+    @action(detail=False, methods=['delete'], url_path=r'global/(?P<global_id>\d+)/benchmarks/(?P<post_id>\d+)')
+    def hide_global_benchmark(self, request, global_id=None, post_id=None):
+        """Hide an organic benchmark post for the current user only (never deletes globally)."""
+        from django.db.models import Q
+        from apps.influencers.models import GlobalInfluencer, UserHiddenOrganicPost
+
+        workspace_id = request.query_params.get('workspace_id') or request.headers.get('X-Workspace-ID')
+        gate_err = _check_global_catalog_access(request, workspace_id)
+        if gate_err is not None:
+            return gate_err
+
+        if not GlobalInfluencer.objects.filter(pk=global_id).exists():
+            return Response({'error': 'Creator not found in global catalog.'}, status=status.HTTP_404_NOT_FOUND)
+
+        post = OrganicBenchmark.objects.filter(
+            Q(pk=post_id) & (Q(global_influencer_id=global_id) | Q(influencer__global_influencer_id=global_id))
+        ).first()
+        if not post:
+            return Response({'error': 'Organic post not found for this creator.'}, status=status.HTTP_404_NOT_FOUND)
+
+        UserHiddenOrganicPost.objects.get_or_create(user=request.user, organic_post=post)
+        return Response({'status': 'hidden', 'id': post.id}, status=status.HTTP_200_OK)
 
     @action(detail=False, methods=['get'], url_path=r'global/(?P<global_id>\d+)/centi_history')
     def global_centi_history(self, request, global_id=None):
@@ -962,13 +988,32 @@ class InfluencerViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['get'])
     def benchmarks(self, request, pk=None):
+        from apps.influencers.models import UserHiddenOrganicPost
         influencer = self.get_object()
+        hidden_ids = UserHiddenOrganicPost.objects.filter(user=request.user).values_list('organic_post_id', flat=True)
         benchmarks = OrganicBenchmark.objects.filter(
             Q(influencer=influencer) |
             (Q(global_influencer=influencer.global_influencer) if influencer.global_influencer else Q())
-        ).distinct().order_by(F('post_created_at').desc(nulls_last=True), '-id')
+        ).exclude(id__in=hidden_ids).distinct().order_by(F('post_created_at').desc(nulls_last=True), '-id')
         serializer = OrganicBenchmarkSerializer(benchmarks, many=True)
         return Response(serializer.data)
+
+    @action(detail=True, methods=['delete'], url_path=r'benchmarks/(?P<post_id>\d+)')
+    def hide_benchmark(self, request, pk=None, post_id=None):
+        """Hide an organic benchmark post for the current user only (never deletes globally)."""
+        from apps.influencers.models import UserHiddenOrganicPost
+        influencer = self.get_object()
+        post = OrganicBenchmark.objects.filter(
+            Q(pk=post_id) & (
+                Q(influencer=influencer) |
+                (Q(global_influencer=influencer.global_influencer) if influencer.global_influencer else Q())
+            )
+        ).first()
+        if not post:
+            return Response({'error': 'Organic post not found for this creator.'}, status=status.HTTP_404_NOT_FOUND)
+
+        UserHiddenOrganicPost.objects.get_or_create(user=request.user, organic_post=post)
+        return Response({'status': 'hidden', 'id': post.id}, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['get'])
     def centi_history(self, request, pk=None):

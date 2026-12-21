@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 from django.utils import timezone
 from datetime import timedelta
@@ -348,6 +349,27 @@ class OrganicBenchmark(models.Model):
             else (self.influencer.display_name if self.influencer else '?')
         )
         return f"{name} - {self.platform} Organic Benchmark"
+
+
+class UserHiddenOrganicPost(models.Model):
+    """Per-user soft-deletion of an OrganicBenchmark post so hiding a post never affects other users."""
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='hidden_organic_posts',
+    )
+    organic_post = models.ForeignKey(
+        OrganicBenchmark,
+        on_delete=models.CASCADE,
+        related_name='hidden_by_users',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('user', 'organic_post')
+
+    def __str__(self):
+        return f"User {self.user_id} hid OrganicBenchmark {self.organic_post_id}"
 
 
 # ─────────────────────────────────────────────────────────────────────────────
