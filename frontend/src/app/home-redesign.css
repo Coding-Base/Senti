@@ -730,14 +730,6 @@ html[data-mode="light"] .sentimentri-home .home-carousel-heading p {
   gap: 8px;
 }
 
-.sentimentri-home .nav:not(.scrolled) .brand-text strong {
-  color: #0f172a;
-}
-
-.sentimentri-home .nav:not(.scrolled) .brand-text small {
-  color: rgba(15, 23, 42, 0.72);
-}
-
 .sentimentri-home .btn-mockup-cta {
   background: #0f172a;
   color: #ffffff !important;
@@ -766,79 +758,142 @@ html[data-mode="dark"] .sentimentri-home .btn-mockup-cta:hover {
 }
 
 .sentimentri-home .hero.hero-mockup {
-  min-height: 100vh;
-  padding: 0;
+  position: relative;
+  min-height: auto;
+  padding: 108px 0 64px;
   display: flex;
-  align-items: stretch;
-  background: #ffffff;
+  align-items: center;
+  background:
+    radial-gradient(circle at 85% 18%, rgba(37, 99, 235, 0.1), transparent 48%),
+    radial-gradient(circle at 12% 88%, rgba(59, 130, 246, 0.08), transparent 45%),
+    #ffffff;
+  overflow: hidden;
+}
+
+@media (min-width: 1024px) {
+  .sentimentri-home .hero.hero-mockup {
+    min-height: clamp(660px, 92vh, 840px);
+    padding: 104px 0 64px;
+    background: #ffffff;
+  }
 }
 
 html.dark .sentimentri-home .hero.hero-mockup,
 html[data-mode="dark"] .sentimentri-home .hero.hero-mockup {
-  background: #111110;
+  background:
+    radial-gradient(circle at 85% 18%, rgba(37, 99, 235, 0.18), transparent 48%),
+    radial-gradient(circle at 12% 88%, rgba(59, 130, 246, 0.12), transparent 45%),
+    #111110;
+}
+
+@media (min-width: 1024px) {
+  html.dark .sentimentri-home .hero.hero-mockup,
+  html[data-mode="dark"] .sentimentri-home .hero.hero-mockup {
+    background: #111110;
+  }
 }
 
 .sentimentri-home .hero-mockup-grid {
   width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 0 28px;
   display: grid;
   grid-template-columns: 1fr;
-  min-height: 100vh;
+  gap: 48px;
+  align-items: center;
 }
 
 @media (min-width: 1024px) {
   .sentimentri-home .hero-mockup-grid {
-    grid-template-columns: 46% 54%;
+    grid-template-columns: 0.92fr 1.08fr;
+    gap: 64px;
   }
 }
 
 .sentimentri-home .hero-mockup-media {
   position: relative;
-  min-height: 460px;
-  padding: 86px 20px 28px;
-  display: flex;
-  align-items: stretch;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 0 12px;
+  order: 2;
 }
 
 @media (min-width: 1024px) {
   .sentimentri-home .hero-mockup-media {
-    padding: 0;
-    min-height: 100vh;
+    display: flex;
+    order: 1;
+    padding: 8px 0 16px;
+  }
+}
+
+@keyframes heroPendulumSway {
+  0%, 100% {
+    transform: rotate(-2.1deg);
+  }
+  50% {
+    transform: rotate(2.1deg);
   }
 }
 
 .sentimentri-home .hero-mockup-media-frame {
   position: relative;
   width: 100%;
-  min-height: 420px;
+  max-width: 310px;
+  aspect-ratio: 9 / 14;
+  max-height: 450px;
   overflow: hidden;
-  border-radius: 28px;
+  border-radius: 24px 24px 80px 24px;
   background: linear-gradient(180deg, #3f9bff 0%, #2563eb 52%, #0040ff 100%);
-  box-shadow: 0 24px 60px -24px rgba(0, 64, 255, 0.35);
+  box-shadow:
+    0 28px 60px -18px rgba(15, 45, 135, 0.32),
+    0 8px 20px -6px rgba(15, 23, 42, 0.14);
+  transform-origin: 50% 0%;
+  animation: heroPendulumSway 5.6s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  will-change: transform;
+}
+
+.sentimentri-home .hero-mockup-media-frame:hover {
+  animation-play-state: paused;
 }
 
 @media (min-width: 1024px) {
   .sentimentri-home .hero-mockup-media-frame {
-    min-height: 100%;
-    border-radius: 0 28px 140px 0;
-    box-shadow: none;
+    max-width: 400px;
+    max-height: 600px;
+    border-radius: 26px 26px 96px 26px;
   }
 }
 
 .sentimentri-home .hero-mockup-img {
   object-fit: cover;
-  object-position: center 42%;
+  object-position: center;
+  filter: contrast(1.04) saturate(1.07) brightness(1.01);
+}
+
+.sentimentri-home .hero-mockup-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.03) 34%, transparent 60%),
+    linear-gradient(180deg, rgba(15, 23, 42, 0.06) 0%, transparent 18%, transparent 78%, rgba(8, 25, 92, 0.24) 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
 }
 
 .sentimentri-home .hero-mockup-content {
   display: flex;
   align-items: center;
-  justify-content: center;
-  padding: 40px 24px 64px;
+  justify-content: flex-start;
+  padding: 0;
+  order: 1;
 }
 
 @media (min-width: 1024px) {
   .sentimentri-home .hero-mockup-content {
-    padding: 104px clamp(40px, 6vw, 96px) 72px;
+    order: 2;
   }
 }
 
@@ -852,7 +907,7 @@ html[data-mode="dark"] .sentimentri-home .hero.hero-mockup {
 
 .sentimentri-home .hero-mockup-title {
   margin: 0;
-  font-family: 'Fraunces', serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: clamp(2.45rem, 4.3vw, 4rem);
   font-weight: 600;
   font-variation-settings: 'opsz' 72, 'SOFT' 20, 'WONK' 0;
@@ -895,7 +950,7 @@ html[data-mode="dark"] .sentimentri-home .hero-mockup-sub {
   flex-wrap: wrap;
   align-items: flex-start;
   gap: 24px;
-  margin-top: 24px;
+  margin-top: 20px;
   padding-top: 8px;
 }
 
@@ -929,7 +984,7 @@ html[data-mode="dark"] .sentimentri-home .hero-mockup-sub {
 }
 
 .sentimentri-home .hero-mockup-pillar strong {
-  font-family: 'Fraunces', serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: 15.5px;
   font-weight: 600;
   color: #111827;
@@ -968,4 +1023,10 @@ html[data-mode="dark"] .sentimentri-home .hero-mockup-pillar span:last-child {
 html.dark .sentimentri-home .hero-mockup-divider,
 html[data-mode="dark"] .sentimentri-home .hero-mockup-divider {
   background: #27272a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sentimentri-home .hero-mockup-media-frame {
+    animation: none;
+  }
 }

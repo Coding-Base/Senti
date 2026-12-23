@@ -14,9 +14,10 @@ export const HeroSection: React.FC = () => {
               alt="Creators across beauty, culinary, music, dance, and film analyzed by Senti"
               fill
               priority
-              sizes="(max-width: 1023px) 100vw, 46vw"
+              sizes="(max-width: 1023px) 92vw, 440px"
               className="hero-mockup-img"
             />
+            <div className="hero-mockup-overlay" aria-hidden="true" />
           </div>
         </div>
 
