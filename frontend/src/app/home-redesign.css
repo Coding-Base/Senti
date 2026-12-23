@@ -719,3 +719,253 @@ html[data-mode="light"] .sentimentri-home .home-carousel-heading p {
     transition: none;
   }
 }
+
+
+/* ================================================================
+   HERO MOCKUP REDESIGN
+   ================================================================ */
+.sentimentri-home .nav:not(.scrolled) .nav-links-minimal {
+  background: transparent;
+  padding: 0;
+  gap: 8px;
+}
+
+.sentimentri-home .nav:not(.scrolled) .brand-text strong {
+  color: #0f172a;
+}
+
+.sentimentri-home .nav:not(.scrolled) .brand-text small {
+  color: rgba(15, 23, 42, 0.72);
+}
+
+.sentimentri-home .btn-mockup-cta {
+  background: #0f172a;
+  color: #ffffff !important;
+  padding: 10px 20px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 999px;
+  box-shadow: 0 6px 18px -6px rgba(15, 23, 42, 0.35);
+}
+
+.sentimentri-home .btn-mockup-cta:hover {
+  background: #1e293b;
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px -8px rgba(15, 23, 42, 0.42);
+}
+
+html.dark .sentimentri-home .btn-mockup-cta,
+html[data-mode="dark"] .sentimentri-home .btn-mockup-cta {
+  background: #ffffff;
+  color: #0f172a !important;
+}
+
+html.dark .sentimentri-home .btn-mockup-cta:hover,
+html[data-mode="dark"] .sentimentri-home .btn-mockup-cta:hover {
+  background: #e2e8f0;
+}
+
+.sentimentri-home .hero.hero-mockup {
+  min-height: 100vh;
+  padding: 0;
+  display: flex;
+  align-items: stretch;
+  background: #ffffff;
+}
+
+html.dark .sentimentri-home .hero.hero-mockup,
+html[data-mode="dark"] .sentimentri-home .hero.hero-mockup {
+  background: #111110;
+}
+
+.sentimentri-home .hero-mockup-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr;
+  min-height: 100vh;
+}
+
+@media (min-width: 1024px) {
+  .sentimentri-home .hero-mockup-grid {
+    grid-template-columns: 46% 54%;
+  }
+}
+
+.sentimentri-home .hero-mockup-media {
+  position: relative;
+  min-height: 460px;
+  padding: 86px 20px 28px;
+  display: flex;
+  align-items: stretch;
+}
+
+@media (min-width: 1024px) {
+  .sentimentri-home .hero-mockup-media {
+    padding: 0;
+    min-height: 100vh;
+  }
+}
+
+.sentimentri-home .hero-mockup-media-frame {
+  position: relative;
+  width: 100%;
+  min-height: 420px;
+  overflow: hidden;
+  border-radius: 28px;
+  background: linear-gradient(180deg, #3f9bff 0%, #2563eb 52%, #0040ff 100%);
+  box-shadow: 0 24px 60px -24px rgba(0, 64, 255, 0.35);
+}
+
+@media (min-width: 1024px) {
+  .sentimentri-home .hero-mockup-media-frame {
+    min-height: 100%;
+    border-radius: 0 28px 140px 0;
+    box-shadow: none;
+  }
+}
+
+.sentimentri-home .hero-mockup-img {
+  object-fit: cover;
+  object-position: center 42%;
+}
+
+.sentimentri-home .hero-mockup-content {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 24px 64px;
+}
+
+@media (min-width: 1024px) {
+  .sentimentri-home .hero-mockup-content {
+    padding: 104px clamp(40px, 6vw, 96px) 72px;
+  }
+}
+
+.sentimentri-home .hero-mockup-copy {
+  width: 100%;
+  max-width: 540px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.sentimentri-home .hero-mockup-title {
+  margin: 0;
+  font-family: 'Fraunces', serif;
+  font-size: clamp(2.45rem, 4.3vw, 4rem);
+  font-weight: 600;
+  font-variation-settings: 'opsz' 72, 'SOFT' 20, 'WONK' 0;
+  line-height: 1.07;
+  letter-spacing: -0.03em;
+  color: #111827;
+  display: flex;
+  flex-direction: column;
+}
+
+html.dark .sentimentri-home .hero-mockup-title,
+html[data-mode="dark"] .sentimentri-home .hero-mockup-title {
+  color: #f8fafc;
+}
+
+.sentimentri-home .hero-mockup-title-accent {
+  color: #2554e8;
+}
+
+html.dark .sentimentri-home .hero-mockup-title-accent,
+html[data-mode="dark"] .sentimentri-home .hero-mockup-title-accent {
+  color: #60a5fa;
+}
+
+.sentimentri-home .hero-mockup-sub {
+  margin: 0;
+  font-size: 16.5px;
+  line-height: 1.65;
+  color: #4b5563;
+  max-width: 440px;
+}
+
+html.dark .sentimentri-home .hero-mockup-sub,
+html[data-mode="dark"] .sentimentri-home .hero-mockup-sub {
+  color: #a1a1aa;
+}
+
+.sentimentri-home .hero-mockup-pillars {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 24px;
+  margin-top: 24px;
+  padding-top: 8px;
+}
+
+@media (min-width: 640px) {
+  .sentimentri-home .hero-mockup-pillars {
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 32px;
+  }
+}
+
+.sentimentri-home .hero-mockup-pillar {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 170px;
+}
+
+.sentimentri-home .hero-mockup-pillar-icon {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 6px;
+}
+
+.sentimentri-home .hero-mockup-pillar-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.sentimentri-home .hero-mockup-pillar strong {
+  font-family: 'Fraunces', serif;
+  font-size: 15.5px;
+  font-weight: 600;
+  color: #111827;
+  letter-spacing: -0.01em;
+}
+
+html.dark .sentimentri-home .hero-mockup-pillar strong,
+html[data-mode="dark"] .sentimentri-home .hero-mockup-pillar strong {
+  color: #f8fafc;
+}
+
+.sentimentri-home .hero-mockup-pillar span:last-child {
+  font-size: 13px;
+  color: #6b7280;
+  line-height: 1.4;
+}
+
+html.dark .sentimentri-home .hero-mockup-pillar span:last-child,
+html[data-mode="dark"] .sentimentri-home .hero-mockup-pillar span:last-child {
+  color: #9ca3af;
+}
+
+.sentimentri-home .hero-mockup-divider {
+  display: none;
+  width: 1px;
+  background: #d1d5db;
+  align-self: stretch;
+}
+
+@media (min-width: 640px) {
+  .sentimentri-home .hero-mockup-divider {
+    display: block;
+  }
+}
+
+html.dark .sentimentri-home .hero-mockup-divider,
+html[data-mode="dark"] .sentimentri-home .hero-mockup-divider {
+  background: #27272a;
+}

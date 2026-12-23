@@ -75,13 +75,10 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
           </div>
         </Link>
 
-        <nav className="nav-links" id="navLinks" aria-label="Main navigation">
-          <a href="#platform" data-section="platform">Platform</a>
-          <a href="#journey" data-section="journey">Product tour</a>
-          <a href="#workflow" data-section="workflow">How it works</a>
-          <a href="#audience" data-section="audience">For your team</a>
+        <nav className="nav-links nav-links-minimal" id="navLinks" aria-label="Main navigation">
+          <a href="#workflow" data-section="workflow">How It Works</a>
+          <a href="#platform" data-section="platform">Features</a>
           <a href="#pricing" data-section="pricing">Pricing</a>
-          <a href="#faq" data-section="faq">FAQ</a>
           <div ref={moreRef} className="relative">
             <button
               type="button"
@@ -98,6 +95,22 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
                 role="menu"
                 className="absolute right-0 top-full mt-2 w-52 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-1.5 shadow-[var(--shadow-lg)] z-50"
               >
+                <a
+                  href="#journey"
+                  role="menuitem"
+                  onClick={() => setMoreOpen(false)}
+                  className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)]"
+                >
+                  <span>Product Tour</span>
+                </a>
+                <a
+                  href="#faq"
+                  role="menuitem"
+                  onClick={() => setMoreOpen(false)}
+                  className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)]"
+                >
+                  <span>FAQ</span>
+                </a>
                 <Link
                   href="/docs"
                   role="menuitem"
@@ -141,11 +154,8 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
             )}
           </button>
           <Link href="/login" className="btn btn-ghost">Sign In</Link>
-          <Link href="/register" className="btn btn-primary">
-            <span>Start Free</span>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M5 12h14M13 5l7 7-7 7" />
-            </svg>
+          <Link href="/register" className="btn btn-mockup-cta">
+            <span>Start Free Trial</span>
           </Link>
         </div>
 
