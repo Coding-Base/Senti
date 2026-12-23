@@ -2,6 +2,33 @@
 
 import React from 'react';
 
+const workflowSteps = [
+  {
+    step: '01',
+    title: 'Propose',
+    description:
+      'Pick creators from your roster and generate a proposal: each Senti Score, average views, engagement and sentiment, plus projected results for your budget.',
+  },
+  {
+    step: '02',
+    title: 'Launch',
+    description:
+      'Once the client approves, add the live posts. Senti profiles each one and starts tracking.',
+  },
+  {
+    step: '03',
+    title: 'Monitor',
+    description:
+      'Metrics refresh every 2 hours. Compare planned against actual by creator and by platform, and adjust while the budget is still live.',
+  },
+  {
+    step: '04',
+    title: 'Report',
+    description:
+      'Generate a customisable deck or PDF covering performance, sentiment, platforms, creators and content.',
+  },
+];
+
 export const WorkflowSection: React.FC = () => {
   return (
     <section className="section" id="workflow">
@@ -12,100 +39,39 @@ export const WorkflowSection: React.FC = () => {
               <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z" />
               <path d="M12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z" />
             </svg>
-            <span>A clearer way to work</span>
+            <span>How it works</span>
           </div>
           <h2 className="sec-title">
-            From better choices to <em>clearer outcomes.</em>
+            Propose. Launch. Monitor. <em>Report.</em>
           </h2>
           <p className="sec-sub">
-            Bring insight into creator selection, then understand how the audience
-            responds once a campaign is live.
+            From brief to client report, in one place.
           </p>
         </div>
 
-        <div className="stages">
-          <div className="stage s1 reveal from-r">
-            <div className="stage-head">
-              <div className="stage-step-pill">
-                <span>Plan</span>
+        <div className="workflow-flow-row">
+          {workflowSteps.map((item, idx) => (
+            <React.Fragment key={item.step}>
+              <div className={`workflow-flow-card reveal${idx > 0 ? ` d${Math.min(idx, 3)}` : ''}`}>
+                <div className="workflow-flow-num">{item.step}</div>
+                <h3>{item.title}</h3>
+                <p>{item.description}</p>
               </div>
-              <div className="stage-icon">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z" />
-                  <path d="M12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z" />
-                </svg>
-              </div>
-            </div>
-            <h3>Choose with confidence</h3>
-            <p>Understand a creator&apos;s audience before you commit to a campaign.</p>
-            <div className="stage-list">
-              <div className="stage-list-item">
-                <div className="ic">
-                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M20 6L9 17l-5-5" />
+              {idx < workflowSteps.length - 1 && (
+                <div className="flow-connector is-workflow" aria-hidden="true">
+                  <svg viewBox="0 0 40 24" fill="none" className="flow-arrow-svg">
+                    <path
+                      d="M2 12C12 12 18 12 36 12M29 5l7 7-7 7"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
                   </svg>
                 </div>
-                <span>Audience quality and fit</span>
-              </div>
-              <div className="stage-list-item">
-                <div className="ic">
-                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M20 6L9 17l-5-5" />
-                  </svg>
-                </div>
-                <span>Sentiment and conversation context</span>
-              </div>
-              <div className="stage-list-item">
-                <div className="ic">
-                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M20 6L9 17l-5-5" />
-                  </svg>
-                </div>
-                <span>Clear insight to guide your shortlist</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="stage s2 reveal from-l d1">
-            <div className="stage-head">
-              <div className="stage-step-pill">
-                <span>Learn</span>
-              </div>
-              <div className="stage-icon">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
-                </svg>
-              </div>
-            </div>
-            <h3>See what resonates</h3>
-            <p>Follow the conversation as it unfolds and understand what your campaign is really landing.</p>
-            <div className="stage-list">
-              <div className="stage-list-item">
-                <div className="ic">
-                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M20 6L9 17l-5-5" />
-                  </svg>
-                </div>
-                <span>Comments and sentiment in one view</span>
-              </div>
-              <div className="stage-list-item">
-                <div className="ic">
-                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M20 6L9 17l-5-5" />
-                  </svg>
-                </div>
-                <span>Emerging questions and concerns</span>
-              </div>
-              <div className="stage-list-item">
-                <div className="ic">
-                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M20 6L9 17l-5-5" />
-                  </svg>
-                </div>
-                <span>Insight your team can share and act on</span>
-              </div>
-            </div>
-          </div>
+              )}
+            </React.Fragment>
+          ))}
         </div>
       </div>
     </section>

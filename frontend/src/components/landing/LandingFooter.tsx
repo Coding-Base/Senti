@@ -20,28 +20,30 @@ export const LandingFooter: React.FC = () => {
               </span>
             </div>
             <p className="max-w-sm text-sm leading-relaxed text-[var(--muted)]">
-              We help brands and agencies replace vanity metrics with real audience sentiment — read in every dialect, verified in every comment.
+              We help agencies and brands replace vanity metrics with real audience
+              sentiment, read in every dialect.
+            </p>
+            <p className="text-xs font-semibold text-[var(--accent-text)]">
+              Where influence meets intelligence.
             </p>
           </div>
 
           <div className="space-y-3 md:col-span-2">
             <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--text)]">Platform</div>
             <ul className="space-y-2.5 text-sm text-[var(--muted)]">
-              <li><Link href="/dashboard" className="transition-colors hover:text-[var(--text)]">Dashboard</Link></li>
-              <li><Link href="/influencers" className="transition-colors hover:text-[var(--text)]">Creator CRM</Link></li>
-              <li><Link href="/campaigns" className="transition-colors hover:text-[var(--text)]">Campaigns</Link></li>
-              <li><Link href="/analytics" className="transition-colors hover:text-[var(--text)]">NLP Engine</Link></li>
-              <li><Link href="/docs" className="transition-colors hover:text-[var(--text)]">Documentation</Link></li>
+              <li><Link href="/#platform" className="transition-colors hover:text-[var(--text)]">Plan, track, optimise, prove</Link></li>
+              <li><Link href="/#authenticity" className="transition-colors hover:text-[var(--text)]">Senti Score</Link></li>
+              <li><Link href="/#workflow" className="transition-colors hover:text-[var(--text)]">Reports</Link></li>
+              <li><Link href="/#pricing" className="transition-colors hover:text-[var(--text)]">Pricing</Link></li>
             </ul>
           </div>
 
           <div className="space-y-3 md:col-span-2">
             <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--text)]">Solutions</div>
             <ul className="space-y-2.5 text-sm text-[var(--muted)]">
-              <li><Link href="/#platform" className="transition-colors hover:text-[var(--text)]">For Brands</Link></li>
-              <li><Link href="/#workflow" className="transition-colors hover:text-[var(--text)]">For Agencies</Link></li>
-              <li><Link href="/docs" className="transition-colors hover:text-[var(--text)]">Senti Score™</Link></li>
-              <li><Link href="/#audience" className="transition-colors hover:text-[var(--text)]">For Creators</Link></li>
+              <li><Link href="/#audience" className="transition-colors hover:text-[var(--text)]">For agencies</Link></li>
+              <li><Link href="/#audience" className="transition-colors hover:text-[var(--text)]">For brands</Link></li>
+              <li><Link href="/#intelligence" className="transition-colors hover:text-[var(--text)]">Dialect-aware sentiment</Link></li>
             </ul>
           </div>
 

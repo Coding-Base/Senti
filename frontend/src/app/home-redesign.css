@@ -1030,3 +1030,288 @@ html[data-mode="dark"] .sentimentri-home .hero-mockup-divider {
     animation: none;
   }
 }
+
+
+/* ================================================================
+   REVAMP COPY, PROBLEM BLOCK & FLOW ARROWS
+   ================================================================ */
+.sentimentri-home .hero-mockup-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: rgba(37, 84, 232, 0.08);
+  border: 1px solid rgba(37, 84, 232, 0.18);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #2554e8;
+}
+
+.sentimentri-home .hero-mockup-eyebrow-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #2554e8;
+}
+
+html.dark .sentimentri-home .hero-mockup-eyebrow,
+html[data-mode="dark"] .sentimentri-home .hero-mockup-eyebrow {
+  background: rgba(96, 165, 250, 0.14);
+  border-color: rgba(96, 165, 250, 0.28);
+  color: #93c5fd;
+}
+
+html.dark .sentimentri-home .hero-mockup-eyebrow-dot,
+html[data-mode="dark"] .sentimentri-home .hero-mockup-eyebrow-dot {
+  background: #60a5fa;
+}
+
+.sentimentri-home .hero-mockup-ctas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.sentimentri-home .hero-mockup-trust {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.sentimentri-home .hero-mockup-trust-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.sentimentri-home .hero-mockup-trust-item svg {
+  color: #10b981;
+  flex-shrink: 0;
+}
+
+/* Problem block */
+.sentimentri-home .problem-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 20px;
+  margin-top: 36px;
+}
+
+@media (min-width: 768px) {
+  .sentimentri-home .problem-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+  }
+}
+
+.sentimentri-home .problem-card {
+  padding: 28px 30px;
+  border-radius: 22px;
+  border: 1px solid var(--line);
+  background: var(--white);
+  box-shadow: var(--shadow-xs);
+  transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+}
+
+.sentimentri-home .problem-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(37, 84, 232, 0.28);
+  box-shadow: var(--shadow-sm);
+}
+
+.sentimentri-home .problem-card h3 {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--ink);
+  margin: 0 0 10px;
+  letter-spacing: -0.02em;
+}
+
+.sentimentri-home .problem-card p {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: var(--body);
+}
+
+/* 4-step Flow Jobs & Workflow with Flow Arrows */
+.sentimentri-home .flow-jobs-grid,
+.sentimentri-home .workflow-flow-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  margin-top: 44px;
+}
+
+@media (min-width: 1024px) {
+  .sentimentri-home .flow-jobs-grid,
+  .sentimentri-home .workflow-flow-row {
+    flex-direction: row;
+    align-items: stretch;
+    gap: 10px;
+  }
+}
+
+.sentimentri-home .flow-job-card,
+.sentimentri-home .workflow-flow-card {
+  flex: 1 1 0%;
+  display: flex;
+  flex-direction: column;
+  padding: 24px 22px;
+  border-radius: 22px;
+  border: 1px solid var(--line);
+  background: var(--white);
+  box-shadow: var(--shadow-xs);
+  transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.sentimentri-home .flow-job-card:hover,
+.sentimentri-home .workflow-flow-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(37, 84, 232, 0.35);
+  box-shadow: 0 16px 36px -18px rgba(37, 84, 232, 0.22);
+}
+
+.sentimentri-home .flow-job-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.sentimentri-home .flow-job-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(37, 84, 232, 0.1);
+  color: #2554e8;
+}
+
+html.dark .sentimentri-home .flow-job-icon,
+html[data-mode="dark"] .sentimentri-home .flow-job-icon {
+  background: rgba(96, 165, 250, 0.16);
+  color: #60a5fa;
+}
+
+.sentimentri-home .flow-job-step,
+.sentimentri-home .workflow-flow-num {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #2554e8;
+  background: rgba(37, 84, 232, 0.08);
+  padding: 4px 10px;
+  border-radius: 999px;
+  width: fit-content;
+}
+
+html.dark .sentimentri-home .flow-job-step,
+html[data-mode="dark"] .sentimentri-home .flow-job-step,
+html.dark .sentimentri-home .workflow-flow-num,
+html[data-mode="dark"] .sentimentri-home .workflow-flow-num {
+  color: #93c5fd;
+  background: rgba(96, 165, 250, 0.14);
+}
+
+.sentimentri-home .workflow-flow-num {
+  margin-bottom: 14px;
+}
+
+.sentimentri-home .flow-job-card h3,
+.sentimentri-home .workflow-flow-card h3 {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 21px;
+  font-weight: 600;
+  color: var(--ink);
+  margin: 0 0 6px;
+  letter-spacing: -0.02em;
+}
+
+.sentimentri-home .flow-job-sub {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #2554e8;
+  margin-bottom: 10px;
+}
+
+html.dark .sentimentri-home .flow-job-sub,
+html[data-mode="dark"] .sentimentri-home .flow-job-sub {
+  color: #60a5fa;
+}
+
+.sentimentri-home .flow-job-card p,
+.sentimentri-home .workflow-flow-card p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--body);
+}
+
+/* Flow Arrow Connectors */
+.sentimentri-home .flow-connector {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: #2554e8;
+  opacity: 0.72;
+  padding: 2px 0;
+}
+
+html.dark .sentimentri-home .flow-connector,
+html[data-mode="dark"] .sentimentri-home .flow-connector {
+  color: #60a5fa;
+}
+
+.sentimentri-home .flow-arrow-svg {
+  width: 28px;
+  height: 20px;
+  transform: rotate(90deg);
+  transition: transform 0.25s ease, opacity 0.25s ease;
+}
+
+@media (min-width: 1024px) {
+  .sentimentri-home .flow-connector {
+    padding: 0 2px;
+  }
+
+  .sentimentri-home .flow-arrow-svg {
+    width: 30px;
+    height: 20px;
+    transform: rotate(0deg);
+    animation: flowArrowNudge 2.8s ease-in-out infinite;
+  }
+}
+
+@keyframes flowArrowNudge {
+  0%, 100% {
+    transform: translateX(0);
+    opacity: 0.65;
+  }
+  50% {
+    transform: translateX(4px);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sentimentri-home .flow-arrow-svg {
+    animation: none;
+  }
+}

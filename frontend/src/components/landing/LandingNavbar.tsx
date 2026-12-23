@@ -76,9 +76,12 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
         </Link>
 
         <nav className="nav-links nav-links-minimal" id="navLinks" aria-label="Main navigation">
-          <a href="#workflow" data-section="workflow">How It Works</a>
-          <a href="#platform" data-section="platform">Features</a>
+          <a href="#platform" data-section="platform">Platform</a>
+          <a href="#authenticity" data-section="authenticity">Senti Score</a>
+          <a href="#workflow" data-section="workflow">How it works</a>
+          <a href="#audience" data-section="audience">For your team</a>
           <a href="#pricing" data-section="pricing">Pricing</a>
+          <a href="#faq" data-section="faq">FAQ</a>
           <div ref={moreRef} className="relative">
             <button
               type="button"
@@ -102,14 +105,6 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
                   className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)]"
                 >
                   <span>Product Tour</span>
-                </a>
-                <a
-                  href="#faq"
-                  role="menuitem"
-                  onClick={() => setMoreOpen(false)}
-                  className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)]"
-                >
-                  <span>FAQ</span>
                 </a>
                 <Link
                   href="/docs"
@@ -153,9 +148,9 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
               </svg>
             )}
           </button>
-          <Link href="/login" className="btn btn-ghost">Sign In</Link>
+          <Link href="/login" className="btn btn-ghost">Sign in</Link>
           <Link href="/register" className="btn btn-mockup-cta">
-            <span>Start Free Trial</span>
+            <span>Score a creator free</span>
           </Link>
         </div>
 

@@ -13,13 +13,13 @@ export const VerifiedAudienceSection: React.FC = () => {
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
               </svg>
-              <span>Look beyond the surface</span>
+              <span>The Senti Score</span>
             </div>
-            <h2>See an audience more <em>clearly.</em></h2>
+            <h2>One score that tells the <em>creator&apos;s story.</em></h2>
             <p>
-              A large audience doesn&apos;t tell you who&apos;s really listening. Review
-              audience patterns and comment activity to get more context before
-              choosing a creator.
+              Every creator on your roster gets a single Senti Score from 0 to 100.
+              It shows what their audience feels, how they respond, and how reliably
+              the creator shows up, so you see the story behind the numbers.
             </p>
             <div className="feature-list">
               <div className="feature-list-item">
@@ -28,7 +28,10 @@ export const VerifiedAudienceSection: React.FC = () => {
                     <path d="M20 6L9 17l-5-5" />
                   </svg>
                 </div>
-                <span>Understand audience quality alongside engagement</span>
+                <span>
+                  <strong>Audience sentiment:</strong> Do people love or reject this
+                  creator? How the audience feels, post after post.
+                </span>
               </div>
               <div className="feature-list-item">
                 <div className="ic">
@@ -36,7 +39,10 @@ export const VerifiedAudienceSection: React.FC = () => {
                     <path d="M20 6L9 17l-5-5" />
                   </svg>
                 </div>
-                <span>Spot unusual follower and comment patterns</span>
+                <span>
+                  <strong>Audience participation:</strong> How much of the audience
+                  watches, and how many of those react.
+                </span>
               </div>
               <div className="feature-list-item">
                 <div className="ic">
@@ -44,7 +50,21 @@ export const VerifiedAudienceSection: React.FC = () => {
                     <path d="M20 6L9 17l-5-5" />
                   </svg>
                 </div>
-                <span>Bring more context into creator shortlists</span>
+                <span>
+                  <strong>Conversation quality:</strong> Real conversation versus
+                  emoji spam and copy-paste pods.
+                </span>
+              </div>
+              <div className="feature-list-item">
+                <div className="ic">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M20 6L9 17l-5-5" />
+                  </svg>
+                </div>
+                <span>
+                  <strong>Posting consistency:</strong> Do they show up regularly?
+                  Measured over the last 30 days.
+                </span>
               </div>
             </div>
           </div>
@@ -65,8 +85,8 @@ export const VerifiedAudienceSection: React.FC = () => {
                 </svg>
               </div>
               <div className="info">
-                <strong>Audience context</strong>
-                <span>More than follower counts</span>
+                <strong>Senti Score · 75 / 100</strong>
+                <span>Built from last 10 organic posts</span>
               </div>
             </div>
           </div>

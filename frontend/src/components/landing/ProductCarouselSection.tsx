@@ -5,31 +5,31 @@ import Image from 'next/image';
 
 const slides = [
   {
-    eyebrow: '01 / Discover',
-    title: 'Find creators who feel right for your brand.',
+    eyebrow: '01 / Plan',
+    title: 'Pick creators with evidence.',
     description:
-      'Start with the people behind the profile: their audience, the language they use, and the conversations they inspire.',
+      'Compare creators on real audience data, then build a proposal with projected results for your budget.',
     image: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=1500&q=85',
     alt: 'Creator smiling during a portrait session',
-    note: 'Creator discovery',
+    note: 'Senti Score',
   },
   {
     eyebrow: '02 / Understand',
-    title: 'Read the room, not just the room count.',
+    title: 'Read what your audience really means.',
     description:
-      'See the tone, local context, and intent inside everyday comments — not another wall of engagement totals.',
+      'Senti reads local slang, Pidgin, Sheng, and mixed-language comments to separate excitement from sarcasm.',
     image: 'https://images.unsplash.com/photo-1521737711867-e3b97375f902?auto=format&fit=crop&w=1500&q=85',
     alt: 'Creative team sharing ideas around a table',
     note: 'Audience intelligence',
   },
   {
-    eyebrow: '03 / Learn',
-    title: 'Know what your campaign set in motion.',
+    eyebrow: '03 / Prove',
+    title: 'Campaign report ready in one click.',
     description:
-      'Bring the conversation together after launch, so your next decision starts with what people actually said.',
+      'Track planned vs actual every 2 hours, then export a client-ready PowerPoint or PDF.',
     image: 'https://images.unsplash.com/photo-1552664730-d307ca884978?auto=format&fit=crop&w=1500&q=85',
     alt: 'Marketing team collaborating on campaign plans',
-    note: 'Campaign insight',
+    note: 'Client reporting',
   },
 ];
 
@@ -64,9 +64,9 @@ export const ProductCarouselSection: React.FC = () => {
       <div className="home-carousel-heading reveal">
         <span className="home-kicker">A closer look at Senti</span>
         <h2 id="home-carousel-title">
-          From creator discovery to campaign clarity.
+          From brief to client report, in one place.
         </h2>
-        <p>Move through the moments that turn creator marketing into a more informed decision.</p>
+        <p>Move through the moments that turn creator marketing into measurable proof.</p>
       </div>
 
       <div className="home-carousel" role="region" aria-roledescription="carousel" aria-label="Senti product journey" tabIndex={0}>

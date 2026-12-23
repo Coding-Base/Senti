@@ -15,11 +15,11 @@ export const IntelligenceSection: React.FC = () => {
               </svg>
               <span>Made for real conversations</span>
             </div>
-            <h2>Meaning gets lost in translation. <em>Senti brings it back.</em></h2>
+            <h2>Senti understands how your <em>audience really talks.</em></h2>
             <p>
               A comment can be playful, sarcastic, or full of buying intent. Senti
-              helps your team understand the context behind local language and
-              everyday social conversations.
+              reads the context behind local language and everyday social conversation,
+              so your team sees what people mean, not just what they typed.
             </p>
             <div className="feature-list">
               <div className="feature-list-item">
@@ -28,7 +28,7 @@ export const IntelligenceSection: React.FC = () => {
                     <path d="M20 6L9 17l-5-5" />
                   </svg>
                 </div>
-                <span>Understand Pidgin, Sheng, and mixed-language comments</span>
+                <span>Understands local slang and mixed-language comments</span>
               </div>
               <div className="feature-list-item">
                 <div className="ic">
@@ -36,7 +36,7 @@ export const IntelligenceSection: React.FC = () => {
                     <path d="M20 6L9 17l-5-5" />
                   </svg>
                 </div>
-                <span>See when a comment is curious, excited, or asking to buy</span>
+                <span>Tells excitement from sarcasm, and curiosity from buying intent</span>
               </div>
               <div className="feature-list-item">
                 <div className="ic">
@@ -44,7 +44,7 @@ export const IntelligenceSection: React.FC = () => {
                     <path d="M20 6L9 17l-5-5" />
                   </svg>
                 </div>
-                <span>Bring social conversations into a clearer view</span>
+                <span>Turns thousands of comments into one view you can act on</span>
               </div>
             </div>
           </div>
@@ -64,8 +64,8 @@ export const IntelligenceSection: React.FC = () => {
                 </svg>
               </div>
               <div className="info">
-                <strong>&ldquo;Omo this is mad&rdquo;</strong>
-                <span>Read as: delighted · high intent</span>
+                <strong>&ldquo;Omo this gadget mad gan!&rdquo;</strong>
+                <span>Read as: Excited · Purchase intent</span>
               </div>
             </div>
           </div>

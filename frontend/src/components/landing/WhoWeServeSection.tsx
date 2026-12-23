@@ -14,14 +14,14 @@ export const WhoWeServeSection: React.FC = () => {
               <circle cx="9" cy="7" r="4" />
               <path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
             </svg>
-            <span>Made for your team</span>
+            <span>Built for your team</span>
           </div>
           <h2 className="sec-title">
-            Better decisions for everyone <em>behind the campaign.</em>
+            Built for everyone who <em>works with creators.</em>
           </h2>
           <p className="sec-sub">
-            Bring the people planning, running, and creating campaigns closer to
-            the same audience insight.
+            Shortlist with Senti Scores, track every post against targets, and send
+            client-ready reports from one workspace.
           </p>
         </div>
 
@@ -35,13 +35,13 @@ export const WhoWeServeSection: React.FC = () => {
                 height={700}
                 unoptimized
               />
-              <div className="serve-label">For Brands</div>
+              <div className="serve-label">For Agencies</div>
             </div>
             <div className="serve-body">
-              <h3>For brand teams</h3>
+              <h3>Win the pitch with data. Send the report the same day.</h3>
               <p>
-                Understand how people respond to creator partnerships and bring
-                clearer evidence into your next campaign decision.
+                Shortlist with Senti Scores, show projected results in your proposal,
+                then report on every client campaign from one workspace.
               </p>
             </div>
           </div>
@@ -55,13 +55,13 @@ export const WhoWeServeSection: React.FC = () => {
                 height={700}
                 unoptimized
               />
-              <div className="serve-label">For Agencies</div>
+              <div className="serve-label">For Brands</div>
             </div>
             <div className="serve-body">
-              <h3>For agencies</h3>
+              <h3>See what every spend delivered.</h3>
               <p>
-                Keep client campaign insights organized and turn complex
-                conversations into reporting people can understand.
+                Hold creators to the plan. See what each one delivered for their
+                fee, creator by creator, and who to book again.
               </p>
             </div>
           </div>
@@ -75,13 +75,13 @@ export const WhoWeServeSection: React.FC = () => {
                 height={700}
                 unoptimized
               />
-              <div className="serve-label">For Creators</div>
+              <div className="serve-label">For Social Media Managers</div>
             </div>
             <div className="serve-body">
-              <h3>For creators</h3>
+              <h3>Run creator campaigns without the spreadsheets.</h3>
               <p>
-                Show brands the conversations and genuine audience connection
-                behind your content.
+                Plan collaborations, track every post against targets, and send clear
+                reports your team can trust.
               </p>
             </div>
           </div>
