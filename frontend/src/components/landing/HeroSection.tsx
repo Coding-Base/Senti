@@ -8,30 +8,17 @@ export const HeroSection: React.FC = () => {
   return (
     <section className="hero hero-mockup" aria-labelledby="home-heading">
       <div className="hero-mockup-grid">
-        <div className="hero-mockup-media">
-          <div className="hero-mockup-media-frame">
-            <Image
-              src="/asset/hero-creators.jpg"
-              alt="Creators across beauty, culinary, music, and film analyzed by Senti"
-              fill
-              priority
-              sizes="(max-width: 1023px) 92vw, 400px"
-              className="hero-mockup-img"
-            />
-            <div className="hero-mockup-overlay" aria-hidden="true" />
-          </div>
-        </div>
-
         <div className="hero-mockup-content">
           <div className="hero-mockup-copy">
             <div className="hero-mockup-eyebrow">
-              <span className="hero-mockup-eyebrow-dot" aria-hidden="true" />
               <span>Where influence meets intelligence</span>
             </div>
 
             <h1 className="hero-mockup-title" id="home-heading">
-              <span>Know which creators will deliver.</span>
-              <span className="hero-mockup-title-accent">Before you spend any money.</span>
+              <span>Know which</span>
+              <span>creators will deliver.</span>
+              <span className="hero-mockup-title-accent">Before you spend</span>
+              <span className="hero-mockup-title-accent">any money.</span>
             </h1>
 
             <p className="hero-mockup-sub">
@@ -73,6 +60,20 @@ export const HeroSection: React.FC = () => {
                 <span>Instagram, TikTok, X, YouTube and Facebook</span>
               </span>
             </div>
+          </div>
+        </div>
+
+        <div className="hero-mockup-media">
+          <div className="hero-mockup-media-frame">
+            <Image
+              src="/asset/hero-creators.jpg"
+              alt="Creators across beauty, culinary, music, and film analyzed by Senti"
+              fill
+              priority
+              sizes="(max-width: 1023px) 92vw, 380px"
+              className="hero-mockup-img"
+            />
+            <div className="hero-mockup-overlay" aria-hidden="true" />
           </div>
         </div>
       </div>

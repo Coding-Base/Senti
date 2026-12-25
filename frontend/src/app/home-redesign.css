@@ -760,7 +760,7 @@ html[data-mode="dark"] .sentimentri-home .btn-mockup-cta:hover {
 .sentimentri-home .hero.hero-mockup {
   position: relative;
   min-height: auto;
-  padding: 108px 0 64px;
+  padding: 92px 0 40px;
   display: flex;
   align-items: center;
   background:
@@ -772,8 +772,8 @@ html[data-mode="dark"] .sentimentri-home .btn-mockup-cta:hover {
 
 @media (min-width: 1024px) {
   .sentimentri-home .hero.hero-mockup {
-    min-height: clamp(660px, 92vh, 840px);
-    padding: 104px 0 64px;
+    min-height: min(100vh, 780px);
+    padding: 88px 0 36px;
     background: #ffffff;
   }
 }
@@ -795,19 +795,19 @@ html[data-mode="dark"] .sentimentri-home .hero.hero-mockup {
 
 .sentimentri-home .hero-mockup-grid {
   width: 100%;
-  max-width: 1240px;
+  max-width: 1400px;
   margin: 0 auto;
   padding: 0 28px;
   display: grid;
   grid-template-columns: 1fr;
-  gap: 48px;
+  gap: 36px;
   align-items: center;
 }
 
 @media (min-width: 1024px) {
   .sentimentri-home .hero-mockup-grid {
-    grid-template-columns: 0.92fr 1.08fr;
-    gap: 64px;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+    gap: 48px;
   }
 }
 
@@ -815,16 +815,13 @@ html[data-mode="dark"] .sentimentri-home .hero.hero-mockup {
   position: relative;
   display: none;
   align-items: center;
-  justify-content: center;
-  padding: 4px 0 12px;
-  order: 2;
+  justify-content: flex-end;
+  padding: 0;
 }
 
 @media (min-width: 1024px) {
   .sentimentri-home .hero-mockup-media {
     display: flex;
-    order: 1;
-    padding: 8px 0 16px;
   }
 }
 
@@ -840,11 +837,11 @@ html[data-mode="dark"] .sentimentri-home .hero.hero-mockup {
 .sentimentri-home .hero-mockup-media-frame {
   position: relative;
   width: 100%;
-  max-width: 310px;
+  max-width: 340px;
   aspect-ratio: 9 / 14;
-  max-height: 450px;
+  max-height: min(74vh, 520px);
   overflow: hidden;
-  border-radius: 24px 24px 80px 24px;
+  border-radius: 24px 24px 84px 24px;
   background: linear-gradient(180deg, #3f9bff 0%, #2563eb 52%, #0040ff 100%);
   box-shadow:
     0 28px 60px -18px rgba(15, 45, 135, 0.32),
@@ -858,11 +855,10 @@ html[data-mode="dark"] .sentimentri-home .hero.hero-mockup {
   animation-play-state: paused;
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 1280px) {
   .sentimentri-home .hero-mockup-media-frame {
-    max-width: 400px;
-    max-height: 600px;
-    border-radius: 26px 26px 96px 26px;
+    max-width: 370px;
+    max-height: min(76vh, 550px);
   }
 }
 
@@ -888,27 +884,20 @@ html[data-mode="dark"] .sentimentri-home .hero.hero-mockup {
   align-items: center;
   justify-content: flex-start;
   padding: 0;
-  order: 1;
-}
-
-@media (min-width: 1024px) {
-  .sentimentri-home .hero-mockup-content {
-    order: 2;
-  }
 }
 
 .sentimentri-home .hero-mockup-copy {
   width: 100%;
-  max-width: 540px;
+  max-width: 620px;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 16px;
 }
 
 .sentimentri-home .hero-mockup-title {
   margin: 0;
   font-family: 'Fraunces', Georgia, serif;
-  font-size: clamp(2.45rem, 4.3vw, 4rem);
+  font-size: clamp(2.15rem, 3.55vw, 3.35rem);
   font-weight: 600;
   font-variation-settings: 'opsz' 72, 'SOFT' 20, 'WONK' 0;
   line-height: 1.07;
@@ -934,10 +923,10 @@ html[data-mode="dark"] .sentimentri-home .hero-mockup-title-accent {
 
 .sentimentri-home .hero-mockup-sub {
   margin: 0;
-  font-size: 16.5px;
-  line-height: 1.65;
+  font-size: 15.5px;
+  line-height: 1.58;
   color: #4b5563;
-  max-width: 440px;
+  max-width: 540px;
 }
 
 html.dark .sentimentri-home .hero-mockup-sub,
@@ -1038,36 +1027,22 @@ html[data-mode="dark"] .sentimentri-home .hero-mockup-divider {
 .sentimentri-home .hero-mockup-eyebrow {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
   width: fit-content;
-  padding: 6px 13px;
-  border-radius: 999px;
-  background: rgba(37, 84, 232, 0.08);
-  border: 1px solid rgba(37, 84, 232, 0.18);
+  padding: 0;
+  border: none;
+  background: transparent;
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
   color: #2554e8;
 }
 
-.sentimentri-home .hero-mockup-eyebrow-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #2554e8;
-}
-
 html.dark .sentimentri-home .hero-mockup-eyebrow,
 html[data-mode="dark"] .sentimentri-home .hero-mockup-eyebrow {
-  background: rgba(96, 165, 250, 0.14);
-  border-color: rgba(96, 165, 250, 0.28);
+  background: transparent;
+  border: none;
   color: #93c5fd;
-}
-
-html.dark .sentimentri-home .hero-mockup-eyebrow-dot,
-html[data-mode="dark"] .sentimentri-home .hero-mockup-eyebrow-dot {
-  background: #60a5fa;
 }
 
 .sentimentri-home .hero-mockup-ctas {
