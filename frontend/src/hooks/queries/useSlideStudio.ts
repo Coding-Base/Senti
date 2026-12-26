@@ -18,7 +18,7 @@ export function useSlideDeck(campaignId?: string | number) {
     queryFn: async ({ signal }) =>
       api.get<SlideDeckResponse>(`/reports/decks/${campaignId}/`, { signal }),
     enabled: isHydrated && Boolean(token) && Boolean(campaignId),
-    staleTime: 1000 * 30,
+    staleTime: 1000 * 60,
   });
 }
 

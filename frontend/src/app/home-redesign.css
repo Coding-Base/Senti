@@ -1480,7 +1480,12 @@ html[data-mode="dark"] .sentimentri-home .bento-card-header {
 .sentimentri-home .bento-collage-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-auto-rows: 104px;
+  gap: 10px;
+}
+
+.sentimentri-home .bento-collage-col {
+  display: flex;
+  flex-direction: column;
   gap: 10px;
 }
 
@@ -1491,13 +1496,11 @@ html[data-mode="dark"] .sentimentri-home .bento-card-header {
   background: #e2e8f0;
 }
 
-.sentimentri-home .bento-photo-tile.is-tall {
-  grid-row: span 2;
-}
-
-.sentimentri-home .bento-photo-tile.is-wide {
-  grid-column: span 1;
-}
+.sentimentri-home .bento-photo-tile.h-145 { height: 145px; }
+.sentimentri-home .bento-photo-tile.h-84  { height: 84px; }
+.sentimentri-home .bento-photo-tile.h-110 { height: 110px; }
+.sentimentri-home .bento-photo-tile.h-165 { height: 165px; }
+.sentimentri-home .bento-photo-tile.h-99  { height: 99px; }
 
 .sentimentri-home .bento-photo-img {
   object-fit: cover;

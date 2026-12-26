@@ -60,7 +60,7 @@ const time = (iso: string | null, fallback: string) =>
 
 export default function AnalyticsPage() {
   const { activeWorkspace } = useAuthStore();
-  const { data, isPending: isLoading, isError, error, refetch } = useSystemAnalytics(activeWorkspace?.id);
+  const { data, isPending: isLoading, isFetching, isError, error, refetch } = useSystemAnalytics(activeWorkspace?.id);
   const [filterProvider, setFilterProvider] = useState('ALL');
   const [filterStatus, setFilterStatus] = useState('ALL');
 
@@ -106,8 +106,8 @@ export default function AnalyticsPage() {
           <h1 className="text-[28px] font-medium leading-[34px] tracking-[-0.02em]">System analytics</h1>
           <p className="mt-1 text-sm text-[var(--muted)]">Data sync tasks, upcoming schedules and credit spend.</p>
         </div>
-        <button type="button" onClick={() => refetch()} disabled={isLoading} title="Refresh data" aria-label="Refresh data" className={cx(buttonClass(), 'w-10 px-0')}>
-          <RefreshCw size={16} className={cx(isLoading && 'animate-spin text-[var(--accent)]')} />
+        <button type="button" onClick={() => refetch()} disabled={isFetching} title="Refresh data" aria-label="Refresh data" className={cx(buttonClass(), 'w-10 px-0')}>
+          <RefreshCw size={16} className={cx(isFetching && 'animate-spin text-[var(--accent)]')} />
         </button>
       </header>
 

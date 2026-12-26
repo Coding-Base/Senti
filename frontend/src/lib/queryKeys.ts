@@ -42,9 +42,20 @@ export const queryKeys = {
     lists: () => ['influencers', 'list'] as const,
     list: (workspaceId?: number, filters?: Record<string, unknown>) =>
       ['influencers', 'list', { workspaceId, ...filters }] as const,
+    globalCatalogAll: ['influencers', 'global-catalog'] as const,
+    globalCatalog: (workspaceId?: number | null, filters?: Record<string, unknown>) =>
+      ['influencers', 'global-catalog', { workspaceId: workspaceId ?? null, ...filters }] as const,
     detail: (id: number | string) => ['influencers', 'detail', String(id)] as const,
+    detailScoped: (id: number | string, isGlobal: boolean, workspaceId?: number | null) =>
+      ['influencers', isGlobal ? 'global-detail' : 'detail', String(id), { workspaceId: workspaceId ?? null }] as const,
     benchmarks: (id: number | string) => ['influencers', 'detail', String(id), 'benchmarks'] as const,
+    benchmarksScoped: (id: number | string, isGlobal: boolean, workspaceId?: number | null) =>
+      ['influencers', isGlobal ? 'global-detail' : 'detail', String(id), 'benchmarks', { workspaceId: workspaceId ?? null }] as const,
     history: (id: number | string) => ['influencers', 'detail', String(id), 'history'] as const,
+    historyScoped: (id: number | string, isGlobal: boolean, workspaceId?: number | null) =>
+      ['influencers', isGlobal ? 'global-detail' : 'detail', String(id), 'history', { workspaceId: workspaceId ?? null }] as const,
+    workspaceSettings: (workspaceId?: number | null) =>
+      ['influencers', 'workspace-settings', workspaceId ?? null] as const,
     systemAnalytics: ['influencers', 'system-analytics'] as const,
   },
 

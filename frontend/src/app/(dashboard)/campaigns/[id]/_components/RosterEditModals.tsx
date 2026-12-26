@@ -6,8 +6,8 @@ import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { cx } from '@/components/ui/kit';
-import { api, InsufficientCreditsError } from '@/lib/api';
-import type { GlobalInfluencerSearchResult } from '@/lib/types';
+import { InsufficientCreditsError } from '@/lib/api';
+import { useGlobalInfluencerCatalog } from '@/hooks/queries/useInfluencers';
 import { INPUT, LABEL } from './shared';
 import type { CampaignCtx } from './shared';
 
@@ -35,12 +35,26 @@ export function RosterEditModals({ c }: { c: CampaignCtx }) {
   const [selectedCreatorValue, setSelectedCreatorValue] = useState('');
   const [addFee, setAddFee] = useState('0');
   const [addError, setAddError] = useState('');
-  const [globalCatalog, setGlobalCatalog] = useState<GlobalInfluencerSearchResult[]>([]);
-  const [globalLoading, setGlobalLoading] = useState(false);
-  const [globalLocked, setGlobalLocked] = useState(false);
-  const [globalError, setGlobalError] = useState('');
   const wasAddOpenRef = useRef(false);
-  const catalogWorkspaceRef = useRef<number | null>(null);
+
+  const {
+    data: globalCatalogData,
+    isLoading: globalLoading,
+    error: globalQueryError,
+  } = useGlobalInfluencerCatalog(
+    { workspaceId: campaign.workspace },
+    { enabled: isAddCreatorOpen && sourceTab === 'global' }
+  );
+
+  const globalLocked = globalQueryError instanceof InsufficientCreditsError;
+  const globalError =
+    globalQueryError && !globalLocked
+      ? (globalQueryError instanceof Error ? globalQueryError.message : 'Unable to load the global creator catalog.')
+      : '';
+  const globalCatalog = useMemo(
+    () => (globalLocked ? [] : globalCatalogData?.results || []),
+    [globalLocked, globalCatalogData]
+  );
 
   // Edit Fee state
   const [editFee, setEditFee] = useState('0');
@@ -55,56 +69,9 @@ export function RosterEditModals({ c }: { c: CampaignCtx }) {
       setSelectedCreatorValue('');
       setAddFee(campaign.currency === 'NGN' ? '50000' : '500');
       setAddError('');
-      setGlobalError('');
     }
     wasAddOpenRef.current = isAddCreatorOpen;
   }, [isAddCreatorOpen, campaign.currency]);
-
-  useEffect(() => {
-    if (catalogWorkspaceRef.current !== null && catalogWorkspaceRef.current !== campaign.workspace) {
-      setGlobalCatalog([]);
-      catalogWorkspaceRef.current = null;
-    }
-  }, [campaign.workspace]);
-
-  useEffect(() => {
-    if (
-      !isAddCreatorOpen ||
-      sourceTab !== 'global' ||
-      (globalCatalog.length > 0 && catalogWorkspaceRef.current === campaign.workspace)
-    ) {
-      return;
-    }
-    let cancelled = false;
-    async function fetchCatalog() {
-      try {
-        setGlobalLoading(true);
-        setGlobalLocked(false);
-        setGlobalError('');
-        const data = await api.get<any>('/influencers/global-catalog/', {
-          params: { workspace_id: campaign.workspace },
-          suppressPaywall: true,
-        });
-        if (cancelled) return;
-        const list: GlobalInfluencerSearchResult[] = Array.isArray(data) ? data : data?.results || [];
-        catalogWorkspaceRef.current = campaign.workspace;
-        setGlobalCatalog(list);
-      } catch (err: any) {
-        if (cancelled) return;
-        if (err instanceof InsufficientCreditsError) {
-          setGlobalLocked(true);
-        } else {
-          setGlobalError(err?.message || 'Unable to load the global creator catalog.');
-        }
-      } finally {
-        if (!cancelled) setGlobalLoading(false);
-      }
-    }
-    fetchCatalog();
-    return () => {
-      cancelled = true;
-    };
-  }, [isAddCreatorOpen, sourceTab, campaign.workspace, globalCatalog.length]);
 
   useEffect(() => {
     if (editingCreator) {

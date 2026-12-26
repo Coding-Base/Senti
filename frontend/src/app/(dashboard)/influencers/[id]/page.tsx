@@ -1,8 +1,9 @@
 "use client";
 
-import React, { Suspense, useState, useEffect } from "react";
+import React, { Suspense, useState, useEffect, useMemo, useRef } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   Activity, AlertTriangle, BadgeCheck, BarChart3, CheckCircle2, ChevronLeft, Eye, Heart, Layers, Lightbulb, LineChart, Lock, MessageCircle, MessageSquare, Music, Pencil, RefreshCw, ShieldAlert, Sparkles, Tag, Trash2, TrendingUp, Trophy, Users, Zap,
 } from "lucide-react";
@@ -21,6 +22,13 @@ import { useToastStore } from "@/stores/toastStore";
 import { useAuthStore } from "@/stores/authStore";
 import { usePaywallStore } from "@/stores/paywallStore";
 import { useIsEnterprisePlan } from "@/hooks/queries/useBilling";
+import {
+  useInfluencer,
+  useInfluencerBenchmarks,
+  useInfluencerHistory,
+  useWorkspaceAuthSetting,
+} from "@/hooks/queries/useInfluencers";
+import { queryKeys } from "@/lib/queryKeys";
 
 const INPUT = "h-10 w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] outline-none transition-colors placeholder:text-[var(--muted)] focus:border-[var(--accent)]";
 const LABEL = "mb-1.5 block text-[13px] text-[var(--muted)]";
@@ -152,18 +160,84 @@ function PlatformBrandBadge({ platform }: { platform: "IG" | "TT" | "X" }) {
   );
 }
 
+function computeIsSyncing(inf?: Influencer | null): boolean {
+  return Boolean(
+    (inf &&
+      inf.last_fetch_attempt_at &&
+      (!inf.consecutive_fetch_failures || inf.consecutive_fetch_failures === 0) &&
+      (!inf.last_successful_fetch_at ||
+        new Date(inf.last_fetch_attempt_at) > new Date(inf.last_successful_fetch_at))) ||
+    inf?.refresh_queued ||
+    (inf as any)?.scrape_in_progress
+  );
+}
+
 function InfluencerDetailContent() {
   const { id } = useParams();
+  const influencerId = Array.isArray(id) ? id[0] : id;
   const searchParams = useSearchParams();
   const isGlobal = searchParams.get("global") === "true";
-  const apiBase = isGlobal ? `/influencers/global/${id}` : `/influencers/${id}`;
+  const apiBase = isGlobal ? `/influencers/global/${influencerId}` : `/influencers/${influencerId}`;
   const { activeWorkspace } = useAuthStore();
   const { addToast } = useToastStore();
-  const [influencer, setInfluencer] = useState<Influencer | null>(null);
-  const [sentiHistory, setSentiHistory] = useState<{ month: string; score: number }[]>(defaultSentiHistory);
-  const [isLoading, setIsLoading] = useState(true);
-  const [errorMsg, setErrorMsg] = useState("");
-  const [isCreditLocked, setIsCreditLocked] = useState(false);
+  const queryClient = useQueryClient();
+  const wsId = activeWorkspace?.id ?? null;
+
+  const detailKey = queryKeys.influencers.detailScoped(influencerId || "", isGlobal, wsId);
+  const benchmarksKey = queryKeys.influencers.benchmarksScoped(influencerId || "", isGlobal, wsId);
+  const historyKey = queryKeys.influencers.historyScoped(influencerId || "", isGlobal, wsId);
+
+  // Cached influencer profile query — instant render on revisit, polls while syncing
+  const {
+    data: influencer = null,
+    isLoading,
+    error: influencerError,
+  } = useInfluencer(influencerId, {
+    isGlobal,
+    workspaceId: wsId,
+    suppressGlobalError: true,
+    refetchInterval: (query) => (computeIsSyncing(query.state.data) ? 3500 : false),
+  });
+
+  const isCreditLocked = influencerError instanceof InsufficientCreditsError;
+  const errorMsg = influencerError
+    ? influencerError instanceof Error
+      ? influencerError.message
+      : "Failed to load influencer details"
+    : "";
+
+  const isSyncing = computeIsSyncing(influencer);
+
+  // Cached organic post benchmarks query
+  const {
+    data: benchmarksData,
+    isLoading: isLoadingBenchmarks,
+    isFetched: benchmarksLoaded,
+  } = useInfluencerBenchmarks(influencerId, {
+    isGlobal,
+    workspaceId: wsId,
+    enabled: Boolean(influencerId) && !isCreditLocked,
+    refetchInterval: isSyncing ? 3500 : false,
+  });
+  const benchmarks = useMemo(() => benchmarksData ?? [], [benchmarksData]);
+
+  // Cached historical Senti score trend query
+  const { data: historyData } = useInfluencerHistory(influencerId, {
+    isGlobal,
+    workspaceId: wsId,
+    enabled: Boolean(influencerId) && !isCreditLocked,
+  });
+  const sentiHistory = useMemo(() => {
+    if (!historyData || historyData.length === 0) return defaultSentiHistory;
+    return historyData.map((h, idx) => ({
+      month: new Date(h.calculated_at).toLocaleDateString([], { month: "short" }) || `M${idx + 1}`,
+      score: h.score,
+    }));
+  }, [historyData]);
+
+  // Cached workspace authenticity visibility settings
+  const targetWsId = influencer?.workspace || activeWorkspace?.id || null;
+  const { data: wsSettings } = useWorkspaceAuthSetting(targetWsId);
 
   // Handle editing state
   const [isEditingHandles, setIsEditingHandles] = useState(false);
@@ -175,18 +249,81 @@ function InfluencerDetailContent() {
 
   // Tab switcher for feeds
   const [activeTab, setActiveTab] = useState<"X" | "IG" | "TT">("X");
+  const initializedTabForRef = useRef<string | null>(null);
+  const staleToastShownForRef = useRef<string | null>(null);
+  const wasSyncingRef = useRef(false);
 
-  // Organic post benchmarks state
-  const [benchmarks, setBenchmarks] = useState<any[]>([]);
-  const [benchmarksLoaded, setBenchmarksLoaded] = useState(false);
-  const [isLoadingBenchmarks, setIsLoadingBenchmarks] = useState(false);
+  // Organic post delete confirmation state
   const [confirmDeletePostId, setConfirmDeletePostId] = useState<number | null>(null);
   const [deletingPostId, setDeletingPostId] = useState<number | null>(null);
 
-  // Authenticity Audit state
+  // Authenticity Audit state (optimistic override synced with cached wsSettings)
   const [showAuthenticity, setShowAuthenticity] = useState(false);
   const [workspaceShowAuth, setWorkspaceShowAuth] = useState(false);
-  const [hasEnterpriseAuth, setHasEnterpriseAuth] = useState<boolean | null>(null);
+  const hasEnterpriseAuth =
+    typeof wsSettings?.has_enterprise_authenticity === "boolean"
+      ? wsSettings.has_enterprise_authenticity
+      : null;
+
+  useEffect(() => {
+    if (typeof wsSettings?.show_authenticity_scores === "boolean") {
+      setWorkspaceShowAuth(wsSettings.show_authenticity_scores);
+      setShowAuthenticity(wsSettings.show_authenticity_scores);
+    }
+  }, [wsSettings?.show_authenticity_scores]);
+
+  // Sync handle inputs & default platform tab from cached/fetched influencer
+  useEffect(() => {
+    if (!influencer) return;
+    if (!isEditingHandles) {
+      setIgHandle(influencer.ig_handle || "");
+      setTiktokHandle(influencer.tiktok_handle || "");
+      setXHandle(influencer.x_handle || "");
+    }
+    const tabKey = `${influencerId}|${isGlobal}`;
+    if (initializedTabForRef.current !== tabKey) {
+      initializedTabForRef.current = tabKey;
+      if (influencer.x_handle) setActiveTab("X");
+      else if (influencer.ig_handle) setActiveTab("IG");
+      else if (influencer.tiktok_handle) setActiveTab("TT");
+    }
+    const staleKey = `${influencerId}|${influencer.last_fetch_attempt_at || ""}`;
+    if ((influencer as any).is_stale && influencer.refresh_queued && staleToastShownForRef.current !== staleKey) {
+      staleToastShownForRef.current = staleKey;
+      addToast(
+        (influencer as any).stale_message ||
+          `Metrics for ${influencer.display_name} are ${(influencer as any).age_display}. Automatically fetching the latest metrics in the background...`,
+        "info",
+        7000
+      );
+    }
+  }, [influencer, influencerId, isGlobal, isEditingHandles, addToast]);
+
+  // Detect sync completion / failure transitions during background polling
+  useEffect(() => {
+    if (isSyncing) {
+      wasSyncingRef.current = true;
+      return;
+    }
+    if (!wasSyncingRef.current || !influencer) return;
+    wasSyncingRef.current = false;
+
+    if (influencer.consecutive_fetch_failures && influencer.consecutive_fetch_failures > 0) {
+      const friendlyErr = influencer.last_fetch_error
+        ? `Profile sync issue: ${influencer.last_fetch_error}`
+        : "Unable to retrieve social metrics for one or more platforms. Please verify handles.";
+      addToast(friendlyErr, "warning", 8000);
+    } else if (
+      influencer.last_successful_fetch_at &&
+      influencer.last_fetch_attempt_at &&
+      new Date(influencer.last_successful_fetch_at) >= new Date(influencer.last_fetch_attempt_at)
+    ) {
+      queryClient.invalidateQueries({ queryKey: historyKey });
+      queryClient.invalidateQueries({ queryKey: queryKeys.influencers.globalCatalogAll });
+      queryClient.invalidateQueries({ queryKey: queryKeys.influencers.lists() });
+      addToast("Senti Score, metrics, and audience comments updated successfully!", "success");
+    }
+  }, [isSyncing, influencer, addToast, queryClient, historyKey]);
 
   const isWalletEnterprise = useIsEnterprisePlan(activeWorkspace?.id);
   const isEnterprisePlan =
@@ -195,16 +332,19 @@ function InfluencerDetailContent() {
       : isWalletEnterprise && !(influencer as any)?.authenticity_locked;
 
   const handleToggleVisibility = async () => {
-    const targetWsId = influencer?.workspace || activeWorkspace?.id;
     if (!targetWsId) return;
     const newState = !showAuthenticity;
     setShowAuthenticity(newState);
     try {
-      await api.post(`/influencers/workspace-settings/`, { 
-        workspace_id: targetWsId, 
-        show_authenticity_scores: newState 
+      await api.post(`/influencers/workspace-settings/`, {
+        workspace_id: targetWsId,
+        show_authenticity_scores: newState,
       });
       setWorkspaceShowAuth(newState);
+      queryClient.setQueryData(queryKeys.influencers.workspaceSettings(targetWsId), (prev: any) => ({
+        ...(prev || {}),
+        show_authenticity_scores: newState,
+      }));
     } catch (err) {
       console.error(err);
       setShowAuthenticity(!newState);
@@ -217,163 +357,28 @@ function InfluencerDetailContent() {
       setIsRefreshing(true);
       const wsParams = activeWorkspace?.id ? { workspace_id: activeWorkspace.id } : undefined;
       await api.post(`${apiBase}/refresh/`, wsParams || {});
-      const data = await api.get<Influencer>(`${apiBase}/`, { params: wsParams, suppressPaywall: true });
-      setInfluencer(data);
-      
-      const benchmarksData = await api.get<any[]>(`${apiBase}/benchmarks/`, { params: wsParams, suppressPaywall: true });
-      setBenchmarks(benchmarksData);
-      setBenchmarksLoaded(true);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: detailKey }),
+        queryClient.invalidateQueries({ queryKey: benchmarksKey }),
+        queryClient.invalidateQueries({ queryKey: historyKey }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.influencers.globalCatalogAll }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.influencers.lists() }),
+      ]);
     } catch (err: any) {
-      addToast(err.message || "Failed to trigger profile resync and Senti Score calculation", 'error');
+      addToast(err.message || "Failed to trigger profile resync and Senti Score calculation", "error");
     } finally {
       setIsRefreshing(false);
     }
   };
-
-  const isSyncing = Boolean(
-    (influencer &&
-      influencer.last_fetch_attempt_at &&
-      (!influencer.consecutive_fetch_failures || influencer.consecutive_fetch_failures === 0) &&
-      (!influencer.last_successful_fetch_at ||
-        new Date(influencer.last_fetch_attempt_at) > new Date(influencer.last_successful_fetch_at))) ||
-    influencer?.refresh_queued ||
-    (influencer as any)?.scrape_in_progress
-  );
-
-  useEffect(() => {
-    let interval: NodeJS.Timeout;
-    if (isSyncing && id) {
-      const wsParams = activeWorkspace?.id ? { workspace_id: activeWorkspace.id } : undefined;
-      interval = setInterval(async () => {
-        try {
-          const data = await api.get<Influencer>(`${apiBase}/`, { params: wsParams, suppressPaywall: true });
-          setInfluencer(data);
-
-          // Update organic post benchmarks and comments in real-time
-          try {
-            const benchmarksData = await api.get<any[]>(`${apiBase}/benchmarks/`, { params: wsParams, suppressPaywall: true });
-            setBenchmarks(benchmarksData);
-          } catch (benchErr) {
-            // silent catch during polling
-          }
-
-          // Check if scraping finished or encountered an error
-          if (data.consecutive_fetch_failures && data.consecutive_fetch_failures > 0) {
-            const friendlyErr = data.last_fetch_error
-              ? `Profile sync issue: ${data.last_fetch_error}`
-              : "Unable to retrieve social metrics for one or more platforms. Please verify handles.";
-            addToast(friendlyErr, 'warning', 8000);
-          } else if (
-            data.last_successful_fetch_at &&
-            data.last_fetch_attempt_at &&
-            new Date(data.last_successful_fetch_at) >= new Date(data.last_fetch_attempt_at)
-          ) {
-            // Also refresh score history trend
-            try {
-              const hist = await api.get<any[]>(`${apiBase}/centi_history/`, { params: wsParams, suppressPaywall: true });
-              if (hist && hist.length > 0) {
-                setSentiHistory(hist.map((h, idx) => ({
-                  month: new Date(h.calculated_at).toLocaleDateString([], { month: 'short' }) || `M${idx+1}`,
-                  score: h.score
-                })));
-              }
-            } catch (histErr) {}
-
-            addToast("Senti Score, metrics, and audience comments updated successfully!", 'success');
-          }
-        } catch (e) {
-          // Silent catch for polling
-        }
-      }, 3500);
-    }
-    return () => clearInterval(interval);
-  }, [isSyncing, id, apiBase, activeWorkspace?.id]);
-
-  useEffect(() => {
-    const fetchInfluencer = async () => {
-      const wsParams = activeWorkspace?.id ? { workspace_id: activeWorkspace.id } : undefined;
-      try {
-        setIsLoading(true);
-        setIsCreditLocked(false);
-        setErrorMsg("");
-        const data = await api.get<any>(`${apiBase}/`, { params: wsParams });
-        setInfluencer(data);
-        if (data.is_stale && data.refresh_queued) {
-          addToast(
-            data.stale_message || `Metrics for ${data.display_name} are ${data.age_display}. Automatically fetching the latest metrics in the background...`,
-            'info',
-            7000
-          );
-        }
-        setIgHandle(data.ig_handle || "");
-        setTiktokHandle(data.tiktok_handle || "");
-        setXHandle(data.x_handle || "");
-
-        if (data.x_handle) setActiveTab("X");
-        else if (data.ig_handle) setActiveTab("IG");
-        else if (data.tiktok_handle) setActiveTab("TT");
-
-        const targetWsId = data.workspace || activeWorkspace?.id;
-        if (targetWsId) {
-          try {
-            const wsData = await api.get<any>(`/influencers/workspace-settings/?workspace_id=${targetWsId}`);
-            setWorkspaceShowAuth(wsData.show_authenticity_scores);
-            setShowAuthenticity(wsData.show_authenticity_scores);
-            if (typeof wsData.has_enterprise_authenticity === "boolean") {
-              setHasEnterpriseAuth(wsData.has_enterprise_authenticity);
-            }
-          } catch (e) {
-            console.error("Failed to load workspace settings:", e);
-          }
-        }
-
-        // Try loading historical score trend
-        try {
-          const hist = await api.get<any[]>(`${apiBase}/centi_history/`, { params: wsParams });
-          if (hist && hist.length > 0) {
-            setSentiHistory(hist.map((h, idx) => ({
-              month: new Date(h.calculated_at).toLocaleDateString([], { month: 'short' }) || `M${idx+1}`,
-              score: h.score
-            })));
-          }
-        } catch (e) {
-          // Keep default trend
-        }
-      } catch (err: any) {
-        if (err instanceof InsufficientCreditsError) {
-          setIsCreditLocked(true);
-        }
-        setErrorMsg(err.message || "Failed to load influencer details");
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    if (id) fetchInfluencer();
-  }, [id, apiBase, activeWorkspace?.id]);
-
-  useEffect(() => {
-    const fetchBenchmarks = async () => {
-      const wsParams = activeWorkspace?.id ? { workspace_id: activeWorkspace.id } : undefined;
-      try {
-        setIsLoadingBenchmarks(true);
-        const data = await api.get<any[]>(`${apiBase}/benchmarks/`, { params: wsParams, suppressPaywall: true });
-        setBenchmarks(data);
-        setBenchmarksLoaded(true);
-      } catch (err) {
-        console.error("Failed to load benchmarks:", err);
-      } finally {
-        setIsLoadingBenchmarks(false);
-      }
-    };
-    if (id) fetchBenchmarks();
-  }, [id, apiBase, activeWorkspace?.id]);
 
   const handleHideOrganicPost = async (postId: number) => {
     try {
       setDeletingPostId(postId);
       const wsParams = activeWorkspace?.id ? { workspace_id: activeWorkspace.id } : undefined;
       await api.delete(`${apiBase}/benchmarks/${postId}/`, { params: wsParams });
-      setBenchmarks((prev) => prev.filter((item) => item.id !== postId));
+      queryClient.setQueryData<any[]>(benchmarksKey, (prev) =>
+        Array.isArray(prev) ? prev.filter((item) => item.id !== postId) : prev
+      );
       setConfirmDeletePostId(null);
       useToastStore.getState().addToast("Post removed from your view. Other users are unaffected.", "success", 3500);
     } catch (err: any) {
@@ -540,7 +545,9 @@ function InfluencerDetailContent() {
         tiktok_handle: cleanedTt ? `@${cleanedTt}` : null,
         x_handle: cleanedX ? `@${cleanedX}` : null,
       });
-      setInfluencer(updated);
+      queryClient.setQueryData(detailKey, updated);
+      queryClient.invalidateQueries({ queryKey: queryKeys.influencers.globalCatalogAll });
+      queryClient.invalidateQueries({ queryKey: queryKeys.influencers.lists() });
       setIgHandle(updated.ig_handle || "");
       setTiktokHandle(updated.tiktok_handle || "");
       setXHandle(updated.x_handle || "");

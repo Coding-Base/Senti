@@ -33,6 +33,7 @@ export function useCreateInfluencer() {
     },
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.influencers.lists() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.influencers.globalCatalogAll });
       if (variables?.workspace_id) {
         queryClient.invalidateQueries({
           queryKey: queryKeys.influencers.list(variables.workspace_id),
@@ -58,9 +59,11 @@ export function useRefreshInfluencer(id?: string | number) {
     onSuccess: (_data, variables) => {
       const targetId = String(variables || id);
       queryClient.invalidateQueries({ queryKey: queryKeys.influencers.detail(targetId) });
+      queryClient.invalidateQueries({ queryKey: ['influencers', 'global-detail', targetId] });
       queryClient.invalidateQueries({ queryKey: queryKeys.influencers.benchmarks(targetId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.influencers.history(targetId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.influencers.lists() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.influencers.globalCatalogAll });
     },
   });
 }
@@ -95,7 +98,9 @@ export function useUpdateInfluencerHandles(id?: string | number) {
         queryClient.setQueryData(queryKeys.influencers.detail(targetId), updated);
       }
       queryClient.invalidateQueries({ queryKey: queryKeys.influencers.detail(targetId) });
+      queryClient.invalidateQueries({ queryKey: ['influencers', 'global-detail', targetId] });
       queryClient.invalidateQueries({ queryKey: queryKeys.influencers.lists() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.influencers.globalCatalogAll });
     },
   });
 }
@@ -111,8 +116,11 @@ export function useUpdateWorkspaceAuthSetting() {
     mutationFn: async (payload: { workspace_id: number; show_authenticity_scores: boolean }) => {
       return api.post('/influencers/workspace-settings/', payload);
     },
-    onSuccess: () => {
+    onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.workspaces.all });
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.influencers.workspaceSettings(variables.workspace_id),
+      });
     },
   });
 }

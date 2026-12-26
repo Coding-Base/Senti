@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight, CheckCircle2, ChevronDown, FolderKanban, MessageSquare, PauseCircle, PlayCircle, Plus, TrendingUp, Wallet, Zap,
@@ -9,12 +9,14 @@ import {
 import { AreaChart, Area, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { useAuthStore } from '@/stores/authStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
-import { api, InsufficientCreditsError } from '@/lib/api';
+import { InsufficientCreditsError } from '@/lib/api';
 import { Campaign, Influencer, GlobalInfluencerSearchResult } from '@/lib/types';
 import { getCurrencySymbol } from '@/lib/currency';
 import { CreatorAvatar } from '@/components/ui/CreatorAvatar';
 import { EmptyState, Panel, PanelHeader, Pill, ScoreRing, Segmented, StatusPill, buttonClass, cx, scoreTier } from '@/components/ui/kit';
 import { usePaywallStore } from '@/stores/paywallStore';
+import { useCampaigns } from '@/hooks/queries/useCampaigns';
+import { useGlobalInfluencerCatalog } from '@/hooks/queries/useInfluencers';
 
 /* ---------- Static / placeholder data (replace with API data when available) ---------- */
 type Timeframe = '30D' | '90D' | 'ALL';
@@ -70,58 +72,27 @@ const greeting = () => {
 export default function DashboardHome() {
   const { activeWorkspace, user } = useAuthStore();
   const { activeBrand } = useWorkspaceStore();
-  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
-  const [influencers, setInfluencers] = useState<GlobalInfluencerSearchResult[]>([]);
-  const [catalogLocked, setCatalogLocked] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
   const [trendTimeframe, setTrendTimeframe] = useState<Timeframe>('30D');
   const [showExtendedMetrics, setShowExtendedMetrics] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-    async function loadData() {
-      if (!activeWorkspace) return;
-      try {
-        setIsLoading(true);
-        setCatalogLocked(false);
-        setCampaigns([]);
-        setInfluencers([]);
-        const params: any = { workspace_id: activeWorkspace.id };
-        const [campaignRes, influencerRes] = await Promise.allSettled([
-          api.get<any>('/campaigns/', { params }),
-          api.get<any>('/influencers/global-catalog/', { params, suppressPaywall: true }),
-        ]);
-        if (cancelled) return;
-        if (campaignRes.status === 'fulfilled') {
-          const v = campaignRes.value;
-          setCampaigns(Array.isArray(v) ? v : v?.results || []);
-        } else {
-          setCampaigns([]);
-        }
-        if (influencerRes.status === 'fulfilled') {
-          const v = influencerRes.value;
-          setInfluencers(Array.isArray(v) ? v : v?.results || []);
-        } else if (influencerRes.reason instanceof InsufficientCreditsError) {
-          setCatalogLocked(true);
-          setInfluencers([]);
-        } else {
-          setInfluencers([]);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          console.error('Failed to load dashboard data:', err);
-          setCampaigns([]);
-          setInfluencers([]);
-        }
-      } finally {
-        if (!cancelled) setIsLoading(false);
-      }
-    }
-    loadData();
-    return () => {
-      cancelled = true;
-    };
-  }, [activeWorkspace]);
+  const { data: campaignsData, isLoading: isCampaignsLoading } = useCampaigns({
+    workspaceId: activeWorkspace?.id,
+    page_size: 100,
+  });
+  const {
+    data: catalogData,
+    isLoading: isCatalogLoading,
+    error: catalogError,
+  } = useGlobalInfluencerCatalog({ workspaceId: activeWorkspace?.id });
+
+  const campaigns = useMemo(() => {
+    if (!campaignsData) return [];
+    return Array.isArray(campaignsData) ? campaignsData : campaignsData.results || [];
+  }, [campaignsData]);
+
+  const influencers = useMemo(() => catalogData?.results || [], [catalogData]);
+  const catalogLocked = catalogError instanceof InsufficientCreditsError;
+  const isLoading = (isCampaignsLoading && !campaignsData) || (isCatalogLoading && !catalogData);
 
   /* Aggregate workspace-peculiar portfolio metrics */
   const metrics = useMemo(() => {

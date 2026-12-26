@@ -4,18 +4,24 @@ import React, { Suspense, useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Plus, RefreshCw, Search, X, Sparkles, Check, ChevronDown, ChevronLeft, ChevronRight, Lock, Zap, ArrowLeft } from 'lucide-react';
+import { Plus, RefreshCw, Search, X, Sparkles, Check, ChevronDown, ChevronLeft, ChevronRight, Lock, Zap, ArrowLeft, ExternalLink, LocateFixed } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Dropdown, EmptyState, Pill, ScoreRing, Select, buttonClass, cx } from '@/components/ui/kit';
 import { CreatorAvatar } from '@/components/ui/CreatorAvatar';
 import { useAuthStore } from '@/stores/authStore';
-import { api, InsufficientCreditsError } from '@/lib/api';
-import { Influencer, GlobalInfluencerSearchResult } from '@/lib/types';
+import { ApiError, InsufficientCreditsError } from '@/lib/api';
+import { Influencer, GlobalInfluencerSearchResult, ExistingInfluencerMatch } from '@/lib/types';
 import { useToastStore } from '@/stores/toastStore';
 import { usePaywallStore } from '@/stores/paywallStore';
 import { NICHE_CATEGORIES } from '@/lib/constants';
 import { ModernDropdown } from '@/components/ui/ModernDropdown';
+import { useGlobalInfluencerCatalog } from '@/hooks/queries/useInfluencers';
+import {
+  useCheckExistingInfluencer,
+  useHighlightedGlobalInfluencer,
+} from '@/hooks/queries/useDuplicateInfluencerCheck';
+import { useCreateInfluencer } from '@/hooks/mutations/useInfluencerMutations';
 
 const INPUT = 'h-10 w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] outline-none transition-colors placeholder:text-[var(--muted)] focus:border-[var(--accent)]';
 const LABEL = 'mb-1.5 block text-[13px] font-medium text-[var(--muted)]';
@@ -78,14 +84,10 @@ function InfluencersRosterInner() {
       ? rawReturnTo
       : null;
   const { activeWorkspace } = useAuthStore();
-  const [influencers, setInfluencers] = useState<GlobalInfluencerSearchResult[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [catalogLocked, setCatalogLocked] = useState(false);
+  const createInfluencer = useCreateInfluencer();
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(1);
-  const [totalCount, setTotalCount] = useState(0);
-  const [totalPages, setTotalPages] = useState(1);
 
   // Filters
   const [platformFilters, setPlatformFilters] = useState<{ ig: boolean; tiktok: boolean; x: boolean }>({
@@ -103,18 +105,41 @@ function InfluencersRosterInner() {
   const [igUrl, setIgUrl] = useState('');
   const [tiktokUrl, setTiktokUrl] = useState('');
   const [xUrl, setXUrl] = useState('');
+  const [debouncedHandles, setDebouncedHandles] = useState({ ig: '', tt: '', x: '' });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [noticeMsg, setNoticeMsg] = useState('');
   const lastAutoOpenedSearchRef = useRef<string | null>(null);
 
-  const abortControllerRef = useRef<AbortController | null>(null);
+  // Roster card highlight state (for ?highlight=<id>)
+  const rawHighlight = searchParams.get('highlight');
+  const parsedHighlight = rawHighlight && /^\d+$/.test(rawHighlight) ? Number(rawHighlight) : null;
+  const [manualHighlightId, setManualHighlightId] = useState<number | null>(null);
+  const [dismissedHighlightId, setDismissedHighlightId] = useState<number | null>(null);
+  const activeHighlightCandidate = manualHighlightId ?? parsedHighlight;
+  const highlightedId =
+    activeHighlightCandidate && activeHighlightCandidate !== dismissedHighlightId
+      ? activeHighlightCandidate
+      : null;
+  const cardRefs = useRef<Record<number, HTMLAnchorElement | null>>({});
+
   const autoOpenedFromQueryRef = useRef(false);
 
   const clearAddQueryParam = () => {
     if (searchParams.get('add') !== '1') return;
     router.replace(returnTo ? `/influencers?returnTo=${encodeURIComponent(returnTo)}` : '/influencers', { scroll: false });
   };
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedHandles({
+        ig: igUrl.trim(),
+        tt: tiktokUrl.trim(),
+        x: xUrl.trim(),
+      });
+    }, 400);
+    return () => clearTimeout(t);
+  }, [igUrl, tiktokUrl, xUrl]);
 
   useEffect(() => {
     if (!autoOpenedFromQueryRef.current && searchParams.get('add') === '1') {
@@ -134,71 +159,137 @@ function InfluencersRosterInner() {
   const filterKey = `${activeWorkspace?.id ?? ''}|${debouncedSearch}|${platformFilters.ig}|${platformFilters.tiktok}|${platformFilters.x}|${selectedTier}|${sentiRange[0]}|${sentiRange[1]}|${sortOption}`;
   const prevFilterKeyRef = useRef(filterKey);
 
-  // Fetch paginated influencers from the global catalog — shared across all workspaces
-  const loadInfluencers = async (targetPage: number, signal?: AbortSignal) => {
-    if (!activeWorkspace) return;
-    try {
-      setIsLoading(true);
-      setCatalogLocked(false);
-      const selectedPlatforms: string[] = [];
-      if (platformFilters.ig) selectedPlatforms.push('IG');
-      if (platformFilters.tiktok) selectedPlatforms.push('TT');
-      if (platformFilters.x) selectedPlatforms.push('X');
-
-      const data = await api.get<any>('/influencers/global-catalog/', {
-        params: {
-          workspace_id: activeWorkspace.id,
-          page: targetPage,
-          page_size: PAGE_SIZE,
-          ...(debouncedSearch ? { q: debouncedSearch } : {}),
-          ...(selectedPlatforms.length > 0 ? { platforms: selectedPlatforms.join(',') } : {}),
-          ...(selectedTier !== 'ALL' ? { tier: selectedTier } : {}),
-          ...(sentiRange[0] > 0 ? { min_score: sentiRange[0] } : {}),
-          ...(sentiRange[1] < 100 ? { max_score: sentiRange[1] } : {}),
-          sort: sortOption,
-        },
-        signal,
-        suppressPaywall: true,
-      });
-      if (signal?.aborted) return;
-      if (Array.isArray(data)) {
-        setInfluencers(data);
-        setTotalCount(data.length);
-        setTotalPages(Math.max(1, Math.ceil(data.length / PAGE_SIZE)));
-      } else {
-        setInfluencers(data?.results || []);
-        setTotalCount(data?.count ?? (data?.results?.length || 0));
-        setTotalPages(Math.max(1, data?.total_pages ?? 1));
-      }
-      setIsLoading(false);
-    } catch (err: any) {
-      if (err?.name === 'AbortError' || signal?.aborted) return;
-      if (err instanceof InsufficientCreditsError) {
-        setCatalogLocked(true);
-        setInfluencers([]);
-        setTotalCount(0);
-        setTotalPages(1);
-      } else {
-        console.error('Failed to load global catalog:', err);
-      }
-      setIsLoading(false);
-    }
-  };
-
   useEffect(() => {
     if (prevFilterKeyRef.current !== filterKey) {
       prevFilterKeyRef.current = filterKey;
       if (page !== 1) {
         setPage(1);
-        return;
       }
     }
-    abortControllerRef.current?.abort();
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-    loadInfluencers(page, controller.signal);
-    return () => controller.abort();
   }, [filterKey, page]);
+
+  const selectedPlatforms = useMemo(() => {
+    const list: string[] = [];
+    if (platformFilters.ig) list.push('IG');
+    if (platformFilters.tiktok) list.push('TT');
+    if (platformFilters.x) list.push('X');
+    return list.join(',');
+  }, [platformFilters.ig, platformFilters.tiktok, platformFilters.x]);
+
+  // Cached paginated global catalog via TanStack Query — instant on revisit
+  const {
+    data: catalogData,
+    isLoading,
+    isPlaceholderData,
+    error: catalogError,
+  } = useGlobalInfluencerCatalog({
+    workspaceId: activeWorkspace?.id,
+    page,
+    page_size: PAGE_SIZE,
+    q: debouncedSearch || undefined,
+    platforms: selectedPlatforms || undefined,
+    tier: selectedTier !== 'ALL' ? selectedTier : undefined,
+    min_score: sentiRange[0] > 0 ? sentiRange[0] : undefined,
+    max_score: sentiRange[1] < 100 ? sentiRange[1] : undefined,
+    sort: sortOption,
+  });
+
+  const catalogLocked = catalogError instanceof InsufficientCreditsError;
+  const influencers = useMemo(
+    () => (catalogLocked ? [] : (catalogData?.results ?? [])),
+    [catalogLocked, catalogData?.results]
+  );
+  const totalCount = catalogLocked ? 0 : (catalogData?.count ?? 0);
+  const totalPages = catalogLocked ? 1 : (catalogData?.total_pages ?? 1);
+
+  const highlightMissingFromPage =
+    Boolean(highlightedId) &&
+    !catalogLocked &&
+    !influencers.some((inf) => inf.id === highlightedId);
+
+  const { data: pinnedHighlightCreator } = useHighlightedGlobalInfluencer(
+    highlightedId,
+    activeWorkspace?.id,
+    highlightMissingFromPage
+  );
+
+  const displayedInfluencers = useMemo(() => {
+    if (!pinnedHighlightCreator || !highlightedId) return influencers;
+    if (influencers.some((inf) => inf.id === pinnedHighlightCreator.id)) return influencers;
+    return [pinnedHighlightCreator, ...influencers];
+  }, [influencers, pinnedHighlightCreator, highlightedId]);
+
+  // Scroll highlighted card into view and auto-fade highlight after 6s
+  useEffect(() => {
+    if (!highlightedId || isLoading) return;
+    const el = cardRefs.current[highlightedId];
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const timer = setTimeout(() => {
+      setDismissedHighlightId(highlightedId);
+      setManualHighlightId((prev) => (prev === highlightedId ? null : prev));
+    }, 6000);
+    return () => clearTimeout(timer);
+  }, [highlightedId, isLoading, displayedInfluencers]);
+
+  // Debounced live pre-check via TanStack Query as the user types handles
+  const {
+    data: existingCheckData,
+    isFetching: isCheckingExisting,
+  } = useCheckExistingInfluencer({
+    workspaceId: activeWorkspace?.id,
+    igUrl: debouncedHandles.ig,
+    tiktokUrl: debouncedHandles.tt,
+    xUrl: debouncedHandles.x,
+    enabled: isModalOpen,
+  });
+
+  const existingMatch: ExistingInfluencerMatch | null =
+    isModalOpen && existingCheckData?.exists && existingCheckData.existing_influencer
+      ? existingCheckData.existing_influencer
+      : null;
+
+  const resetModalForm = () => {
+    setNiche(NICHE_CATEGORIES[0]);
+    setIgUrl('');
+    setTiktokUrl('');
+    setXUrl('');
+    setDebouncedHandles({ ig: '', tt: '', x: '' });
+    setErrorMsg('');
+  };
+
+  const navigateToExistingCreator = (existing: ExistingInfluencerMatch) => {
+    useToastStore.getState().addToast(
+      `${existing.display_name} is already in our database. Opening their profile…`,
+      'info',
+      5000
+    );
+    resetModalForm();
+    setIsModalOpen(false);
+    clearAddQueryParam();
+    router.push(
+      existing.detail_path ||
+        (existing.is_global ? `/influencers/${existing.id}?global=true` : `/influencers/${existing.id}`)
+    );
+  };
+
+  const highlightExistingOnRoster = (existing: ExistingInfluencerMatch) => {
+    resetModalForm();
+    setIsModalOpen(false);
+    if (!existing.is_global) {
+      navigateToExistingCreator(existing);
+      return;
+    }
+    const msg = `${existing.display_name} is already in our database — highlighted below.`;
+    useToastStore.getState().addToast(msg, 'info', 5000);
+    setNoticeMsg(msg);
+    setDismissedHighlightId(null);
+    setManualHighlightId(existing.id);
+    const params = new URLSearchParams();
+    params.set('highlight', String(existing.id));
+    if (returnTo) params.set('returnTo', returnTo);
+    router.replace(`/influencers?${params.toString()}`, { scroll: false });
+  };
 
   // Submit new creator scraping request
   const handleAddInfluencer = async (e: React.FormEvent) => {
@@ -214,18 +305,30 @@ function InfluencersRosterInner() {
       return;
     }
 
+    // If live pre-check already found this creator in our DB, refer directly without starting a new request
+    if (existingMatch) {
+      navigateToExistingCreator(existingMatch);
+      return;
+    }
+
     setIsSubmitting(true);
     setErrorMsg('');
     setNoticeMsg('');
 
     try {
-      const resp = await api.post<any>('/influencers/', {
+      const resp = (await createInfluencer.mutateAsync({
         workspace_id: activeWorkspace.id,
         niche: niche,
         ig_url: igUrl.trim(),
         tiktok_url: tiktokUrl.trim(),
         x_url: xUrl.trim(),
-      });
+      })) as unknown as {
+        is_stale?: boolean;
+        stale_message?: string;
+        status?: string;
+        display_name?: string;
+        influencer?: { display_name?: string };
+      };
 
       if (resp?.is_stale && resp?.stale_message) {
         useToastStore.getState().addToast(resp.stale_message, 'info', 7000);
@@ -243,18 +346,19 @@ function InfluencersRosterInner() {
         );
       }
 
-      setNiche(NICHE_CATEGORIES[0]);
-      setIgUrl('');
-      setTiktokUrl('');
-      setXUrl('');
+      resetModalForm();
       setSearch('');
       lastAutoOpenedSearchRef.current = null;
       setIsModalOpen(false);
       clearAddQueryParam();
-
-      await loadInfluencers(1);
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to add creator. Please check your inputs.');
+      setPage(1);
+    } catch (err: unknown) {
+      if (err instanceof ApiError && err.status === 409 && err.data?.existing_influencer) {
+        navigateToExistingCreator(err.data.existing_influencer as ExistingInfluencerMatch);
+        return;
+      }
+      const message = err instanceof Error ? err.message : 'Failed to add creator. Please check your inputs.';
+      setErrorMsg(message);
     } finally {
       setIsSubmitting(false);
     }
@@ -469,16 +573,31 @@ function InfluencersRosterInner() {
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {influencers.map((inf) => {
+        <div className={cx('grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 transition-opacity', isPlaceholderData && 'opacity-60')}>
+          {displayedInfluencers.map((inf) => {
             const score = scoreOf(inf);
+            const isHighlighted = highlightedId === inf.id;
 
             return (
               <Link
                 href={`/influencers/${inf.id}?global=true`}
                 key={inf.id}
-                className="group relative flex flex-col justify-between rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--line-strong)] hover:shadow-md"
+                ref={(el) => {
+                  cardRefs.current[inf.id] = el;
+                }}
+                data-highlighted={isHighlighted ? 'true' : undefined}
+                className={cx(
+                  'group relative flex flex-col justify-between rounded-2xl border bg-[var(--surface)] p-5 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md',
+                  isHighlighted
+                    ? 'border-[var(--accent)] ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--bg)] shadow-lg'
+                    : 'border-[var(--line)] hover:border-[var(--line-strong)]'
+                )}
               >
+                {isHighlighted && (
+                  <span className="absolute -top-2.5 right-3 inline-flex items-center gap-1 rounded-full bg-[var(--accent)] px-2.5 py-0.5 text-[10px] font-semibold text-white shadow-sm">
+                    <Sparkles size={10} /> Already profiled
+                  </span>
+                )}
                 {/* Top section: Avatar + Info */}
                 <div className="flex items-center gap-3.5">
                   <CreatorAvatar
@@ -638,9 +757,63 @@ function InfluencersRosterInner() {
           </div>
 
           <div className="space-y-3 border-t border-[var(--line)] pt-4">
-            <p className="text-xs font-medium text-[var(--muted)]">
-              Enter at least one profile link or @handle:
-            </p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-medium text-[var(--muted)]">
+                Enter at least one profile link or @handle:
+              </p>
+              {isCheckingExisting && (
+                <span className="inline-flex items-center gap-1 text-[11px] text-[var(--muted)]">
+                  <RefreshCw size={11} className="animate-spin" /> Checking database…
+                </span>
+              )}
+            </div>
+
+            {existingMatch && (
+              <div
+                role="status"
+                className="rounded-xl border border-[var(--accent)]/40 bg-[var(--accent-soft)] p-3.5 space-y-3"
+              >
+                <div className="flex items-center gap-3">
+                  <CreatorAvatar
+                    name={existingMatch.display_name}
+                    avatarUrl={existingMatch.avatar_url || undefined}
+                    globalId={existingMatch.global_influencer_id || undefined}
+                    influencerId={existingMatch.workspace_influencer_id || undefined}
+                    className="h-10 w-10 text-sm shrink-0"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-semibold text-[var(--text)] truncate">
+                      {existingMatch.display_name} is already in our database
+                    </p>
+                    <p className="text-[11px] text-[var(--muted)] truncate">
+                      {existingMatch.matched_handles.length > 0
+                        ? `Matched ${existingMatch.matched_handles.join(', ')} · No credits needed`
+                        : 'Already profiled · No credits needed'}
+                    </p>
+                  </div>
+                  <ScoreRing value={existingMatch.senti_score ?? 0} size={32} />
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="small"
+                    onClick={() => navigateToExistingCreator(existingMatch)}
+                  >
+                    <ExternalLink size={13} /> View creator profile
+                  </Button>
+                  {existingMatch.is_global && (
+                    <Button
+                      type="button"
+                      size="small"
+                      variant="secondary"
+                      onClick={() => highlightExistingOnRoster(existingMatch)}
+                    >
+                      <LocateFixed size={13} /> Highlight on roster
+                    </Button>
+                  )}
+                </div>
+              </div>
+            )}
 
             <div>
               <label htmlFor="c-ig" className={cx(LABEL, 'flex items-center gap-2')}>
@@ -699,7 +872,7 @@ function InfluencersRosterInner() {
               Cancel
             </Button>
             <Button type="submit" isLoading={isSubmitting}>
-              Profile and analyze creator
+              {existingMatch ? 'Open existing profile' : 'Profile and analyze creator'}
             </Button>
           </div>
         </form>
