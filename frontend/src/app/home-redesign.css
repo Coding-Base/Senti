@@ -1290,3 +1290,459 @@ html[data-mode="dark"] .sentimentri-home .flow-connector {
     animation: none;
   }
 }
+
+
+/* ================================================================
+   CONCEPT 2: SWISS-GRID BENTO HERO & SENTI SCORE CARD
+   ================================================================ */
+.sentimentri-home .hero.hero-bento {
+  position: relative;
+  min-height: auto;
+  padding: 96px 0 52px;
+  display: flex;
+  align-items: center;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+@media (min-width: 1024px) {
+  .sentimentri-home .hero.hero-bento {
+    min-height: min(100vh, 760px);
+    padding: 92px 0 44px;
+  }
+}
+
+html.dark .sentimentri-home .hero.hero-bento,
+html[data-mode="dark"] .sentimentri-home .hero.hero-bento {
+  background: #0d0f14;
+}
+
+.sentimentri-home .hero-bento-grid-bg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.11) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.11) 1px, transparent 1px);
+  background-size: 72px 72px;
+  mask-image: radial-gradient(ellipse 85% 80% at 72% 48%, black 35%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 85% 80% at 72% 48%, black 35%, transparent 100%);
+}
+
+html.dark .sentimentri-home .hero-bento-grid-bg,
+html[data-mode="dark"] .sentimentri-home .hero-bento-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+}
+
+.sentimentri-home .hero-bento-glow {
+  position: absolute;
+  top: -10%;
+  right: -5%;
+  width: 56%;
+  height: 90%;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 60% 42%, rgba(59, 130, 246, 0.13), transparent 55%),
+    radial-gradient(circle at 35% 65%, rgba(6, 182, 212, 0.1), transparent 50%);
+  filter: blur(48px);
+}
+
+html.dark .sentimentri-home .hero-bento-glow,
+html[data-mode="dark"] .sentimentri-home .hero-bento-glow {
+  background:
+    radial-gradient(circle at 60% 42%, rgba(59, 130, 246, 0.2), transparent 55%),
+    radial-gradient(circle at 35% 65%, rgba(6, 182, 212, 0.14), transparent 50%);
+}
+
+.sentimentri-home .hero-bento-container {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 0 28px;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 44px;
+  align-items: center;
+}
+
+@media (min-width: 1024px) {
+  .sentimentri-home .hero-bento-container {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: 40px;
+  }
+}
+
+.sentimentri-home .hero-bento-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 600px;
+}
+
+.sentimentri-home .btn-bento-primary {
+  background: #0f172a;
+  color: #ffffff !important;
+  border: 1px solid #0f172a;
+  box-shadow: 0 10px 24px -10px rgba(15, 23, 42, 0.45);
+}
+
+.sentimentri-home .btn-bento-primary:hover {
+  background: #1e293b;
+  transform: translateY(-2px);
+  box-shadow: 0 14px 28px -10px rgba(15, 23, 42, 0.5);
+}
+
+html.dark .sentimentri-home .btn-bento-primary,
+html[data-mode="dark"] .sentimentri-home .btn-bento-primary {
+  background: #ffffff;
+  color: #0f172a !important;
+  border-color: #ffffff;
+}
+
+html.dark .sentimentri-home .btn-bento-primary:hover,
+html[data-mode="dark"] .sentimentri-home .btn-bento-primary:hover {
+  background: #e2e8f0;
+}
+
+.sentimentri-home .btn-bento-secondary {
+  background: #ffffff;
+  color: #0f172a;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 4px 12px -4px rgba(15, 23, 42, 0.06);
+}
+
+.sentimentri-home .btn-bento-secondary:hover {
+  border-color: #94a3b8;
+  transform: translateY(-1px);
+}
+
+html.dark .sentimentri-home .btn-bento-secondary,
+html[data-mode="dark"] .sentimentri-home .btn-bento-secondary {
+  background: rgba(255, 255, 255, 0.06);
+  color: #f8fafc;
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+/* Right-side Bento Composition */
+.sentimentri-home .hero-bento-visual {
+  position: relative;
+  display: none;
+  justify-content: flex-end;
+  align-items: center;
+  padding: 18px 0 18px 16px;
+}
+
+@media (min-width: 1024px) {
+  .sentimentri-home .hero-bento-visual {
+    display: flex;
+  }
+}
+
+.sentimentri-home .bento-profile-card {
+  position: relative;
+  width: 340px;
+  margin-right: 140px;
+  padding: 18px;
+  border-radius: 22px;
+  background: #ffffff;
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  box-shadow:
+    0 24px 60px -20px rgba(15, 23, 42, 0.14),
+    0 4px 16px -4px rgba(15, 23, 42, 0.05);
+}
+
+html.dark .sentimentri-home .bento-profile-card,
+html[data-mode="dark"] .sentimentri-home .bento-profile-card {
+  background: #171a22;
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 28px 60px -20px rgba(0, 0, 0, 0.55);
+}
+
+.sentimentri-home .bento-card-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+  margin-bottom: 14px;
+}
+
+html.dark .sentimentri-home .bento-card-header,
+html[data-mode="dark"] .sentimentri-home .bento-card-header {
+  color: #f8fafc;
+}
+
+.sentimentri-home .bento-collage-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 104px;
+  gap: 10px;
+}
+
+.sentimentri-home .bento-photo-tile {
+  position: relative;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #e2e8f0;
+}
+
+.sentimentri-home .bento-photo-tile.is-tall {
+  grid-row: span 2;
+}
+
+.sentimentri-home .bento-photo-tile.is-wide {
+  grid-column: span 1;
+}
+
+.sentimentri-home .bento-photo-img {
+  object-fit: cover;
+  object-position: center 20%;
+}
+
+.sentimentri-home .bento-handle-pill {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(8px);
+  color: #0f172a;
+  font-size: 10.5px;
+  font-weight: 700;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
+}
+
+/* Glassmorphic Senti Score Card */
+.sentimentri-home .bento-score-card {
+  position: absolute;
+  right: 0;
+  top: 54%;
+  transform: translateY(-50%);
+  width: 280px;
+  padding: 20px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow:
+    0 28px 64px -18px rgba(15, 23, 42, 0.18),
+    0 0 0 1px rgba(226, 232, 240, 0.7);
+}
+
+html.dark .sentimentri-home .bento-score-card,
+html[data-mode="dark"] .sentimentri-home .bento-score-card {
+  background: rgba(23, 27, 36, 0.9);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 28px 64px -18px rgba(0, 0, 0, 0.65);
+}
+
+.sentimentri-home .bento-score-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+  margin-bottom: 14px;
+}
+
+.sentimentri-home .bento-score-header svg {
+  color: #2563eb;
+}
+
+html.dark .sentimentri-home .bento-score-header,
+html[data-mode="dark"] .sentimentri-home .bento-score-header {
+  color: #f8fafc;
+}
+
+.sentimentri-home .bento-score-ring-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.sentimentri-home .bento-score-ring {
+  position: relative;
+  width: 78px;
+  height: 78px;
+  flex-shrink: 0;
+}
+
+.sentimentri-home .bento-ring-svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.sentimentri-home .bento-ring-track {
+  fill: none;
+  stroke: #e2e8f0;
+  stroke-width: 7;
+}
+
+html.dark .sentimentri-home .bento-ring-track,
+html[data-mode="dark"] .sentimentri-home .bento-ring-track {
+  stroke: rgba(255, 255, 255, 0.1);
+}
+
+.sentimentri-home .bento-ring-fill {
+  fill: none;
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+
+.sentimentri-home .bento-ring-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.sentimentri-home .bento-ring-center strong {
+  font-size: 22px;
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: -0.03em;
+}
+
+.sentimentri-home .bento-ring-center span {
+  font-size: 10px;
+  font-weight: 600;
+  color: #64748b;
+  margin-top: 2px;
+}
+
+html.dark .sentimentri-home .bento-ring-center strong,
+html[data-mode="dark"] .sentimentri-home .bento-ring-center strong {
+  color: #f8fafc;
+}
+
+.sentimentri-home .bento-confidence-badge {
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #dcfce7;
+  color: #166534;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+html.dark .sentimentri-home .bento-confidence-badge,
+html[data-mode="dark"] .sentimentri-home .bento-confidence-badge {
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+}
+
+.sentimentri-home .bento-score-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.sentimentri-home .bento-bar-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.sentimentri-home .bento-bar-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: #475569;
+}
+
+.sentimentri-home .bento-bar-label strong {
+  color: #0f172a;
+  font-weight: 700;
+}
+
+html.dark .sentimentri-home .bento-bar-label,
+html[data-mode="dark"] .sentimentri-home .bento-bar-label {
+  color: #94a3b8;
+}
+
+html.dark .sentimentri-home .bento-bar-label strong,
+html[data-mode="dark"] .sentimentri-home .bento-bar-label strong {
+  color: #f8fafc;
+}
+
+.sentimentri-home .bento-bar-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+
+html.dark .sentimentri-home .bento-bar-track,
+html[data-mode="dark"] .sentimentri-home .bento-bar-track {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.sentimentri-home .bento-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #3b82f6 0%, #14b8a6 100%);
+}
+
+/* Floating Micro-Badges */
+.sentimentri-home .bento-float-pill {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 13px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(226, 232, 240, 0.95);
+  box-shadow: 0 12px 28px -10px rgba(15, 23, 42, 0.16);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #0f172a;
+  z-index: 3;
+}
+
+html.dark .sentimentri-home .bento-float-pill,
+html[data-mode="dark"] .sentimentri-home .bento-float-pill {
+  background: rgba(23, 27, 36, 0.94);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #f8fafc;
+}
+
+.sentimentri-home .bento-float-pill.is-roi {
+  top: 46px;
+  right: 12px;
+}
+
+.sentimentri-home .bento-float-pill.is-roi svg {
+  color: #10b981;
+}
+
+.sentimentri-home .bento-float-pill.is-verified {
+  bottom: 40px;
+  left: 0;
+}
+
+.sentimentri-home .bento-verified-check {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #dcfce7;
+  color: #16a34a;
+}
