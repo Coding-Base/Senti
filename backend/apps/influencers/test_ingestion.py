@@ -432,3 +432,74 @@ class MultiPlatformIngestionTests(TestCase):
         }
         extracted = _extract_twitter_items(flat_dict_tweets)
         self.assertEqual(len(extracted), 2)
+
+    def test_extract_twitter_rejects_graphql_timeline_id_and_extracts_deep_nested_tweets(self):
+        # 1. Timeline container with base64 ID ("Timeline:...") and empty instructions MUST NOT be treated as a tweet
+        empty_timeline_resp = {
+            'success': True,
+            'data': {
+                'timeline': {
+                    'id': 'VGltZWxpbmU6CgBdAAAAAAKiYi0A',
+                    'instructions': [],
+                }
+            },
+        }
+        self.assertEqual(_extract_twitter_items(empty_timeline_resp), [])
+
+        # 2. Deeply nested user_result -> timeline_response -> timeline with Timeline ID + tweetResult (singular)
+        deep_nested_resp = {
+            'success': True,
+            'data': {
+                'user_result': {
+                    'result': {
+                        'timeline_response': {
+                            'timeline': {
+                                'id': 'VGltZWxpbmU6CgBdAAAAAAKiYi0A',
+                                'instructions': {
+                                    '0': {
+                                        'type': 'TimelineAddEntries',
+                                        'entries': {
+                                            '0': {
+                                                'entryId': 'tweet-1872345678901234567',
+                                                'content': {
+                                                    'content': {
+                                                        'tweetResult': {
+                                                            'result': {
+                                                                '__typename': 'Tweet',
+                                                                'rest_id': '1872345678901234567',
+                                                                'views': {'count': '125000'},
+                                                                'legacy': {
+                                                                    'id_str': '1872345678901234567',
+                                                                    'created_at': 'Sun Dec 27 18:00:00 +0000 2026',
+                                                                    'full_text': 'Latest real post',
+                                                                    'favorite_count': 4200,
+                                                                    'reply_count': 310,
+                                                                    'retweet_count': 500,
+                                                                },
+                                                                'quoted_status_result': {
+                                                                    'result': {
+                                                                        '__typename': 'Tweet',
+                                                                        'rest_id': '9999999999999999999',
+                                                                        'legacy': {
+                                                                            'id_str': '9999999999999999999',
+                                                                            'full_text': 'Quoted tweet should not be extracted separately',
+                                                                        },
+                                                                    }
+                                                                },
+                                                            }
+                                                        }
+                                                    }
+                                                },
+                                            }
+                                        },
+                                    }
+                                },
+                            }
+                        }
+                    }
+                }
+            },
+        }
+        extracted = _extract_twitter_items(deep_nested_resp)
+        self.assertEqual(len(extracted), 1)
+        self.assertEqual(extracted[0]['rest_id'], '1872345678901234567')
