@@ -82,6 +82,7 @@ export default function DashboardHome() {
   const {
     data: catalogData,
     isLoading: isCatalogLoading,
+    isPlaceholderData: isCatalogPlaceholder,
     error: catalogError,
   } = useGlobalInfluencerCatalog({ workspaceId: activeWorkspace?.id });
 
@@ -90,9 +91,14 @@ export default function DashboardHome() {
     return Array.isArray(campaignsData) ? campaignsData : campaignsData.results || [];
   }, [campaignsData]);
 
-  const influencers = useMemo(() => catalogData?.results || [], [catalogData]);
+  const influencers = useMemo(
+    () => (isCatalogPlaceholder ? [] : catalogData?.results || []),
+    [catalogData, isCatalogPlaceholder]
+  );
   const catalogLocked = catalogError instanceof InsufficientCreditsError;
-  const isLoading = (isCampaignsLoading && !campaignsData) || (isCatalogLoading && !catalogData);
+  const isLoading =
+    (isCampaignsLoading && !campaignsData) ||
+    ((isCatalogLoading || isCatalogPlaceholder) && (!catalogData || isCatalogPlaceholder));
 
   /* Aggregate workspace-peculiar portfolio metrics */
   const metrics = useMemo(() => {

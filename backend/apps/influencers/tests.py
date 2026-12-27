@@ -612,4 +612,168 @@ class TwitterTimelineIngestionTests(TestCase):
         self.assertEqual(gi_x.display_name, 'Real X Name')
 
 
+class DuplicateInfluencerPreventionTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.user_a = User.objects.create_user(
+            username='dup_user_a',
+            email='dupa@example.com',
+            password='StrongPassword123!',
+            is_email_verified=True,
+        )
+        self.ws_a = Workspace.objects.create(name='Dup WS A', type=Workspace.Types.BRAND, owner=self.user_a)
+        WorkspaceMembership.objects.create(workspace=self.ws_a, user=self.user_a, role=WorkspaceMembership.Roles.ADMIN)
+        add_credits(self.user_a, 20, CreditLedger.EntryType.TOPUP, 'Credits A')
+
+        self.user_b = User.objects.create_user(
+            username='dup_user_b',
+            email='dupb@example.com',
+            password='StrongPassword123!',
+            is_email_verified=True,
+        )
+        self.ws_b = Workspace.objects.create(name='Dup WS B', type=Workspace.Types.AGENCY, owner=self.user_b)
+        WorkspaceMembership.objects.create(workspace=self.ws_b, user=self.user_b, role=WorkspaceMembership.Roles.ADMIN)
+        add_credits(self.user_b, 20, CreditLedger.EntryType.TOPUP, 'Credits B')
+
+        self.existing_global = GlobalInfluencer.objects.create(
+            display_name='Layi Wasabi',
+            niche='Comedy',
+            ig_handle='layiwasabi',
+            tiktok_handle='layi_tiktok',
+            x_handle='layiwasabi_x',
+            senti_score=86,
+            senti_label='STRONG',
+            # Deliberately stale (> 24h old) to prove duplicate request never charges or refreshes
+            last_scraped_at=timezone.now() - timezone.timedelta(hours=72),
+            data_expires_at=timezone.now() - timezone.timedelta(hours=48),
+        )
+        self.ws_a_inf = Influencer.objects.create(
+            workspace=self.ws_a,
+            global_influencer=self.existing_global,
+            display_name='Layi Wasabi',
+            ig_handle='layiwasabi',
+        )
+
+        self.client.force_authenticate(user=self.user_b)
+
+    def test_sanitize_social_handle_normalizes_urls_case_and_at_prefix(self):
+        from apps.influencers.utils import sanitize_social_handle
+
+        self.assertEqual(sanitize_social_handle('@LayiWasabi'), 'layiwasabi')
+        self.assertEqual(sanitize_social_handle('https://instagram.com/LayiWasabi?utm_source=ig'), 'layiwasabi')
+        self.assertEqual(sanitize_social_handle('https://www.instagram.com/LayiWasabi/reels/'), 'layiwasabi')
+        self.assertEqual(sanitize_social_handle('instagram.com/LayiWasabi'), 'layiwasabi')
+        self.assertEqual(sanitize_social_handle('https://x.com/LayiWasabi_X/status/123456'), 'layiwasabi_x')
+        self.assertEqual(sanitize_social_handle('https://mobile.twitter.com/@LayiWasabi_X/'), 'layiwasabi_x')
+        self.assertEqual(sanitize_social_handle('twitter.com/LayiWasabi_X'), 'layiwasabi_x')
+        self.assertEqual(sanitize_social_handle('https://www.tiktok.com/@Layi_TikTok/video/98765'), 'layi_tiktok')
+        self.assertEqual(sanitize_social_handle('tiktok.com/@Layi_TikTok'), 'layi_tiktok')
+        self.assertEqual(sanitize_social_handle('https://www.instagram.com/'), '')
+        self.assertEqual(sanitize_social_handle('   '), '')
+
+    @patch('tasks.influencer_tasks.refresh_global_influencer_task.delay')
+    @patch('tasks.influencer_tasks.fetch_global_influencer_task.delay')
+    @patch('apps.influencers.services.profile_fetcher.ProfileFetcher.fetch_and_benchmark_global_influencer')
+    def test_create_rejects_existing_creator_with_409_no_credit_deduction_no_job(
+        self, mock_fetch, mock_fetch_task, mock_refresh_task
+    ):
+        before_global_count = GlobalInfluencer.objects.count()
+        before_ws_inf_count = Influencer.objects.count()
+        before_link_count = WorkspaceInfluencer.objects.count()
+
+        # Submit with mixed-case URL forms across platforms
+        res = self.client.post('/api/v1/influencers/', {
+            'workspace_id': self.ws_b.id,
+            'niche': 'Comedy',
+            'ig_url': 'https://www.instagram.com/LayiWasabi/reels/?hl=en',
+            'x_url': 'https://twitter.com/@LAYIWASABI_X',
+        }, format='json')
+
+        self.assertEqual(res.status_code, 409)
+        self.assertEqual(res.data['code'], 'INFLUENCER_ALREADY_EXISTS')
+        existing = res.data['existing_influencer']
+        self.assertEqual(existing['id'], self.existing_global.id)
+        self.assertEqual(existing['global_influencer_id'], self.existing_global.id)
+        # Must NOT leak Workspace A's private Influencer.id to Workspace B
+        self.assertIsNone(existing['workspace_influencer_id'])
+        self.assertTrue(existing['is_global'])
+        self.assertEqual(existing['display_name'], 'Layi Wasabi')
+        self.assertEqual(existing['detail_path'], f'/influencers/{self.existing_global.id}?global=true')
+        self.assertEqual(existing['roster_highlight_path'], f'/influencers?highlight={self.existing_global.id}')
+        self.assertIn('IG', existing['matched_platforms'])
+        self.assertIn('X', existing['matched_platforms'])
+
+        # Zero credits deducted, zero records created, zero ingestion jobs queued
+        self.assertEqual(get_balance(self.user_b), 20)
+        self.assertEqual(GlobalInfluencer.objects.count(), before_global_count)
+        self.assertEqual(Influencer.objects.count(), before_ws_inf_count)
+        self.assertEqual(WorkspaceInfluencer.objects.count(), before_link_count)
+        mock_fetch.assert_not_called()
+        mock_fetch_task.assert_not_called()
+        mock_refresh_task.assert_not_called()
+
+    def test_create_rejects_existing_tiktok_handle_url_variant(self):
+        res = self.client.post('/api/v1/influencers/', {
+            'workspace_id': self.ws_b.id,
+            'tiktok_url': 'tiktok.com/@LAYI_TIKTOK',
+        }, format='json')
+        self.assertEqual(res.status_code, 409)
+        self.assertEqual(res.data['existing_influencer']['id'], self.existing_global.id)
+        self.assertEqual(res.data['existing_influencer']['matched_platforms'], ['TT'])
+        self.assertEqual(get_balance(self.user_b), 20)
+
+    def test_check_existing_endpoint_get_and_post_and_access_control(self):
+        # GET match
+        res_hit = self.client.get(
+            f'/api/v1/influencers/check-existing/?workspace_id={self.ws_b.id}&ig_url=instagram.com/LAYIWASABI'
+        )
+        self.assertEqual(res_hit.status_code, 200)
+        self.assertTrue(res_hit.data['exists'])
+        self.assertEqual(res_hit.data['existing_influencer']['id'], self.existing_global.id)
+        self.assertEqual(get_balance(self.user_b), 20)
+
+        # POST miss
+        res_miss = self.client.post('/api/v1/influencers/check-existing/', {
+            'workspace_id': self.ws_b.id,
+            'ig_url': '@brand_new_creator_xyz',
+        }, format='json')
+        self.assertEqual(res_miss.status_code, 200)
+        self.assertFalse(res_miss.data['exists'])
+        self.assertIsNone(res_miss.data['existing_influencer'])
+
+        # Cross-workspace spoofing blocked with 403
+        res_forbidden = self.client.get(
+            f'/api/v1/influencers/check-existing/?workspace_id={self.ws_a.id}&ig_url=layiwasabi'
+        )
+        self.assertEqual(res_forbidden.status_code, 403)
+
+    def test_legacy_workspace_scoped_influencer_respects_tenant_isolation(self):
+        legacy_a = Influencer.objects.create(
+            workspace=self.ws_a,
+            global_influencer=None,
+            display_name='Legacy Private Creator',
+            ig_handle='legacy_private_ig',
+        )
+
+        # Workspace B must NOT be referred to Workspace A's legacy unlinked influencer
+        res_b = self.client.get(
+            f'/api/v1/influencers/check-existing/?workspace_id={self.ws_b.id}&ig_url=@LEGACY_PRIVATE_IG'
+        )
+        self.assertEqual(res_b.status_code, 200)
+        self.assertFalse(res_b.data['exists'])
+
+        # Workspace A admin IS referred to their own legacy influencer with 409
+        self.client.force_authenticate(user=self.user_a)
+        res_a = self.client.post('/api/v1/influencers/', {
+            'workspace_id': self.ws_a.id,
+            'ig_url': 'https://instagram.com/LEGACY_PRIVATE_IG',
+        }, format='json')
+        self.assertEqual(res_a.status_code, 409)
+        self.assertEqual(res_a.data['existing_influencer']['id'], legacy_a.id)
+        self.assertFalse(res_a.data['existing_influencer']['is_global'])
+        self.assertEqual(res_a.data['existing_influencer']['detail_path'], f'/influencers/{legacy_a.id}')
+        self.assertEqual(get_balance(self.user_a), 20)
+
+
+
 

@@ -178,14 +178,23 @@ function InfluencerDetailContent() {
   const searchParams = useSearchParams();
   const isGlobal = searchParams.get("global") === "true";
   const apiBase = isGlobal ? `/influencers/global/${influencerId}` : `/influencers/${influencerId}`;
-  const { activeWorkspace } = useAuthStore();
+  const { activeWorkspace, isHydrated } = useAuthStore();
   const { addToast } = useToastStore();
   const queryClient = useQueryClient();
   const wsId = activeWorkspace?.id ?? null;
 
-  const detailKey = queryKeys.influencers.detailScoped(influencerId || "", isGlobal, wsId);
-  const benchmarksKey = queryKeys.influencers.benchmarksScoped(influencerId || "", isGlobal, wsId);
-  const historyKey = queryKeys.influencers.historyScoped(influencerId || "", isGlobal, wsId);
+  const detailKey = useMemo(
+    () => queryKeys.influencers.detailScoped(influencerId || "", isGlobal, wsId),
+    [influencerId, isGlobal, wsId]
+  );
+  const benchmarksKey = useMemo(
+    () => queryKeys.influencers.benchmarksScoped(influencerId || "", isGlobal, wsId),
+    [influencerId, isGlobal, wsId]
+  );
+  const historyKey = useMemo(
+    () => queryKeys.influencers.historyScoped(influencerId || "", isGlobal, wsId),
+    [influencerId, isGlobal, wsId]
+  );
 
   // Cached influencer profile query — instant render on revisit, polls while syncing
   const {
@@ -408,10 +417,7 @@ function InfluencerDetailContent() {
         const avgV = Math.round(platPosts.reduce((s, b) => s + Number(b.views || 0), 0) / len);
         const avgL = Math.round(platPosts.reduce((s, b) => s + Number(b.likes || 0), 0) / len);
         const avgC = Math.round(platPosts.reduce((s, b) => s + Number(b.comments_count || 0), 0) / len);
-        if (benchmarksLoaded) {
-        return { views: "0", likes: "0", comments: "0" };
-      }
-      return {
+        return {
           views: formatNumber(avgV),
           likes: formatNumber(avgL),
           comments: formatNumber(avgC),
@@ -562,7 +568,7 @@ function InfluencerDetailContent() {
 
   const [section, setSection] = useState<Section>("trend");
 
-  if (isLoading) {
+  if (!isHydrated || isLoading) {
     return (
       <div className="flex items-center justify-center gap-2.5 py-24 text-sm text-[var(--muted)]">
         <RefreshCw className="animate-spin text-[var(--accent)]" size={18} /> Loading creator profile and Senti score…

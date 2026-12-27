@@ -83,7 +83,7 @@ function InfluencersRosterInner() {
     !rawReturnTo.includes('\\')
       ? rawReturnTo
       : null;
-  const { activeWorkspace } = useAuthStore();
+  const { activeWorkspace, isHydrated } = useAuthStore();
   const createInfluencer = useCreateInfluencer();
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -113,15 +113,22 @@ function InfluencersRosterInner() {
 
   // Roster card highlight state (for ?highlight=<id>)
   const rawHighlight = searchParams.get('highlight');
-  const parsedHighlight = rawHighlight && /^\d+$/.test(rawHighlight) ? Number(rawHighlight) : null;
+  const parsedHighlightNum = rawHighlight && /^\d+$/.test(rawHighlight) ? Number(rawHighlight) : null;
+  const parsedHighlight =
+    parsedHighlightNum !== null && Number.isSafeInteger(parsedHighlightNum) && parsedHighlightNum > 0
+      ? parsedHighlightNum
+      : null;
   const [manualHighlightId, setManualHighlightId] = useState<number | null>(null);
+  const [pinnedHighlightId, setPinnedHighlightId] = useState<number | null>(null);
   const [dismissedHighlightId, setDismissedHighlightId] = useState<number | null>(null);
   const activeHighlightCandidate = manualHighlightId ?? parsedHighlight;
   const highlightedId =
     activeHighlightCandidate && activeHighlightCandidate !== dismissedHighlightId
       ? activeHighlightCandidate
       : null;
+  const effectivePinnedId = pinnedHighlightId ?? highlightedId;
   const cardRefs = useRef<Record<number, HTMLAnchorElement | null>>({});
+  const scrolledHighlightIdRef = useRef<number | null>(null);
 
   const autoOpenedFromQueryRef = useRef(false);
 
@@ -203,36 +210,51 @@ function InfluencersRosterInner() {
   const totalPages = catalogLocked ? 1 : (catalogData?.total_pages ?? 1);
 
   const highlightMissingFromPage =
-    Boolean(highlightedId) &&
+    Boolean(effectivePinnedId) &&
     !catalogLocked &&
-    !influencers.some((inf) => inf.id === highlightedId);
+    !influencers.some((inf) => inf.id === effectivePinnedId);
 
   const { data: pinnedHighlightCreator } = useHighlightedGlobalInfluencer(
-    highlightedId,
+    effectivePinnedId,
     activeWorkspace?.id,
     highlightMissingFromPage
   );
 
   const displayedInfluencers = useMemo(() => {
-    if (!pinnedHighlightCreator || !highlightedId) return influencers;
+    if (!pinnedHighlightCreator || !effectivePinnedId) return influencers;
     if (influencers.some((inf) => inf.id === pinnedHighlightCreator.id)) return influencers;
     return [pinnedHighlightCreator, ...influencers];
-  }, [influencers, pinnedHighlightCreator, highlightedId]);
+  }, [influencers, pinnedHighlightCreator, effectivePinnedId]);
 
-  // Scroll highlighted card into view and auto-fade highlight after 6s
+  const highlightedCardReady =
+    highlightedId !== null && displayedInfluencers.some((inf) => inf.id === highlightedId);
+
+  // Scroll highlighted card into view once per ID and auto-fade highlight ring after 6s
   useEffect(() => {
-    if (!highlightedId || isLoading) return;
+    if (!highlightedId || isLoading || !highlightedCardReady) return;
     const el = cardRefs.current[highlightedId];
     if (!el) return;
-    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (scrolledHighlightIdRef.current !== highlightedId) {
+      scrolledHighlightIdRef.current = highlightedId;
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
     const timer = setTimeout(() => {
       setDismissedHighlightId(highlightedId);
       setManualHighlightId((prev) => (prev === highlightedId ? null : prev));
+      if (searchParams.get('highlight')) {
+        const nextUrl = returnTo ? `/influencers?returnTo=${encodeURIComponent(returnTo)}` : '/influencers';
+        router.replace(nextUrl, { scroll: false });
+      }
     }, 6000);
     return () => clearTimeout(timer);
-  }, [highlightedId, isLoading, displayedInfluencers]);
+  }, [highlightedId, isLoading, highlightedCardReady, returnTo, router, searchParams]);
 
   // Debounced live pre-check via TanStack Query as the user types handles
+  const isDebouncingHandles =
+    igUrl.trim() !== debouncedHandles.ig ||
+    tiktokUrl.trim() !== debouncedHandles.tt ||
+    xUrl.trim() !== debouncedHandles.x;
+
   const {
     data: existingCheckData,
     isFetching: isCheckingExisting,
@@ -245,7 +267,10 @@ function InfluencersRosterInner() {
   });
 
   const existingMatch: ExistingInfluencerMatch | null =
-    isModalOpen && existingCheckData?.exists && existingCheckData.existing_influencer
+    isModalOpen &&
+    !isDebouncingHandles &&
+    existingCheckData?.exists &&
+    existingCheckData.existing_influencer
       ? existingCheckData.existing_influencer
       : null;
 
@@ -258,6 +283,12 @@ function InfluencersRosterInner() {
     setErrorMsg('');
   };
 
+  const closeAddModal = () => {
+    resetModalForm();
+    setIsModalOpen(false);
+    clearAddQueryParam();
+  };
+
   const navigateToExistingCreator = (existing: ExistingInfluencerMatch) => {
     useToastStore.getState().addToast(
       `${existing.display_name} is already in our database. Opening their profile…`,
@@ -266,11 +297,17 @@ function InfluencersRosterInner() {
     );
     resetModalForm();
     setIsModalOpen(false);
-    clearAddQueryParam();
-    router.push(
-      existing.detail_path ||
-        (existing.is_global ? `/influencers/${existing.id}?global=true` : `/influencers/${existing.id}`)
-    );
+    const fallbackPath = existing.is_global
+      ? `/influencers/${existing.id}?global=true`
+      : `/influencers/${existing.id}`;
+    const safeDetailPath =
+      existing.detail_path &&
+      existing.detail_path.startsWith('/influencers/') &&
+      !existing.detail_path.startsWith('//') &&
+      !existing.detail_path.includes('\\')
+        ? existing.detail_path
+        : fallbackPath;
+    router.push(safeDetailPath);
   };
 
   const highlightExistingOnRoster = (existing: ExistingInfluencerMatch) => {
@@ -283,7 +320,11 @@ function InfluencersRosterInner() {
     const msg = `${existing.display_name} is already in our database — highlighted below.`;
     useToastStore.getState().addToast(msg, 'info', 5000);
     setNoticeMsg(msg);
+    resetFilters();
+    setPage(1);
+    scrolledHighlightIdRef.current = null;
     setDismissedHighlightId(null);
+    setPinnedHighlightId(existing.id);
     setManualHighlightId(existing.id);
     const params = new URLSearchParams();
     params.set('highlight', String(existing.id));
@@ -521,7 +562,7 @@ function InfluencersRosterInner() {
       )}
 
       {/* Creator Cards Grid */}
-      {isLoading ? (
+      {!isHydrated || isLoading ? (
         <div className="flex items-center justify-center gap-2.5 py-24 text-sm text-[var(--muted)]">
           <RefreshCw className="animate-spin text-[var(--accent)]" size={18} /> Loading global creator catalog…
         </div>
@@ -548,7 +589,7 @@ function InfluencersRosterInner() {
             </Button>
           </div>
         </div>
-      ) : influencers.length === 0 ? (
+      ) : displayedInfluencers.length === 0 ? (
         <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-12 text-center">
           <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--surface-hover)] text-[var(--muted)]">
             <Search size={24} />
@@ -594,7 +635,7 @@ function InfluencersRosterInner() {
                 )}
               >
                 {isHighlighted && (
-                  <span className="absolute -top-2.5 right-3 inline-flex items-center gap-1 rounded-full bg-[var(--accent)] px-2.5 py-0.5 text-[10px] font-semibold text-white shadow-sm">
+                  <span className="absolute -top-2.5 right-3 inline-flex items-center gap-1 rounded-full bg-[var(--accent)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--on-accent)] shadow-sm">
                     <Sparkles size={10} /> Already profiled
                   </span>
                 )}
@@ -725,10 +766,7 @@ function InfluencersRosterInner() {
       {/* Add / Scrape Creator Modal */}
       <Modal
         isOpen={isModalOpen}
-        onClose={() => {
-          setIsModalOpen(false);
-          setErrorMsg('');
-        }}
+        onClose={closeAddModal}
         title="Request & profile creator"
         maxWidth="max-w-lg"
       >
@@ -762,12 +800,13 @@ function InfluencersRosterInner() {
                 Enter at least one profile link or @handle:
               </p>
               {isCheckingExisting && (
-                <span className="inline-flex items-center gap-1 text-[11px] text-[var(--muted)]">
+                <span role="status" aria-live="polite" className="inline-flex items-center gap-1 text-[11px] text-[var(--muted)]">
                   <RefreshCw size={11} className="animate-spin" /> Checking database…
                 </span>
               )}
             </div>
 
+            <div aria-live="polite">
             {existingMatch && (
               <div
                 role="status"
@@ -782,10 +821,10 @@ function InfluencersRosterInner() {
                     className="h-10 w-10 text-sm shrink-0"
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-semibold text-[var(--text)] truncate">
+                    <p className="text-xs font-semibold text-[var(--text)] break-words">
                       {existingMatch.display_name} is already in our database
                     </p>
-                    <p className="text-[11px] text-[var(--muted)] truncate">
+                    <p className="text-[11px] text-[var(--muted)] break-words">
                       {existingMatch.matched_handles.length > 0
                         ? `Matched ${existingMatch.matched_handles.join(', ')} · No credits needed`
                         : 'Already profiled · No credits needed'}
@@ -814,6 +853,7 @@ function InfluencersRosterInner() {
                 </div>
               </div>
             )}
+            </div>
 
             <div>
               <label htmlFor="c-ig" className={cx(LABEL, 'flex items-center gap-2')}>
@@ -863,11 +903,7 @@ function InfluencersRosterInner() {
             <Button
               type="button"
               variant="secondary"
-              onClick={() => {
-                setIsModalOpen(false);
-                setErrorMsg('');
-                clearAddQueryParam();
-              }}
+              onClick={closeAddModal}
             >
               Cancel
             </Button>

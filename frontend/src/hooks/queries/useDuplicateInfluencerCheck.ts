@@ -2,6 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { queryKeys } from '@/lib/queryKeys';
 import { useAuthStore } from '@/stores/authStore';
 import {
   CheckExistingInfluencerResponse,
@@ -38,14 +39,12 @@ export function useCheckExistingInfluencer({
     trimmedIg.length >= 2 || trimmedTt.length >= 2 || trimmedX.length >= 2;
 
   return useQuery<CheckExistingInfluencerResponse>({
-    queryKey: [
-      'influencers',
-      'check-existing',
-      workspaceId ?? null,
+    queryKey: queryKeys.influencers.checkExisting(
+      workspaceId,
       trimmedIg.toLowerCase(),
       trimmedTt.toLowerCase(),
-      trimmedX.toLowerCase(),
-    ],
+      trimmedX.toLowerCase()
+    ),
     queryFn: async ({ signal }) => {
       return api.get<CheckExistingInfluencerResponse>('/influencers/check-existing/', {
         params: {
@@ -66,13 +65,15 @@ export function useCheckExistingInfluencer({
       hasCandidate,
     staleTime: 1000 * 30,
     retry: false,
+    meta: { suppressGlobalError: true },
   });
 }
 
 /**
  * Fetch a single GlobalInfluencer by ID so a highlighted roster card (?highlight=<id>)
  * can still be displayed and scrolled into view even when it lives on another page.
- * Endpoint: GET /api/v1/influencers/global/${globalId}/
+ * Passes refresh=false so highlighting never triggers a paid stale refresh.
+ * Endpoint: GET /api/v1/influencers/global/${globalId}/?refresh=false
  */
 export function useHighlightedGlobalInfluencer(
   globalId: number | null,
@@ -83,10 +84,13 @@ export function useHighlightedGlobalInfluencer(
   const isHydrated = useAuthStore((s) => s.isHydrated);
 
   return useQuery<GlobalInfluencerSearchResult>({
-    queryKey: ['influencers', 'global-highlight', globalId, workspaceId ?? null],
+    queryKey: queryKeys.influencers.globalHighlight(globalId, workspaceId),
     queryFn: async ({ signal }) => {
       return api.get<GlobalInfluencerSearchResult>(`/influencers/global/${globalId}/`, {
-        params: workspaceId ? { workspace_id: workspaceId } : undefined,
+        params: {
+          ...(workspaceId ? { workspace_id: workspaceId } : {}),
+          refresh: 'false',
+        },
         signal,
         suppressPaywall: true,
       });
@@ -99,5 +103,6 @@ export function useHighlightedGlobalInfluencer(
       enabled,
     staleTime: 1000 * 60 * 5,
     retry: false,
+    meta: { suppressGlobalError: true },
   });
 }

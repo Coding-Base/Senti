@@ -70,17 +70,20 @@ class CreditEnforcementTests(TestCase):
         self.assertEqual(get_balance(self.user), 1)
 
     def test_global_catalog_cache_hit_costs_zero_credits(self):
-        GlobalInfluencer.objects.create(
+        gi = GlobalInfluencer.objects.create(
             display_name='Cached Creator',
             ig_handle='cached_ig',
             last_scraped_at=timezone.now(),
         )
-        # User has 0 credits, yet fresh global cache hit succeeds at 0 cost
+        # User has 0 credits; profiling an already-existing creator is rejected with 409
+        # and costs 0 credits (no new record, no ingestion job).
         res = self.client.post('/api/v1/influencers/', {
             'workspace_id': self.workspace.id,
             'ig_url': 'https://instagram.com/cached_ig',
         }, format='json')
-        self.assertIn(res.status_code, (201, 202))
+        self.assertEqual(res.status_code, 409)
+        self.assertEqual(res.data['code'], 'INFLUENCER_ALREADY_EXISTS')
+        self.assertEqual(res.data['existing_influencer']['global_influencer_id'], gi.id)
         self.assertEqual(get_balance(self.user), 0)
 
     def test_campaign_creation_blocked_at_zero_credits_with_402(self):
