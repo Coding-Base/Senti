@@ -1,6 +1,8 @@
 import logging
 import re
 from datetime import datetime, timezone as dt_timezone
+from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from dateutil import parser as date_parser
 
@@ -18,6 +20,13 @@ from apps.scoring.services.calculator import SentiScoreCalculator
 from apps.sentiment.services.llm_service import LLMService
 
 logger = logging.getLogger(__name__)
+
+LATEST_BENCHMARK_POSTS_LIMIT = 10
+
+
+def _safe_dict(val):
+    """Returns val if it is a dict, otherwise an empty dict."""
+    return val if isinstance(val, dict) else {}
 
 
 def _safe_int(val, default=0):
@@ -108,40 +117,100 @@ def _sort_newest_first(items, date_getter):
     )
 
 
+def _dedupe_and_limit_latest(items, id_getter, date_getter, limit=LATEST_BENCHMARK_POSTS_LIMIT):
+    """
+    Deduplicates posts by canonical ID (preferring entries with a parseable timestamp),
+    sorts newest-first, and limits to the latest `limit` posts.
+    """
+    deduped = []
+    seen_index = {}
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        item_id = id_getter(item)
+        key = str(item_id).strip() if item_id is not None and str(item_id).strip() else None
+        if key:
+            if key in seen_index:
+                existing_idx = seen_index[key]
+                if date_getter(deduped[existing_idx]) is None and date_getter(item) is not None:
+                    deduped[existing_idx] = item
+                continue
+            seen_index[key] = len(deduped)
+        deduped.append(item)
+
+    sorted_items = _sort_newest_first(deduped, date_getter)
+    return sorted_items[:limit]
+
+
+def _unwrap_twitter_user(profile_data):
+    """
+    Unwraps SociaVault /twitter/profile payloads across flat and nested GraphQL shapes,
+    returning a list of candidate user dicts (most specific first).
+    """
+    if not isinstance(profile_data, dict):
+        return []
+    candidates = []
+    cur = profile_data
+    for _ in range(2):
+        if isinstance(cur.get('data'), dict):
+            cur = cur['data']
+            candidates.append(cur)
+        else:
+            break
+    if not candidates:
+        candidates.append(profile_data)
+
+    expanded = []
+    for node in list(candidates):
+        if not isinstance(node, dict):
+            continue
+        for path in (
+            ('user_results', 'result'),
+            ('user', 'result'),
+            ('result',),
+            ('user',),
+        ):
+            sub = node
+            for k in path:
+                sub = sub.get(k) if isinstance(sub, dict) else None
+            if isinstance(sub, dict):
+                expanded.append(sub)
+        expanded.append(node)
+    return expanded
+
+
 def _extract_twitter_rest_id(profile_data, expected_handle=None):
     """Extracts the numeric Twitter/X user rest_id from a SociaVault profile payload."""
-    if not isinstance(profile_data, dict):
+    user_nodes = _unwrap_twitter_user(profile_data)
+    if not user_nodes:
         return None
-    d = profile_data.get('data') if isinstance(profile_data.get('data'), dict) else profile_data
-    if not isinstance(d, dict):
-        return None
-    user_results = d.get('user_results') if isinstance(d.get('user_results'), dict) else {}
-    user_res = user_results.get('result') if isinstance(user_results.get('result'), dict) else {}
-    user_obj = d.get('user') if isinstance(d.get('user'), dict) else {}
-    leg = d.get('legacy') if isinstance(d.get('legacy'), dict) else {}
 
     if expected_handle:
-        cached_handle = (
-            leg.get('screen_name')
-            or d.get('screen_name')
-            or d.get('username')
-            or user_obj.get('screen_name')
-            or user_obj.get('username')
-        )
-        if cached_handle and str(cached_handle).lstrip('@').strip().lower() != expected_handle.lstrip('@').strip().lower():
-            return None
+        expected_clean = expected_handle.lstrip('@').strip().lower()
+        for node in user_nodes:
+            leg = _safe_dict(node.get('legacy'))
+            core = _safe_dict(node.get('core'))
+            cached_handle = (
+                leg.get('screen_name')
+                or core.get('screen_name')
+                or node.get('screen_name')
+                or node.get('username')
+            )
+            if cached_handle:
+                if str(cached_handle).lstrip('@').strip().lower() != expected_clean:
+                    return None
+                break
 
-    for candidate in (
-        d.get('rest_id'),
-        d.get('id_str'),
-        user_res.get('rest_id'),
-        user_obj.get('rest_id'),
-        user_obj.get('id_str'),
-        leg.get('id_str'),
-        d.get('id'),
-    ):
-        if candidate is not None and not isinstance(candidate, bool) and str(candidate).strip().isdigit():
-            return str(candidate).strip()
+    for node in user_nodes:
+        leg = _safe_dict(node.get('legacy'))
+        for candidate in (
+            node.get('rest_id'),
+            node.get('id_str'),
+            leg.get('id_str'),
+            node.get('id'),
+        ):
+            if candidate is not None and not isinstance(candidate, bool) and str(candidate).strip().isdigit():
+                return str(candidate).strip()
     return None
 
 
@@ -151,6 +220,8 @@ def _unwrap_tweet_result(node):
         return None
     if isinstance(node.get('tweet_results'), dict):
         node = node['tweet_results'].get('result')
+    elif isinstance(node.get('result'), dict) and 'legacy' not in node and 'rest_id' not in node:
+        node = node['result']
     if isinstance(node, dict) and node.get('__typename') == 'TweetWithVisibilityResults' and isinstance(node.get('tweet'), dict):
         node = node['tweet']
     if isinstance(node, dict) and isinstance(node.get('tweet'), dict) and 'legacy' not in node:
@@ -161,17 +232,48 @@ def _unwrap_tweet_result(node):
 def _is_valid_tweet_dict(t):
     if not isinstance(t, dict):
         return False
-    leg = t.get('legacy') if isinstance(t.get('legacy'), dict) else t
+    leg = _safe_dict(t.get('legacy')) or t
     return bool(
         leg.get('id_str') or leg.get('id') or t.get('id_str')
         or t.get('id') or t.get('rest_id') or leg.get('full_text') or leg.get('text')
     )
 
 
+def _extract_twitter_instructions(t_data):
+    """Locates GraphQL timeline instructions across common SociaVault /twitter/user-tweets-all shapes."""
+    if not isinstance(t_data, dict):
+        return None
+    candidate_roots = [t_data]
+    if isinstance(t_data.get('data'), dict):
+        candidate_roots.insert(0, t_data['data'])
+
+    for root in candidate_roots:
+        for path in (
+            ('user', 'result', 'timeline_v2', 'timeline', 'instructions'),
+            ('user', 'result', 'timeline', 'timeline', 'instructions'),
+            ('user', 'result', 'timeline', 'instructions'),
+            ('result', 'timeline_v2', 'timeline', 'instructions'),
+            ('result', 'timeline', 'timeline', 'instructions'),
+            ('result', 'timeline', 'instructions'),
+            ('timeline_v2', 'timeline', 'instructions'),
+            ('timeline', 'timeline', 'instructions'),
+            ('timeline', 'instructions'),
+            ('instructions',),
+        ):
+            cur = root
+            for k in path:
+                cur = cur.get(k) if isinstance(cur, dict) else None
+            if isinstance(cur, (list, dict)) and cur:
+                items = _extract_items(cur)
+                if items:
+                    return items
+    return None
+
+
 def _extract_twitter_items(tweets_resp):
     """
-    Extracts valid tweet dicts from either:
-      - SociaVault /twitter/user-tweets-all (GraphQL data.result.timeline.instructions)
+    Extracts valid, deduplicated tweet dicts from either:
+      - SociaVault /twitter/user-tweets-all (GraphQL timeline instructions; list or dict-indexed)
       - SociaVault /twitter/user-tweets (flat tweets/timeline/items list or dict)
     """
     if not tweets_resp:
@@ -179,19 +281,7 @@ def _extract_twitter_items(tweets_resp):
     t_data = tweets_resp.get('data') if isinstance(tweets_resp, dict) else tweets_resp
 
     # 1. GraphQL timeline instructions (user-tweets-all)
-    instructions = None
-    if isinstance(t_data, dict):
-        result_obj = t_data.get('result') if isinstance(t_data.get('result'), dict) else {}
-        timeline_obj = (
-            result_obj.get('timeline')
-            if isinstance(result_obj.get('timeline'), dict)
-            else (t_data.get('timeline') if isinstance(t_data.get('timeline'), dict) else {})
-        )
-        if isinstance(timeline_obj.get('instructions'), list):
-            instructions = timeline_obj['instructions']
-        elif isinstance(t_data.get('instructions'), list):
-            instructions = t_data['instructions']
-
+    instructions = _extract_twitter_instructions(t_data)
     if instructions is not None:
         tweets = []
         seen_ids = set()
@@ -199,10 +289,12 @@ def _extract_twitter_items(tweets_resp):
             if not isinstance(ins, dict):
                 continue
             entries = []
-            if isinstance(ins.get('entries'), list):
-                entries.extend(ins['entries'])
+            if ins.get('entries'):
+                entries.extend(_extract_items(ins.get('entries')))
             if isinstance(ins.get('entry'), dict):
                 entries.append(ins['entry'])
+            if ins.get('moduleItems'):
+                entries.extend(_extract_items(ins.get('moduleItems')))
 
             for entry in entries:
                 if not isinstance(entry, dict):
@@ -210,21 +302,22 @@ def _extract_twitter_items(tweets_resp):
                 entry_id = str(entry.get('entryId') or '')
                 if entry_id.startswith(('cursor-', 'promoted-tweet-', 'who-to-follow-')):
                     continue
-                content = entry.get('content') if isinstance(entry.get('content'), dict) else {}
+                content = _safe_dict(entry.get('content'))
                 item_contents = []
                 if isinstance(content.get('itemContent'), dict):
                     item_contents.append(content['itemContent'])
-                if isinstance(content.get('items'), list):
-                    for sub in content['items']:
-                        if isinstance(sub, dict):
-                            sub_item = sub.get('item') if isinstance(sub.get('item'), dict) else sub
-                            if isinstance(sub_item.get('itemContent'), dict):
-                                item_contents.append(sub_item['itemContent'])
+                if isinstance(entry.get('item'), dict) and isinstance(entry['item'].get('itemContent'), dict):
+                    item_contents.append(entry['item']['itemContent'])
+                if content.get('items'):
+                    for sub in _extract_items(content.get('items')):
+                        sub_item = _safe_dict(sub.get('item')) or sub
+                        if isinstance(sub_item.get('itemContent'), dict):
+                            item_contents.append(sub_item['itemContent'])
 
                 for ic in item_contents:
                     t = _unwrap_tweet_result(ic)
                     if t and _is_valid_tweet_dict(t):
-                        leg = t.get('legacy') if isinstance(t.get('legacy'), dict) else t
+                        leg = _safe_dict(t.get('legacy')) or t
                         tid = str(leg.get('id_str') or t.get('rest_id') or leg.get('id') or '')
                         if tid and tid in seen_ids:
                             continue
@@ -240,16 +333,25 @@ def _extract_twitter_items(tweets_resp):
         raw_items = t_data.get('tweets') or t_data.get('timeline') or t_data.get('items')
         if raw_items is None and isinstance(t_data.get('data'), (dict, list)):
             raw_items = t_data['data']
+        if raw_items is None:
+            raw_items = t_data
     elif isinstance(t_data, list):
         raw_items = t_data
 
     tweets = []
+    seen_ids = set()
     for item in (_extract_items(raw_items) if raw_items else []):
         entry_id = str(item.get('entryId') or '')
-        if item.get('cursorType') or entry_id.startswith('cursor-'):
+        if item.get('cursorType') or entry_id.startswith(('cursor-', 'promoted-tweet-', 'who-to-follow-')):
             continue
         t = _unwrap_tweet_result(item) or item
         if _is_valid_tweet_dict(t):
+            leg = _safe_dict(t.get('legacy')) or t
+            tid = str(leg.get('id_str') or t.get('rest_id') or leg.get('id') or '')
+            if tid and tid in seen_ids:
+                continue
+            if tid:
+                seen_ids.add(tid)
             tweets.append(t)
     return tweets
 
@@ -276,6 +378,71 @@ class ProfileFetcher:
             return
         if persist_global_avatar(global_inf, avatar_url):
             self._avatar_persisted_ids.add(global_inf.id)
+
+    def _record_platform_error(self, global_inf: GlobalInfluencer, message: str) -> None:
+        """Appends a sanitized platform-specific fetch error onto GlobalInfluencer and linked Influencers."""
+        if not message:
+            return
+        # Strip internal URLs or env-var hints before exposing in user-facing last_fetch_error
+        safe_msg = str(message).strip()
+        if any(tok in safe_msg.lower() for tok in ('http://', 'https://', 'sociavault', '.env', 'api_key', 'traceback')):
+            prefix = safe_msg.split(':', 1)[0].strip() if ':' in safe_msg else 'Platform'
+            safe_msg = f"{prefix}: Unable to fetch public profile data. Please verify the handle is public and try again."
+        safe_msg = safe_msg[:300]
+        existing = (global_inf.last_fetch_error or '').strip()
+        if existing and safe_msg not in existing:
+            combined = f"{existing} | {safe_msg}"
+        else:
+            combined = safe_msg
+        global_inf.last_fetch_error = combined
+        global_inf.save(update_fields=['last_fetch_error'])
+        Influencer.objects.filter(global_influencer=global_inf).update(last_fetch_error=combined)
+
+    def _replace_organic_benchmarks(self, global_inf: GlobalInfluencer, platform: str, rows: list[dict]) -> list[OrganicBenchmark]:
+        """
+        Atomically replaces OrganicBenchmark rows for a platform with the latest deduplicated posts.
+        Removes both global-linked and legacy influencer-linked rows so re-fetches never duplicate posts.
+        If `rows` is empty, existing benchmarks are preserved.
+        """
+        if not rows:
+            return []
+        unique_rows = []
+        seen_urls = set()
+        for row in rows:
+            url = (row.get('post_url') or '').strip()
+            if url and url in seen_urls:
+                continue
+            if url:
+                seen_urls.add(url)
+            unique_rows.append(row)
+        if not unique_rows:
+            return []
+
+        created_benchmarks = []
+        with transaction.atomic():
+            OrganicBenchmark.objects.filter(
+                Q(global_influencer=global_inf) | Q(influencer__global_influencer=global_inf),
+                platform=platform,
+            ).delete()
+            for row in unique_rows:
+                created_benchmarks.append(
+                    OrganicBenchmark.objects.create(
+                        global_influencer=global_inf,
+                        platform=platform,
+                        **row,
+                    )
+                )
+        return created_benchmarks
+
+    def _enqueue_latest_comment_analysis(self, created_benchmarks: list[OrganicBenchmark]) -> None:
+        if not created_benchmarks:
+            return
+        try:
+            latest_with_comments = next((b for b in created_benchmarks if b.comments_count > 0), created_benchmarks[0])
+            from tasks.sentiment_tasks import analyze_organic_post_comments_task
+            analyze_organic_post_comments_task.delay(latest_with_comments.id)
+        except Exception as err:
+            logger.warning(f"Could not enqueue organic comment analysis task: {err}")
 
     def fetch_and_benchmark_global_influencer(self, global_influencer_id: int) -> bool:
         """
@@ -352,7 +519,7 @@ class ProfileFetcher:
                 avatar_url=global_inf.avatar_url or '',
                 last_successful_fetch_at=timezone.now(),
                 consecutive_fetch_failures=0,
-                last_fetch_error=None,
+                last_fetch_error=global_inf.last_fetch_error,
             )
 
             # Finalize FetchJob
@@ -450,39 +617,40 @@ class ProfileFetcher:
             except Exception as api_err:
                 err_text = str(api_err)
                 logger.warning(f"SociaVault IG live fetch failed for @{handle}: {api_err}")
-                global_inf.last_fetch_error = f"Instagram (@{handle}): {err_text}"
-                global_inf.save(update_fields=['last_fetch_error'])
-                Influencer.objects.filter(global_influencer=global_inf).update(last_fetch_error=f"Instagram (@{handle}): {err_text}")
+                self._record_platform_error(global_inf, f"Instagram (@{handle}): {err_text}")
                 existing_pm = PlatformMetrics.objects.filter(global_influencer=global_inf, platform='IG').first()
                 if existing_pm and existing_pm.raw_api_response:
                     logger.info(f"Using stored raw_api_response for @{handle} Instagram")
                     profile_data = existing_pm.raw_api_response
                     used_cached_profile = True
 
-            if not profile_data:
-                logger.warning(f"No Instagram profile returned for @{handle}")
+            if not profile_data or (isinstance(profile_data, dict) and profile_data.get('success') is False):
+                err_msg = profile_data.get('error') or profile_data.get('message') if isinstance(profile_data, dict) else 'Empty response'
+                logger.warning(f"No Instagram profile returned for @{handle}: {err_msg}")
+                if isinstance(profile_data, dict) and profile_data.get('success') is False:
+                    self._record_platform_error(global_inf, f"Instagram (@{handle}): {err_msg}")
                 return False
 
             # Robust extraction of user dictionary
             user = profile_data
             if isinstance(profile_data.get('data'), dict):
                 sub = profile_data['data']
-                if isinstance(sub.get('data'), dict) and 'user' in sub['data']:
+                if isinstance(sub.get('data'), dict) and isinstance(sub['data'].get('user'), dict):
                     user = sub['data']['user']
-                elif 'user' in sub and isinstance(sub['user'], dict):
+                elif isinstance(sub.get('user'), dict):
                     user = sub['user']
                 else:
                     user = sub
-            elif 'user' in profile_data and isinstance(profile_data['user'], dict):
+            elif isinstance(profile_data.get('user'), dict):
                 user = profile_data['user']
 
-            # Extract followers count
-            followers = (
-                user.get('edge_followed_by', {}).get('count') or
-                user.get('follower_count') or
-                user.get('followers_count') or
-                user.get('followers') or
-                user.get('edge_follow', {}).get('count') or 0
+            # Extract followers count (never fall back to edge_follow, which is following count)
+            followers = _safe_int(
+                _safe_dict(user.get('edge_followed_by')).get('count')
+                or user.get('follower_count')
+                or user.get('followers_count')
+                or user.get('followers')
+                or 0
             )
 
             # Extract and persist avatar to durable storage
@@ -500,15 +668,17 @@ class ProfileFetcher:
 
             # Extract posts from profile response
             posts = []
-            timeline_media = user.get('edge_owner_to_timeline_media') or {}
-            edges = timeline_media.get('edges') if isinstance(timeline_media, dict) else None
+            timeline_media = _safe_dict(user.get('edge_owner_to_timeline_media'))
+            edges = timeline_media.get('edges')
             if edges:
                 for item in _extract_items(edges):
-                    posts.append(item.get('node', item))
+                    node = item.get('node')
+                    posts.append(node if isinstance(node, dict) else item)
 
             if not posts:
                 for item in _extract_items(user.get('posts') or user.get('recent_posts') or profile_data.get('posts')):
-                    posts.append(item.get('node', item))
+                    node = item.get('node')
+                    posts.append(node if isinstance(node, dict) else item)
 
             # If still no posts, try calling get_instagram_posts
             if not posts:
@@ -520,28 +690,108 @@ class ProfileFetcher:
                     )
                     if posts_resp:
                         resp_data = posts_resp.get('data') if isinstance(posts_resp, dict) else posts_resp
-                        raw_edges = (resp_data.get('edges') or resp_data.get('posts') or resp_data) if isinstance(resp_data, dict) else resp_data
+                        if isinstance(resp_data, dict) and isinstance(resp_data.get('data'), dict):
+                            resp_data = resp_data['data']
+                        if isinstance(resp_data, dict):
+                            tm = _safe_dict(resp_data.get('edge_owner_to_timeline_media'))
+                            raw_edges = (
+                                tm.get('edges')
+                                or resp_data.get('edges')
+                                or resp_data.get('posts')
+                                or resp_data.get('items')
+                                or resp_data
+                            )
+                        else:
+                            raw_edges = resp_data
                         for item in _extract_items(raw_edges):
-                            posts.append(item.get('node', item))
+                            node = item.get('node')
+                            posts.append(node if isinstance(node, dict) else item)
                 except Exception as p_err:
                     logger.warning(f"Could not fetch separate IG posts for @{handle}: {p_err}")
 
-            posts_count = len(posts)
+            def _ig_post_date(p):
+                return _parse_aware_datetime(
+                    p.get('taken_at_timestamp') or p.get('taken_at') or p.get('timestamp') or p.get('created_at')
+                )
+
+            def _ig_post_id(p):
+                return p.get('shortcode') or p.get('code') or p.get('id') or p.get('pk') or p.get('url') or p.get('post_url')
+
+            latest_posts = _dedupe_and_limit_latest(posts, _ig_post_id, _ig_post_date, limit=LATEST_BENCHMARK_POSTS_LIMIT)
+
+            posts_count = len(latest_posts)
             likes_total = 0
             comments_total = 0
             shares_total = 0
             saves_total = 0
             views_total = 0
+            benchmark_rows = []
 
-            for p in posts:
-                likes_total += _safe_int(p.get('edge_media_preview_like', {}).get('count') or p.get('like_count') or p.get('likes'))
-                comments_total += _safe_int(p.get('edge_media_to_comment', {}).get('count') or p.get('comment_count') or p.get('comments'))
-                shares_total += _safe_int(p.get('shares') or p.get('share_count'))
-                saves_total += _safe_int(p.get('saves') or p.get('saved_count'))
-                p_views = _safe_int(p.get('video_play_count') or p.get('video_view_count') or p.get('views') or p.get('play_count'))
-                if p_views == 0 and (likes_total + comments_total) > 0:
-                    p_views = int((_safe_int(p.get('edge_media_preview_like', {}).get('count')) + _safe_int(p.get('edge_media_to_comment', {}).get('count'))) * 5)
+            for p in latest_posts:
+                p_likes = _safe_int(
+                    _safe_dict(p.get('edge_media_preview_like')).get('count')
+                    or _safe_dict(p.get('edge_liked_by')).get('count')
+                    or p.get('like_count')
+                    or p.get('likes')
+                )
+                p_comments = _safe_int(
+                    _safe_dict(p.get('edge_media_to_comment')).get('count')
+                    or _safe_dict(p.get('edge_media_to_parent_comment')).get('count')
+                    or p.get('comment_count')
+                    or p.get('comments')
+                )
+                p_shares = _safe_int(p.get('reshare_count') or p.get('shares') or p.get('share_count'))
+                p_saves = _safe_int(p.get('saves') or p.get('saved_count') or p.get('save_count'))
+                p_views = _safe_int(
+                    p.get('video_play_count')
+                    or p.get('video_view_count')
+                    or p.get('ig_play_count')
+                    or p.get('play_count')
+                    or p.get('views')
+                )
+                if p_views == 0 and (p_likes + p_comments) > 0:
+                    p_views = int((p_likes + p_comments) * 5)
+
+                likes_total += p_likes
+                comments_total += p_comments
+                shares_total += p_shares
+                saves_total += p_saves
                 views_total += p_views
+
+                shortcode = p.get('shortcode') or p.get('code')
+                p_url = f"https://www.instagram.com/p/{shortcode}/" if shortcode else (p.get('url') or p.get('post_url') or f"https://www.instagram.com/{handle}/")
+                p_date = _ig_post_date(p)
+
+                # Extract caption text
+                caption_edges = p.get('edge_media_to_caption')
+                caption_text = ''
+                if isinstance(caption_edges, dict):
+                    edges_list = _extract_items(caption_edges.get('edges') or caption_edges)
+                    if edges_list:
+                        caption_text = _safe_dict(edges_list[0].get('node')).get('text') or ''
+                elif isinstance(caption_edges, list) and caption_edges:
+                    caption_text = _safe_dict(caption_edges[0].get('node')).get('text') or ''
+                if not caption_text:
+                    raw_caption = p.get('caption')
+                    if isinstance(raw_caption, dict):
+                        caption_text = raw_caption.get('text') or ''
+                    elif isinstance(raw_caption, str):
+                        caption_text = raw_caption
+                if not caption_text:
+                    caption_text = p.get('text') or ''
+
+                benchmark_rows.append({
+                    'post_url': p_url,
+                    'views': p_views,
+                    'likes': p_likes,
+                    'comments_count': p_comments,
+                    'shares': p_shares,
+                    'saves': p_saves,
+                    'reposts': 0,
+                    'engagement_total': p_likes + p_comments + p_shares + p_saves,
+                    'post_text': caption_text,
+                    'post_created_at': p_date,
+                })
 
             avg_likes = int(likes_total / posts_count) if posts_count > 0 else 0
             avg_comments = int(comments_total / posts_count) if posts_count > 0 else 0
@@ -580,65 +830,12 @@ class ProfileFetcher:
                 }
             )
 
-            # Store OrganicBenchmark (top 10 newest posts)
-            OrganicBenchmark.objects.filter(global_influencer=global_inf, platform='IG').delete()
-            created_benchmarks = []
-            sorted_posts = _sort_newest_first(
-                posts,
-                lambda p: _parse_aware_datetime(
-                    p.get('taken_at_timestamp') or p.get('taken_at') or p.get('timestamp') or p.get('created_at')
-                ),
-            )
-            for p in sorted_posts[:10]:
-                likes = p.get('edge_media_preview_like', {}).get('count') or p.get('like_count') or p.get('likes') or 0
-                comments = p.get('edge_media_to_comment', {}).get('count') or p.get('comment_count') or p.get('comments') or 0
-                shares = p.get('shares') or p.get('share_count') or 0
-                saves = p.get('saves') or p.get('saved_count') or 0
-                views = p.get('video_play_count') or p.get('video_view_count') or p.get('views') or 0
-                if views == 0 and (likes + comments) > 0:
-                    views = int((likes + comments) * 5)
-
-                shortcode = p.get('shortcode')
-                p_url = f"https://www.instagram.com/p/{shortcode}/" if shortcode else (p.get('url') or p.get('post_url') or f"https://www.instagram.com/{handle}/")
-                p_date = _parse_aware_datetime(
-                    p.get('taken_at_timestamp') or p.get('taken_at') or p.get('timestamp') or p.get('created_at')
-                )
-
-                # Extract caption text
-                caption_edges = p.get('edge_media_to_caption')
-                caption_text = ''
-                if isinstance(caption_edges, dict):
-                    edges_list = _extract_items(caption_edges.get('edges') or caption_edges)
-                    if edges_list:
-                        caption_text = edges_list[0].get('node', {}).get('text') or ''
-                elif isinstance(caption_edges, list) and caption_edges:
-                    caption_text = caption_edges[0].get('node', {}).get('text') or ''
-                if not caption_text:
-                    caption_text = p.get('caption') or p.get('text') or ''
-
-                bench = OrganicBenchmark.objects.create(
-                    global_influencer=global_inf,
-                    platform='IG',
-                    post_url=p_url,
-                    views=views,
-                    likes=likes,
-                    comments_count=comments,
-                    shares=shares,
-                    saves=saves,
-                    reposts=0,
-                    engagement_total=likes + comments + shares + saves,
-                    post_text=caption_text,
-                    post_created_at=p_date
-                )
-                created_benchmarks.append(bench)
-
-            if created_benchmarks:
-                latest_with_comments = next((b for b in created_benchmarks if b.comments_count > 0), created_benchmarks[0])
-                from tasks.sentiment_tasks import analyze_organic_post_comments_task
-                analyze_organic_post_comments_task.delay(latest_with_comments.id)
+            created_benchmarks = self._replace_organic_benchmarks(global_inf, 'IG', benchmark_rows)
+            self._enqueue_latest_comment_analysis(created_benchmarks)
 
         except Exception as e:
             logger.error(f"SociaVault IG error for @{handle}: {e}")
+            self._record_platform_error(global_inf, f"Instagram (@{handle}): {e}")
         return name_updated
 
     # ─────────────────────────────────────────────────────────────────────────
@@ -665,30 +862,33 @@ class ProfileFetcher:
             except Exception as api_err:
                 err_text = str(api_err)
                 logger.warning(f"SociaVault TikTok live fetch failed for @{handle}: {api_err}")
-                global_inf.last_fetch_error = f"TikTok (@{handle}): {err_text}"
-                global_inf.save(update_fields=['last_fetch_error'])
-                Influencer.objects.filter(global_influencer=global_inf).update(last_fetch_error=f"TikTok (@{handle}): {err_text}")
+                self._record_platform_error(global_inf, f"TikTok (@{handle}): {err_text}")
                 existing_pm = PlatformMetrics.objects.filter(global_influencer=global_inf, platform='TT').first()
                 if existing_pm and existing_pm.raw_api_response:
                     logger.info(f"Using stored raw_api_response for @{handle} TikTok")
                     profile_data = existing_pm.raw_api_response
                     used_cached_profile = True
 
-            if not profile_data:
-                logger.warning(f"No TikTok profile returned for @{handle}")
+            if not profile_data or (isinstance(profile_data, dict) and profile_data.get('success') is False):
+                err_msg = profile_data.get('error') or profile_data.get('message') if isinstance(profile_data, dict) else 'Empty response'
+                logger.warning(f"No TikTok profile returned for @{handle}: {err_msg}")
+                if isinstance(profile_data, dict) and profile_data.get('success') is False:
+                    self._record_platform_error(global_inf, f"TikTok (@{handle}): {err_msg}")
                 return False
 
             d = profile_data.get('data') if isinstance(profile_data.get('data'), dict) else profile_data
-            stats = d.get('stats') or d.get('statsV2') or {}
-            followers = (
-                stats.get('followerCount') or
-                d.get('followerCount') or
-                d.get('followers') or 0
+            stats = _safe_dict(d.get('stats')) or _safe_dict(d.get('statsV2'))
+            tt_user = _safe_dict(d.get('user'))
+            followers = _safe_int(
+                stats.get('followerCount')
+                or d.get('followerCount')
+                or d.get('followers')
+                or 0
             )
 
             avatar = (
-                d.get('user', {}).get('avatarLarger') or
-                d.get('user', {}).get('avatarThumb') or
+                tt_user.get('avatarLarger') or
+                tt_user.get('avatarThumb') or
                 d.get('avatar') or
                 d.get('avatarLarger') or
                 d.get('avatarMedium')
@@ -697,7 +897,6 @@ class ProfileFetcher:
                 self._persist_avatar_for_run(global_inf, avatar)
 
             if update_display_name and not used_cached_profile:
-                tt_user = d.get('user') if isinstance(d.get('user'), dict) else {}
                 official_name = (
                     tt_user.get('nickname') or
                     d.get('nickname') or
@@ -716,29 +915,72 @@ class ProfileFetcher:
                 )
                 if videos_resp:
                     v_data = videos_resp.get('data') if isinstance(videos_resp, dict) else videos_resp
-                    raw_vids = (v_data.get('aweme_list') or v_data.get('itemList') or v_data) if isinstance(v_data, dict) else v_data
+                    raw_vids = (
+                        v_data.get('aweme_list')
+                        or v_data.get('itemList')
+                        or v_data.get('videos')
+                        or v_data.get('items')
+                        or v_data.get('posts')
+                        or v_data
+                    ) if isinstance(v_data, dict) else v_data
                     videos = _extract_items(raw_vids)
             except Exception as v_err:
                 logger.warning(f"Could not fetch TikTok videos for @{handle}: {v_err}")
 
             if not videos:
-                raw_items = d.get('itemList') or d.get('aweme_list') or d.get('videos')
+                raw_items = d.get('itemList') or d.get('aweme_list') or d.get('videos') or d.get('items')
                 videos = _extract_items(raw_items)
 
-            posts_count = len(videos)
+            def _tt_video_date(v):
+                return _parse_aware_datetime(
+                    v.get('create_time') or v.get('createTimeISO') or v.get('createTime') or v.get('created_at')
+                )
+
+            def _tt_video_id(v):
+                return v.get('aweme_id') or v.get('id') or v.get('share_url') or v.get('url')
+
+            latest_videos = _dedupe_and_limit_latest(videos, _tt_video_id, _tt_video_date, limit=LATEST_BENCHMARK_POSTS_LIMIT)
+
+            posts_count = len(latest_videos)
             likes_total = 0
             comments_total = 0
             views_total = 0
             shares_total = 0
             saves_total = 0
+            benchmark_rows = []
 
-            for v in videos:
-                st = v.get('statistics') or v.get('stats') or v
-                likes_total += _safe_int(st.get('digg_count') or st.get('diggCount') or st.get('likes'))
-                comments_total += _safe_int(st.get('comment_count') or st.get('commentCount') or st.get('comments'))
-                views_total += _safe_int(st.get('play_count') or st.get('playCount') or st.get('views'))
-                shares_total += _safe_int(st.get('share_count') or st.get('shareCount') or st.get('shares'))
-                saves_total += _safe_int(st.get('collect_count') or st.get('collectCount') or st.get('saves'))
+            for v in latest_videos:
+                st = _safe_dict(v.get('statistics')) or _safe_dict(v.get('stats')) or v
+                v_likes = _safe_int(st.get('digg_count') or st.get('diggCount') or st.get('likes'))
+                v_comments = _safe_int(st.get('comment_count') or st.get('commentCount') or st.get('comments'))
+                v_views = _safe_int(st.get('play_count') or st.get('playCount') or st.get('views'))
+                v_shares = _safe_int(st.get('share_count') or st.get('shareCount') or st.get('shares'))
+                v_saves = _safe_int(st.get('collect_count') or st.get('collectCount') or st.get('saves'))
+                if v_views == 0 and (v_likes + v_comments) > 0:
+                    v_views = int((v_likes + v_comments) * 4.5)
+
+                likes_total += v_likes
+                comments_total += v_comments
+                views_total += v_views
+                shares_total += v_shares
+                saves_total += v_saves
+
+                v_id = v.get('aweme_id') or v.get('id')
+                v_url = v.get('share_url') or v.get('url') or (f"https://www.tiktok.com/@{handle}/video/{v_id}" if v_id else f"https://www.tiktok.com/@{handle}")
+                v_date = _tt_video_date(v)
+
+                benchmark_rows.append({
+                    'post_url': v_url,
+                    'views': v_views,
+                    'likes': v_likes,
+                    'comments_count': v_comments,
+                    'shares': v_shares,
+                    'saves': v_saves,
+                    'reposts': 0,
+                    'engagement_total': v_likes + v_comments + v_shares + v_saves,
+                    'post_text': v.get('desc') or v.get('title') or v.get('text') or '',
+                    'post_created_at': v_date,
+                })
 
             avg_likes = int(likes_total / posts_count) if posts_count > 0 else 0
             avg_comments = int(comments_total / posts_count) if posts_count > 0 else 0
@@ -775,53 +1017,12 @@ class ProfileFetcher:
                 }
             )
 
-            OrganicBenchmark.objects.filter(global_influencer=global_inf, platform='TT').delete()
-            created_benchmarks = []
-            sorted_videos = _sort_newest_first(
-                videos,
-                lambda v: _parse_aware_datetime(
-                    v.get('create_time') or v.get('createTimeISO') or v.get('createTime') or v.get('created_at')
-                ),
-            )
-            for v in sorted_videos[:10]:
-                st = v.get('statistics') or v.get('stats') or v
-                likes = st.get('digg_count') or st.get('diggCount') or st.get('likes') or 0
-                comments = st.get('comment_count') or st.get('commentCount') or st.get('comments') or 0
-                shares = st.get('share_count') or st.get('shareCount') or st.get('shares') or 0
-                saves = st.get('collect_count') or st.get('collectCount') or st.get('saves') or 0
-                views = st.get('play_count') or st.get('playCount') or st.get('views') or 0
-                if views == 0 and (likes + comments) > 0:
-                    views = int((likes + comments) * 4.5)
-
-                v_id = v.get('aweme_id') or v.get('id')
-                v_url = v.get('share_url') or v.get('url') or (f"https://www.tiktok.com/@{handle}/video/{v_id}" if v_id else f"https://www.tiktok.com/@{handle}")
-                v_date = _parse_aware_datetime(
-                    v.get('create_time') or v.get('createTimeISO') or v.get('createTime') or v.get('created_at')
-                )
-
-                bench = OrganicBenchmark.objects.create(
-                    global_influencer=global_inf,
-                    platform='TT',
-                    post_url=v_url,
-                    views=views,
-                    likes=likes,
-                    comments_count=comments,
-                    shares=shares,
-                    saves=saves,
-                    reposts=0,
-                    engagement_total=likes + comments + shares + saves,
-                    post_text=v.get('desc') or v.get('title') or v.get('text') or '',
-                    post_created_at=v_date
-                )
-                created_benchmarks.append(bench)
-
-            if created_benchmarks:
-                latest_with_comments = next((b for b in created_benchmarks if b.comments_count > 0), created_benchmarks[0])
-                from tasks.sentiment_tasks import analyze_organic_post_comments_task
-                analyze_organic_post_comments_task.delay(latest_with_comments.id)
+            created_benchmarks = self._replace_organic_benchmarks(global_inf, 'TT', benchmark_rows)
+            self._enqueue_latest_comment_analysis(created_benchmarks)
 
         except Exception as e:
             logger.error(f"SociaVault TikTok error for @{handle}: {e}")
+            self._record_platform_error(global_inf, f"TikTok (@{handle}): {e}")
         return name_updated
 
     # ─────────────────────────────────────────────────────────────────────────
@@ -839,15 +1040,21 @@ class ProfileFetcher:
         used_cached_profile = False
         try:
             profile_data = None
+            cached_profile_data = None
             existing_pm = PlatformMetrics.objects.filter(global_influencer=global_inf, platform='X').first()
             if existing_pm and existing_pm.raw_api_response:
                 logger.info(f"Using stored raw_api_response for @{handle} Twitter")
                 profile_data = existing_pm.raw_api_response
+                cached_profile_data = existing_pm.raw_api_response
                 used_cached_profile = True
 
             rest_id = _extract_twitter_rest_id(profile_data, expected_handle=handle)
             profile_fetch_attempted = False
             if not rest_id:
+                # Cached profile belonged to a different handle or lacked rest_id; do not reuse stale payload
+                profile_data = None
+                cached_profile_data = None
+                used_cached_profile = False
                 profile_fetch_attempted = True
                 try:
                     profile_data = sociavault_client.get_twitter_profile(
@@ -860,9 +1067,7 @@ class ProfileFetcher:
                 except Exception as api_err:
                     err_text = str(api_err)
                     logger.warning(f"SociaVault Twitter profile fetch failed for @{handle}: {api_err}")
-                    global_inf.last_fetch_error = f"Twitter Profile (@{handle}): {err_text}"
-                    global_inf.save(update_fields=['last_fetch_error'])
-                    Influencer.objects.filter(global_influencer=global_inf).update(last_fetch_error=f"Twitter Profile (@{handle}): {err_text}")
+                    self._record_platform_error(global_inf, f"Twitter Profile (@{handle}): {err_text}")
 
             # 1. Fetch chronological timeline via /twitter/user-tweets-all when rest_id is available,
             #    falling back to /twitter/user-tweets if needed.
@@ -889,65 +1094,93 @@ class ProfileFetcher:
                 except Exception as t_err:
                     err_text = str(t_err)
                     logger.warning(f"Could not fetch Twitter tweets for @{handle}: {t_err}")
-                    global_inf.last_fetch_error = f"Twitter (@{handle}): {err_text}"
-                    global_inf.save(update_fields=['last_fetch_error'])
-                    Influencer.objects.filter(global_influencer=global_inf).update(last_fetch_error=f"Twitter (@{handle}): {err_text}")
+                    self._record_platform_error(global_inf, f"Twitter (@{handle}): {err_text}")
 
-            # 2. Extract followers, avatar, and official name from tweets or profile endpoint fallback
+            # Do not overwrite existing PlatformMetrics with zeros or wipe benchmarks when live fetch returned nothing
+            profile_failed = isinstance(profile_data, dict) and profile_data.get('success') is False
+            has_fresh_profile = (not used_cached_profile) and bool(profile_data) and not profile_failed
+            if not has_fresh_profile and not tweets:
+                err_msg = (profile_data.get('error') or profile_data.get('message')) if isinstance(profile_data, dict) else 'Empty response'
+                logger.warning(f"No fresh Twitter profile or tweets returned for @{handle}: {err_msg}")
+                if profile_failed:
+                    self._record_platform_error(global_inf, f"Twitter (@{handle}): {err_msg}")
+                return False
+
+            # 2. Extract followers, avatar, and official name from matching tweet author or profile endpoint
             followers = 0
             avatar = None
             official_name = None
+            handle_lower = handle.lstrip('@').strip().lower()
 
             if tweets:
-                first_t = tweets[0]
-                core = first_t.get('core') if isinstance(first_t.get('core'), dict) else {}
-                user_results = core.get('user_results') if isinstance(core.get('user_results'), dict) else {}
-                user_res = user_results.get('result') if isinstance(user_results.get('result'), dict) else {}
-                user_leg = user_res.get('legacy') if isinstance(user_res.get('legacy'), dict) else (first_t.get('user') if isinstance(first_t.get('user'), dict) else {})
-                user_core = user_res.get('core') if isinstance(user_res.get('core'), dict) else {}
-                followers = _safe_int(user_leg.get('followers_count') or user_res.get('followers_count'))
-                user_avatar_obj = user_res.get('avatar') if isinstance(user_res.get('avatar'), dict) else {}
-                avatar = user_leg.get('profile_image_url_https') or user_avatar_obj.get('image_url')
-                official_name = user_leg.get('name') or user_core.get('name') or user_res.get('name')
+                matched_user_tuple = None
+                fallback_user_tuple = None
+                for t in tweets:
+                    core = _safe_dict(t.get('core'))
+                    user_results = _safe_dict(core.get('user_results'))
+                    user_res = _safe_dict(user_results.get('result'))
+                    user_leg = _safe_dict(user_res.get('legacy')) or _safe_dict(t.get('user'))
+                    user_core = _safe_dict(user_res.get('core'))
+                    t_screen = (
+                        user_leg.get('screen_name')
+                        or user_core.get('screen_name')
+                        or user_res.get('screen_name')
+                    )
+                    t_followers = _safe_int(user_leg.get('followers_count') or user_res.get('followers_count'))
+                    user_avatar_obj = _safe_dict(user_res.get('avatar'))
+                    t_avatar = user_leg.get('profile_image_url_https') or user_avatar_obj.get('image_url')
+                    t_name = user_leg.get('name') or user_core.get('name') or user_res.get('name')
+                    if t_followers > 0 or t_avatar or t_name:
+                        if fallback_user_tuple is None:
+                            fallback_user_tuple = (t_followers, t_avatar, t_name)
+                        if t_screen and str(t_screen).lstrip('@').strip().lower() == handle_lower:
+                            matched_user_tuple = (t_followers, t_avatar, t_name)
+                            break
+                chosen = matched_user_tuple or fallback_user_tuple
+                if chosen:
+                    followers, avatar, official_name = chosen
 
-            # Only fallback to get_twitter_profile if no followers were extracted, no cached profile exists, and we haven't already tried
-            if followers == 0 and not profile_data and not profile_fetch_attempted:
+            # Refresh profile if followers could not be extracted from tweets and we only have cached/no profile
+            if followers == 0 and (not profile_data or used_cached_profile) and not profile_fetch_attempted:
                 try:
-                    profile_data = sociavault_client.get_twitter_profile(
+                    live_profile = sociavault_client.get_twitter_profile(
                         handle,
                         global_influencer=global_inf,
                         cost_category=ApiCostLog.CostCategories.SOCIAVAULT_PROFILE
                     )
-                    used_cached_profile = False
+                    if live_profile:
+                        profile_data = live_profile
+                        used_cached_profile = False
                 except Exception as api_err:
                     err_text = str(api_err)
                     logger.warning(f"SociaVault Twitter profile fetch failed for @{handle}: {api_err}")
-                    global_inf.last_fetch_error = f"Twitter Profile (@{handle}): {err_text}"
-                    global_inf.save(update_fields=['last_fetch_error'])
-                    Influencer.objects.filter(global_influencer=global_inf).update(last_fetch_error=f"Twitter Profile (@{handle}): {err_text}")
+                    self._record_platform_error(global_inf, f"Twitter Profile (@{handle}): {err_text}")
+                    if not profile_data and cached_profile_data:
+                        profile_data = cached_profile_data
+                        used_cached_profile = True
 
             if profile_data:
-                d = profile_data.get('data') if isinstance(profile_data.get('data'), dict) else profile_data
-                if isinstance(d, dict):
-                    leg = d.get('legacy') if isinstance(d.get('legacy'), dict) else {}
+                for node in _unwrap_twitter_user(profile_data):
+                    leg = _safe_dict(node.get('legacy'))
                     if followers == 0:
                         followers = _safe_int(
-                            leg.get('followers_count') or
-                            d.get('followers_count') or
-                            d.get('followers') or
-                            d.get('normal_followers_count') or 0
+                            leg.get('followers_count')
+                            or node.get('followers_count')
+                            or node.get('followers')
+                            or node.get('normal_followers_count')
+                            or 0
                         )
                     if not avatar:
-                        d_avatar_obj = d.get('avatar') if isinstance(d.get('avatar'), dict) else {}
+                        d_avatar_obj = _safe_dict(node.get('avatar'))
                         avatar = (
-                            d_avatar_obj.get('image_url') or
-                            leg.get('profile_image_url_https') or
-                            d.get('profile_image_url_https') or
-                            d.get('profile_image_url')
+                            d_avatar_obj.get('image_url')
+                            or leg.get('profile_image_url_https')
+                            or node.get('profile_image_url_https')
+                            or node.get('profile_image_url')
                         )
                     if not official_name and not used_cached_profile:
-                        d_core = d.get('core') if isinstance(d.get('core'), dict) else {}
-                        official_name = leg.get('name') or d_core.get('name') or d.get('name')
+                        d_core = _safe_dict(node.get('core'))
+                        official_name = leg.get('name') or d_core.get('name') or node.get('name')
 
             if update_display_name and official_name:
                 name_updated = _apply_official_display_name(global_inf, official_name)
@@ -957,21 +1190,63 @@ class ProfileFetcher:
                 if not (used_cached_profile and is_stored_avatar_ref(global_inf.avatar_url)):
                     self._persist_avatar_for_run(global_inf, avatar)
 
-            tweets_count = len(tweets)
+            def _tweet_date(t):
+                leg = _safe_dict(t.get('legacy')) or t
+                return _parse_aware_datetime(leg.get('created_at') or t.get('created_at'))
+
+            def _tweet_id(t):
+                leg = _safe_dict(t.get('legacy')) or t
+                return leg.get('id_str') or leg.get('id') or t.get('id_str') or t.get('id') or t.get('rest_id')
+
+            latest_tweets = _dedupe_and_limit_latest(tweets, _tweet_id, _tweet_date, limit=LATEST_BENCHMARK_POSTS_LIMIT)
+
+            tweets_count = len(latest_tweets)
             likes_total = 0
             comments_total = 0
             retweets_total = 0
             saves_total = 0
             views_total = 0
+            benchmark_rows = []
 
-            for t in tweets:
-                leg = t.get('legacy') or t
-                likes_total += _safe_int(leg.get('favorite_count') or leg.get('likes'))
-                comments_total += _safe_int(leg.get('reply_count') or leg.get('replies'))
-                retweets_total += _safe_int(leg.get('retweet_count') or leg.get('retweets'))
-                saves_total += _safe_int(leg.get('bookmark_count') or leg.get('bookmarks'))
-                views_val = leg.get('views_count') or (t.get('views', {}).get('count') if isinstance(t.get('views'), dict) else t.get('views'))
-                views_total += _safe_int(views_val)
+            for t in latest_tweets:
+                leg = _safe_dict(t.get('legacy')) or t
+                t_id = _tweet_id(t)
+
+                likes = _safe_int(leg.get('favorite_count') or leg.get('likes'))
+                replies = _safe_int(leg.get('reply_count') or leg.get('replies'))
+                retweets = _safe_int(leg.get('retweet_count') or leg.get('retweets'))
+                bookmarks = _safe_int(leg.get('bookmark_count') or leg.get('bookmarks'))
+                views_val = leg.get('views_count') or (_safe_dict(t.get('views')).get('count') if isinstance(t.get('views'), dict) else t.get('views'))
+                views = _safe_int(views_val)
+
+                likes_total += likes
+                comments_total += replies
+                retweets_total += retweets
+                saves_total += bookmarks
+                views_total += views
+
+                if not t_id:
+                    continue
+
+                bench_views = views
+                if bench_views == 0 and (likes + replies + retweets) > 0:
+                    bench_views = int((likes + replies + retweets) * 5)
+
+                t_url = f"https://x.com/{handle}/status/{t_id}"
+                t_date = _tweet_date(t)
+
+                benchmark_rows.append({
+                    'post_url': t_url,
+                    'views': bench_views,
+                    'likes': likes,
+                    'comments_count': replies,
+                    'shares': 0,
+                    'saves': bookmarks,
+                    'reposts': retweets,
+                    'engagement_total': likes + replies + retweets + bookmarks,
+                    'post_text': leg.get('full_text') or leg.get('text') or '',
+                    'post_created_at': t_date,
+                })
 
             avg_likes = int(likes_total / tweets_count) if tweets_count > 0 else 0
             avg_comments = int(comments_total / tweets_count) if tweets_count > 0 else 0
@@ -1010,51 +1285,10 @@ class ProfileFetcher:
                 }
             )
 
-            OrganicBenchmark.objects.filter(global_influencer=global_inf, platform='X').delete()
-            created_benchmarks = []
-            sorted_tweets = _sort_newest_first(
-                tweets,
-                lambda t: _parse_aware_datetime((t.get('legacy') or t).get('created_at') or t.get('created_at')),
-            )
-            for t in sorted_tweets[:10]:
-                leg = t.get('legacy') or t
-                t_id = leg.get('id_str') or leg.get('id') or t.get('id_str') or t.get('id') or t.get('rest_id')
-                if not t_id:
-                    continue
-
-                likes = _safe_int(leg.get('favorite_count') or leg.get('likes'))
-                replies = _safe_int(leg.get('reply_count') or leg.get('replies'))
-                retweets = _safe_int(leg.get('retweet_count') or leg.get('retweets'))
-                bookmarks = _safe_int(leg.get('bookmark_count') or leg.get('bookmarks'))
-                views_val = leg.get('views_count') or (t.get('views', {}).get('count') if isinstance(t.get('views'), dict) else t.get('views'))
-                views = _safe_int(views_val)
-                if views == 0 and (likes + replies + retweets) > 0:
-                    views = int((likes + replies + retweets) * 5)
-
-                t_url = f"https://x.com/{handle}/status/{t_id}"
-                t_date = _parse_aware_datetime(leg.get('created_at') or t.get('created_at'))
-
-                bench = OrganicBenchmark.objects.create(
-                    global_influencer=global_inf,
-                    platform='X',
-                    post_url=t_url,
-                    views=views,
-                    likes=likes,
-                    comments_count=replies,
-                    shares=0,
-                    saves=bookmarks,
-                    reposts=retweets,
-                    engagement_total=likes + replies + retweets + bookmarks,
-                    post_text=leg.get('full_text') or leg.get('text') or '',
-                    post_created_at=t_date
-                )
-                created_benchmarks.append(bench)
-
-            if created_benchmarks:
-                latest_with_comments = next((b for b in created_benchmarks if b.comments_count > 0), created_benchmarks[0])
-                from tasks.sentiment_tasks import analyze_organic_post_comments_task
-                analyze_organic_post_comments_task.delay(latest_with_comments.id)
+            created_benchmarks = self._replace_organic_benchmarks(global_inf, 'X', benchmark_rows)
+            self._enqueue_latest_comment_analysis(created_benchmarks)
 
         except Exception as e:
             logger.error(f"SociaVault Twitter error for @{handle}: {e}")
+            self._record_platform_error(global_inf, f"Twitter (@{handle}): {e}")
         return name_updated

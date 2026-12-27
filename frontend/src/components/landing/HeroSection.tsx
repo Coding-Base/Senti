@@ -83,23 +83,35 @@ export const HeroSection: React.FC = () => {
             </div>
 
             <div className="bento-collage-grid">
-              <div className="bento-photo-tile is-tall">
-                <Image src="/asset/infl1.jpg" alt="Amara Okafor lifestyle creator" fill sizes="180px" className="bento-photo-img" />
-                <span className="bento-handle-pill">@amara_creates</span>
+              <div className="bento-collage-col">
+                <div className="bento-photo-tile h-145">
+                  <Image src="/asset/infl1.jpg" alt="Amara Okafor lifestyle creator" fill sizes="180px" className="bento-photo-img" />
+                  <span className="bento-handle-pill">@amara_creates</span>
+                </div>
+
+                <div className="bento-photo-tile h-145">
+                  <Image src="/asset/influencer3.jpg" alt="Zara Style creator" fill sizes="180px" className="bento-photo-img" />
+                  <span className="bento-handle-pill">Lifestyle · 420K</span>
+                </div>
+
+                <div className="bento-photo-tile h-84">
+                  <Image src="/asset/creator-lifestyle.jpg" alt="Lifestyle duo creators" fill sizes="180px" className="bento-photo-img" />
+                </div>
               </div>
 
-              <div className="bento-photo-tile">
-                <Image src="/asset/influencer2.jpg" alt="Chidi Tech creator" fill sizes="180px" className="bento-photo-img" />
-                <span className="bento-handle-pill">@chidi_tech</span>
-              </div>
+              <div className="bento-collage-col">
+                <div className="bento-photo-tile h-110">
+                  <Image src="/asset/creator-podcaster.jpg" alt="Chidi Tech podcast creator" fill sizes="180px" className="bento-photo-img" />
+                  <span className="bento-handle-pill">@chidi_tech</span>
+                </div>
 
-              <div className="bento-photo-tile">
-                <Image src="/asset/influencer3.jpg" alt="Zara Style creator" fill sizes="180px" className="bento-photo-img" />
-                <span className="bento-handle-pill">Lifestyle · 420K</span>
-              </div>
+                <div className="bento-photo-tile h-165">
+                  <Image src="/asset/influencer2.jpg" alt="Fashion and lifestyle creator" fill sizes="180px" className="bento-photo-img" />
+                </div>
 
-              <div className="bento-photo-tile is-wide">
-                <Image src="/asset/hero-creators.jpg" alt="Creator roster collage" fill sizes="180px" className="bento-photo-img" />
+                <div className="bento-photo-tile h-99">
+                  <Image src="/asset/hero-creators.jpg" alt="Creator roster showcase" fill sizes="180px" className="bento-photo-img" />
+                </div>
               </div>
             </div>
           </div>

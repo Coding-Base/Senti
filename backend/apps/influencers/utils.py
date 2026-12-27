@@ -79,16 +79,48 @@ def format_age_display(dt) -> str:
     return f"{months} month{'s' if months != 1 else ''} old"
 
 
+_SOCIAL_DOMAINS = (
+    'instagram.com',
+    'instagr.am',
+    'tiktok.com',
+    'vm.tiktok.com',
+    'x.com',
+    'twitter.com',
+)
+
+
+def _strip_domain_prefix(host: str) -> str:
+    host = (host or '').strip().lower()
+    if ':' in host:
+        host = host.split(':', 1)[0]
+    for prefix in ('www.', 'm.', 'mobile.'):
+        if host.startswith(prefix):
+            host = host[len(prefix):]
+    return host
+
+
+def _is_social_domain(host: str) -> bool:
+    clean_host = _strip_domain_prefix(host)
+    return any(
+        clean_host == domain or clean_host.endswith(f'.{domain}')
+        for domain in _SOCIAL_DOMAINS
+    )
+
+
 def sanitize_social_handle(raw_handle: str) -> str:
     """
-    Cleans a social media handle or URL string into a pure username.
+    Cleans and normalizes a social media handle or URL string into a pure lowercase username.
     Handles:
       - Full URLs: 'https://instagram.com/cecewinans?utm_source=chatgpt.com' -> 'cecewinans'
-      - Query params: 'cecewinans?utm_source=chatgpt.com' -> 'cecewinans'
-      - Fragments: 'cecewinans#profile' -> 'cecewinans'
-      - Prefixes: '@cecewinans' -> 'cecewinans'
-      - Slashes & whitespace
+      - Nested profile paths: 'https://x.com/LayiWasabi/status/123' -> 'layiwasabi'
+      - TikTok URLs: 'https://www.tiktok.com/@MercyChinwo/video/123' -> 'mercychinwo'
+      - Schemeless URLs: 'instagram.com/cecewinans', 'twitter.com/cecewinans' -> 'cecewinans'
+      - Query params & fragments: 'cecewinans?utm_source=x#top' -> 'cecewinans'
+      - Prefixes & case: '@CeCeWinans' -> 'cecewinans'
     """
+    import re
+    from urllib.parse import urlparse
+
     if not raw_handle:
         return ""
 
@@ -101,31 +133,50 @@ def sanitize_social_handle(raw_handle: str) -> str:
         val = val.split('#', 1)[0]
 
     val = val.strip().rstrip('/')
+    if not val:
+        return ""
 
-    # If it's a full URL or contains a domain
-    if '/' in val:
-        parts = [p.strip() for p in val.split('/') if p.strip()]
-        if parts:
-            # The last non-empty segment is typically the username
-            last = parts[-1]
-            if last in ('instagram.com', 'tiktok.com', 'x.com', 'twitter.com'):
-                val = ""
-            else:
-                val = last
+    # Parse URLs (with or without explicit http(s):// scheme)
+    lower_val = val.lower()
+    looks_like_url = (
+        lower_val.startswith(('http://', 'https://', '//'))
+        or '/' in val
+        or _is_social_domain(val)
+    )
+    if looks_like_url:
+        candidate = val
+        if candidate.startswith('//'):
+            candidate = f'https:{candidate}'
+        elif not candidate.lower().startswith(('http://', 'https://')):
+            candidate = f'https://{candidate}'
+        try:
+            parsed = urlparse(candidate)
+            host = parsed.hostname or parsed.netloc
+        except ValueError:
+            return ""
+        path_parts = [p.strip() for p in (parsed.path or '').split('/') if p.strip()]
+        if _is_social_domain(host):
+            # First path segment after a known social domain is the handle (e.g. /@user/video/123 -> @user)
+            val = path_parts[0] if path_parts else ""
+        elif '/' in val:
+            parts = [p.strip() for p in val.split('/') if p.strip()]
+            if parts:
+                last = parts[-1]
+                val = "" if _is_social_domain(last) else last
+        elif _is_social_domain(val):
+            val = ""
 
     # Remove leading @ symbols
     val = val.lstrip('@').strip()
 
     # Retain only valid characters for handles (letters, digits, underscores, periods)
-    import re
-    # Remove any characters not allowed in usernames
     val = re.sub(r'[^a-zA-Z0-9_.]', '', val)
 
-    return val.strip()
+    return val.strip().lower()[:100]
 
 
 def extract_handle_from_input(url_or_handle: str):
-    """Extract a clean handle string from a social URL or raw handle input."""
+    """Extract a clean normalized handle string from a social URL or raw handle input."""
     cleaned = sanitize_social_handle(url_or_handle)
     return cleaned or None
 
@@ -148,6 +199,143 @@ def find_global_influencer_by_handles(ig_handle=None, tiktok_handle=None, x_hand
     if lock:
         qs = qs.select_for_update()
     return qs.first()
+
+
+def _compute_matched_platforms(record, ig_handle=None, tiktok_handle=None, x_handle=None):
+    """Return (matched_platforms, matched_handles) for a GlobalInfluencer or Influencer record."""
+    matched_platforms = []
+    matched_handles = []
+    if ig_handle and record.ig_handle and sanitize_social_handle(record.ig_handle) == ig_handle.lower():
+        matched_platforms.append('IG')
+        matched_handles.append(f"@{record.ig_handle}")
+    if tiktok_handle and record.tiktok_handle and sanitize_social_handle(record.tiktok_handle) == tiktok_handle.lower():
+        matched_platforms.append('TT')
+        matched_handles.append(f"@{record.tiktok_handle}")
+    if x_handle and record.x_handle and sanitize_social_handle(record.x_handle) == x_handle.lower():
+        matched_platforms.append('X')
+        matched_handles.append(f"@{record.x_handle}")
+    return matched_platforms, matched_handles
+
+
+def find_existing_influencer_for_handles(
+    workspace_id=None,
+    ig_handle=None,
+    tiktok_handle=None,
+    x_handle=None,
+    lock: bool = False,
+):
+    """
+    Detect an existing influencer matching any provided normalized handle per platform.
+
+    Scoping & access-control rules:
+    1. Searches the shared GlobalInfluencer catalog first (visible across all workspaces).
+       If found, also looks up any existing workspace-scoped Influencer ONLY for `workspace_id`.
+    2. If not found globally and `workspace_id` is given, searches legacy workspace-scoped
+       Influencer records strictly within `workspace_id` (never leaks another workspace's private record).
+    """
+    from django.db.models import Q
+    from apps.influencers.models import Influencer
+
+    norm_ig = extract_handle_from_input(ig_handle) if ig_handle else None
+    norm_tt = extract_handle_from_input(tiktok_handle) if tiktok_handle else None
+    norm_x = extract_handle_from_input(x_handle) if x_handle else None
+
+    if not (norm_ig or norm_tt or norm_x):
+        return None
+
+    global_inf = find_global_influencer_by_handles(norm_ig, norm_tt, norm_x, lock=lock)
+    if global_inf is not None:
+        ws_inf = None
+        if workspace_id:
+            ws_inf = Influencer.objects.filter(
+                workspace_id=workspace_id,
+                global_influencer=global_inf,
+            ).first()
+        matched_platforms, matched_handles = _compute_matched_platforms(
+            global_inf, norm_ig, norm_tt, norm_x
+        )
+        return {
+            'global_influencer': global_inf,
+            'workspace_influencer': ws_inf,
+            'matched_platforms': matched_platforms,
+            'matched_handles': matched_handles,
+        }
+
+    if workspace_id:
+        q = Q()
+        if norm_ig:
+            q |= Q(ig_handle__iexact=norm_ig)
+        if norm_tt:
+            q |= Q(tiktok_handle__iexact=norm_tt)
+        if norm_x:
+            q |= Q(x_handle__iexact=norm_x)
+        ws_qs = Influencer.objects.filter(workspace_id=workspace_id).filter(q)
+        if lock:
+            ws_qs = ws_qs.select_for_update()
+        ws_inf = ws_qs.first()
+        if ws_inf is not None:
+            matched_platforms, matched_handles = _compute_matched_platforms(
+                ws_inf, norm_ig, norm_tt, norm_x
+            )
+            return {
+                'global_influencer': ws_inf.global_influencer,
+                'workspace_influencer': ws_inf,
+                'matched_platforms': matched_platforms,
+                'matched_handles': matched_handles,
+            }
+
+    return None
+
+
+def build_existing_influencer_payload(match: dict, request=None) -> dict:
+    """Build a structured referral payload when a creator already exists in the database."""
+    from apps.influencers.services.avatar_storage import resolve_public_avatar_url
+
+    global_inf = match.get('global_influencer')
+    ws_inf = match.get('workspace_influencer')
+    target = global_inf or ws_inf
+    is_global = global_inf is not None
+
+    matched_platforms = match.get('matched_platforms') or []
+    matched_handles = match.get('matched_handles') or []
+
+    avatar_url = resolve_public_avatar_url(
+        target.avatar_url,
+        global_id=global_inf.id if global_inf else None,
+        influencer_id=ws_inf.id if ws_inf else None,
+        request=request,
+    )
+
+    handle_suffix = f" ({', '.join(matched_handles)})" if matched_handles else ""
+    message = f"{target.display_name}{handle_suffix} is already in our database."
+
+    target_id = global_inf.id if global_inf else ws_inf.id
+    detail_path = f"/influencers/{global_inf.id}?global=true" if is_global else f"/influencers/{ws_inf.id}"
+    roster_highlight_path = f"/influencers?highlight={target_id}"
+
+    return {
+        'code': 'INFLUENCER_ALREADY_EXISTS',
+        'detail': message,
+        'message': message,
+        'existing_influencer': {
+            'id': target_id,
+            'global_influencer_id': global_inf.id if global_inf else None,
+            'workspace_influencer_id': ws_inf.id if ws_inf else None,
+            'is_global': is_global,
+            'display_name': target.display_name,
+            'niche': target.niche,
+            'avatar_url': avatar_url,
+            'ig_handle': target.ig_handle,
+            'tiktok_handle': target.tiktok_handle,
+            'x_handle': target.x_handle,
+            'senti_score': target.senti_score or 0,
+            'senti_label': target.senti_label or 'AVERAGE',
+            'matched_platforms': matched_platforms,
+            'matched_handles': matched_handles,
+            'detail_path': detail_path,
+            'roster_highlight_path': roster_highlight_path,
+        },
+    }
 
 
 def link_global_influencer_to_workspace(workspace, global_inf, fallback_niche: str = ''):

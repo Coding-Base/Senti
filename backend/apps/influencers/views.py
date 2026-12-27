@@ -241,14 +241,23 @@ class InfluencerViewSet(viewsets.ModelViewSet):
         return qs
 
     def retrieve(self, request, *args, **kwargs):
+        from apps.billing.services.enforcement import user_can_access_workspace
         instance = self.get_object()
         global_inf = instance.global_influencer
 
-        is_stale, age_display, refresh_queued, stale_message = _maybe_queue_stale_refresh(
-            global_inf, instance.workspace
-        )
-        if refresh_queued and global_inf is not None:
-            global_inf.refresh_from_db()
+        allow_refresh = str(request.query_params.get('refresh', 'true')).lower() != 'false'
+        can_refresh = allow_refresh and instance.workspace is not None and user_can_access_workspace(request.user, instance.workspace)
+        if can_refresh:
+            is_stale, age_display, refresh_queued, stale_message = _maybe_queue_stale_refresh(
+                global_inf, instance.workspace
+            )
+            if refresh_queued and global_inf is not None:
+                global_inf.refresh_from_db()
+        else:
+            is_stale = bool(global_inf and global_inf.is_data_stale)
+            age_display = global_inf.age_display if global_inf else ""
+            refresh_queued = False
+            stale_message = ""
 
         serializer = self.get_serializer(instance)
         data = dict(serializer.data)
@@ -263,7 +272,11 @@ class InfluencerViewSet(viewsets.ModelViewSet):
         if workspace_id:
             from apps.accounts.models import Workspace
             from apps.accounts.permissions import _is_super_admin
-            ws = Workspace.objects.filter(id=workspace_id).first()
+            try:
+                workspace_id_int = int(workspace_id)
+            except (TypeError, ValueError):
+                return Response({'detail': 'Invalid workspace_id.'}, status=status.HTTP_400_BAD_REQUEST)
+            ws = Workspace.objects.filter(id=workspace_id_int).first()
             if ws is None:
                 return Response({'detail': 'Workspace not found.'}, status=status.HTTP_404_NOT_FOUND)
             if not (
@@ -286,8 +299,9 @@ class InfluencerViewSet(viewsets.ModelViewSet):
             user_can_access_workspace,
         )
         from apps.influencers.utils import (
+            build_existing_influencer_payload,
             extract_handle_from_input,
-            find_global_influencer_by_handles,
+            find_existing_influencer_for_handles,
         )
 
         serializer = self.get_serializer(data=request.data)
@@ -307,39 +321,79 @@ class InfluencerViewSet(viewsets.ModelViewSet):
         tiktok_handle = extract_handle_from_input(vdata.get('tiktok_url', ''))
         x_handle = extract_handle_from_input(vdata.get('x_url', ''))
 
-        serializer.context['defer_fetch'] = True
-        with transaction.atomic():
-            existing_global = find_global_influencer_by_handles(
-                ig_handle, tiktok_handle, x_handle, lock=True
+        if not (ig_handle or tiktok_handle or x_handle):
+            return Response(
+                {"detail": "Please provide at least one valid social media handle or profile URL."},
+                status=status.HTTP_400_BAD_REQUEST,
             )
-            needs_fresh_pull = (existing_global is None) or (
-                existing_global.is_data_stale and not existing_global.scrape_in_progress
-            )
-            if needs_fresh_pull:
-                if existing_global is not None:
-                    required = calculate_profile_pull_credits(
-                        existing_global.ig_handle, existing_global.tiktok_handle, existing_global.x_handle
-                    )
-                else:
-                    required = calculate_profile_pull_credits(ig_handle, tiktok_handle, x_handle)
-                ok, available = check_and_deduct_for_workspace(
-                    workspace=workspace,
-                    required_credits=required,
-                    entry_type=CreditLedger.EntryType.INFLUENCER_PULL,
-                    description=f"Influencer profile pull ({required} platform(s))",
-                    reference=make_ledger_ref('inf_pull', vdata['workspace_id']),
-                )
-                if not ok:
-                    return build_insufficient_credits_response(
-                        required=required,
-                        available=available,
-                        action='pull influencer profile',
-                    )
 
-            influencer = serializer.save()
+        serializer.context['defer_fetch'] = True
+        from django.db import IntegrityError, connection
+        import hashlib
+
+        with transaction.atomic():
+            # Serialize concurrent requests for the same handle(s) on PostgreSQL to prevent TOCTOU double-charging
+            if connection.vendor == 'postgresql':
+                lock_keys = sorted(
+                    f"{plat}:{h.lower()}"
+                    for plat, h in (('ig', ig_handle), ('tt', tiktok_handle), ('x', x_handle))
+                    if h
+                )
+                with connection.cursor() as cursor:
+                    for key in lock_keys:
+                        digest = hashlib.sha256(key.encode('utf-8')).digest()
+                        lock_id = int.from_bytes(digest[:8], byteorder='big', signed=True)
+                        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [lock_id])
+
+            existing_match = find_existing_influencer_for_handles(
+                workspace_id=workspace.id,
+                ig_handle=ig_handle,
+                tiktok_handle=tiktok_handle,
+                x_handle=x_handle,
+                lock=True,
+            )
+            if existing_match is not None:
+                # Do NOT create a new record, do NOT deduct credits, do NOT start ingestion.
+                return Response(
+                    build_existing_influencer_payload(existing_match, request=request),
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+            required = calculate_profile_pull_credits(ig_handle, tiktok_handle, x_handle)
+            ok, available = check_and_deduct_for_workspace(
+                workspace=workspace,
+                required_credits=required,
+                entry_type=CreditLedger.EntryType.INFLUENCER_PULL,
+                description=f"Influencer profile pull ({required} platform(s))",
+                reference=make_ledger_ref('inf_pull', vdata['workspace_id']),
+            )
+            if not ok:
+                return build_insufficient_credits_response(
+                    required=required,
+                    available=available,
+                    action='pull influencer profile',
+                )
+
+            try:
+                influencer = serializer.save()
+            except IntegrityError:
+                transaction.set_rollback(True)
+                raced_match = find_existing_influencer_for_handles(
+                    workspace_id=workspace.id,
+                    ig_handle=ig_handle,
+                    tiktok_handle=tiktok_handle,
+                    x_handle=x_handle,
+                    lock=False,
+                )
+                if raced_match is not None:
+                    return Response(
+                        build_existing_influencer_payload(raced_match, request=request),
+                        status=status.HTTP_409_CONFLICT,
+                    )
+                raise
 
         # Run initial synchronous SociaVault pull OUTSIDE transaction.atomic() so DB locks are never held on HTTP I/O
-        if existing_global is None and influencer.global_influencer_id:
+        if influencer.global_influencer_id:
             from apps.influencers.services.profile_fetcher import ProfileFetcher
             fetched = False
             try:
@@ -387,6 +441,73 @@ class InfluencerViewSet(viewsets.ModelViewSet):
             "stale_message": stale_message,
             "refresh_queued": refresh_queued,
         }, status=status_code)
+
+    @action(detail=False, methods=['get', 'post'], url_path='check-existing')
+    def check_existing(self, request):
+        """
+        Read-only pre-check to detect whether an influencer matching any of the
+        provided social handles / URLs already exists in our database.
+        Never creates records, never deducts credits, never queues ingestion.
+        """
+        from apps.accounts.models import Workspace
+        from apps.accounts.permissions import _is_super_admin
+        from apps.influencers.utils import (
+            build_existing_influencer_payload,
+            extract_handle_from_input,
+            find_existing_influencer_for_handles,
+        )
+
+        data_source = request.data if request.method == 'POST' else request.query_params
+        workspace_id = (
+            data_source.get('workspace_id')
+            or request.query_params.get('workspace_id')
+            or request.headers.get('X-Workspace-ID')
+        )
+
+        workspace = None
+        if workspace_id is not None and str(workspace_id).strip() != '':
+            try:
+                workspace_id_int = int(workspace_id)
+            except (TypeError, ValueError):
+                return Response({"detail": "Invalid workspace_id."}, status=status.HTTP_400_BAD_REQUEST)
+            workspace = Workspace.objects.filter(id=workspace_id_int).first()
+            if workspace is None:
+                return Response({"error": "Workspace not found."}, status=status.HTTP_404_NOT_FOUND)
+            is_admin = _is_super_admin(request.user)
+            has_membership = (
+                is_admin
+                or workspace.owner_id == request.user.id
+                or workspace.memberships.filter(user=request.user).exists()
+            )
+            if not has_membership:
+                return Response(
+                    {"detail": "You do not have permission to access this workspace."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
+        raw_ig = data_source.get('ig_url') or data_source.get('ig_handle') or ''
+        raw_tt = data_source.get('tiktok_url') or data_source.get('tiktok_handle') or ''
+        raw_x = data_source.get('x_url') or data_source.get('x_handle') or ''
+
+        ig_handle = extract_handle_from_input(raw_ig)
+        tiktok_handle = extract_handle_from_input(raw_tt)
+        x_handle = extract_handle_from_input(raw_x)
+
+        if not (ig_handle or tiktok_handle or x_handle):
+            return Response({"exists": False, "existing_influencer": None}, status=status.HTTP_200_OK)
+
+        match = find_existing_influencer_for_handles(
+            workspace_id=workspace.id if workspace else None,
+            ig_handle=ig_handle,
+            tiktok_handle=tiktok_handle,
+            x_handle=x_handle,
+            lock=False,
+        )
+        if match is None:
+            return Response({"exists": False, "existing_influencer": None}, status=status.HTTP_200_OK)
+
+        payload = build_existing_influencer_payload(match, request=request)
+        return Response({"exists": True, **payload}, status=status.HTTP_200_OK)
 
     @action(detail=False, methods=['get'], url_path='search')
     def search(self, request):
@@ -564,24 +685,40 @@ class InfluencerViewSet(viewsets.ModelViewSet):
         from apps.influencers.serializers import GlobalInfluencerDetailSerializer
         from apps.influencers.utils import find_global_influencer_by_handles, sanitize_social_handle
 
+        workspace_id = request.query_params.get('workspace_id') or request.data.get('workspace_id') or request.headers.get('X-Workspace-ID')
+        workspace_id_int = None
+        if workspace_id is not None and str(workspace_id).strip() != '':
+            try:
+                workspace_id_int = int(workspace_id)
+            except (TypeError, ValueError):
+                return Response({'detail': 'Invalid workspace_id.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if request.method == 'GET':
+            gate_err = _check_global_catalog_access(request, workspace_id_int)
+            if gate_err is not None:
+                return gate_err
+
         global_inf = GlobalInfluencer.objects.prefetch_related('platform_metrics').filter(pk=global_id).first()
         if not global_inf:
             return Response({'error': 'Creator not found in global catalog.'}, status=status.HTTP_404_NOT_FOUND)
 
-        workspace_id = request.query_params.get('workspace_id') or request.data.get('workspace_id') or request.headers.get('X-Workspace-ID')
-
         if request.method == 'GET':
-            gate_err = _check_global_catalog_access(request, workspace_id)
-            if gate_err is not None:
-                return gate_err
-            workspace = Workspace.objects.filter(id=workspace_id).first() if workspace_id else None
-            is_stale, age_display, refresh_queued, stale_message = _maybe_queue_stale_refresh(
-                global_inf, workspace
-            )
-            if refresh_queued:
-                global_inf.refresh_from_db()
+            workspace = Workspace.objects.filter(id=workspace_id_int).first() if workspace_id_int else None
+            allow_refresh = str(request.query_params.get('refresh', 'true')).lower() != 'false'
+            can_refresh = allow_refresh and workspace is not None and user_can_access_workspace(request.user, workspace)
+            if can_refresh:
+                is_stale, age_display, refresh_queued, stale_message = _maybe_queue_stale_refresh(
+                    global_inf, workspace
+                )
+                if refresh_queued:
+                    global_inf.refresh_from_db()
+            else:
+                is_stale = bool(global_inf.is_data_stale)
+                age_display = global_inf.age_display
+                refresh_queued = False
+                stale_message = ""
             serializer = GlobalInfluencerDetailSerializer(
-                global_inf, context=_catalog_serializer_context(request, workspace_id)
+                global_inf, context=_catalog_serializer_context(request, workspace_id_int)
             )
             data = dict(serializer.data)
             data['is_stale'] = is_stale

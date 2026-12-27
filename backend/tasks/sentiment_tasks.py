@@ -1,5 +1,7 @@
 import logging
+from datetime import timezone as dt_timezone
 from celery import shared_task
+from django.db.models import Count, Q
 from django.utils import timezone
 from apps.campaigns.models import TrackedPost
 from apps.sentiment.models import Comment
@@ -214,9 +216,11 @@ def analyze_post_comments_task(tracked_post_id):
         logger.error(f"Error fetching tracked comments via SociaVault for {post.post_url}: {e}")
         raw_comments = []
 
-    # If no comments returned, do not generate mock fallback data
+    # If no comments returned (e.g., transient API error or 0 comments), avoid wiping
+    # previously persisted sentiment counts on the TrackedPost.
     if not raw_comments:
-        raw_comments = []
+        logger.info(f"No comments fetched for tracked post {post.id}; preserving existing sentiment counts.")
+        return True
         
     # Limit to max 100 comments to save CPU and RAM resources
     if len(raw_comments) > 100:
@@ -265,7 +269,7 @@ def analyze_post_comments_task(tracked_post_id):
                 from dateutil.parser import parse as dateutil_parse
                 created_date = dateutil_parse(timestamp_str)
                 if timezone.is_naive(created_date):
-                    created_date = timezone.make_aware(created_date, timezone=timezone.utc)
+                    created_date = timezone.make_aware(created_date, timezone=dt_timezone.utc)
             except (ValueError, TypeError, ImportError):
                 # If dateutil not available or parsing fails, try ISO format
                 try:
@@ -322,16 +326,23 @@ def analyze_post_comments_task(tracked_post_id):
     if new_comments:
         Comment.objects.bulk_create(new_comments, ignore_conflicts=True)
 
-    # 3. Update tracked post counts
+    # 3. Update tracked post counts from persisted Comment rows so prior polls are preserved
+    agg = Comment.objects.filter(tracked_post=post).aggregate(
+        pos=Count('id', filter=Q(sentiment='POS')),
+        neu=Count('id', filter=Q(sentiment='NEU')),
+        neg=Count('id', filter=Q(sentiment='NEG')),
+        brand_pos=Count('id', filter=Q(brand_mentioned=True, brand_sentiment='POS')),
+        brand_neg=Count('id', filter=Q(brand_mentioned=True, brand_sentiment='NEG')),
+    )
     TrackedPost.objects.filter(pk=post.pk).update(
-        sentiment_positive=pos_count,
-        sentiment_neutral=neu_count,
-        sentiment_negative=neg_count,
-        brand_sentiment_pos=brand_pos_count,
-        brand_sentiment_neg=brand_neg_count
+        sentiment_positive=agg['pos'],
+        sentiment_neutral=agg['neu'],
+        sentiment_negative=agg['neg'],
+        brand_sentiment_pos=agg['brand_pos'],
+        brand_sentiment_neg=agg['brand_neg'],
     )
 
-    logger.info(f"Analyzed {len(raw_comments)} comments for post {post.id}. POS: {pos_count}, NEG: {neg_count}")
+    logger.info(f"Analyzed {len(raw_comments)} comments for post {post.id}. Total POS: {agg['pos']}, NEG: {agg['neg']}")
 
     # 4. Re-calculate Centi Score
     from tasks.scoring_tasks import calculate_centi_score_task
@@ -434,7 +445,7 @@ def analyze_organic_post_comments_task(organic_post_id):
                 from dateutil.parser import parse as dateutil_parse
                 created_date = dateutil_parse(timestamp_str)
                 if timezone.is_naive(created_date):
-                    created_date = timezone.make_aware(created_date, timezone=timezone.utc)
+                    created_date = timezone.make_aware(created_date, timezone=dt_timezone.utc)
             except (ValueError, TypeError, ImportError):
                 try:
                     from datetime import datetime as dt

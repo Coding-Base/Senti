@@ -7,17 +7,21 @@ import { ChevronLeft, ChevronRight, Check, Sparkles, User, BarChart3, ShieldAler
 import { CreatorAvatar } from '@/components/ui/CreatorAvatar';
 import { Panel, PanelHeader, Pill, buttonClass, cx, scoreTier } from '@/components/ui/kit';
 import { CampaignGoalsSelect, CampaignGoalsValue, formatCampaignGoal } from '@/components/campaigns/CampaignGoalsSelect';
+import { useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/stores/authStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { api, InsufficientCreditsError } from '@/lib/api';
 import { Influencer, Brand, GlobalInfluencerSearchResult } from '@/lib/types';
 import { usePaywallStore } from '@/stores/paywallStore';
+import { useGlobalInfluencerCatalog } from '@/hooks/queries/useInfluencers';
+import { queryKeys } from '@/lib/queryKeys';
 
 const INPUT = 'h-10 w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] outline-none transition-colors placeholder:text-[var(--muted)] focus:border-[var(--accent)]';
 const LABEL = 'mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[var(--muted)]';
 
 export default function CreateCampaignWizard() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { activeWorkspace } = useAuthStore();
   const { brands } = useWorkspaceStore();
 
@@ -38,12 +42,21 @@ export default function CreateCampaignWizard() {
     customGoal: '',
   });
 
-  // Step 2: Creator Lineup Selection — from Global Catalog
-  const [catalogCreators, setCatalogCreators] = useState<GlobalInfluencerSearchResult[]>([]);
+  // Step 2: Creator Lineup Selection — from Global Catalog (cached via TanStack Query)
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedBadgeFilter, setSelectedBadgeFilter] = useState<string>('ALL');
-  const [catalogLoading, setCatalogLoading] = useState(false);
-  const [catalogLocked, setCatalogLocked] = useState(false);
+  const {
+    data: catalogData,
+    isLoading: catalogLoading,
+    isFetching: catalogFetching,
+    refetch: refetchCatalog,
+    error: catalogError,
+  } = useGlobalInfluencerCatalog({ workspaceId: activeWorkspace?.id });
+  const catalogLocked = catalogError instanceof InsufficientCreditsError;
+  const catalogCreators: GlobalInfluencerSearchResult[] = useMemo(
+    () => (catalogLocked ? [] : catalogData?.results || []),
+    [catalogLocked, catalogData]
+  );
   const [selectedCreators, setSelectedCreators] = useState<{ 
     influencer_id: number; 
     global_influencer_id: number;
@@ -81,44 +94,22 @@ export default function CreateCampaignWizard() {
   const currentCurrency = currencies.find(c => c.code === currency) || { code: 'NGN', symbol: '₦' };
   const currencySymbol = currentCurrency.symbol;
 
-  const loadGlobalCatalog = async () => {
-    if (!activeWorkspace) return;
-    try {
-      setCatalogLoading(true);
-      setCatalogLocked(false);
-      const data = await api.get<any>('/influencers/global-catalog/', {
-        params: { workspace_id: activeWorkspace.id },
-        suppressPaywall: true,
-      });
-      const list: GlobalInfluencerSearchResult[] = Array.isArray(data) ? data : data?.results || [];
-      setCatalogCreators(list);
-      const defaultFee = currencyRef.current === 'NGN' ? '50000' : '500';
-      setTempFeeInputs(prev => {
-        const next = { ...prev };
-        list.forEach(inf => {
-          if (!(inf.id in next)) {
-            next[inf.id] = defaultFee;
-          }
-        });
-        return next;
-      });
-    } catch (err) {
-      if (err instanceof InsufficientCreditsError) {
-        setCatalogLocked(true);
-        setCatalogCreators([]);
-      } else {
-        console.error('Failed to load global catalog:', err);
-      }
-    } finally {
-      setCatalogLoading(false);
-    }
-  };
-
-  // Load creators from global catalog — shared across all workspaces
+  // Populate default fees whenever cached catalog creators are available
   useEffect(() => {
-    loadGlobalCatalog();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeWorkspace]);
+    if (catalogCreators.length === 0) return;
+    const defaultFee = currencyRef.current === 'NGN' ? '50000' : '500';
+    setTempFeeInputs(prev => {
+      let changed = false;
+      const next = { ...prev };
+      catalogCreators.forEach(inf => {
+        if (!(inf.id in next)) {
+          next[inf.id] = defaultFee;
+          changed = true;
+        }
+      });
+      return changed ? next : prev;
+    });
+  }, [catalogCreators]);
 
   const resetFormToDefaults = () => {
     setStep(1);
@@ -428,6 +419,7 @@ export default function CreateCampaignWizard() {
           name: cleanBrandName,
         });
         brandId = newBrand.id;
+        queryClient.invalidateQueries({ queryKey: queryKeys.workspaces.brands(activeWorkspace.id) });
       }
 
       const finalGoal = formatCampaignGoal(goalsValue);
@@ -449,6 +441,9 @@ export default function CreateCampaignWizard() {
           post_url: undefined
         }))
       });
+
+      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.lists() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.influencers.lists() });
 
       if (draftStorageKey) {
         try {
@@ -693,12 +688,12 @@ export default function CreateCampaignWizard() {
                 <div className="flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
-                    onClick={() => loadGlobalCatalog()}
-                    disabled={catalogLoading}
+                    onClick={() => refetchCatalog()}
+                    disabled={catalogFetching}
                     className={buttonClass({ variant: 'secondary', size: 'sm' })}
                     title="Refresh creator catalog"
                   >
-                    {catalogLoading ? 'Refreshing…' : 'Refresh list'}
+                    {catalogFetching ? 'Refreshing…' : 'Refresh list'}
                   </button>
                   <button
                     type="button"

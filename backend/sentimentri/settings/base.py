@@ -208,17 +208,28 @@ CELERY_IMPORTS = (
     'apps.billing.tasks',
 )
 
+CELERY_TASK_ROUTES = {
+    'tasks.fetch_tasks.*': {'queue': 'fetch'},
+    'tasks.influencer_tasks.*': {'queue': 'fetch'},
+    'tasks.sentiment_tasks.*': {'queue': 'sentiment'},
+    'tasks.scoring_tasks.*': {'queue': 'scoring'},
+    'tasks.report_tasks.*': {'queue': 'reports'},
+    'apps.billing.tasks.*': {'queue': 'scheduled'},
+}
+
 CELERY_BEAT_SCHEDULE = {
-    # Post monitoring: Hourly check that ONLY polls posts whose platform-configured interval
-    # (managed by Super Admins in Admin -> Polling Settings / PlatformPollingDefaults)
+    # Post monitoring: Runs every 15 minutes and ONLY polls posts whose platform-configured
+    # interval (managed by Super Admins in Admin -> Polling Settings / PlatformPollingDefaults)
     # has elapsed (next_poll_at <= now).
     'poll-active-posts-by-user-schedule': {
         'task': 'tasks.fetch_tasks.poll_active_posts_scheduled',
-        'schedule': timedelta(hours=1),
+        'schedule': timedelta(minutes=15),
+        'options': {'queue': 'fetch'},
     },
     'expire-lapsed-subscriptions-hourly': {
         'task': 'apps.billing.tasks.expire_lapsed_subscriptions',
         'schedule': timedelta(hours=1),
+        'options': {'queue': 'scheduled'},
     },
     # Note: Influencer freshness checks and Centi score recalculations are strictly
     # manual to conserve API credits, triggered ONLY when the user clicks 'Recalculate'.

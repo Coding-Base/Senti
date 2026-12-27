@@ -31,8 +31,11 @@ export function useCreateInfluencer() {
     mutationFn: async (payload: CreateInfluencerPayload) => {
       return api.post<CreateInfluencerResponse>('/influencers/', payload);
     },
+    meta: { suppressGlobalError: true },
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.influencers.lists() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.influencers.globalCatalogAll });
+      queryClient.invalidateQueries({ queryKey: queryKeys.influencers.checkExistingAll });
       if (variables?.workspace_id) {
         queryClient.invalidateQueries({
           queryKey: queryKeys.influencers.list(variables.workspace_id),
@@ -58,9 +61,11 @@ export function useRefreshInfluencer(id?: string | number) {
     onSuccess: (_data, variables) => {
       const targetId = String(variables || id);
       queryClient.invalidateQueries({ queryKey: queryKeys.influencers.detail(targetId) });
+      queryClient.invalidateQueries({ queryKey: ['influencers', 'global-detail', targetId] });
       queryClient.invalidateQueries({ queryKey: queryKeys.influencers.benchmarks(targetId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.influencers.history(targetId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.influencers.lists() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.influencers.globalCatalogAll });
     },
   });
 }
@@ -89,13 +94,13 @@ export function useUpdateInfluencerHandles(id?: string | number) {
         x_handle: payload.x_handle,
       });
     },
-    onSuccess: (updated, variables) => {
+    onSuccess: (_updated, variables) => {
       const targetId = String(variables.id || id);
-      if (updated) {
-        queryClient.setQueryData(queryKeys.influencers.detail(targetId), updated);
-      }
       queryClient.invalidateQueries({ queryKey: queryKeys.influencers.detail(targetId) });
+      queryClient.invalidateQueries({ queryKey: ['influencers', 'global-detail', targetId] });
       queryClient.invalidateQueries({ queryKey: queryKeys.influencers.lists() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.influencers.globalCatalogAll });
+      queryClient.invalidateQueries({ queryKey: queryKeys.influencers.checkExistingAll });
     },
   });
 }
@@ -111,8 +116,11 @@ export function useUpdateWorkspaceAuthSetting() {
     mutationFn: async (payload: { workspace_id: number; show_authenticity_scores: boolean }) => {
       return api.post('/influencers/workspace-settings/', payload);
     },
-    onSuccess: () => {
+    onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.workspaces.all });
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.influencers.workspaceSettings(variables.workspace_id),
+      });
     },
   });
 }

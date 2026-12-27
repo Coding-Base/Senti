@@ -1,4 +1,6 @@
 from decimal import Decimal
+from django.db import transaction
+from django.utils import timezone
 from rest_framework import serializers
 from apps.campaigns.models import Campaign, CampaignInfluencer, TrackedPost
 from apps.influencers.serializers import InfluencerSerializer
@@ -314,6 +316,7 @@ class CampaignCreateSerializer(serializers.ModelSerializer):
                             platform=parsed['platform'],
                             post_url=post_url,
                             status=post_status,
+                            next_poll_at=timezone.now() if post_status == 'MONITORING' else None,
                             consecutive_fetch_failures=0
                         )
                         if post_status == 'MONITORING':
@@ -347,18 +350,22 @@ class LinkCaptureSerializer(serializers.Serializer):
         post_url = validated_data['post_url']
         parsed = validated_data['parsed']
 
-        # Create the TrackedPost
+        # Create the TrackedPost with next_poll_at set so a transient initial fetch failure
+        # is automatically retried by poll_active_posts_scheduled rather than orphaned.
         post = TrackedPost.objects.create(
             campaign_inf_id=campaign_inf_id,
             platform=parsed['platform'],
             post_url=post_url,
             status='MONITORING',
+            next_poll_at=timezone.now(),
             consecutive_fetch_failures=0
         )
 
-        # Trigger Celery background task to pull metrics & comments
+        # Trigger Celery background task after DB commit to pull metrics & comments
         from tasks.fetch_tasks import fetch_tracked_post_metrics_task
         acting_user_id = self.context.get('acting_user_id')
-        fetch_tracked_post_metrics_task.delay(post.id, acting_user_id=acting_user_id)
+        transaction.on_commit(
+            lambda pid=post.id, uid=acting_user_id: fetch_tracked_post_metrics_task.delay(pid, acting_user_id=uid)
+        )
 
         return post

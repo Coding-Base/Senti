@@ -98,6 +98,33 @@ export interface GlobalInfluencerSearchResult {
   workspace_influencer_id?: number | null;
 }
 
+export interface ExistingInfluencerMatch {
+  id: number;
+  global_influencer_id: number | null;
+  workspace_influencer_id: number | null;
+  is_global: boolean;
+  display_name: string;
+  niche?: string | null;
+  avatar_url?: string | null;
+  ig_handle?: string | null;
+  tiktok_handle?: string | null;
+  x_handle?: string | null;
+  senti_score: number;
+  senti_label: string;
+  matched_platforms: string[];
+  matched_handles: string[];
+  detail_path: string;
+  roster_highlight_path: string;
+}
+
+export interface CheckExistingInfluencerResponse {
+  exists: boolean;
+  code?: string;
+  detail?: string;
+  message?: string;
+  existing_influencer: ExistingInfluencerMatch | null;
+}
+
 
 export interface Brand {
   id: number;

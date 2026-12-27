@@ -93,7 +93,7 @@ export function useCampaignAnalytics(id: string | number | undefined, enabled = 
       return api.get<CampaignAnalyticsData>(`/campaigns/${id}/analytics/`, { signal });
     },
     enabled: isHydrated && Boolean(token) && Boolean(id) && enabled,
-    staleTime: 1000 * 30, // 30 seconds
+    staleTime: 1000 * 60, // 1 minute
   });
 }
 

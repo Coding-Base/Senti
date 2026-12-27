@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone as dt_timezone
 from django.db.utils import OperationalError, ProgrammingError
 from django.utils import timezone
 
@@ -42,6 +42,8 @@ def get_workspace_polling_tiers(workspace=None, defaults=None):
 
 
 def get_polling_tier_for_post(post_created_at: datetime, workspace=None, campaign=None, defaults=None) -> str:
+    if timezone.is_naive(post_created_at):
+        post_created_at = timezone.make_aware(post_created_at, dt_timezone.utc)
     age_hours = (timezone.now() - post_created_at).total_seconds() / 3600
     if defaults is None:
         defaults = get_platform_polling_defaults()

@@ -1,5 +1,9 @@
 import logging
+import uuid
+from datetime import timedelta, timezone as dt_timezone
 from celery import shared_task
+from django.conf import settings
+from django.db.models import Q
 from django.utils import timezone
 from apps.influencers.models import Influencer
 from apps.campaigns.models import TrackedPost
@@ -10,6 +14,78 @@ from apps.integrations.socialdata.client import SocialDataClient
 from apps.integrations.router import IntegrationRouter
 
 logger = logging.getLogger(__name__)
+
+_RELEASE_LOCK_LUA = """
+if redis.call("get", KEYS[1]) == ARGV[1] then
+    return redis.call("del", KEYS[1])
+else
+    return 0
+end
+"""
+
+
+_LOCK_REDIS_CLIENTS: dict[str, object] = {}
+
+
+def _get_lock_redis_client():
+    """Return a cached short-timeout Redis client for distributed task locks, or None if unavailable."""
+    try:
+        import redis
+        url = getattr(settings, 'REDIS_URL', None) or getattr(settings, 'CELERY_BROKER_URL', None)
+        if not url:
+            return None
+        client = _LOCK_REDIS_CLIENTS.get(url)
+        if client is None:
+            client = redis.Redis.from_url(url, socket_connect_timeout=0.5, socket_timeout=0.5)
+            _LOCK_REDIS_CLIENTS[url] = client
+        return client
+    except Exception:
+        return None
+
+
+def _acquire_redis_lock(key: str, ttl_seconds: int = 300):
+    """
+    Attempt to acquire a Redis distributed lock via SET NX EX.
+    Returns:
+      - (True, token) if lock acquired
+      - (True, None) if Redis is unavailable (fail-open so polling/tests still run)
+      - (False, None) if lock is already held by another worker
+    """
+    client = _get_lock_redis_client()
+    if client is None:
+        return True, None
+    token = uuid.uuid4().hex
+    try:
+        acquired = client.set(key, token, nx=True, ex=ttl_seconds)
+        if acquired:
+            return True, token
+        return False, None
+    except Exception:
+        return True, None
+
+
+def _release_redis_lock(key: str, token):
+    """Release a Redis distributed lock only if we still own `token`."""
+    if not token:
+        return
+    client = _get_lock_redis_client()
+    if client is None:
+        return
+    try:
+        client.eval(_RELEASE_LOCK_LUA, 1, key, token)
+    except Exception:
+        pass
+
+
+def _is_redis_lock_held(key: str) -> bool:
+    """Return True if a Redis lock key currently exists; fail-open (False) on Redis errors."""
+    client = _get_lock_redis_client()
+    if client is None:
+        return False
+    try:
+        return bool(client.exists(key))
+    except Exception:
+        return False
 
 
 def _safe_int(val):
@@ -181,12 +257,29 @@ def fetch_influencer_profile_task(influencer_id):
     return success
 
 
-@shared_task(queue='fetch')
+@shared_task(queue='fetch', acks_late=True, soft_time_limit=120, time_limit=180)
 def fetch_tracked_post_metrics_task(tracked_post_id, charge_credits: bool = True, acting_user_id=None):
     """
     Fetches the latest metrics (likes, views, comments, shares) for a tracked post.
     Then triggers comments sentiment analysis and updates scheduling.
     """
+    post_lock_key = f"lock:fetch_tracked_post:{tracked_post_id}"
+    acquired, lock_token = _acquire_redis_lock(post_lock_key, ttl_seconds=300)
+    if not acquired:
+        logger.info("Skipping overlapping fetch_tracked_post_metrics_task for post %s (lock held).", tracked_post_id)
+        return False
+
+    try:
+        return _run_fetch_tracked_post_metrics(
+            tracked_post_id,
+            charge_credits=charge_credits,
+            acting_user_id=acting_user_id,
+        )
+    finally:
+        _release_redis_lock(post_lock_key, lock_token)
+
+
+def _run_fetch_tracked_post_metrics(tracked_post_id, charge_credits: bool = True, acting_user_id=None):
     try:
         post = TrackedPost.objects.select_related(
             'campaign_inf', 'campaign_inf__campaign', 'campaign_inf__campaign__workspace',
@@ -210,6 +303,9 @@ def fetch_tracked_post_metrics_task(tracked_post_id, charge_credits: bool = True
         post.consecutive_fetch_failures += 1
         if post.consecutive_fetch_failures >= 5:
             post.status = TrackedPost.Statuses.ERROR
+            post.next_poll_at = None
+        else:
+            post.next_poll_at = now + timedelta(minutes=15 * post.consecutive_fetch_failures)
         post.save()
         return False
 
@@ -386,6 +482,9 @@ def fetch_tracked_post_metrics_task(tracked_post_id, charge_credits: bool = True
                     except Exception:
                         pass
 
+        if post.published_at is not None and timezone.is_naive(post.published_at):
+            post.published_at = timezone.make_aware(post.published_at, dt_timezone.utc)
+
         success_now = timezone.now()
         post.last_fetched_at = success_now
         post.last_successful_fetch_at = success_now
@@ -459,6 +558,10 @@ def fetch_tracked_post_metrics_task(tracked_post_id, charge_credits: bool = True
         post.consecutive_fetch_failures += 1
         if post.consecutive_fetch_failures >= 5:
             post.status = TrackedPost.Statuses.ERROR
+            post.next_poll_at = None
+        else:
+            # Schedule backoff retry so transient failures (including initial capture) are never orphaned
+            post.next_poll_at = timezone.now() + timedelta(minutes=15 * post.consecutive_fetch_failures)
         post.save()
 
         if 'fetch_job' in locals():
@@ -479,44 +582,101 @@ def fetch_tracked_post_metrics_task(tracked_post_id, charge_credits: bool = True
         return False
 
 
-@shared_task(queue='fetch')
+@shared_task(queue='fetch', acks_late=True, soft_time_limit=240, time_limit=300)
 def poll_active_posts_scheduled():
     """
-    Scheduled cron task (runs every 1-2 hours via Celery Beat).
-    Finds all active monitored posts due for polling.
+    Scheduled cron task (runs every 15 minutes via Celery Beat).
+    Finds all active monitored posts due for polling (plus any orphaned MONITORING posts
+    missing next_poll_at), enforces campaign lifecycle and per-owner credit budgets,
+    and dispatches fetch_tracked_post_metrics_task without overlapping runs.
     """
-    from apps.campaigns.models import Campaign
-    from apps.campaigns.services.lifecycle import complete_expired_campaigns
-    complete_expired_campaigns()
+    sched_lock_key = "lock:poll_active_posts_scheduled"
+    acquired, lock_token = _acquire_redis_lock(sched_lock_key, ttl_seconds=300)
+    if not acquired:
+        logger.info("Skipping poll_active_posts_scheduled: previous run still holds lock.")
+        return 0
 
-    now = timezone.now()
-    today = timezone.localdate()
-    active_posts = TrackedPost.objects.filter(
-        status=TrackedPost.Statuses.MONITORING,
-        next_poll_at__lte=now
-    ).select_related('campaign_inf__campaign__workspace__owner')
+    try:
+        from apps.campaigns.models import Campaign
+        from apps.campaigns.services.lifecycle import complete_expired_campaigns
+        complete_expired_campaigns()
 
-    from apps.billing.services import wallet
-    from apps.billing.services.enforcement import pause_post_for_insufficient_credits
+        now = timezone.now()
+        today = timezone.localdate()
+        orphan_cutoff = now - timedelta(minutes=5)
+        active_posts = (
+            TrackedPost.objects.filter(
+                status=TrackedPost.Statuses.MONITORING,
+            )
+            .filter(
+                Q(next_poll_at__lte=now)
+                | Q(next_poll_at__isnull=True, created_at__lte=orphan_cutoff)
+            )
+            .select_related('campaign_inf__campaign__workspace__owner')
+            .order_by('next_poll_at', 'id')
+        )
 
-    dispatched = 0
-    for post in active_posts:
-        campaign = post.campaign_inf.campaign if post.campaign_inf else None
-        if (
-            campaign is None
-            or campaign.status != Campaign.Statuses.ACTIVE
-            or (campaign.end_date and campaign.end_date < today)
-        ):
-            post.status = TrackedPost.Statuses.PAUSED
-            post.next_poll_at = None
-            post.save(update_fields=['status', 'next_poll_at'])
-            continue
-        workspace = campaign.workspace if campaign else None
-        owner = workspace.owner if workspace else None
-        if owner is None or not wallet.has_sufficient_credits(owner, 1):
-            pause_post_for_insufficient_credits(post)
-            continue
-        fetch_tracked_post_metrics_task.delay(post.id)
-        dispatched += 1
-    logger.info(f"Scheduled polling dispatched {dispatched} post(s).")
-    return dispatched
+        from apps.billing.services import wallet
+        from apps.billing.services.enforcement import (
+            CREDITS_PER_POST_METRICS_POLL,
+            pause_post_for_insufficient_credits,
+        )
+
+        owner_remaining_credits = {}
+        dispatched = 0
+        lease_until = now + timedelta(minutes=15)
+
+        for post in active_posts:
+            campaign = post.campaign_inf.campaign if post.campaign_inf else None
+            if (
+                campaign is None
+                or campaign.status != Campaign.Statuses.ACTIVE
+                or (campaign.end_date and campaign.end_date < today)
+            ):
+                post.status = TrackedPost.Statuses.PAUSED
+                post.next_poll_at = None
+                post.save(update_fields=['status', 'next_poll_at'])
+                continue
+
+            workspace = campaign.workspace if campaign else None
+            owner = workspace.owner if workspace else None
+            if owner is None:
+                pause_post_for_insufficient_credits(post)
+                continue
+
+            if owner.id not in owner_remaining_credits:
+                owner_remaining_credits[owner.id] = wallet.get_balance(owner)
+
+            if owner_remaining_credits[owner.id] < CREDITS_PER_POST_METRICS_POLL:
+                pause_post_for_insufficient_credits(post)
+                continue
+
+            if _is_redis_lock_held(f"lock:fetch_tracked_post:{post.id}"):
+                logger.info("Skipping post %s: fetch task already in flight.", post.id)
+                continue
+
+            # Atomically lease next_poll_at ahead of dispatch (compare-and-swap) so an overlapping
+            # or concurrent beat tick cannot re-dispatch this post even if Redis locks fail open.
+            leased = TrackedPost.objects.filter(
+                pk=post.pk,
+                status='MONITORING',
+            ).filter(
+                Q(next_poll_at__lte=now) | Q(next_poll_at__isnull=True)
+            ).update(next_poll_at=lease_until)
+            if leased != 1:
+                continue
+
+            owner_remaining_credits[owner.id] -= CREDITS_PER_POST_METRICS_POLL
+            try:
+                fetch_tracked_post_metrics_task.delay(post.id)
+                dispatched += 1
+            except Exception as dispatch_err:
+                logger.error("Failed to enqueue fetch_tracked_post_metrics_task for post %s: %s", post.id, dispatch_err)
+                # Restore credit budget and release lease so the next beat tick retries
+                owner_remaining_credits[owner.id] += CREDITS_PER_POST_METRICS_POLL
+                TrackedPost.objects.filter(pk=post.pk, next_poll_at=lease_until).update(next_poll_at=now)
+
+        logger.info(f"Scheduled polling dispatched {dispatched} post(s).")
+        return dispatched
+    finally:
+        _release_redis_lock(sched_lock_key, lock_token)
