@@ -1,7 +1,13 @@
 'use client';
 
 import React from 'react';
-import Image from 'next/image';
+
+const scoreLegend = [
+  { label: 'Audience sentiment', weight: '30%', color: '#3b82f6' },
+  { label: 'Audience participation', weight: '30%', color: '#06b6d4' },
+  { label: 'Conversation quality', weight: '20%', color: '#14b8a6' },
+  { label: 'Posting consistency', weight: '20%', color: '#6366f1' },
+];
 
 export const VerifiedAudienceSection: React.FC = () => {
   return (
@@ -69,24 +75,66 @@ export const VerifiedAudienceSection: React.FC = () => {
             </div>
           </div>
 
-          <div className="feature-visual reveal from-r d1">
-            <Image
-              src="https://images.unsplash.com/photo-1551434678-e076c223a692?auto=format&fit=crop&w=1400&q=85"
-              alt="A team working together at a laptop"
-              fill
-              unoptimized
-              sizes="(max-width: 1024px) 90vw, 46vw"
-            />
-            <div className="visual-chip">
-              <div className="ic">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                  <path d="M9 12l2 2 4-4" />
-                </svg>
+          <div className="feature-visual senti-score-visual reveal from-r d1">
+            <div className="senti-score-glass-card" aria-label="Senti Score breakdown card">
+              <div className="senti-score-glass-glow" aria-hidden="true" />
+
+              <div className="senti-score-glass-header">
+                <div className="senti-score-glass-title">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M3 17l6-6 4 4 8-8" />
+                    <path d="M17 7h4v4" />
+                  </svg>
+                  <span>Senti Score</span>
+                </div>
+                <span className="senti-score-glass-badge">High · 70–100</span>
               </div>
-              <div className="info">
-                <strong>Senti Score · 75 / 100</strong>
-                <span>Built from last 10 organic posts</span>
+
+              <div className="senti-score-doughnut-wrap">
+                <div className="senti-score-doughnut">
+                  <svg viewBox="0 0 180 180" className="senti-score-doughnut-svg" aria-hidden="true">
+                    <defs>
+                      <linearGradient id="sentiScoreSectionGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stopColor="#3b82f6" />
+                        <stop offset="55%" stopColor="#06b6d4" />
+                        <stop offset="100%" stopColor="#14b8a6" />
+                      </linearGradient>
+                    </defs>
+                    <circle cx="90" cy="90" r="74" className="senti-score-doughnut-track" />
+                    <circle
+                      cx="90"
+                      cy="90"
+                      r="74"
+                      stroke="url(#sentiScoreSectionGrad)"
+                      strokeDasharray="465"
+                      strokeDashoffset="116.25"
+                      className="senti-score-doughnut-fill"
+                    />
+                  </svg>
+                  <div className="senti-score-doughnut-center">
+                    <strong>75</strong>
+                    <span>out of 100</span>
+                  </div>
+                </div>
+                <p className="senti-score-doughnut-caption">
+                  Built from last 10 organic posts · 30-day window
+                </p>
+              </div>
+
+              <div className="senti-score-legend" role="list" aria-label="Senti Score components">
+                {scoreLegend.map((item) => (
+                  <div key={item.label} className="senti-score-legend-item" role="listitem">
+                    <span className="senti-score-legend-left">
+                      <span
+                        className="senti-score-legend-dot"
+                        style={{ backgroundColor: item.color }}
+                        aria-hidden="true"
+                      />
+                      <span className="senti-score-legend-name">{item.label}</span>
+                    </span>
+                    <span className="senti-score-legend-weight">{item.weight}</span>
+                  </div>
+                ))}
               </div>
             </div>
           </div>
