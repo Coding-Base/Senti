@@ -1000,16 +1000,7 @@ class ProfileFetcher:
                             raw_edges = resp_data
                         for item in (_extract_items(raw_edges) if raw_edges else []):
                             node = item.get('node')
-                            candidate = node if isinstance(node, dict) else item
-                            if isinstance(candidate, dict) and (
-                                candidate.get('shortcode')
-                                or candidate.get('code')
-                                or candidate.get('taken_at')
-                                or candidate.get('taken_at_timestamp')
-                                or candidate.get('like_count') is not None
-                                or candidate.get('edge_media_preview_like') is not None
-                            ):
-                                posts.append(candidate)
+                            posts.append(node if isinstance(node, dict) else item)
                 except Exception as p_err:
                     logger.warning(f"Could not fetch separate IG posts for @{handle}: {p_err}")
 
@@ -1227,27 +1218,13 @@ class ProfileFetcher:
                         or v_data.get('posts')
                         or (v_data if _is_numeric_indexed_dict(v_data) else None)
                     ) if isinstance(v_data, dict) else v_data
-                    videos = [
-                        item for item in (_extract_items(raw_vids) if raw_vids else [])
-                        if not ('uniqueId' in item and 'followerCount' in _safe_dict(item.get('stats', item)))
-                        and any(
-                            k in item for k in (
-                                'aweme_id', 'desc', 'video', 'stats', 'statsV2',
-                                'play_count', 'playCount', 'digg_count', 'diggCount',
-                                'share_url', 'createTimeISO',
-                            )
-                        )
-                        and 'secUid' not in item
-                    ]
+                    videos = _extract_items(raw_vids) if raw_vids else []
             except Exception as v_err:
                 logger.warning(f"Could not fetch TikTok videos for @{handle}: {v_err}")
 
             if not videos:
                 raw_items = d.get('itemList') or d.get('aweme_list') or d.get('videos') or d.get('items')
-                videos = [
-                    item for item in (_extract_items(raw_items) if raw_items else [])
-                    if 'secUid' not in item
-                ]
+                videos = _extract_items(raw_items) if raw_items else []
 
             def _tt_video_date(v):
                 return _parse_aware_datetime(
