@@ -216,6 +216,7 @@ export function useAdminForceRefreshInfluencer() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'influencers'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.influencers.all });
     },
   });
 }
@@ -229,6 +230,7 @@ export function useAdminResetInfluencerFailures() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'influencers'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.influencers.all });
     },
   });
 }
@@ -251,6 +253,7 @@ export function useAdminCreateInfluencer() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'influencers'] });
       queryClient.invalidateQueries({ queryKey: queryKeys.admin.overview });
+      queryClient.invalidateQueries({ queryKey: queryKeys.influencers.all });
     },
   });
 }
@@ -265,6 +268,7 @@ export function useAdminDeleteInfluencer() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'influencers'] });
       queryClient.invalidateQueries({ queryKey: queryKeys.admin.overview });
+      queryClient.invalidateQueries({ queryKey: queryKeys.influencers.all });
     },
   });
 }

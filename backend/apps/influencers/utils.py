@@ -225,15 +225,16 @@ def find_existing_influencer_for_handles(
     lock: bool = False,
 ):
     """
-    Detect an existing influencer matching any provided normalized handle per platform.
+    Detect an existing influencer in the platform catalog (`GlobalInfluencer`) matching
+    any provided normalized handle per platform.
 
-    Scoping & access-control rules:
-    1. Searches the shared GlobalInfluencer catalog first (visible across all workspaces).
-       If found, also looks up any existing workspace-scoped Influencer ONLY for `workspace_id`.
-    2. If not found globally and `workspace_id` is given, searches legacy workspace-scoped
-       Influencer records strictly within `workspace_id` (never leaks another workspace's private record).
+    Scoping & deletion behavior:
+    - Searches `GlobalInfluencer` (the active platform catalog). If found, also looks up any
+      linked workspace `Influencer` strictly within `workspace_id`.
+    - Deprecated workspace `Influencer` rows with `global_influencer=None` (left behind via
+      `on_delete=SET_NULL` when an admin deletes a creator from the catalog) are intentionally
+      NOT treated as active catalog duplicates so the creator can be re-profiled cleanly.
     """
-    from django.db.models import Q
     from apps.influencers.models import Influencer
 
     norm_ig = extract_handle_from_input(ig_handle) if ig_handle else None
@@ -260,29 +261,6 @@ def find_existing_influencer_for_handles(
             'matched_platforms': matched_platforms,
             'matched_handles': matched_handles,
         }
-
-    if workspace_id:
-        q = Q()
-        if norm_ig:
-            q |= Q(ig_handle__iexact=norm_ig)
-        if norm_tt:
-            q |= Q(tiktok_handle__iexact=norm_tt)
-        if norm_x:
-            q |= Q(x_handle__iexact=norm_x)
-        ws_qs = Influencer.objects.filter(workspace_id=workspace_id).filter(q)
-        if lock:
-            ws_qs = ws_qs.select_for_update()
-        ws_inf = ws_qs.first()
-        if ws_inf is not None:
-            matched_platforms, matched_handles = _compute_matched_platforms(
-                ws_inf, norm_ig, norm_tt, norm_x
-            )
-            return {
-                'global_influencer': ws_inf.global_influencer,
-                'workspace_influencer': ws_inf,
-                'matched_platforms': matched_platforms,
-                'matched_handles': matched_handles,
-            }
 
     return None
 

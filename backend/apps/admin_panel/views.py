@@ -1078,20 +1078,36 @@ class AdminInfluencerViewSet(viewsets.ModelViewSet):
         return Response(out_serializer.data, status=status.HTTP_201_CREATED)
 
     def destroy(self, request, *args, **kwargs):
+        from django.db import transaction
+        from apps.influencers.models import Influencer
+
         global_inf = self.get_object()
         name = global_inf.display_name
         inf_id = global_inf.id
 
-        AdminAuditLog.log_action(
-            admin_user=request.user,
-            action=AdminAuditLog.Actions.DELETE,
-            entity_type='GlobalInfluencer',
-            entity_id=inf_id,
-            description=f"Admin deleted creator {name} from platform catalog",
-            request=request
-        )
+        with transaction.atomic():
+            # Workspace-scoped Influencer rows use on_delete=SET_NULL, so deleting the GlobalInfluencer
+            # alone leaves orphaned copies that still match duplicate detection ("already in our database").
+            # Remove copies with no campaign history; keep (now unlinked) copies tied to campaigns for history.
+            linked = Influencer.objects.filter(global_influencer=global_inf)
+            removable = linked.filter(campaign_assignments__isnull=True)
+            removed_count = removable.count()
+            removable.delete()
+            kept_count = Influencer.objects.filter(global_influencer=global_inf).count()
 
-        global_inf.delete()
+            AdminAuditLog.log_action(
+                admin_user=request.user,
+                action=AdminAuditLog.Actions.DELETE,
+                entity_type='GlobalInfluencer',
+                entity_id=inf_id,
+                description=(
+                    f"Admin deleted creator {name} from platform catalog "
+                    f"({removed_count} workspace copies removed, {kept_count} kept for campaign history)"
+                ),
+                request=request
+            )
+
+            global_inf.delete()
         return Response({'message': f"Creator {name} successfully deleted."}, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['post'], url_path='force-refresh')

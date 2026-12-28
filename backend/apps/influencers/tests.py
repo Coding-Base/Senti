@@ -747,32 +747,52 @@ class DuplicateInfluencerPreventionTests(TestCase):
         )
         self.assertEqual(res_forbidden.status_code, 403)
 
-    def test_legacy_workspace_scoped_influencer_respects_tenant_isolation(self):
-        legacy_a = Influencer.objects.create(
+    @patch('apps.influencers.services.profile_fetcher.ProfileFetcher.fetch_and_benchmark_global_influencer', return_value=True)
+    def test_admin_deleted_influencer_orphan_allows_clean_reprofiling_and_respects_tenant_isolation(self, _mock_fetch):
+        # 1. Cross-tenant isolation: Workspace B never sees Workspace A's workspace_influencer_id on a global match
+        ws_a_link = Influencer.objects.create(
+            workspace=self.ws_a,
+            global_influencer=self.existing_global,
+            display_name='Layi Wasabi',
+            ig_handle='layiwasabi',
+        )
+        res_b_hit = self.client.get(
+            f'/api/v1/influencers/check-existing/?workspace_id={self.ws_b.id}&ig_url=@LAYIWASABI'
+        )
+        self.assertEqual(res_b_hit.status_code, 200)
+        self.assertTrue(res_b_hit.data['exists'])
+        self.assertIsNone(res_b_hit.data['existing_influencer']['workspace_influencer_id'])
+        self.assertNotEqual(res_b_hit.data['existing_influencer']['id'], ws_a_link.id)
+
+        # 2. Simulate an orphaned workspace Influencer left behind by GlobalInfluencer.delete() (on_delete=SET_NULL)
+        orphan = Influencer.objects.create(
             workspace=self.ws_a,
             global_influencer=None,
-            display_name='Legacy Private Creator',
-            ig_handle='legacy_private_ig',
+            display_name='Deleted Creator',
+            x_handle='finkd_deleted',
         )
 
-        # Workspace B must NOT be referred to Workspace A's legacy unlinked influencer
-        res_b = self.client.get(
-            f'/api/v1/influencers/check-existing/?workspace_id={self.ws_b.id}&ig_url=@LEGACY_PRIVATE_IG'
-        )
-        self.assertEqual(res_b.status_code, 200)
-        self.assertFalse(res_b.data['exists'])
-
-        # Workspace A admin IS referred to their own legacy influencer with 409
+        # Pre-check must report exists=False so the deleted creator can be profiled again
         self.client.force_authenticate(user=self.user_a)
-        res_a = self.client.post('/api/v1/influencers/', {
+        res_check = self.client.get(
+            f'/api/v1/influencers/check-existing/?workspace_id={self.ws_a.id}&x_url=@finkd_deleted'
+        )
+        self.assertEqual(res_check.status_code, 200)
+        self.assertFalse(res_check.data['exists'])
+
+        # POST /api/v1/influencers/ creates a fresh GlobalInfluencer and re-adopts the orphan row
+        res_reprofile = self.client.post('/api/v1/influencers/', {
             'workspace_id': self.ws_a.id,
-            'ig_url': 'https://instagram.com/LEGACY_PRIVATE_IG',
+            'niche': 'Technology',
+            'x_url': 'https://x.com/finkd_deleted',
         }, format='json')
-        self.assertEqual(res_a.status_code, 409)
-        self.assertEqual(res_a.data['existing_influencer']['id'], legacy_a.id)
-        self.assertFalse(res_a.data['existing_influencer']['is_global'])
-        self.assertEqual(res_a.data['existing_influencer']['detail_path'], f'/influencers/{legacy_a.id}')
-        self.assertEqual(get_balance(self.user_a), 20)
+        self.assertIn(res_reprofile.status_code, (201, 202))
+        orphan.refresh_from_db()
+        self.assertIsNotNone(orphan.global_influencer_id)
+        self.assertEqual(
+            Influencer.objects.filter(workspace=self.ws_a, x_handle='finkd_deleted').count(),
+            1,
+        )
 
 
 

@@ -533,16 +533,46 @@ class AddInfluencerSerializer(serializers.Serializer):
             global_influencer=global_inf
         )
 
-        influencer = Influencer.objects.create(
-            workspace_id=workspace_id,
-            global_influencer=global_inf,
-            display_name=resolved_name,
-            niche=niche,
-            ig_handle=ig_handle,
-            tiktok_handle=tiktok_handle,
-            x_handle=x_handle,
-            avatar_url=global_inf.avatar_url,
+        # Re-adopt an orphaned workspace copy (left after an admin catalog delete) instead of duplicating it.
+        from django.db.models import Q as _Q
+        orphan_q = _Q()
+        if ig_handle:
+            orphan_q |= _Q(ig_handle__iexact=ig_handle)
+        if tiktok_handle:
+            orphan_q |= _Q(tiktok_handle__iexact=tiktok_handle)
+        if x_handle:
+            orphan_q |= _Q(x_handle__iexact=x_handle)
+        orphan = (
+            Influencer.objects.filter(workspace_id=workspace_id, global_influencer__isnull=True)
+            .filter(orphan_q)
+            .first()
+            if orphan_q
+            else None
         )
+        if orphan is not None:
+            orphan.global_influencer = global_inf
+            orphan.display_name = resolved_name
+            orphan.niche = niche
+            orphan.ig_handle = ig_handle
+            orphan.tiktok_handle = tiktok_handle
+            orphan.x_handle = x_handle
+            orphan.avatar_url = global_inf.avatar_url
+            orphan.save(update_fields=[
+                'global_influencer', 'display_name', 'niche', 'ig_handle',
+                'tiktok_handle', 'x_handle', 'avatar_url',
+            ])
+            influencer = orphan
+        else:
+            influencer = Influencer.objects.create(
+                workspace_id=workspace_id,
+                global_influencer=global_inf,
+                display_name=resolved_name,
+                niche=niche,
+                ig_handle=ig_handle,
+                tiktok_handle=tiktok_handle,
+                x_handle=x_handle,
+                avatar_url=global_inf.avatar_url,
+            )
 
         if self.context.get('defer_fetch'):
             return influencer

@@ -503,3 +503,112 @@ class MultiPlatformIngestionTests(TestCase):
         extracted = _extract_twitter_items(deep_nested_resp)
         self.assertEqual(len(extracted), 1)
         self.assertEqual(extracted[0]['rest_id'], '1872345678901234567')
+
+    @patch('tasks.sentiment_tasks.analyze_organic_post_comments_task.delay')
+    @patch('apps.influencers.services.profile_fetcher.sociavault_client')
+    def test_profile_best_product_timeline_and_tiktok_empty_itemlist_do_not_drop_or_corrupt(self, mock_sv, _mock_delay):
+        import base64
+
+        gi = GlobalInfluencer.objects.create(
+            display_name='Tony O. Elumelu',
+            x_handle='tonyoelumelu',
+            tiktok_handle='tonyoelumelu',
+        )
+        relay_uid = base64.b64encode(b'User:277920665').decode('ascii')
+        relay_tid = base64.b64encode(b'Tweet:1873100000000000001').decode('ascii')
+
+        mock_sv.get_twitter_profile.return_value = {
+            'success': True,
+            'data': {
+                'id': relay_uid,
+                'core': {'screen_name': 'tonyoelumelu', 'name': 'Tony O. Elumelu'},
+                'relationship_counts': {'followers': 1_650_000},
+            },
+        }
+        mock_sv.get_twitter_user_tweets_all.return_value = {
+            'success': True,
+            'data': {
+                'error': False,
+                'cursor': {'bottom': 'abc'},
+                'result': {
+                    'id': 'VGltZWxpbmU6CgBdAAAAABCQu5kA',
+                    'timeline': {
+                        'id': 'ProfileBestProduct-Timeline',
+                        'instructions': [
+                            {'__typename': 'TimelineClearCache'},
+                            {
+                                '__typename': 'TimelineAddEntries',
+                                'entries': [
+                                    {
+                                        'entry_id': 'tweet-1873100000000000001',
+                                        'content': {
+                                            '__typename': 'TimelineTimelineItem',
+                                            'client_event_info': {'component': 'tweet'},
+                                            'item_content': {
+                                                '__typename': 'TimelineTweet',
+                                                'tweet_result': {
+                                                    'result': {
+                                                        '__typename': 'Tweet',
+                                                        'id': relay_tid,
+                                                        'details': {
+                                                            'full_text': 'Africapitalism in action!',
+                                                            'created_at_ms': 1798490000000,
+                                                        },
+                                                        'counts': {
+                                                            'favorite_count': 2500,
+                                                            'reply_count': 180,
+                                                            'retweet_count': 420,
+                                                            'bookmark_count': 90,
+                                                        },
+                                                        'view_count_info': {'count': '85000'},
+                                                    }
+                                                },
+                                            },
+                                        },
+                                    }
+                                ],
+                            },
+                        ],
+                    },
+                },
+            },
+        }
+
+        # Exact SociaVault /tiktok/profile shape with empty itemList={} + user/stats dicts
+        tiktok_playground_payload = {
+            'success': True,
+            'data': {
+                'success': True,
+                'user': {
+                    'id': '6766141181228237830',
+                    'uniqueId': 'tonyoelumelu',
+                    'nickname': 'tonyoelumelu',
+                    'createTime': 1575386406,
+                    'secUid': 'MS4wLjABAAAAxuqptRv5aNGtFWv3BJBfOQfAL8_jB1zRdl8Jots6ZhttxPvyI-_dAJc3IGkSoqGt',
+                },
+                'stats': {'followerCount': 145, 'videoCount': 3},
+                'statsV2': {'followerCount': '145', 'videoCount': '3'},
+                'itemList': {},
+            },
+        }
+        mock_sv.get_tiktok_profile.return_value = tiktok_playground_payload
+        mock_sv.get_tiktok_videos.return_value = tiktok_playground_payload
+
+        fetcher = ProfileFetcher()
+        fetcher._fetch_twitter(gi)
+        fetcher._fetch_tiktok(gi)
+
+        mock_sv.get_twitter_user_tweets.assert_not_called()
+        x_pm = PlatformMetrics.objects.get(global_influencer=gi, platform='X')
+        self.assertEqual(x_pm.followers, 1_650_000)
+        self.assertEqual(x_pm.avg_likes, 2500)
+        self.assertEqual(x_pm.avg_views, 85000)
+        x_benches = list(OrganicBenchmark.objects.filter(global_influencer=gi, platform='X'))
+        self.assertEqual(len(x_benches), 1)
+        self.assertIn('/status/1873100000000000001', x_benches[0].post_url)
+        self.assertEqual(x_benches[0].post_text, 'Africapitalism in action!')
+
+        tt_pm = PlatformMetrics.objects.get(global_influencer=gi, platform='TT')
+        self.assertEqual(tt_pm.followers, 145)
+        # Empty itemList={} must NOT create bogus benchmark rows from `user` or `stats` dicts
+        self.assertEqual(OrganicBenchmark.objects.filter(global_influencer=gi, platform='TT').count(), 0)

@@ -1,3 +1,4 @@
+import base64
 import logging
 import re
 from datetime import datetime, timezone as dt_timezone
@@ -67,6 +68,33 @@ def _apply_official_display_name(global_inf: GlobalInfluencer, raw_name) -> bool
         global_inf.display_name = cleaned
         global_inf.save(update_fields=['display_name'])
     return True
+
+
+def _is_numeric_indexed_dict(container) -> bool:
+    """Returns True if container is a non-empty dict whose keys are all numeric indices ('0', '1', ...)."""
+    return isinstance(container, dict) and bool(container) and all(str(k).isdigit() for k in container.keys())
+
+
+def _decode_relay_id(raw_val, expected_prefix: str):
+    """Decodes a Base64 GraphQL Relay ID like 'VHdlZXQ6MTIz' ('Tweet:123') or 'VXNlcjoxMjM=' ('User:123')."""
+    if not isinstance(raw_val, str):
+        return None
+    s = raw_val.strip()
+    if not s:
+        return None
+    if s.startswith(f"{expected_prefix}:"):
+        tail = s.split(":", 1)[1].strip()
+        return tail if tail.isdigit() else None
+    try:
+        padded = s + ("=" * (-len(s) % 4))
+        decoded = base64.b64decode(padded, validate=False).decode("utf-8", errors="ignore")
+        if decoded.startswith(f"{expected_prefix}:"):
+            tail = decoded.split(":", 1)[1].strip()
+            if tail.isdigit():
+                return tail
+    except Exception:
+        pass
+    return None
 
 
 def _extract_items(container):
@@ -211,36 +239,115 @@ def _extract_twitter_rest_id(profile_data, expected_handle=None):
             leg.get('user_id_str'),
             node.get('id'),
         ):
-            if candidate is not None and not isinstance(candidate, bool) and str(candidate).strip().isdigit():
-                return str(candidate).strip()
+            if candidate is None or isinstance(candidate, bool):
+                continue
+            s = str(candidate).strip()
+            if s.isdigit():
+                return s
+            decoded_uid = _decode_relay_id(s, "User")
+            if decoded_uid:
+                return decoded_uid
     return None
 
 
 def _unwrap_tweet_result(node):
     """Unwraps Twitter GraphQL tweet_results / tweetResult / TweetWithVisibilityResults wrappers into a tweet dict."""
-    for _ in range(5):
+    for _ in range(6):
         if not isinstance(node, dict):
             return None
-        if isinstance(node.get('tweet_results'), dict) and isinstance(node['tweet_results'].get('result'), dict):
-            node = node['tweet_results']['result']
+        unwrapped = False
+        for wkey in ('tweet_results', 'tweetResult', 'tweet_result', 'tweetResults'):
+            wrapper = node.get(wkey)
+            if isinstance(wrapper, dict):
+                inner = wrapper.get('result') if isinstance(wrapper.get('result'), dict) else wrapper
+                if inner is not node:
+                    node = inner
+                    unwrapped = True
+                    break
+        if unwrapped:
             continue
-        if isinstance(node.get('tweetResult'), dict) and isinstance(node['tweetResult'].get('result'), dict):
-            node = node['tweetResult']['result']
-            continue
-        if isinstance(node.get('tweet_result'), dict) and isinstance(node['tweet_result'].get('result'), dict):
-            node = node['tweet_result']['result']
-            continue
-        if isinstance(node.get('result'), dict) and 'legacy' not in node and 'rest_id' not in node:
+        if isinstance(node.get('result'), dict) and 'legacy' not in node and 'rest_id' not in node and 'details' not in node:
             node = node['result']
             continue
         if node.get('__typename') == 'TweetWithVisibilityResults' and isinstance(node.get('tweet'), dict):
             node = node['tweet']
             continue
-        if isinstance(node.get('tweet'), dict) and 'legacy' not in node:
+        if isinstance(node.get('tweet'), dict) and 'legacy' not in node and 'details' not in node:
             node = node['tweet']
             continue
         break
-    return node if isinstance(node, dict) else None
+    return _normalize_tweet_shape(node) if isinstance(node, dict) else None
+
+
+def _normalize_tweet_shape(t):
+    """
+    Normalizes X's newer GraphQL tweet shapes (e.g. 'ProfileBestProduct-Timeline' used by
+    SociaVault /twitter/user-tweets-all) into the classic `legacy` layout. In newer shapes,
+    text/dates can live under `details` / `core` / `content` / `note_tweet`, metrics under
+    `counts` / `engagement` / `public_metrics`, views under `view_count_info` / `views`,
+    and the ID may be a Base64 Relay ID (`VHdlZXQ6...` -> `Tweet:<id>`).
+    """
+    if not isinstance(t, dict):
+        return t
+    details = _safe_dict(t.get('details'))
+    counts = (
+        _safe_dict(t.get('counts'))
+        or _safe_dict(t.get('engagement'))
+        or _safe_dict(t.get('public_metrics'))
+    )
+    core = _safe_dict(t.get('core'))
+    content_obj = _safe_dict(t.get('content'))
+    note = _safe_dict(_safe_dict(_safe_dict(t.get('note_tweet')).get('note_tweet_results')).get('result'))
+    view_info = _safe_dict(t.get('view_count_info')) or _safe_dict(t.get('views'))
+    decoded_tid = _decode_relay_id(t.get('id'), "Tweet")
+
+    if not (details or counts or note or view_info or decoded_tid or core.get('full_text') or core.get('text') or content_obj.get('text')):
+        return t
+    legacy = dict(_safe_dict(t.get('legacy')))
+
+    def _set_default(key, *vals):
+        if legacy.get(key) not in (None, ''):
+            return
+        for v in vals:
+            if v not in (None, ''):
+                legacy[key] = v
+                return
+
+    note_text = note.get('text') if note else None
+    _set_default(
+        'full_text',
+        note_text,
+        details.get('full_text'),
+        details.get('text'),
+        core.get('full_text'),
+        core.get('text'),
+        content_obj.get('full_text'),
+        content_obj.get('text'),
+        t.get('full_text'),
+        t.get('text'),
+    )
+    _set_default(
+        'created_at',
+        details.get('created_at_ms'),
+        details.get('created_at'),
+        details.get('created_at_secs'),
+        core.get('created_at_ms'),
+        core.get('created_at'),
+        t.get('created_at_ms'),
+        t.get('created_at'),
+    )
+    _set_default('favorite_count', counts.get('favorite_count'), counts.get('like_count'), counts.get('likes'))
+    _set_default('retweet_count', counts.get('retweet_count'), counts.get('retweets'))
+    _set_default('reply_count', counts.get('reply_count'), counts.get('replies'))
+    _set_default('quote_count', counts.get('quote_count'), counts.get('quotes'))
+    _set_default('bookmark_count', counts.get('bookmark_count'), counts.get('bookmarks'))
+    _set_default('views_count', view_info.get('count'), counts.get('view_count'), counts.get('views'), t.get('view_count'))
+    _set_default('id_str', t.get('rest_id'), details.get('id_str'), decoded_tid)
+    normalized = dict(t)
+    if decoded_tid and not normalized.get('rest_id'):
+        normalized['rest_id'] = decoded_tid
+    normalized['legacy'] = legacy
+    return normalized
 
 
 _NON_TWEET_TYPENAMES = {
@@ -271,14 +378,16 @@ _TWEET_SIGNAL_KEYS = (
 
 
 def _extract_tweet_id_str(t):
-    """Extracts a tweet's canonical ID string, rejecting GraphQL Timeline/User node IDs."""
+    """Extracts a tweet's canonical ID string, decoding Relay `Tweet:<id>` IDs and rejecting Timeline/User IDs."""
     if not isinstance(t, dict):
         return None
     leg = _safe_dict(t.get('legacy'))
+    details = _safe_dict(t.get('details'))
     for candidate in (
         leg.get('id_str'),
         t.get('rest_id'),
         t.get('id_str'),
+        details.get('id_str'),
         leg.get('id'),
         t.get('id'),
     ):
@@ -287,8 +396,11 @@ def _extract_tweet_id_str(t):
         s = str(candidate).strip()
         if not s:
             continue
+        decoded_tid = _decode_relay_id(s, "Tweet")
+        if decoded_tid:
+            return decoded_tid
         # Reject base64 GraphQL container IDs like "VGltZWxpbmU6..." ("Timeline:...") or "VXNlcjo..." ("User:...")
-        if s.startswith(('VGltZWxpbmU', 'VXNlcjo')) or ':' in s or ' ' in s:
+        if s.startswith(('VGltZWxpbmU', 'VXNlcjo', 'Tm90ZVR3ZWV0')) or ':' in s or ' ' in s:
             continue
         return s
     return None
@@ -348,18 +460,18 @@ def _extract_twitter_instructions(t_data):
 
 
 def _find_tweet_results_recursive(obj):
-    """Fallback recursive scanner for tweet_results / tweetResult nodes in unfamiliar GraphQL shapes."""
+    """Fallback recursive scanner for tweet_results / tweetResult / Tweet nodes in unfamiliar GraphQL shapes."""
     found = []
     seen_ids = set()
 
     def _walk(node, depth=0):
-        if depth > 14:
+        if depth > 16:
             return
         if isinstance(node, dict):
-            entry_id = str(node.get('entryId') or '')
+            entry_id = str(node.get('entryId') or node.get('entry_id') or '')
             if entry_id.startswith(('cursor-', 'promoted-tweet-', 'who-to-follow-', 'who-to-subscribe-')):
                 return
-            for wrapper_key in ('tweet_results', 'tweetResult', 'tweet_result'):
+            for wrapper_key in ('tweet_results', 'tweetResult', 'tweet_result', 'tweetResults'):
                 if isinstance(node.get(wrapper_key), dict):
                     t = _unwrap_tweet_result(node[wrapper_key])
                     if t and _is_valid_tweet_dict(t):
@@ -368,8 +480,16 @@ def _find_tweet_results_recursive(obj):
                             seen_ids.add(tid)
                             found.append(t)
                     return
+            if node.get('__typename') in ('Tweet', 'TweetWithVisibilityResults'):
+                t = _unwrap_tweet_result(node)
+                if t and _is_valid_tweet_dict(t):
+                    tid = _extract_tweet_id_str(t)
+                    if tid and tid not in seen_ids:
+                        seen_ids.add(tid)
+                        found.append(t)
+                return
             for key, val in node.items():
-                if key in ('quoted_status_result', 'retweeted_status_result', 'core', 'legacy', 'entities', 'user_results'):
+                if key in ('quoted_status_result', 'retweeted_status_result', 'core', 'legacy', 'entities', 'user_results', 'user_result'):
                     continue
                 if isinstance(val, (dict, list)):
                     _walk(val, depth + 1)
@@ -380,6 +500,40 @@ def _find_tweet_results_recursive(obj):
 
     _walk(obj)
     return found
+
+
+def _first_timeline_entry_preview(tweets_resp, limit=1500):
+    """Returns a compact repr of the first non-cursor timeline entry (minus tracking noise) for diagnostics."""
+    try:
+        t_data = tweets_resp.get('data') if isinstance(tweets_resp, dict) else tweets_resp
+        instructions = _extract_twitter_instructions(t_data) or []
+        for ins in instructions:
+            if not isinstance(ins, dict):
+                continue
+            candidates = _extract_items(ins.get('entries')) if ins.get('entries') else []
+            if isinstance(ins.get('entry'), dict):
+                candidates.append(ins['entry'])
+            for entry in candidates:
+                if str(entry.get('entryId') or entry.get('entry_id') or '').startswith('cursor-'):
+                    continue
+
+                def _strip(node, depth=0):
+                    if depth > 8:
+                        return '...'
+                    if isinstance(node, dict):
+                        return {
+                            k: _strip(v, depth + 1)
+                            for k, v in node.items()
+                            if k not in ('client_event_info', 'feedbackInfo', 'controller_data', 'entities', 'extended_entities')
+                        }
+                    if isinstance(node, list):
+                        return [_strip(v, depth + 1) for v in node[:3]]
+                    return node
+
+                return repr(_strip(entry))[:limit]
+        return None
+    except Exception as exc:  # pragma: no cover - diagnostics only
+        return f'<preview failed: {exc}>'
 
 
 def _extract_twitter_items(tweets_resp):
@@ -407,38 +561,53 @@ def _extract_twitter_items(tweets_resp):
                 entries.append(ins['entry'])
             if ins.get('moduleItems'):
                 entries.extend(_extract_items(ins.get('moduleItems')))
-            add_entries = _safe_dict(ins.get('addEntries'))
+            if ins.get('module_items'):
+                entries.extend(_extract_items(ins.get('module_items')))
+            add_entries = _safe_dict(ins.get('addEntries')) or _safe_dict(ins.get('add_entries'))
             if add_entries.get('entries'):
                 entries.extend(_extract_items(add_entries.get('entries')))
 
             for entry in entries:
                 if not isinstance(entry, dict):
                     continue
-                entry_id = str(entry.get('entryId') or '')
+                entry_id = str(entry.get('entryId') or entry.get('entry_id') or '')
                 if entry_id.startswith(('cursor-', 'promoted-tweet-', 'who-to-follow-', 'who-to-subscribe-')):
                     continue
+                entry_tweet_id_hint = None
+                if entry_id.startswith('tweet-'):
+                    suffix = entry_id.split('tweet-', 1)[1].strip()
+                    if suffix.isdigit():
+                        entry_tweet_id_hint = suffix
                 content = _safe_dict(entry.get('content'))
                 item_contents = []
-                if isinstance(content.get('itemContent'), dict):
-                    item_contents.append(content['itemContent'])
-                if isinstance(content.get('content'), dict):
-                    item_contents.append(content['content'])
+                for ic_key in ('itemContent', 'item_content', 'content'):
+                    if isinstance(content.get(ic_key), dict):
+                        item_contents.append(content[ic_key])
                 if isinstance(entry.get('item'), dict):
                     entry_item = entry['item']
-                    if isinstance(entry_item.get('itemContent'), dict):
-                        item_contents.append(entry_item['itemContent'])
-                    if isinstance(entry_item.get('content'), dict):
-                        item_contents.append(entry_item['content'])
-                if content.get('items'):
-                    for sub in _extract_items(content.get('items')):
-                        sub_item = _safe_dict(sub.get('item')) or sub
-                        if isinstance(sub_item.get('itemContent'), dict):
-                            item_contents.append(sub_item['itemContent'])
-                        elif isinstance(sub_item.get('content'), dict):
-                            item_contents.append(sub_item['content'])
+                    for ic_key in ('itemContent', 'item_content', 'content'):
+                        if isinstance(entry_item.get(ic_key), dict):
+                            item_contents.append(entry_item[ic_key])
+                    if entry_item.get('__typename') == 'TimelineTweet':
+                        item_contents.append(entry_item)
+                if content.get('__typename') == 'TimelineTweet':
+                    item_contents.append(content)
+                for items_key in ('items', 'module_items', 'moduleItems'):
+                    if content.get(items_key):
+                        for sub in _extract_items(content.get(items_key)):
+                            sub_item = _safe_dict(sub.get('item')) or sub
+                            for ic_key in ('itemContent', 'item_content', 'content'):
+                                if isinstance(sub_item.get(ic_key), dict):
+                                    item_contents.append(sub_item[ic_key])
+                            if sub_item.get('__typename') == 'TimelineTweet':
+                                item_contents.append(sub_item)
 
                 for ic in item_contents:
                     t = _unwrap_tweet_result(ic)
+                    if isinstance(t, dict) and entry_tweet_id_hint and not _extract_tweet_id_str(t):
+                        t = dict(t)
+                        t['rest_id'] = entry_tweet_id_hint
+                        t = _normalize_tweet_shape(t)
                     if t and _is_valid_tweet_dict(t):
                         tid = _extract_tweet_id_str(t)
                         if tid and tid in seen_ids:
@@ -825,13 +994,22 @@ class ProfileFetcher:
                                 or resp_data.get('edges')
                                 or resp_data.get('posts')
                                 or resp_data.get('items')
-                                or resp_data
+                                or (resp_data if _is_numeric_indexed_dict(resp_data) else None)
                             )
                         else:
                             raw_edges = resp_data
-                        for item in _extract_items(raw_edges):
+                        for item in (_extract_items(raw_edges) if raw_edges else []):
                             node = item.get('node')
-                            posts.append(node if isinstance(node, dict) else item)
+                            candidate = node if isinstance(node, dict) else item
+                            if isinstance(candidate, dict) and (
+                                candidate.get('shortcode')
+                                or candidate.get('code')
+                                or candidate.get('taken_at')
+                                or candidate.get('taken_at_timestamp')
+                                or candidate.get('like_count') is not None
+                                or candidate.get('edge_media_preview_like') is not None
+                            ):
+                                posts.append(candidate)
                 except Exception as p_err:
                     logger.warning(f"Could not fetch separate IG posts for @{handle}: {p_err}")
 
@@ -1047,15 +1225,29 @@ class ProfileFetcher:
                         or v_data.get('videos')
                         or v_data.get('items')
                         or v_data.get('posts')
-                        or v_data
+                        or (v_data if _is_numeric_indexed_dict(v_data) else None)
                     ) if isinstance(v_data, dict) else v_data
-                    videos = _extract_items(raw_vids)
+                    videos = [
+                        item for item in (_extract_items(raw_vids) if raw_vids else [])
+                        if not ('uniqueId' in item and 'followerCount' in _safe_dict(item.get('stats', item)))
+                        and any(
+                            k in item for k in (
+                                'aweme_id', 'desc', 'video', 'stats', 'statsV2',
+                                'play_count', 'playCount', 'digg_count', 'diggCount',
+                                'share_url', 'createTimeISO',
+                            )
+                        )
+                        and 'secUid' not in item
+                    ]
             except Exception as v_err:
                 logger.warning(f"Could not fetch TikTok videos for @{handle}: {v_err}")
 
             if not videos:
                 raw_items = d.get('itemList') or d.get('aweme_list') or d.get('videos') or d.get('items')
-                videos = _extract_items(raw_items)
+                videos = [
+                    item for item in (_extract_items(raw_items) if raw_items else [])
+                    if 'secUid' not in item
+                ]
 
             def _tt_video_date(v):
                 return _parse_aware_datetime(
@@ -1228,19 +1420,48 @@ class ProfileFetcher:
                         data_obj = tweets_resp.get('data') if isinstance(tweets_resp, dict) else None
                         data_keys = list(data_obj.keys()) if isinstance(data_obj, dict) else None
                         data_err = data_obj.get('error') if isinstance(data_obj, dict) else None
-                        result_obj = data_obj.get('result') if isinstance(data_obj, dict) else None
-                        result_preview = repr(result_obj)[:350] if result_obj is not None else None
+                        first_entry = _first_timeline_entry_preview(tweets_resp)
                         logger.warning(
-                            "Twitter @%s: user-tweets-all (rest_id=%s) yielded 0 tweets; top_keys=%s data_keys=%s data_error=%r result_preview=%s",
+                            "Twitter @%s: user-tweets-all (rest_id=%s) yielded 0 tweets; top_keys=%s data_keys=%s data_error=%r first_entry=%s",
                             handle,
                             rest_id,
                             top_keys,
                             data_keys,
                             data_err,
-                            result_preview,
+                            first_entry,
                         )
                 except Exception as t_err:
                     logger.warning(f"Twitter user-tweets-all failed for @{handle} (rest_id={rest_id}), falling back: {t_err}")
+
+                # A cached rest_id can be stale (handle re-assigned / wrong account cached). If the timeline
+                # came back empty while using a cached profile, refresh the profile once and retry.
+                if not tweets and used_cached_profile:
+                    try:
+                        fresh_profile = sociavault_client.get_twitter_profile(
+                            handle,
+                            global_influencer=global_inf,
+                            cost_category=ApiCostLog.CostCategories.SOCIAVAULT_PROFILE
+                        )
+                        fresh_rest_id = _extract_twitter_rest_id(fresh_profile, expected_handle=handle)
+                        if fresh_profile and not (isinstance(fresh_profile, dict) and fresh_profile.get('success') is False):
+                            profile_data = fresh_profile
+                            used_cached_profile = False
+                        if fresh_rest_id and fresh_rest_id != rest_id:
+                            logger.warning(
+                                "Twitter @%s: cached rest_id=%s was stale; retrying user-tweets-all with fresh rest_id=%s",
+                                handle,
+                                rest_id,
+                                fresh_rest_id,
+                            )
+                            rest_id = fresh_rest_id
+                            tweets_resp = sociavault_client.get_twitter_user_tweets_all(
+                                rest_id,
+                                global_influencer=global_inf,
+                                cost_category=ApiCostLog.CostCategories.SOCIAVAULT_POSTS
+                            )
+                            tweets = _extract_twitter_items(tweets_resp)
+                    except Exception as retry_err:
+                        logger.warning(f"Twitter @{handle}: fresh profile retry failed: {retry_err}")
             else:
                 p_keys = list(profile_data.keys()) if isinstance(profile_data, dict) else type(profile_data).__name__
                 pd_keys = (
@@ -1276,7 +1497,8 @@ class ProfileFetcher:
             profile_failed = isinstance(profile_data, dict) and profile_data.get('success') is False
             has_fresh_profile = (not used_cached_profile) and bool(profile_data) and not profile_failed
             if not has_fresh_profile and not tweets:
-                err_msg = (profile_data.get('error') or profile_data.get('message')) if isinstance(profile_data, dict) else 'Empty response'
+                err_msg = (profile_data.get('error') or profile_data.get('message')) if isinstance(profile_data, dict) else None
+                err_msg = err_msg or 'SociaVault returned no recent public tweets for this account'
                 logger.warning(f"No fresh Twitter profile or tweets returned for @{handle}: {err_msg}")
                 if profile_failed:
                     self._record_platform_error(global_inf, f"Twitter (@{handle}): {err_msg}")
@@ -1293,16 +1515,23 @@ class ProfileFetcher:
                 fallback_user_tuple = None
                 for t in tweets:
                     core = _safe_dict(t.get('core'))
-                    user_results = _safe_dict(core.get('user_results'))
-                    user_res = _safe_dict(user_results.get('result'))
+                    user_results = _safe_dict(core.get('user_results')) or _safe_dict(core.get('user_result')) or _safe_dict(t.get('user_results')) or _safe_dict(t.get('author'))
+                    user_res = _safe_dict(user_results.get('result')) or user_results
                     user_leg = _safe_dict(user_res.get('legacy')) or _safe_dict(t.get('user'))
                     user_core = _safe_dict(user_res.get('core'))
+                    rel_counts = _safe_dict(user_res.get('relationship_counts'))
                     t_screen = (
                         user_leg.get('screen_name')
                         or user_core.get('screen_name')
                         or user_res.get('screen_name')
                     )
-                    t_followers = _safe_int(user_leg.get('followers_count') or user_res.get('followers_count'))
+                    t_followers = _safe_int(
+                        user_leg.get('followers_count')
+                        or rel_counts.get('followers')
+                        or rel_counts.get('followers_count')
+                        or user_res.get('followers_count')
+                        or user_res.get('sub_count')
+                    )
                     user_avatar_obj = _safe_dict(user_res.get('avatar'))
                     t_avatar = user_leg.get('profile_image_url_https') or user_avatar_obj.get('image_url')
                     t_name = user_leg.get('name') or user_core.get('name') or user_res.get('name')
@@ -1338,11 +1567,18 @@ class ProfileFetcher:
             if profile_data:
                 for node in _unwrap_twitter_user(profile_data):
                     leg = _safe_dict(node.get('legacy'))
+                    rel_counts = _safe_dict(node.get('relationship_counts'))
+                    counts_obj = _safe_dict(node.get('counts'))
                     if followers == 0:
                         followers = _safe_int(
                             leg.get('followers_count')
+                            or rel_counts.get('followers')
+                            or rel_counts.get('followers_count')
+                            or counts_obj.get('followers_count')
+                            or counts_obj.get('followers')
                             or node.get('followers_count')
                             or node.get('followers')
+                            or node.get('sub_count')
                             or node.get('normal_followers_count')
                             or 0
                         )
