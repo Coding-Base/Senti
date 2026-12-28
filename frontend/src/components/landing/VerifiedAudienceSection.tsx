@@ -2,13 +2,6 @@
 
 import React from 'react';
 
-const scoreLegend = [
-  { label: 'Audience sentiment', weight: '30%', color: '#3b82f6' },
-  { label: 'Audience participation', weight: '30%', color: '#06b6d4' },
-  { label: 'Conversation quality', weight: '20%', color: '#14b8a6' },
-  { label: 'Posting consistency', weight: '20%', color: '#6366f1' },
-];
-
 export const VerifiedAudienceSection: React.FC = () => {
   return (
     <section className="section home-photo-feature" id="authenticity">
@@ -76,23 +69,12 @@ export const VerifiedAudienceSection: React.FC = () => {
           </div>
 
           <div className="feature-visual senti-score-visual reveal from-r d1">
-            <div className="senti-score-glass-card" aria-label="Senti Score breakdown card">
+            <div className="senti-score-glass-card is-doughnut-only" aria-label="Senti Score 75 out of 100">
               <div className="senti-score-glass-glow" aria-hidden="true" />
-
-              <div className="senti-score-glass-header">
-                <div className="senti-score-glass-title">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M3 17l6-6 4 4 8-8" />
-                    <path d="M17 7h4v4" />
-                  </svg>
-                  <span>Senti Score</span>
-                </div>
-                <span className="senti-score-glass-badge">High · 70–100</span>
-              </div>
 
               <div className="senti-score-doughnut-wrap">
                 <div className="senti-score-doughnut">
-                  <svg viewBox="0 0 180 180" className="senti-score-doughnut-svg" aria-hidden="true">
+                  <svg viewBox="0 0 220 220" className="senti-score-doughnut-svg" aria-hidden="true">
                     <defs>
                       <linearGradient id="sentiScoreSectionGrad" x1="0%" y1="0%" x2="100%" y2="100%">
                         <stop offset="0%" stopColor="#3b82f6" />
@@ -100,14 +82,14 @@ export const VerifiedAudienceSection: React.FC = () => {
                         <stop offset="100%" stopColor="#14b8a6" />
                       </linearGradient>
                     </defs>
-                    <circle cx="90" cy="90" r="74" className="senti-score-doughnut-track" />
+                    <circle cx="110" cy="110" r="90" className="senti-score-doughnut-track" />
                     <circle
-                      cx="90"
-                      cy="90"
-                      r="74"
+                      cx="110"
+                      cy="110"
+                      r="90"
                       stroke="url(#sentiScoreSectionGrad)"
-                      strokeDasharray="465"
-                      strokeDashoffset="116.25"
+                      strokeDasharray="565.5"
+                      strokeDashoffset="141.4"
                       className="senti-score-doughnut-fill"
                     />
                   </svg>
@@ -116,25 +98,6 @@ export const VerifiedAudienceSection: React.FC = () => {
                     <span>out of 100</span>
                   </div>
                 </div>
-                <p className="senti-score-doughnut-caption">
-                  Built from last 10 organic posts · 30-day window
-                </p>
-              </div>
-
-              <div className="senti-score-legend" role="list" aria-label="Senti Score components">
-                {scoreLegend.map((item) => (
-                  <div key={item.label} className="senti-score-legend-item" role="listitem">
-                    <span className="senti-score-legend-left">
-                      <span
-                        className="senti-score-legend-dot"
-                        style={{ backgroundColor: item.color }}
-                        aria-hidden="true"
-                      />
-                      <span className="senti-score-legend-name">{item.label}</span>
-                    </span>
-                    <span className="senti-score-legend-weight">{item.weight}</span>
-                  </div>
-                ))}
               </div>
             </div>
           </div>

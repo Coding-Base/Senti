@@ -1857,19 +1857,23 @@ html[data-mode="dark"] .sentimentri-home .senti-score-glass-badge {
   color: #6ee7b7;
 }
 
+.sentimentri-home .senti-score-glass-card.is-doughnut-only {
+  justify-content: center;
+  align-items: center;
+}
+
 .sentimentri-home .senti-score-doughnut-wrap {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
-  padding: 4px 0;
+  padding: 0;
 }
 
 .sentimentri-home .senti-score-doughnut {
   position: relative;
-  width: 196px;
-  height: 196px;
+  width: 280px;
+  height: 280px;
 }
 
 .sentimentri-home .senti-score-doughnut-svg {
@@ -1881,7 +1885,7 @@ html[data-mode="dark"] .sentimentri-home .senti-score-glass-badge {
 .sentimentri-home .senti-score-doughnut-track {
   fill: none;
   stroke: rgba(148, 163, 184, 0.24);
-  stroke-width: 14;
+  stroke-width: 18;
 }
 
 html.dark .sentimentri-home .senti-score-doughnut-track,
@@ -1891,7 +1895,7 @@ html[data-mode="dark"] .sentimentri-home .senti-score-doughnut-track {
 
 .sentimentri-home .senti-score-doughnut-fill {
   fill: none;
-  stroke-width: 14;
+  stroke-width: 18;
   stroke-linecap: round;
 }
 
@@ -1907,17 +1911,17 @@ html[data-mode="dark"] .sentimentri-home .senti-score-doughnut-track {
 
 .sentimentri-home .senti-score-doughnut-center strong {
   font-family: 'Fraunces', Georgia, serif;
-  font-size: 52px;
+  font-size: 72px;
   font-weight: 700;
   color: #0f172a;
   letter-spacing: -0.04em;
 }
 
 .sentimentri-home .senti-score-doughnut-center span {
-  font-size: 12.5px;
+  font-size: 14px;
   font-weight: 600;
   color: #64748b;
-  margin-top: 6px;
+  margin-top: 8px;
 }
 
 html.dark .sentimentri-home .senti-score-doughnut-center strong,
