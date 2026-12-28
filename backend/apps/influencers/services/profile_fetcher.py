@@ -1225,17 +1225,19 @@ class ProfileFetcher:
                         )
                     else:
                         top_keys = list(tweets_resp.keys()) if isinstance(tweets_resp, dict) else type(tweets_resp).__name__
-                        data_keys = (
-                            list(tweets_resp['data'].keys())
-                            if isinstance(tweets_resp, dict) and isinstance(tweets_resp.get('data'), dict)
-                            else None
-                        )
+                        data_obj = tweets_resp.get('data') if isinstance(tweets_resp, dict) else None
+                        data_keys = list(data_obj.keys()) if isinstance(data_obj, dict) else None
+                        data_err = data_obj.get('error') if isinstance(data_obj, dict) else None
+                        result_obj = data_obj.get('result') if isinstance(data_obj, dict) else None
+                        result_preview = repr(result_obj)[:350] if result_obj is not None else None
                         logger.warning(
-                            "Twitter @%s: user-tweets-all (rest_id=%s) yielded 0 tweets; top_keys=%s data_keys=%s",
+                            "Twitter @%s: user-tweets-all (rest_id=%s) yielded 0 tweets; top_keys=%s data_keys=%s data_error=%r result_preview=%s",
                             handle,
                             rest_id,
                             top_keys,
                             data_keys,
+                            data_err,
+                            result_preview,
                         )
                 except Exception as t_err:
                     logger.warning(f"Twitter user-tweets-all failed for @{handle} (rest_id={rest_id}), falling back: {t_err}")
