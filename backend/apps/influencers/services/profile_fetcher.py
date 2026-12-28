@@ -205,8 +205,10 @@ def _extract_twitter_rest_id(profile_data, expected_handle=None):
         leg = _safe_dict(node.get('legacy'))
         for candidate in (
             node.get('rest_id'),
+            node.get('user_id'),
             node.get('id_str'),
             leg.get('id_str'),
+            leg.get('user_id_str'),
             node.get('id'),
         ):
             if candidate is not None and not isinstance(candidate, bool) and str(candidate).strip().isdigit():
@@ -1195,6 +1197,12 @@ class ProfileFetcher:
 
             # 1. Fetch chronological timeline via /twitter/user-tweets-all when rest_id is available,
             #    falling back to /twitter/user-tweets if needed.
+            logger.info(
+                "Twitter @%s: resolved rest_id=%s (cached_profile=%s)",
+                handle,
+                rest_id,
+                used_cached_profile,
+            )
             tweets = []
             if rest_id:
                 try:
@@ -1204,10 +1212,52 @@ class ProfileFetcher:
                         cost_category=ApiCostLog.CostCategories.SOCIAVAULT_POSTS
                     )
                     tweets = _extract_twitter_items(tweets_resp)
+                    if tweets:
+                        sample_dates = [
+                            (_safe_dict(t.get('legacy')).get('created_at') or t.get('created_at'))
+                            for t in tweets[:5]
+                        ]
+                        logger.info(
+                            "Twitter @%s: user-tweets-all returned %d tweets (sample dates=%s)",
+                            handle,
+                            len(tweets),
+                            sample_dates,
+                        )
+                    else:
+                        top_keys = list(tweets_resp.keys()) if isinstance(tweets_resp, dict) else type(tweets_resp).__name__
+                        data_keys = (
+                            list(tweets_resp['data'].keys())
+                            if isinstance(tweets_resp, dict) and isinstance(tweets_resp.get('data'), dict)
+                            else None
+                        )
+                        logger.warning(
+                            "Twitter @%s: user-tweets-all (rest_id=%s) yielded 0 tweets; top_keys=%s data_keys=%s",
+                            handle,
+                            rest_id,
+                            top_keys,
+                            data_keys,
+                        )
                 except Exception as t_err:
                     logger.warning(f"Twitter user-tweets-all failed for @{handle} (rest_id={rest_id}), falling back: {t_err}")
+            else:
+                p_keys = list(profile_data.keys()) if isinstance(profile_data, dict) else type(profile_data).__name__
+                pd_keys = (
+                    list(profile_data['data'].keys())
+                    if isinstance(profile_data, dict) and isinstance(profile_data.get('data'), dict)
+                    else None
+                )
+                logger.warning(
+                    "Twitter @%s: no rest_id found in profile payload (top_keys=%s data_keys=%s); skipping user-tweets-all",
+                    handle,
+                    p_keys,
+                    pd_keys,
+                )
 
             if not tweets:
+                logger.warning(
+                    "Twitter @%s: falling back to /twitter/user-tweets (popular/non-chronological tweets)",
+                    handle,
+                )
                 try:
                     tweets_resp = sociavault_client.get_twitter_user_tweets(
                         handle,
@@ -1316,7 +1366,15 @@ class ProfileFetcher:
 
             def _tweet_date(t):
                 leg = _safe_dict(t.get('legacy')) or t
-                return _parse_aware_datetime(leg.get('created_at') or t.get('created_at'))
+                return _parse_aware_datetime(
+                    leg.get('created_at')
+                    or t.get('created_at')
+                    or leg.get('tweet_created_at')
+                    or t.get('tweet_created_at')
+                    or t.get('createdAt')
+                    or t.get('date')
+                    or t.get('timestamp')
+                )
 
             def _tweet_id(t):
                 return _extract_tweet_id_str(t)
