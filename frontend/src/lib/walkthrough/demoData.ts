@@ -121,6 +121,7 @@ export const DEMO_INITIAL_POSTS: TrackedPost[] = [
     polling_tier: 'T1',
     published_at: '2026-12-20T14:00:00Z',
     created_at: '2026-12-20T14:05:00Z',
+    last_successful_fetch_at: '2026-12-28T10:00:00Z',
   },
   {
     id: 999102,
@@ -143,6 +144,7 @@ export const DEMO_INITIAL_POSTS: TrackedPost[] = [
     polling_tier: 'T1',
     published_at: '2026-12-22T16:30:00Z',
     created_at: '2026-12-22T16:35:00Z',
+    last_successful_fetch_at: '2026-12-28T10:00:00Z',
   },
 ];
 
@@ -167,6 +169,7 @@ export const DEMO_EXTRA_POST: TrackedPost = {
   polling_tier: 'T1',
   published_at: '2026-12-26T11:00:00Z',
   created_at: '2026-12-26T11:05:00Z',
+  last_successful_fetch_at: '2026-12-28T10:00:00Z',
 };
 
 export const DEMO_COMMENTS: CampaignComment[] = [

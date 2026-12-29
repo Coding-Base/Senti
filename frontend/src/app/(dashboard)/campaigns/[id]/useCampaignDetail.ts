@@ -976,7 +976,7 @@ export function useCampaignDetail() {
 
   // Automatically poll campaign data after a post is added or while posts are awaiting metrics or comment sentiment
   useEffect(() => {
-    if (!campaignId || (!hasPendingPosts && !isPollingNewPost)) {
+    if (isDemo || !campaignId || (!hasPendingPosts && !isPollingNewPost)) {
       pollingDeadlineRef.current = 0;
       return;
     }
@@ -1003,9 +1003,10 @@ export function useCampaignDetail() {
     }, 3000);
 
     return () => clearInterval(interval);
-  }, [campaignId, hasPendingPosts, isPollingNewPost, activeTab, loadCampaign, loadRecentComments, loadCampaignAnalytics]);
+  }, [isDemo, campaignId, hasPendingPosts, isPollingNewPost, activeTab, loadCampaign, loadRecentComments, loadCampaignAnalytics]);
 
   useEffect(() => {
+    if (isDemo) return;
     if (isPollingNewPost && !hasPendingPosts && allPosts.length > 0) {
       if (activeTab === 'execution') {
         loadRecentComments();

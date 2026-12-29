@@ -252,7 +252,7 @@ function InfluencerDetailContent() {
 
   // Cached workspace authenticity visibility settings
   const targetWsId = influencer?.workspace || activeWorkspace?.id || null;
-  const { data: wsSettings } = useWorkspaceAuthSetting(targetWsId);
+  const { data: wsSettings } = useWorkspaceAuthSetting(isDemo ? null : targetWsId);
 
   // Handle editing state
   const [isEditingHandles, setIsEditingHandles] = useState(false);

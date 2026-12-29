@@ -189,44 +189,46 @@ export function WalkthroughController() {
         title="Welcome to Senti"
         maxWidth="max-w-lg"
       >
-        <div className="space-y-5">
-          <div className="flex items-start gap-3.5">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--accent-soft)] text-[var(--accent-text)]">
-              <Compass size={24} />
+        <div className="space-y-6">
+          <div className="flex items-start gap-4 border-b border-[var(--line)] pb-5">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--line)] bg-[var(--surface-hover)] text-[var(--accent-text)]">
+              <Compass size={22} />
             </div>
-            <div>
-              <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-text)]">
-                <Sparkles size={11} /> Interactive Tutorial
-              </span>
-              <h3 className="mt-1.5 text-lg font-semibold tracking-tight text-[var(--text)]">
+            <div className="space-y-1">
+              <h3 className="text-base font-semibold tracking-tight text-[var(--text)]">
                 Take a guided 2-minute tour?
               </h3>
-              <p className="mt-1 text-sm leading-relaxed text-[var(--muted)]">
-                Learn the complete workflow using safe, pre-seeded demo data—no API credits spent and nothing changes in your workspace.
+              <p className="text-sm leading-relaxed text-[var(--muted)]">
+                Learn the complete workflow from creator profiling to executive reporting.
               </p>
             </div>
           </div>
 
-          <div className="grid gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface-hover)] p-3.5 text-xs text-[var(--text)] sm:grid-cols-2">
-            <div className="flex items-center gap-2">
-              <CheckCircle2 size={14} className="shrink-0 text-[var(--pos)]" />
-              <span>Profile creators &amp; read Senti Scores</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <CheckCircle2 size={14} className="shrink-0 text-[var(--pos)]" />
-              <span>Build proposals &amp; run AI Audits</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <CheckCircle2 size={14} className="shrink-0 text-[var(--pos)]" />
-              <span>Monitor live metrics &amp; all buttons</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <CheckCircle2 size={14} className="shrink-0 text-[var(--pos)]" />
-              <span>Download PDFs, .pptx decks &amp; CSV</span>
+          <div className="space-y-2.5">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+              What you will cover
+            </p>
+            <div className="grid gap-2.5 rounded-xl border border-[var(--line)] bg-[var(--surface-hover)]/60 p-4 text-[13px] text-[var(--text)] sm:grid-cols-2">
+              <div className="flex items-center gap-2.5">
+                <CheckCircle2 size={15} className="shrink-0 text-[var(--pos)]" />
+                <span>Profile creators &amp; read Senti Scores</span>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <CheckCircle2 size={15} className="shrink-0 text-[var(--pos)]" />
+                <span>Build proposals &amp; run AI Audits</span>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <CheckCircle2 size={15} className="shrink-0 text-[var(--pos)]" />
+                <span>Monitor live metrics &amp; all buttons</span>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <CheckCircle2 size={15} className="shrink-0 text-[var(--pos)]" />
+                <span>Download PDFs, .pptx decks &amp; CSV</span>
+              </div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] pt-4">
             <p className="text-xs text-[var(--muted)]">
               Replay anytime from <strong className="text-[var(--text)]">Settings → General</strong>.
             </p>
