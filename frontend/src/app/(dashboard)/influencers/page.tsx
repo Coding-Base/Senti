@@ -22,6 +22,8 @@ import {
   useHighlightedGlobalInfluencer,
 } from '@/hooks/queries/useDuplicateInfluencerCheck';
 import { useCreateInfluencer } from '@/hooks/mutations/useInfluencerMutations';
+import { useWalkthroughStore } from '@/stores/walkthroughStore';
+import { DEMO_GLOBAL_CREATOR, DEMO_GLOBAL_CREATOR_ID } from '@/lib/walkthrough/demoData';
 
 const INPUT = 'h-10 w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] outline-none transition-colors placeholder:text-[var(--muted)] focus:border-[var(--accent)]';
 const LABEL = 'mb-1.5 block text-[13px] font-medium text-[var(--muted)]';
@@ -84,6 +86,7 @@ function InfluencersRosterInner() {
       ? rawReturnTo
       : null;
   const { activeWorkspace, isHydrated } = useAuthStore();
+  const isWalkthroughActive = useWalkthroughStore((s) => s.isActive);
   const createInfluencer = useCreateInfluencer();
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -202,10 +205,13 @@ function InfluencersRosterInner() {
   });
 
   const catalogLocked = catalogError instanceof InsufficientCreditsError;
-  const influencers = useMemo(
-    () => (catalogLocked ? [] : (catalogData?.results ?? [])),
-    [catalogLocked, catalogData?.results]
-  );
+  const influencers = useMemo(() => {
+    const base = catalogLocked ? [] : (catalogData?.results ?? []);
+    if (isWalkthroughActive && !base.some((i) => i.id === DEMO_GLOBAL_CREATOR_ID)) {
+      return [DEMO_GLOBAL_CREATOR, ...base];
+    }
+    return base;
+  }, [catalogLocked, catalogData?.results, isWalkthroughActive]);
   const totalCount = catalogLocked ? 0 : (catalogData?.count ?? 0);
   const totalPages = catalogLocked ? 1 : (catalogData?.total_pages ?? 1);
 
@@ -443,7 +449,7 @@ function InfluencersRosterInner() {
               <ArrowLeft size={16} strokeWidth={2} /> Return to campaign
             </Button>
           )}
-          <Button onClick={openRequestModal}>
+          <Button onClick={openRequestModal} data-tour="influencer-profile-btn">
             <Plus size={16} strokeWidth={2} /> Request creator
           </Button>
         </div>
@@ -621,7 +627,7 @@ function InfluencersRosterInner() {
 
             return (
               <Link
-                href={`/influencers/${inf.id}?global=true`}
+                href={inf.id === DEMO_GLOBAL_CREATOR_ID ? '/influencers/demo' : `/influencers/${inf.id}?global=true`}
                 key={inf.id}
                 ref={(el) => {
                   cardRefs.current[inf.id] = el;

@@ -10,12 +10,26 @@ import { useToastStore } from '@/stores/toastStore';
 import { useReports, fetchReportStatus } from '@/hooks/queries/useReports';
 import { useCampaigns } from '@/hooks/queries/useCampaigns';
 import { useCompileReport } from '@/hooks/mutations/useReportMutations';
+import { useWalkthroughStore } from '@/stores/walkthroughStore';
+import { buildDemoCampaign, DEMO_CAMPAIGN_ID, DEMO_REPORTS } from '@/lib/walkthrough/demoData';
+import {
+  downloadSampleCsv,
+  downloadSampleExecutivePdf,
+  downloadSampleProposalPdf,
+} from '@/lib/walkthrough/sampleDeliverables';
 
 export default function ReportsPage() {
   const { activeWorkspace, token } = useAuthStore();
   const { addToast } = useToastStore();
+  const isWalkthroughActive = useWalkthroughStore((s) => s.isActive);
   const [csvCampaignId, setCsvCampaignId] = useState('');
   const [compilingCampaignId, setCompilingCampaignId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (isWalkthroughActive && !csvCampaignId) {
+      setCsvCampaignId(String(DEMO_CAMPAIGN_ID));
+    }
+  }, [isWalkthroughActive, csvCampaignId]);
 
   // Queries & Mutations
   const {
@@ -23,16 +37,32 @@ export default function ReportsPage() {
     isPending: isReportsLoading,
     refetch: refetchReports,
   } = useReports(activeWorkspace?.id);
-  const reports = useMemo(() => reportsData || [], [reportsData]);
+  const reports = useMemo(() => {
+    const base = reportsData || [];
+    return isWalkthroughActive ? [...DEMO_REPORTS, ...base] : base;
+  }, [reportsData, isWalkthroughActive]);
 
   const {
     data: campaignsData,
     isPending: isCampaignsLoading,
   } = useCampaigns({ workspaceId: activeWorkspace?.id, page_size: 100 });
   const campaigns = useMemo(() => {
-    if (!campaignsData) return [];
-    return Array.isArray(campaignsData) ? campaignsData : campaignsData.results || [];
-  }, [campaignsData]);
+    const base = !campaignsData
+      ? []
+      : Array.isArray(campaignsData)
+      ? campaignsData
+      : campaignsData.results || [];
+    if (isWalkthroughActive && !base.some((c) => c.id === DEMO_CAMPAIGN_ID)) {
+      const demoCamp = buildDemoCampaign({
+        status: 'ACTIVE',
+        hasAddedPost: true,
+        hasProposalAudit: true,
+        hasExecAudit: true,
+      });
+      return [demoCamp, ...base];
+    }
+    return base;
+  }, [campaignsData, isWalkthroughActive]);
 
   const compileReportMutation = useCompileReport();
   const isLoading = (isReportsLoading || isCampaignsLoading) && reports.length === 0 && campaigns.length === 0;
@@ -46,6 +76,16 @@ export default function ReportsPage() {
   }, []);
 
   const downloadAuthenticatedFile = async (url: string, filename: string) => {
+    if (url.includes('/reports/999501/')) {
+      downloadSampleProposalPdf();
+      addToast('Sample Proposal PDF downloaded!', 'success');
+      return;
+    }
+    if (url.includes('/reports/999502/')) {
+      downloadSampleExecutivePdf();
+      addToast('Sample Executive PDF downloaded!', 'success');
+      return;
+    }
     const currentToken = token || (typeof window !== 'undefined' ? localStorage.getItem('access_token') : null);
     try {
       const res = await fetch(url, {
@@ -70,12 +110,22 @@ export default function ReportsPage() {
   // Export CSV
   const handleExportCSV = () => {
     if (!csvCampaignId) return;
+    if (Number(csvCampaignId) === DEMO_CAMPAIGN_ID) {
+      downloadSampleCsv();
+      addToast('Sample Campaign CSV exported!', 'success');
+      return;
+    }
     downloadAuthenticatedFile(`${BASE_URL}/reports/export-csv/${csvCampaignId}/`, `campaign_${csvCampaignId}_export.csv`);
     setCsvCampaignId('');
   };
 
   // Compile PDF, then poll until it is ready
   const handleCompilePDF = async (campaignId: number) => {
+    if (campaignId === DEMO_CAMPAIGN_ID) {
+      downloadSampleExecutivePdf();
+      addToast('Sample Executive PDF compiled and downloaded!', 'success');
+      return;
+    }
     if (compilingCampaignId !== null) return;
     try {
       setCompilingCampaignId(campaignId);
@@ -139,7 +189,7 @@ export default function ReportsPage() {
         <p className="mt-1 text-sm text-[var(--muted)]">Export raw metrics to CSV or download client-ready PDF summaries.</p>
       </header>
 
-      <div className="grid gap-3.5 lg:grid-cols-3">
+      <div data-tour="reports-export-panel" className="grid gap-3.5 lg:grid-cols-3">
         {/* CSV export */}
         <Panel className="h-fit lg:col-span-1">
           <PanelHeader title="Raw CSV export" subtitle="All metrics for one campaign" />

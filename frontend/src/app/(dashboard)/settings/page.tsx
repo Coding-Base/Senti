@@ -2,8 +2,10 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Shield, Sparkles, Activity, Check, Sliders, Coins, Info, Save, Moon, Sun, Users } from 'lucide-react';
+import { Shield, Sparkles, Activity, Check, Sliders, Coins, Info, Save, Moon, Sun, Users, Compass, Play } from 'lucide-react';
 import { Panel, PanelHeader, Pill, buttonClass, cx } from '@/components/ui/kit';
+import { Button } from '@/components/ui/Button';
+import { useWalkthroughStore } from '@/stores/walkthroughStore';
 import { useAuthStore } from '@/stores/authStore';
 import { useToastStore } from '@/stores/toastStore';
 import { useWorkspaceAiCreditUsage } from '@/hooks/queries/useWorkspaceTeam';
@@ -24,6 +26,7 @@ const LABEL = 'mb-1.5 block text-xs font-semibold uppercase tracking-wider text-
 export default function SettingsPage() {
   const { activeWorkspace } = useAuthStore();
   const { addToast } = useToastStore();
+  const startWalkthrough = useWalkthroughStore((s) => s.startWalkthrough);
   
   // Tab Management
   const [activeTab, setActiveTab] = useState<'general' | 'tracking' | 'document' | 'credits'>('general');
@@ -94,9 +97,16 @@ export default function SettingsPage() {
     }
   };
 
-  const handleToggleLlm = (checked: boolean) => {
+  const handleToggleLlm = async (checked: boolean) => {
     setUseLlm(checked);
-    saveWorkspaceFields({ use_llm_sentiment_analysis: checked }, 'Sentiment analysis model preference saved.');
+    if (!activeWorkspace) return;
+    try {
+      await updateSettingsMutation.mutateAsync({ use_llm_sentiment_analysis: checked });
+      addToast('Sentiment analysis model preference saved.', 'success');
+    } catch (err: unknown) {
+      setUseLlm(!checked);
+      addToast(err instanceof Error ? err.message : 'Failed to update preferences.', 'error');
+    }
   };
 
   const handleSaveTracking = () => {
@@ -248,6 +258,30 @@ export default function SettingsPage() {
                 <p className="text-xs text-[var(--muted)] leading-relaxed">
                   These thresholds determine warning triggers in roster profiles. Settings are managed dynamically based on historical campaign benchmarks.
                 </p>
+              </Panel>
+
+              {/* Interactive Walkthrough Replay */}
+              <Panel className="space-y-3">
+                <PanelHeader
+                  title="Interactive Product Walkthrough"
+                  subtitle="Replay the step-by-step tutorial covering creator profiling, campaign proposals, AI audits, live tracking, and deliverable exports."
+                  action={
+                    <Button
+                      size="small"
+                      onClick={() => {
+                        startWalkthrough(0);
+                      }}
+                    >
+                      <Play size={14} className="fill-current" /> Replay Walkthrough
+                    </Button>
+                  }
+                />
+                <div className="flex items-center gap-2.5 rounded-xl bg-[var(--surface-hover)] px-3.5 py-2.5 text-xs text-[var(--muted)]">
+                  <Compass size={15} className="shrink-0 text-[var(--accent-text)]" />
+                  <span>
+                    Runs in safe Demo Mode using pre-seeded creator and campaign data—no API credits are used.
+                  </span>
+                </div>
               </Panel>
             </div>
           )}

@@ -42,6 +42,17 @@ import {
   useGenerateExecInsights,
   useSaveExecInsights,
 } from '@/hooks/mutations/useCampaignMutations';
+import { useWalkthroughStore } from '@/stores/walkthroughStore';
+import {
+  buildDemoCampaign,
+  DEMO_ANALYTICS_DATA,
+  DEMO_COMMENTS,
+  DEMO_INFLUENCER,
+} from '@/lib/walkthrough/demoData';
+import {
+  downloadSampleExecutivePdf,
+  downloadSampleProposalPdf,
+} from '@/lib/walkthrough/sampleDeliverables';
 
 /**
  * Decomposed, reactive hook for the campaign detail domain.
@@ -53,9 +64,36 @@ export function useCampaignDetail() {
   const { token, activeWorkspace } = useAuthStore();
   const { addToast } = useToastStore();
   const campaignId = Array.isArray(id) ? id[0] : id;
+  const isDemo = campaignId === 'demo';
+  const queryCampaignId = isDemo ? undefined : campaignId;
+
+  const {
+    isActive: isWalkthroughActive,
+    demoCampaignStatus,
+    demoHasAddedPost,
+    demoHasProposalAudit,
+    demoHasExecAudit,
+    demoActiveTab,
+    setDemoCampaignStatus,
+    setDemoHasAddedPost,
+    setDemoHasProposalAudit,
+    setDemoHasExecAudit,
+    setDemoActiveTab,
+  } = useWalkthroughStore();
 
   // Active Tab
-  const [activeTab, setActiveTab] = useState<'proposal' | 'execution' | 'analytics'>('execution');
+  const [activeTab, setActiveTabState] = useState<'proposal' | 'execution' | 'analytics'>('execution');
+  const setActiveTab = (tab: 'proposal' | 'execution' | 'analytics') => {
+    setActiveTabState(tab);
+    if (isDemo && isWalkthroughActive) {
+      setDemoActiveTab(tab);
+    }
+  };
+  useEffect(() => {
+    if (isDemo && isWalkthroughActive) {
+      setActiveTabState(demoActiveTab);
+    }
+  }, [isDemo, isWalkthroughActive, demoActiveTab]);
   const [hasSetDefaultTab, setHasSetDefaultTab] = useState(false);
 
   // Interval cleanup reference
@@ -70,28 +108,53 @@ export function useCampaignDetail() {
 
   // Queries
   const {
-    data: campaign,
-    isLoading: isCampaignLoading,
-    isError,
+    data: fetchedCampaign,
+    isLoading: isFetchingCampaign,
+    isError: isCampaignFetchError,
     error,
     refetch: loadCampaign,
-  } = useCampaign(campaignId);
+  } = useCampaign(queryCampaignId);
+
+  const demoCampaign = useMemo(
+    () =>
+      isDemo
+        ? buildDemoCampaign({
+            status: demoCampaignStatus,
+            hasAddedPost: demoHasAddedPost,
+            hasProposalAudit: demoHasProposalAudit,
+            hasExecAudit: demoHasExecAudit,
+          })
+        : undefined,
+    [isDemo, demoCampaignStatus, demoHasAddedPost, demoHasProposalAudit, demoHasExecAudit]
+  );
+
+  const campaign = isDemo ? demoCampaign : fetchedCampaign;
+  const isCampaignLoading = isDemo ? false : isFetchingCampaign;
+  const isError = isDemo ? false : isCampaignFetchError;
 
   const {
-    data: analyticsData,
-    isLoading: isAnalyticsLoading,
+    data: fetchedAnalyticsData,
+    isLoading: isFetchingAnalytics,
     refetch: loadCampaignAnalytics,
-  } = useCampaignAnalytics(campaignId, activeTab === 'analytics');
+  } = useCampaignAnalytics(queryCampaignId, !isDemo && activeTab === 'analytics');
+  const analyticsData = isDemo ? DEMO_ANALYTICS_DATA : fetchedAnalyticsData;
+  const isLoadingAnalytics = isDemo ? false : isFetchingAnalytics;
 
   const {
     data: recentCommentsData,
     refetch: loadRecentComments,
-  } = useCampaignComments(campaignId, undefined, activeTab === 'execution');
-  const recentComments = useMemo(() => recentCommentsData || [], [recentCommentsData]);
+  } = useCampaignComments(queryCampaignId, undefined, !isDemo && activeTab === 'execution');
+  const recentComments = useMemo(
+    () => (isDemo ? DEMO_COMMENTS : recentCommentsData || []),
+    [isDemo, recentCommentsData]
+  );
 
   const wsId = campaign?.workspace || activeWorkspace?.id;
-  const { data: rosterData } = useInfluencers({ workspaceId: wsId });
-  const workspaceInfluencers = useMemo(() => rosterData || [], [rosterData]);
+  const { data: rosterData } = useInfluencers({ workspaceId: isDemo ? undefined : wsId });
+  const workspaceInfluencers = useMemo(
+    () => (isDemo ? [DEMO_INFLUENCER] : rosterData || []),
+    [isDemo, rosterData]
+  );
 
   // Mutations
   const approveMutation = useApproveCampaign(campaignId);
@@ -151,16 +214,24 @@ export function useCampaignDetail() {
     data: sentimentCommentsData,
     isLoading: isLoadingSentimentModalComments,
   } = useSentimentModalComments(
-    campaignId,
+    queryCampaignId,
     sentimentModalInfluencerId,
     sentimentModalType,
-    sentimentModalOpen && Boolean(campaignId)
+    sentimentModalOpen && Boolean(queryCampaignId)
   );
 
-  const sentimentModalComments = useMemo(
-    () => sentimentCommentsData || { IG: [], TT: [], X: [] },
-    [sentimentCommentsData]
-  );
+  const sentimentModalComments = useMemo(() => {
+    if (isDemo) {
+      const target = sentimentModalType === 'POS' ? 'POSITIVE' : 'NEGATIVE';
+      const filtered = DEMO_COMMENTS.filter((c) => c.sentiment === target);
+      return {
+        IG: filtered.filter((c) => c.platform === 'IG'),
+        TT: filtered.filter((c) => c.platform === 'TT'),
+        X: filtered.filter((c) => c.platform === 'X'),
+      };
+    }
+    return sentimentCommentsData || { IG: [], TT: [], X: [] };
+  }, [isDemo, sentimentModalType, sentimentCommentsData]);
   const setSentimentModalComments = (_val: any) => {};
 
   const openSentimentModal = (influencerId: string, sentiment: 'POS' | 'NEG') => {
@@ -190,6 +261,15 @@ export function useCampaignDetail() {
     pageNum: number,
     append: boolean
   ) => {
+    if (isDemo) {
+      const map: Record<'POS' | 'NEG' | 'NEU', string> = { POS: 'POSITIVE', NEG: 'NEGATIVE', NEU: 'NEUTRAL' };
+      const rows = DEMO_COMMENTS.filter((c) => c.sentiment === map[sentiment]);
+      setAllCommentsCounts({ all: DEMO_COMMENTS.length, pos: 2, neg: 1, neu: 1 });
+      setAllCommentsItems(rows);
+      setAllCommentsPage(1);
+      setAllCommentsHasMore(false);
+      return;
+    }
     if (!campaignId) return;
     const reqId = ++allCommentsReqIdRef.current;
     setIsLoadingAllComments(true);
@@ -264,7 +344,7 @@ export function useCampaignDetail() {
   const {
     data: comparisonDataQuery,
     isLoading: isLoadingCompare,
-  } = useCampaignPostComparison(selectedPostIdForCompare);
+  } = useCampaignPostComparison(isDemo ? null : selectedPostIdForCompare);
   const [localComparisonOverride, setLocalComparisonOverride] = useState<any | null>(null);
   const comparisonData = localComparisonOverride !== null ? localComparisonOverride : (comparisonDataQuery ?? null);
   const setComparisonData = (val: any) => setLocalComparisonOverride(val);
@@ -373,6 +453,7 @@ export function useCampaignDetail() {
   useEffect(() => {
     if (!campaign) return;
     if (isProposalInsightsDirty) return;
+    setLlmCreatorsAnalysis(campaign.llm_creators_analysis || []);
     if (selectedLlmInfluencerId === null) {
       setLlmSummary(campaign.llm_summary || '');
       setLlmPublicOpinion(campaign.llm_public_opinion || '');
@@ -806,6 +887,12 @@ export function useCampaignDetail() {
   // Actions
   const handleApproveProposal = async () => {
     if (!campaign) return;
+    if (isDemo) {
+      setDemoCampaignStatus('ACTIVE');
+      setActiveTab('execution');
+      addToast('Demo proposal approved! Campaign is now active.', 'success');
+      return;
+    }
     try {
       await approveMutation.mutateAsync();
       setActiveTab('execution');
@@ -817,6 +904,16 @@ export function useCampaignDetail() {
 
   const handleToggleCampaignStatus = async () => {
     if (!campaign) return;
+    if (isDemo) {
+      if (campaign.status === 'ACTIVE') {
+        setDemoCampaignStatus('STOPPED');
+        addToast('Demo campaign monitoring paused.', 'success');
+      } else {
+        setDemoCampaignStatus('ACTIVE');
+        addToast('Demo campaign monitoring resumed.', 'success');
+      }
+      return;
+    }
     if (campaign.status === 'ACTIVE') {
       setIsStopConfirmOpen(true);
     } else {
@@ -844,6 +941,12 @@ export function useCampaignDetail() {
 
   const executeEndCampaign = async () => {
     if (!campaign) return;
+    if (isDemo) {
+      setDemoCampaignStatus('COMPLETED');
+      setIsEndConfirmOpen(false);
+      addToast('Demo campaign ended and marked as completed.', 'success');
+      return;
+    }
     try {
       await endMutation.mutateAsync();
       setIsEndConfirmOpen(false);
@@ -914,6 +1017,13 @@ export function useCampaignDetail() {
 
   const handleCaptureLink = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isDemo) {
+      setDemoHasAddedPost(true);
+      setIsModalOpen(false);
+      setPostUrl('');
+      addToast('Demo post link added! Live metrics updated.', 'success');
+      return;
+    }
     if (!campaignInfId) {
       setErrorMsg('Please select a creator.');
       return;
@@ -1035,6 +1145,11 @@ export function useCampaignDetail() {
   };
 
   const handleGenerateLLMInsights = async () => {
+    if (isDemo) {
+      setDemoHasProposalAudit(true);
+      addToast('Demo AI Proposal Audit generated!', 'success');
+      return;
+    }
     try {
       const data = await generateInsightsMutation.mutateAsync();
       setLlmCreatorsAnalysis(data.llm_creators_analysis || []);
@@ -1046,6 +1161,11 @@ export function useCampaignDetail() {
   };
 
   const handleSaveLLMInsights = async () => {
+    if (isDemo) {
+      setIsProposalInsightsDirty(false);
+      addToast('Demo proposal insights saved!', 'success');
+      return;
+    }
     try {
       const posKeys = llmPositiveKeywords.split(',').map((s) => s.trim()).filter(Boolean);
       const negKeys = llmNegativeKeywords.split(',').map((s) => s.trim()).filter(Boolean);
@@ -1070,6 +1190,11 @@ export function useCampaignDetail() {
   };
 
   const handleGenerateExecLLMInsights = async () => {
+    if (isDemo) {
+      setDemoHasExecAudit(true);
+      addToast('Demo AI Executive Audit generated!', 'success');
+      return;
+    }
     try {
       await generateExecInsightsMutation.mutateAsync();
       addToast('AI execution insights generated successfully!', 'success');
@@ -1080,6 +1205,11 @@ export function useCampaignDetail() {
   };
 
   const handleSaveExecLLMInsights = async () => {
+    if (isDemo) {
+      setIsExecInsightsDirty(false);
+      addToast('Demo executive insights saved!', 'success');
+      return;
+    }
     try {
       const posKeys = execLlmPositiveKeywords.split(',').map((s) => s.trim()).filter(Boolean);
       const negKeys = execLlmNegativeKeywords.split(',').map((s) => s.trim()).filter(Boolean);
@@ -1139,6 +1269,16 @@ export function useCampaignDetail() {
 
   // PDF Report Download
   const handleDownloadPDF = async (reportType: string = 'CAMPAIGN_PERFORMANCE') => {
+    if (isDemo) {
+      if (reportType === 'CAMPAIGN_PROPOSAL') {
+        downloadSampleProposalPdf();
+        addToast('Sample Proposal PDF downloaded!', 'success');
+      } else {
+        downloadSampleExecutivePdf();
+        addToast('Sample Executive Report PDF downloaded!', 'success');
+      }
+      return;
+    }
     if (isCompilingReport) return;
     const sessionId = ++compileSessionIdRef.current;
     setDownloadReportType(reportType);
@@ -1328,7 +1468,7 @@ export function useCampaignDetail() {
     isLoading,
     isError,
     error,
-    isLoadingAnalytics: isAnalyticsLoading,
+    isLoadingAnalytics,
     isTogglingStatus,
     isApproving,
     isCompilingReport,

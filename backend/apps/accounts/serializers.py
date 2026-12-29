@@ -9,7 +9,10 @@ User = get_user_model()
 class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ('id', 'username', 'email', 'first_name', 'last_name', 'role', 'is_email_verified', 'created_at')
+        fields = (
+            'id', 'username', 'email', 'first_name', 'last_name',
+            'role', 'is_email_verified', 'has_completed_walkthrough', 'created_at'
+        )
         read_only_fields = ('id', 'email', 'role', 'is_email_verified', 'created_at')
 
 

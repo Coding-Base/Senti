@@ -18,6 +18,8 @@ import {
 import { Button } from '@/components/ui/Button';
 import { EmptyState, PLATFORM_META, Panel, PanelHeader, PlatformDot, Pill, Select, buttonClass, cx } from '@/components/ui/kit';
 import { InsightsPanel } from './InsightsPanel';
+import { DEMO_CAMPAIGN_ID } from '@/lib/walkthrough/demoData';
+import { useWalkthroughStore } from '@/stores/walkthroughStore';
 import { CreatorFilter, DataTable, Metric, TD, TH, UnderlineTabs, fmt, platformLabel } from './shared';
 import type { CampaignCtx } from './shared';
 
@@ -92,7 +94,21 @@ export function ExecutionTab({ c }: { c: CampaignCtx }) {
     selectedExecLlmInfluencerId, setSelectedExecLlmInfluencerId, isGeneratingExecInsights, isSavingExecInsights,
     handleGenerateExecLLMInsights, handleSaveExecLLMInsights,
   } = c;
-  const [view, setView] = useState<View>('posts');
+  const [view, setViewState] = useState<View>('posts');
+  const isWalkthroughActive = useWalkthroughStore((s) => s.isActive);
+  const demoExecutionView = useWalkthroughStore((s) => s.demoExecutionView);
+  const setDemoExecutionView = useWalkthroughStore((s) => s.setDemoExecutionView);
+  const setView = (next: View) => {
+    setViewState(next);
+    if (campaign?.id === DEMO_CAMPAIGN_ID && isWalkthroughActive) {
+      setDemoExecutionView(next);
+    }
+  };
+  React.useEffect(() => {
+    if (campaign?.id === DEMO_CAMPAIGN_ID && isWalkthroughActive) {
+      setViewState(demoExecutionView);
+    }
+  }, [campaign?.id, isWalkthroughActive, demoExecutionView]);
   const [postSortBy, setPostSortBy] = useState<PostSort>('default');
   const [trendGranularity, setTrendGranularity] = useState<TrendGranularity>('daily');
   const [trendMode, setTrendMode] = useState<TrendMode>('views_engagement');
@@ -396,7 +412,8 @@ export function ExecutionTab({ c }: { c: CampaignCtx }) {
       </section>
 
       {/* AI performance insights */}
-      {activeWorkspace?.use_llm_sentiment_analysis && (
+      {(activeWorkspace?.use_llm_sentiment_analysis || campaign.id === DEMO_CAMPAIGN_ID) && (
+        <div data-tour="exec-insights">
         <InsightsPanel
           title="Performance insights"
           subtitle="Qualitative analysis of audience reception."
@@ -420,10 +437,11 @@ export function ExecutionTab({ c }: { c: CampaignCtx }) {
             { label: 'Negative friction keywords (comma-separated)', value: execLlmNegativeKeywords, onChange: setExecLlmNegativeKeywords, placeholder: 'e.g. ad label, forced sponsor, delivery delay' },
           ]}
         />
+        </div>
       )}
 
       {/* Details, one view at a time */}
-      <section className="space-y-4">
+      <section data-tour="execution-subtabs" className="space-y-4">
         <UnderlineTabs value={view} onChange={setView} options={VIEWS} label="Campaign details" />
 
         {view === 'posts' && (

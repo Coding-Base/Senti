@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { Calendar, ChevronLeft, Copy, Download, Eye, Pause, Pencil, Play, Plus, MoreHorizontal, CheckCircle2, Presentation, Square } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Dropdown, MenuItem, Panel, StatusPill } from '@/components/ui/kit';
+import { DEMO_CAMPAIGN_ID } from '@/lib/walkthrough/demoData';
+import { downloadSamplePptx } from '@/lib/walkthrough/sampleDeliverables';
 import type { CampaignCtx } from './shared';
 
 export function CampaignHeader({ c }: { c: CampaignCtx }) {
@@ -40,8 +42,8 @@ export function CampaignHeader({ c }: { c: CampaignCtx }) {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[var(--line)] pt-4">
-          <div className="flex flex-wrap items-center gap-2.5">
+        <div data-tour="campaign-header-actions" className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[var(--line)] pt-4">
+          <div data-tour="campaign-deliverables" className="flex flex-wrap items-center gap-2.5">
             {isCampaignEditable && (
               <Button
                 variant="secondary"
@@ -77,14 +79,27 @@ export function CampaignHeader({ c }: { c: CampaignCtx }) {
               <>
                 <Button
                   variant="secondary"
-                  onClick={() => router.push(`/campaigns/${campaign.id}/report-preview`)}
+                  onClick={() => {
+                    if (campaign.id === DEMO_CAMPAIGN_ID) {
+                      handleDownloadPDF('CAMPAIGN_PERFORMANCE');
+                      return;
+                    }
+                    router.push(`/campaigns/${campaign.id}/report-preview`);
+                  }}
                   title="Preview executive report presentation"
                 >
                   <Eye size={15} className="text-amber-500" /> Preview report
                 </Button>
                 <Button
                   variant="secondary"
-                  onClick={() => router.push(`/campaigns/${campaign.id}/slide-studio`)}
+                  onClick={() => {
+                    if (campaign.id === DEMO_CAMPAIGN_ID) {
+                      downloadSamplePptx();
+                      addToast('Sample Slide Studio (.pptx) deck downloaded!', 'success');
+                      return;
+                    }
+                    router.push(`/campaigns/${campaign.id}/slide-studio`);
+                  }}
                   title="Customize and export PowerPoint (.pptx) slides"
                 >
                   <Presentation size={15} className="text-indigo-400" /> Slide Studio (.pptx)
@@ -108,13 +123,13 @@ export function CampaignHeader({ c }: { c: CampaignCtx }) {
           <div className="flex items-center gap-2.5">
             {isProposal ? (
               canManageCampaign && (
-                <Button onClick={handleApproveProposal} isLoading={isApproving}>
+                <Button data-tour="campaign-approve-btn" onClick={handleApproveProposal} isLoading={isApproving}>
                   <CheckCircle2 size={16} /> Approve and launch
                 </Button>
               )
             ) : (
               isCampaignEditable && (
-                <Button onClick={() => setIsModalOpen(true)}>
+                <Button data-tour="add-post-btn" onClick={() => setIsModalOpen(true)}>
                   <Plus size={16} strokeWidth={2} /> Add post link
                 </Button>
               )

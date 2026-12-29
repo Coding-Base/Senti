@@ -12,6 +12,8 @@ import { Sidebar } from '@/components/layout/Sidebar';
 import { DashboardTopBar } from '@/components/layout/DashboardTopBar';
 import { VerificationBanner } from '@/components/billing/VerificationBanner';
 import { PaywallModal } from '@/components/billing/PaywallModal';
+import { WalkthroughController } from '@/components/walkthrough/WalkthroughController';
+import { useWalkthroughStore } from '@/stores/walkthroughStore';
 import { cx } from '@/components/ui/kit';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -33,6 +35,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const setBrandsData = useWorkspaceStore((s) => s.setBrandsData);
   const isCollapsed = useSidebarStore((s) => s.isCollapsed);
   const initSidebar = useSidebarStore((s) => s.initSidebar);
+  const isWalkthroughActive = useWalkthroughStore((s) => s.isActive);
 
   // 1. Initial client-side session and sidebar hydration
   useEffect(() => {
@@ -161,7 +164,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }
 
   return (
-    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
+    <div className={cx('min-h-screen bg-[var(--bg)] text-[var(--text)]', isWalkthroughActive && 'pt-12')}>
+      <WalkthroughController />
       <Sidebar mobileOpen={mobileNavOpen} onMobileClose={() => setMobileNavOpen(false)} />
       <div
         className={cx(
