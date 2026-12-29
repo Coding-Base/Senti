@@ -7,6 +7,7 @@ export interface User {
   avatar_url?: string;
   role: 'ADMIN' | 'VIEWER';
   is_email_verified?: boolean;
+  has_completed_walkthrough?: boolean;
   created_at: string;
 }
 

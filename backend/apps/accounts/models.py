@@ -60,6 +60,10 @@ class User(AbstractUser):
         blank=True, null=True, db_index=True,
         help_text='IP address used during registration (anti-abuse tracking).'
     )
+    has_completed_walkthrough = models.BooleanField(
+        default=False,
+        help_text='Whether the user has completed or dismissed the interactive new-user walkthrough.'
+    )
 
     # Use email for username
     USERNAME_FIELD = 'email'

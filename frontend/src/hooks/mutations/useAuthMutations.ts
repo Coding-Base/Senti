@@ -207,6 +207,7 @@ export interface UpdateProfilePayload {
   username?: string;
   email?: string;
   avatar_url?: string;
+  has_completed_walkthrough?: boolean;
 }
 
 /**

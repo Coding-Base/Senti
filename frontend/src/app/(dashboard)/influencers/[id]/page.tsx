@@ -29,6 +29,7 @@ import {
   useWorkspaceAuthSetting,
 } from "@/hooks/queries/useInfluencers";
 import { queryKeys } from "@/lib/queryKeys";
+import { DEMO_INFLUENCER, DEMO_INFLUENCER_HISTORY } from "@/lib/walkthrough/demoData";
 
 const INPUT = "h-10 w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] outline-none transition-colors placeholder:text-[var(--muted)] focus:border-[var(--accent)]";
 const LABEL = "mb-1.5 block text-[13px] text-[var(--muted)]";
@@ -175,6 +176,7 @@ function computeIsSyncing(inf?: Influencer | null): boolean {
 function InfluencerDetailContent() {
   const { id } = useParams();
   const influencerId = Array.isArray(id) ? id[0] : id;
+  const isDemo = influencerId === "demo";
   const searchParams = useSearchParams();
   const isGlobal = searchParams.get("global") === "true";
   const apiBase = isGlobal ? `/influencers/global/${influencerId}` : `/influencers/${influencerId}`;
@@ -198,15 +200,18 @@ function InfluencerDetailContent() {
 
   // Cached influencer profile query — instant render on revisit, polls while syncing
   const {
-    data: influencer = null,
-    isLoading,
+    data: fetchedInfluencer = null,
+    isLoading: isFetchingInfluencer,
     error: influencerError,
   } = useInfluencer(influencerId, {
     isGlobal,
     workspaceId: wsId,
+    enabled: Boolean(influencerId) && !isDemo,
     suppressGlobalError: true,
     refetchInterval: (query) => (computeIsSyncing(query.state.data) ? 3500 : false),
   });
+  const influencer = isDemo ? DEMO_INFLUENCER : fetchedInfluencer;
+  const isLoading = isDemo ? false : isFetchingInfluencer;
 
   const isCreditLocked = influencerError instanceof InsufficientCreditsError;
   const errorMsg = influencerError
@@ -225,7 +230,7 @@ function InfluencerDetailContent() {
   } = useInfluencerBenchmarks(influencerId, {
     isGlobal,
     workspaceId: wsId,
-    enabled: Boolean(influencerId) && !isCreditLocked,
+    enabled: Boolean(influencerId) && !isDemo && !isCreditLocked,
     refetchInterval: isSyncing ? 3500 : false,
   });
   const benchmarks = useMemo(() => benchmarksData ?? [], [benchmarksData]);
@@ -234,15 +239,16 @@ function InfluencerDetailContent() {
   const { data: historyData } = useInfluencerHistory(influencerId, {
     isGlobal,
     workspaceId: wsId,
-    enabled: Boolean(influencerId) && !isCreditLocked,
+    enabled: Boolean(influencerId) && !isDemo && !isCreditLocked,
   });
   const sentiHistory = useMemo(() => {
+    if (isDemo) return DEMO_INFLUENCER_HISTORY;
     if (!historyData || historyData.length === 0) return defaultSentiHistory;
     return historyData.map((h, idx) => ({
       month: new Date(h.calculated_at).toLocaleDateString([], { month: "short" }) || `M${idx + 1}`,
       score: h.score,
     }));
-  }, [historyData]);
+  }, [isDemo, historyData]);
 
   // Cached workspace authenticity visibility settings
   const targetWsId = influencer?.workspace || activeWorkspace?.id || null;
@@ -362,6 +368,10 @@ function InfluencerDetailContent() {
 
   const handleRefresh = async () => {
     if (!influencer) return;
+    if (isDemo) {
+      addToast('Demo creator profile is already up to date.', 'info');
+      return;
+    }
     try {
       setIsRefreshing(true);
       const wsParams = activeWorkspace?.id ? { workspace_id: activeWorkspace.id } : undefined;
@@ -381,6 +391,10 @@ function InfluencerDetailContent() {
   };
 
   const handleHideOrganicPost = async (postId: number) => {
+    if (isDemo) {
+      addToast('Demo mode: organic posts are read-only.', 'info');
+      return;
+    }
     try {
       setDeletingPostId(postId);
       const wsParams = activeWorkspace?.id ? { workspace_id: activeWorkspace.id } : undefined;
@@ -523,6 +537,11 @@ function InfluencerDetailContent() {
   })();
 
   const handleSaveHandles = async () => {
+    if (isDemo) {
+      setIsEditingHandles(false);
+      addToast('Demo mode: creator handles are read-only.', 'info');
+      return;
+    }
     const cleanHandleInput = (input: string) => {
       let val = input.trim();
       if (!val) return '';
@@ -755,7 +774,7 @@ function InfluencerDetailContent() {
 
         {/* Score and components */}
         <div className="grid gap-4 lg:grid-cols-[1fr_1.55fr]">
-          <section className={cx(CARD_SURFACE, "flex flex-col justify-between gap-5 p-5 sm:p-6")}>
+          <section data-tour="influencer-score-card" className={cx(CARD_SURFACE, "flex flex-col justify-between gap-5 p-5 sm:p-6")}>
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#eef2ff] text-[#4f46e5] dark:bg-indigo-950/60 dark:text-indigo-300">

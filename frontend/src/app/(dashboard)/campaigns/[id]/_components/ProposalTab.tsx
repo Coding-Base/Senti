@@ -8,6 +8,7 @@ import { CreatorAvatar } from '@/components/ui/CreatorAvatar';
 import { Panel, PanelHeader, Pill, buttonClass, cx, scoreTier } from '@/components/ui/kit';
 import { useIsEnterprisePlan } from '@/hooks/queries/useBilling';
 import { InsightsPanel } from './InsightsPanel';
+import { DEMO_CAMPAIGN_ID } from '@/lib/walkthrough/demoData';
 import { DataTable, INPUT, LABEL, Metric, TH, TD, fmt } from './shared';
 import type { CampaignCtx } from './shared';
 
@@ -32,7 +33,7 @@ export function ProposalTab({ c }: { c: CampaignCtx }) {
       )}
 
       {/* Projected KPIs */}
-      <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+      <section data-tour="proposal-kpis" className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
         <Metric label="Estimated reach" value={fmt(campaign.estimated_reach)} sub="Combined authentic audience" />
         <Metric label="Projected views" value={fmt(campaign.estimated_views)} sub="Algorithmic view forecast" />
         <Metric
@@ -175,7 +176,8 @@ export function ProposalTab({ c }: { c: CampaignCtx }) {
       </Panel>
 
       {/* AI proposal analysis */}
-      {activeWorkspace?.use_llm_sentiment_analysis && (
+      {(activeWorkspace?.use_llm_sentiment_analysis || campaign.id === DEMO_CAMPAIGN_ID) && (
+        <div data-tour="proposal-insights">
         <InsightsPanel
           title="AI proposal analysis"
           subtitle="Public perception, sentiment drivers and predictions."
@@ -256,6 +258,7 @@ export function ProposalTab({ c }: { c: CampaignCtx }) {
             ))}
           </div>
         </InsightsPanel>
+        </div>
       )}
     </div>
   );

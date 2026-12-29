@@ -15,6 +15,8 @@ import { Influencer, Brand, GlobalInfluencerSearchResult } from '@/lib/types';
 import { usePaywallStore } from '@/stores/paywallStore';
 import { useGlobalInfluencerCatalog } from '@/hooks/queries/useInfluencers';
 import { queryKeys } from '@/lib/queryKeys';
+import { useWalkthroughStore } from '@/stores/walkthroughStore';
+import { DEMO_CREATOR_ID, DEMO_GLOBAL_CREATOR_ID, DEMO_INFLUENCER } from '@/lib/walkthrough/demoData';
 
 const INPUT = 'h-10 w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] outline-none transition-colors placeholder:text-[var(--muted)] focus:border-[var(--accent)]';
 const LABEL = 'mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[var(--muted)]';
@@ -24,6 +26,8 @@ export default function CreateCampaignWizard() {
   const queryClient = useQueryClient();
   const { activeWorkspace } = useAuthStore();
   const { brands } = useWorkspaceStore();
+  const isWalkthroughActive = useWalkthroughStore((s) => s.isActive);
+  const nextWalkthroughStep = useWalkthroughStore((s) => s.nextStep);
 
   // Wizard Step State
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -216,11 +220,13 @@ export default function CreateCampaignWizard() {
   };
 
   useEffect(() => {
+    if (isWalkthroughActive) return;
     if (!activeWorkspace || hydratedWorkspaceRef.current !== activeWorkspace.id) return;
     const timer = setTimeout(() => persistDraft(), 300);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    isWalkthroughActive,
     activeWorkspace,
     step,
     name,
@@ -400,6 +406,11 @@ export default function CreateCampaignWizard() {
 
   // Final Submit: Create Campaign Proposal (Stage 1)
   const handleSubmitProposal = async () => {
+    if (isWalkthroughActive) {
+      nextWalkthroughStep();
+      router.push('/campaigns/demo');
+      return;
+    }
     if (!activeWorkspace) return;
     setIsLoading(true);
     setErrorMsg('');
@@ -461,8 +472,31 @@ export default function CreateCampaignWizard() {
     }
   };
 
+  useEffect(() => {
+    if (!isWalkthroughActive) return;
+    setName('GlowTech Studio Light Launch (Demo)');
+    setSelectedBrandOption('__NEW__');
+    setBrandName('GlowTech Labs');
+    setBudget('350000');
+    setCurrency('NGN');
+    setStartDate('2026-12-18');
+    setEndDate('2026-12-31');
+    setSelectedCreators([
+      {
+        influencer_id: DEMO_CREATOR_ID,
+        global_influencer_id: DEMO_GLOBAL_CREATOR_ID,
+        name: DEMO_INFLUENCER.display_name,
+        avatar_url: DEMO_INFLUENCER.avatar_url,
+        fee: '250000',
+        senti_score: 88,
+        senti_label: 'Elite',
+        metrics: { reach: 319158, views: 285000, engagement: 19000, re: 8.6 },
+      },
+    ]);
+  }, [isWalkthroughActive]);
+
   return (
-    <div className="mx-auto max-w-7xl space-y-6 pb-16">
+    <div data-tour="campaign-wizard-card" className="mx-auto max-w-7xl space-y-6 pb-16">
       {/* Header & Breadcrumbs */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-[var(--line)] pb-4">
         <div>
