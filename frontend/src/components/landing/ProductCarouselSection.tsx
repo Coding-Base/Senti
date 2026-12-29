@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 
 const slides = [
@@ -37,29 +37,27 @@ export const ProductCarouselSection: React.FC = () => {
   const [activeIndex, setActiveIndex] = useState(0);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
+  const touchStartXRef = useRef<number | null>(null);
   const paused = hovered || focused;
 
   useEffect(() => {
-    if (paused || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (paused) return;
 
     const timer = window.setInterval(() => {
       setActiveIndex((index) => (index + 1) % slides.length);
-    }, 5000);
+    }, 4500);
 
     return () => window.clearInterval(timer);
   }, [paused]);
+
+  const goNext = () => setActiveIndex((i) => (i + 1) % slides.length);
+  const goPrev = () => setActiveIndex((i) => (i - 1 + slides.length) % slides.length);
 
   return (
     <section
       className="home-carousel-section"
       id="journey"
       aria-labelledby="home-carousel-title"
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      onFocusCapture={() => setFocused(true)}
-      onBlurCapture={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);
-      }}
     >
       <div className="home-carousel-heading reveal">
         <span className="home-kicker">A closer look at Senti</span>
@@ -69,8 +67,44 @@ export const ProductCarouselSection: React.FC = () => {
         <p>Move through the moments that turn creator marketing into measurable proof.</p>
       </div>
 
-      <div className="home-carousel" role="region" aria-roledescription="carousel" aria-label="Senti product journey" tabIndex={0}>
-        <div className="home-carousel-stage" aria-live="off">
+      <div
+        className="home-carousel"
+        role="region"
+        aria-roledescription="carousel"
+        aria-label="Senti product journey"
+        tabIndex={0}
+        onFocusCapture={() => setFocused(true)}
+        onBlurCapture={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowRight') goNext();
+          if (e.key === 'ArrowLeft') goPrev();
+        }}
+      >
+        <div
+          className="home-carousel-stage"
+          aria-live="off"
+          onPointerEnter={(e) => {
+            if (e.pointerType === 'mouse') setHovered(true);
+          }}
+          onPointerLeave={(e) => {
+            if (e.pointerType === 'mouse') setHovered(false);
+          }}
+          onTouchStart={(e) => {
+            touchStartXRef.current = e.touches[0]?.clientX ?? null;
+          }}
+          onTouchEnd={(e) => {
+            const startX = touchStartXRef.current;
+            touchStartXRef.current = null;
+            if (startX === null) return;
+            const endX = e.changedTouches[0]?.clientX;
+            if (endX === undefined) return;
+            const delta = endX - startX;
+            if (delta < -40) goNext();
+            else if (delta > 40) goPrev();
+          }}
+        >
           {slides.map((slide, index) => {
             const offset = (index - activeIndex + slides.length) % slides.length;
             const position = offset === slides.length - 1 ? -1 : offset;
@@ -85,6 +119,9 @@ export const ProductCarouselSection: React.FC = () => {
                   zIndex: isActive ? 3 : 2,
                 }}
                 aria-hidden={!isActive}
+                onClick={() => {
+                  if (!isActive) setActiveIndex(index);
+                }}
               >
                 <Image
                   src={slide.image}
@@ -105,7 +142,6 @@ export const ProductCarouselSection: React.FC = () => {
             );
           })}
         </div>
-
       </div>
     </section>
   );
