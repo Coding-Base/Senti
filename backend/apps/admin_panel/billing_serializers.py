@@ -140,10 +140,19 @@ class AdminTopUpConfigUpdateSerializer(serializers.ModelSerializer):
 
 
 class AdminTopUpPackWriteSerializer(serializers.ModelSerializer):
-    """Validates creating/updating preset CreditTopUpPack rows with optional explicit amount."""
+    """Validates creating/updating preset CreditTopUpPack rows with optional explicit NGN and USD amounts."""
     price_kobo = serializers.IntegerField(read_only=True)
     price_ngn = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
+    price_usd_cents = serializers.IntegerField(read_only=True)
+    price_usd = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
     amount_ngn = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        required=False,
+        allow_null=True,
+        write_only=True,
+    )
+    amount_usd = serializers.DecimalField(
         max_digits=12,
         decimal_places=2,
         required=False,
@@ -158,11 +167,15 @@ class AdminTopUpPackWriteSerializer(serializers.ModelSerializer):
             'name',
             'credits',
             'custom_price_kobo',
+            'custom_price_usd_cents',
             'amount_ngn',
+            'amount_usd',
             'sort_order',
             'is_active',
             'price_kobo',
             'price_ngn',
+            'price_usd_cents',
+            'price_usd',
         )
 
     def validate(self, attrs):
@@ -177,9 +190,21 @@ class AdminTopUpPackWriteSerializer(serializers.ModelSerializer):
                 kobo = int((amount_ngn * 100).to_integral_value())
                 if kobo < 10000:
                     raise serializers.ValidationError({
-                        'amount_ngn': 'Amount must be at least ₦100.00 (Paystack minimum floor).'
+                        'amount_ngn': 'NGN amount must be at least ₦100.00 (Paystack minimum floor).'
                     })
                 attrs['custom_price_kobo'] = kobo
+
+        if 'amount_usd' in attrs:
+            amount_usd = attrs.pop('amount_usd')
+            if amount_usd is None:
+                attrs['custom_price_usd_cents'] = None
+            else:
+                cents = int((amount_usd * 100).to_integral_value())
+                if cents < 1:
+                    raise serializers.ValidationError({
+                        'amount_usd': 'USD amount must be greater than $0.00.'
+                    })
+                attrs['custom_price_usd_cents'] = cents
 
         custom_price_kobo = attrs.get(
             'custom_price_kobo', getattr(self.instance, 'custom_price_kobo', None)

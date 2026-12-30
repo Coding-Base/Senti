@@ -136,6 +136,7 @@ export default function AdminBillingPlansPage() {
     name: '',
     credits: 25,
     amount_ngn: '350',
+    amount_usd: '0.25',
     sort_order: 1,
     is_active: true,
   });
@@ -185,11 +186,14 @@ export default function AdminBillingPlansPage() {
     setPackModalError('');
     const defaultCredits = Math.max(25, topupConfig?.min_credits ?? 10);
     const rateKobo = topupConfig?.rate_per_credit_kobo ?? 1400;
+    const rateUsdCents = topupConfig?.rate_per_credit_usd_cents ?? 1;
     const defaultAmount = ((defaultCredits * rateKobo) / 100).toFixed(0);
+    const defaultUsd = ((defaultCredits * rateUsdCents) / 100).toFixed(2);
     setPackForm({
       name: '',
       credits: defaultCredits,
       amount_ngn: defaultAmount,
+      amount_usd: defaultUsd,
       sort_order: (topupConfig?.all_packs?.length ?? 0) + 1,
       is_active: true,
     });
@@ -199,10 +203,12 @@ export default function AdminBillingPlansPage() {
   const openEditPack = (pack: CreditTopUpPack) => {
     setEditingPack(pack);
     setPackModalError('');
+    const fallbackUsd = ((pack.credits * (topupConfig?.rate_per_credit_usd_cents ?? 1)) / 100).toFixed(2);
     setPackForm({
       name: pack.name,
       credits: pack.credits,
       amount_ngn: Number(pack.price_ngn || (pack.price_kobo / 100)).toString(),
+      amount_usd: pack.price_usd ? Number(pack.price_usd).toFixed(2) : fallbackUsd,
       sort_order: pack.sort_order ?? 0,
       is_active: pack.is_active,
     });
@@ -291,7 +297,12 @@ export default function AdminBillingPlansPage() {
     setFeedback(null);
     const parsedAmount = Number(packForm.amount_ngn);
     if (!Number.isFinite(parsedAmount) || parsedAmount < 100) {
-      setPackModalError('Amount must be at least ₦100.00 (Paystack minimum floor).');
+      setPackModalError('NGN amount must be at least ₦100.00 (Paystack minimum floor).');
+      return;
+    }
+    const parsedUsd = packForm.amount_usd.trim() === '' ? null : Number(packForm.amount_usd);
+    if (parsedUsd !== null && (!Number.isFinite(parsedUsd) || parsedUsd <= 0)) {
+      setPackModalError('USD amount must be greater than $0.00.');
       return;
     }
     try {
@@ -299,6 +310,7 @@ export default function AdminBillingPlansPage() {
         name: packForm.name.trim(),
         credits: Number(packForm.credits),
         amount_ngn: parsedAmount.toFixed(2),
+        amount_usd: parsedUsd !== null ? parsedUsd.toFixed(2) : null,
         sort_order: Number(packForm.sort_order) || 0,
         is_active: packForm.is_active,
       };
@@ -688,7 +700,8 @@ export default function AdminBillingPlansPage() {
                   <div>
                     <span className="font-bold text-slate-900 dark:text-white">{pack.name}</span>
                     <span className="ml-2 font-mono text-amber-500 font-bold">
-                      {pack.credits} cr (₦{formatNgn(pack.price_ngn)})
+                      {pack.credits} cr (₦{formatNgn(pack.price_ngn)}
+                      {pack.price_usd ? ` / $${Number(pack.price_usd).toFixed(2)}` : ''})
                     </span>
                   </div>
                   {isSuperAdmin && (
@@ -1012,7 +1025,7 @@ export default function AdminBillingPlansPage() {
               className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-slate-900 dark:text-white"
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-3 gap-3">
             <div>
               <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Credits</label>
               <input
@@ -1035,6 +1048,18 @@ export default function AdminBillingPlansPage() {
                 placeholder="e.g., 1050"
                 value={packForm.amount_ngn}
                 onChange={(e) => setPackForm({ ...packForm, amount_ngn: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-slate-900 dark:text-white font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Amount ($ USD)</label>
+              <input
+                type="number"
+                min={0.01}
+                step="0.01"
+                placeholder="e.g., 1.00"
+                value={packForm.amount_usd}
+                onChange={(e) => setPackForm({ ...packForm, amount_usd: e.target.value })}
                 className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-slate-900 dark:text-white font-mono"
               />
             </div>
@@ -1066,6 +1091,9 @@ export default function AdminBillingPlansPage() {
               ₦{packForm.credits > 0 && Number(packForm.amount_ngn) > 0
                 ? (Number(packForm.amount_ngn) / packForm.credits).toFixed(2)
                 : '0.00'}{' '}
+              {packForm.credits > 0 && Number(packForm.amount_usd) > 0
+                ? `($${(Number(packForm.amount_usd) / packForm.credits).toFixed(3)})`
+                : ''}{' '}
               / credit
             </span>
           </div>

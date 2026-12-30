@@ -124,6 +124,7 @@ export function useCreateTopUpPack() {
       name: string;
       credits: number;
       amount_ngn?: number | string | null;
+      amount_usd?: number | string | null;
       sort_order?: number;
       is_active?: boolean;
     }) => adminApi.post<CreditTopUpPack>('/billing/topup-packs/', payload),
@@ -147,6 +148,7 @@ export function useUpdateTopUpPack() {
         name: string;
         credits: number;
         amount_ngn: number | string | null;
+        amount_usd: number | string | null;
         sort_order: number;
         is_active: boolean;
       }>;

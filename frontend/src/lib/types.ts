@@ -703,8 +703,11 @@ export interface CreditTopUpPack {
   name: string;
   credits: number;
   custom_price_kobo?: number | null;
+  custom_price_usd_cents?: number | null;
   price_kobo: number;
   price_ngn: string;
+  price_usd_cents?: number;
+  price_usd?: string;
   sort_order: number;
   is_active: boolean;
 }

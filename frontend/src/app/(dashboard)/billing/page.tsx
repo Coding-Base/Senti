@@ -448,7 +448,9 @@ function BillingContent() {
                     </div>
                     <div className="mt-2 flex items-center justify-between text-xs font-mono font-bold text-[var(--accent-text)]">
                       <span>
-                        {formatSubunits(pack.price_kobo, currency, true)}
+                        {displayCurrency === 'USD' && pack.price_usd_cents
+                          ? formatSubunits(pack.price_usd_cents, 'USD', true)
+                          : formatSubunits(pack.price_kobo, currency, true)}
                       </span>
                       <ArrowRight size={13} />
                     </div>

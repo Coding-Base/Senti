@@ -189,6 +189,11 @@ class CreditTopUpPack(models.Model):
         blank=True,
         help_text='Optional fixed price in kobo. When set, overrides config rate * credits.',
     )
+    custom_price_usd_cents = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text='Optional fixed price in USD cents. When set, overrides config USD rate * credits.',
+    )
     config = models.ForeignKey(
         CreditTopUpConfig,
         on_delete=models.CASCADE,
@@ -219,6 +224,17 @@ class CreditTopUpPack(models.Model):
     @property
     def price_ngn(self):
         return Decimal(self.price_kobo) / Decimal(100)
+
+    @property
+    def price_usd_cents(self):
+        """Returns explicit custom USD price in cents if set, otherwise computed from config USD rate."""
+        if self.custom_price_usd_cents is not None:
+            return self.custom_price_usd_cents
+        return int(self.credits) * int(self.config.rate_per_credit_usd_cents)
+
+    @property
+    def price_usd(self):
+        return Decimal(self.price_usd_cents) / Decimal(100)
 
 
 # ─────────────────────────────────────────────────────────────────────────────

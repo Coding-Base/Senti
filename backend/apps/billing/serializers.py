@@ -61,13 +61,27 @@ class AdminSubscriptionPlanSerializer(serializers.ModelSerializer):
 
 
 class CreditTopUpPackSerializer(serializers.ModelSerializer):
-    """Preset micro-pack with computed price from config rate."""
+    """Preset micro-pack with computed or custom prices in NGN and USD."""
     price_kobo = serializers.IntegerField(read_only=True)
     price_ngn = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
+    price_usd_cents = serializers.IntegerField(read_only=True)
+    price_usd = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
 
     class Meta:
         model = CreditTopUpPack
-        fields = ('id', 'name', 'credits', 'custom_price_kobo', 'price_kobo', 'price_ngn', 'sort_order', 'is_active')
+        fields = (
+            'id',
+            'name',
+            'credits',
+            'custom_price_kobo',
+            'custom_price_usd_cents',
+            'price_kobo',
+            'price_ngn',
+            'price_usd_cents',
+            'price_usd',
+            'sort_order',
+            'is_active',
+        )
 
 
 class CreditTopUpConfigSerializer(serializers.ModelSerializer):
