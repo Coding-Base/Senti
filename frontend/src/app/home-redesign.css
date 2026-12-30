@@ -897,7 +897,7 @@ html[data-mode="dark"] .sentimentri-home .hero.hero-mockup {
 .sentimentri-home .hero-mockup-title {
   margin: 0;
   font-family: 'Fraunces', Georgia, serif;
-  font-size: clamp(2.15rem, 3.55vw, 3.35rem);
+  font-size: clamp(2.05rem, 3.3vw, 3.25rem);
   font-weight: 600;
   font-variation-settings: 'opsz' 72, 'SOFT' 20, 'WONK' 0;
   line-height: 1.07;
@@ -905,6 +905,12 @@ html[data-mode="dark"] .sentimentri-home .hero.hero-mockup {
   color: #111827;
   display: flex;
   flex-direction: column;
+}
+
+@media (min-width: 640px) {
+  .sentimentri-home .hero-mockup-title > span {
+    white-space: nowrap;
+  }
 }
 
 html.dark .sentimentri-home .hero-mockup-title,
@@ -1380,7 +1386,7 @@ html[data-mode="dark"] .sentimentri-home .hero-bento-glow {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  max-width: 600px;
+  max-width: 640px;
 }
 
 .sentimentri-home .btn-bento-primary {

@@ -2567,10 +2567,10 @@ html[data-mode="dark"] .sentimentri-home {
 
 .sentimentri-home .container,
 .sentimentri-home .nav-inner {
-  width: min(100% - 48px, 1180px);
-  max-width: 1180px;
-  padding-right: 0;
-  padding-left: 0;
+  width: 100%;
+  max-width: 1400px;
+  padding-right: 28px;
+  padding-left: 28px;
 }
 
 .sentimentri-home .nav {
