@@ -289,3 +289,41 @@ class PlatformPollingDefaults(models.Model):
             f"PlatformPollingDefaults (Active={self.active_campaign_poll_interval_hours}h, "
             f"T1={self.t1_interval_hours}h, T2={self.t2_interval_hours}h, T3={self.t3_interval_hours}h)"
         )
+
+
+class TutorialVideo(models.Model):
+    """Curated YouTube tutorial videos managed from the Admin Portal and shown on /tutorial."""
+
+    class Categories(models.TextChoices):
+        GETTING_STARTED = 'Getting Started', 'Getting Started'
+        CREATORS = 'Creators', 'Creators'
+        CAMPAIGNS = 'Campaigns', 'Campaigns'
+        REPORTS = 'Reports', 'Reports'
+        BILLING = 'Billing & Team', 'Billing & Team'
+
+    title = models.CharField(max_length=200)
+    youtube_url = models.URLField(max_length=500)
+    youtube_id = models.CharField(max_length=32, db_index=True)
+    description = models.TextField(blank=True, default='')
+    category = models.CharField(
+        max_length=40,
+        choices=Categories.choices,
+        default=Categories.GETTING_STARTED,
+    )
+    display_order = models.PositiveIntegerField(default=0)
+    is_published = models.BooleanField(default=True, db_index=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='created_tutorial_videos',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['display_order', '-created_at']
+
+    def __str__(self):
+        return f"{self.title} ({self.youtube_id})"

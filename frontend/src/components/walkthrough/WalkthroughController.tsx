@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   Compass,
   Play,
-  Sparkles,
   X,
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
@@ -17,21 +16,6 @@ import { useUpdateProfile } from '@/hooks/mutations/useAuthMutations';
 import { WALKTHROUGH_STEPS } from '@/lib/walkthrough/steps';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
-import { cx } from '@/components/ui/kit';
-
-const CHAPTERS = (() => {
-  const map = new Map<number, { num: number; label: string; firstStepIndex: number }>();
-  WALKTHROUGH_STEPS.forEach((step, idx) => {
-    if (!map.has(step.chapter)) {
-      map.set(step.chapter, {
-        num: step.chapter,
-        label: step.chapterTitle,
-        firstStepIndex: idx,
-      });
-    }
-  });
-  return Array.from(map.values());
-})();
 
 export function WalkthroughController() {
   const router = useRouter();
@@ -49,7 +33,6 @@ export function WalkthroughController() {
     exitWalkthrough,
     nextStep,
     prevStep,
-    goToStep,
   } = useWalkthroughStore();
 
   const currentStep = WALKTHROUGH_STEPS[currentStepIndex] || WALKTHROUGH_STEPS[0];
@@ -59,7 +42,6 @@ export function WalkthroughController() {
   const rafRef = useRef<number | null>(null);
   const lastNavStepRef = useRef<string | null>(null);
 
-  // Persist completion on backend + local cache
   const markWalkthroughSeen = useCallback(() => {
     if (!userId) return;
     try {
@@ -172,7 +154,9 @@ export function WalkthroughController() {
   const handleFinishOrExit = () => {
     markWalkthroughSeen();
     exitWalkthrough();
-    router.push('/dashboard');
+    if (!isLastStep) {
+      router.push('/dashboard');
+    }
   };
 
   const progressPct = useMemo(
@@ -196,92 +180,42 @@ export function WalkthroughController() {
             </div>
             <div className="space-y-1">
               <h3 className="text-base font-semibold tracking-tight text-[var(--text)]">
-                Take a guided 2-minute tour?
+                Take a quick 1-minute tour?
               </h3>
               <p className="text-sm leading-relaxed text-[var(--muted)]">
-                Learn the complete workflow from creator profiling to executive reporting.
+                See where to profile creators, launch campaigns, export reports, and watch video tutorials.
               </p>
             </div>
           </div>
 
-          <div className="space-y-2.5">
-            <p className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-              What you will cover
-            </p>
-            <div className="grid gap-2.5 rounded-xl border border-[var(--line)] bg-[var(--surface-hover)]/60 p-4 text-[13px] text-[var(--text)] sm:grid-cols-2">
-              <div className="flex items-center gap-2.5">
-                <CheckCircle2 size={15} className="shrink-0 text-[var(--pos)]" />
-                <span>Profile creators &amp; read Senti Scores</span>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <CheckCircle2 size={15} className="shrink-0 text-[var(--pos)]" />
-                <span>Build proposals &amp; run AI Audits</span>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <CheckCircle2 size={15} className="shrink-0 text-[var(--pos)]" />
-                <span>Monitor live metrics &amp; all buttons</span>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <CheckCircle2 size={15} className="shrink-0 text-[var(--pos)]" />
-                <span>Download PDFs, .pptx decks &amp; CSV</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs text-[var(--muted)]">
-              Replay anytime from <strong className="text-[var(--text)]">Settings → General</strong>.
+              Replay anytime from <strong className="text-[var(--text)]">Tutorial</strong> or <strong className="text-[var(--text)]">Settings</strong>.
             </p>
             <div className="flex items-center gap-2.5">
               <Button variant="secondary" onClick={handleSkipWelcome}>
                 Skip for now
               </Button>
               <Button onClick={handleStartFromWelcome}>
-                <Play size={14} className="fill-current" /> Start Tutorial
+                <Play size={14} className="fill-current" /> Start Tour
               </Button>
             </div>
           </div>
         </div>
       </Modal>
 
-      {/* Active Demo / Tutorial Mode Banner & Coach */}
+      {/* Active Quick Tour Banner & Coach */}
       {isActive && currentStep && (
         <>
-          {/* Persistent Top Demo Mode Banner (below Modal z-[70]) */}
-          <div className="fixed inset-x-0 top-0 z-[60] border-b border-indigo-500/30 bg-[var(--surface)]/95 px-4 py-2 shadow-md backdrop-blur-md">
-            <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
+          <div className="fixed inset-x-0 top-0 z-[60] border-b border-indigo-500/30 bg-[var(--surface)]/95 px-4 py-2 shadow-sm backdrop-blur-md">
+            <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-500/15 px-2.5 py-1 text-xs font-semibold text-indigo-400">
-                  <Sparkles size={12} /> Demo / Tutorial Mode
+                <span className="rounded-full bg-indigo-500/15 px-2.5 py-0.5 text-xs font-semibold text-indigo-400">
+                  Quick Tour
                 </span>
                 <span className="text-xs font-medium text-[var(--text)]">
-                  Chapter {currentStep.chapter}: {currentStep.chapterTitle}
+                  Step {currentStepIndex + 1} of {WALKTHROUGH_STEPS.length}
                 </span>
-                <span className="hidden text-xs text-[var(--muted)] sm:inline">
-                  · Step {currentStepIndex + 1} of {WALKTHROUGH_STEPS.length} ({progressPct}%)
-                </span>
-              </div>
-
-              {/* Chapter Quick-Jump Pills */}
-              <div className="hidden items-center gap-1 lg:flex">
-                {CHAPTERS.map((ch) => {
-                  const isCurrent = ch.num === currentStep.chapter;
-                  return (
-                    <button
-                      key={ch.num}
-                      type="button"
-                      onClick={() => goToStep(ch.firstStepIndex)}
-                      className={cx(
-                        'rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors',
-                        isCurrent
-                          ? 'bg-[var(--accent)] text-white'
-                          : 'text-[var(--muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]'
-                      )}
-                    >
-                      {ch.num}. {ch.label}
-                    </button>
-                  );
-                })}
               </div>
 
               <button
@@ -289,12 +223,12 @@ export function WalkthroughController() {
                 onClick={handleFinishOrExit}
                 className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-xs font-medium text-[var(--muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
               >
-                <X size={13} /> Exit Tutorial
+                <X size={13} /> Exit Tour
               </button>
             </div>
           </div>
 
-          {/* Non-blocking Spotlight Ring around target element */}
+          {/* Non-blocking Spotlight Ring */}
           {highlightRect && highlightRect.bottom > 48 && (
             <div
               aria-hidden="true"
@@ -308,16 +242,16 @@ export function WalkthroughController() {
             />
           )}
 
-          {/* Floating Tutorial Coach Card (below Modal z-[70]) */}
+          {/* Compact Floating Coach Card */}
           <aside
-            aria-label="Interactive walkthrough step"
-            className="fixed bottom-4 right-4 z-[60] w-[calc(100vw-2rem)] max-w-md rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 shadow-2xl"
+            aria-label="Quick tour step"
+            className="fixed bottom-4 right-4 z-[60] w-[calc(100vw-2rem)] max-w-sm rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 shadow-2xl"
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--accent-text)]">
-                Chapter {currentStep.chapter} · Step {currentStepIndex + 1}/{WALKTHROUGH_STEPS.length}
+                Step {currentStepIndex + 1} of {WALKTHROUGH_STEPS.length}
               </span>
-              <div className="h-1.5 w-24 overflow-hidden rounded-full bg-[var(--surface-hover)]">
+              <div className="h-1.5 w-20 overflow-hidden rounded-full bg-[var(--surface-hover)]">
                 <div
                   className="h-full rounded-full bg-[var(--accent)] transition-all duration-300"
                   style={{ width: `${progressPct}%` }}
@@ -325,37 +259,30 @@ export function WalkthroughController() {
               </div>
             </div>
 
-            <h3 className="mt-2 text-base font-semibold text-[var(--text)]">
+            <h3 className="mt-1.5 text-sm font-semibold text-[var(--text)]">
               {currentStep.title}
             </h3>
-            <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--muted)]">
+            <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">
               {currentStep.description}
             </p>
 
-            {currentStep.actionHint && (
-              <div className="mt-3 rounded-xl border border-indigo-500/25 bg-indigo-500/10 px-3 py-2 text-xs leading-relaxed text-[var(--text)]">
-                <strong className="font-semibold text-indigo-400">Try it: </strong>
-                {currentStep.actionHint}
-              </div>
-            )}
-
-            <div className="mt-4 flex items-center justify-between gap-2 border-t border-[var(--line)] pt-3">
+            <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-[var(--line)] pt-3">
               <Button
                 size="small"
                 variant="secondary"
                 onClick={prevStep}
                 disabled={currentStepIndex === 0}
               >
-                <ArrowLeft size={14} /> Back
+                <ArrowLeft size={13} /> Back
               </Button>
 
               {isLastStep ? (
                 <Button size="small" onClick={handleFinishOrExit}>
-                  <CheckCircle2 size={14} /> Finish Tutorial
+                  <CheckCircle2 size={13} /> Done
                 </Button>
               ) : (
                 <Button size="small" onClick={nextStep}>
-                  Next <ArrowRight size={14} />
+                  Next <ArrowRight size={13} />
                 </Button>
               )}
             </div>

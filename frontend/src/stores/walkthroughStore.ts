@@ -63,9 +63,6 @@ function syncSandboxForStep(step: WalkthroughStep, current: WalkthroughState): P
   if (step.requiredTab) {
     patch.demoActiveTab = step.requiredTab;
   }
-  if (step.requiredView) {
-    patch.demoExecutionView = step.requiredView;
-  }
   return patch;
 }
 

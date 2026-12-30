@@ -42,6 +42,7 @@ from apps.admin_panel.billing_views import (
     AdminBlockedDomainViewSet,
     AdminIPBlacklistViewSet,
 )
+from apps.admin_panel.tutorial_views import AdminTutorialVideoViewSet
 
 router = DefaultRouter()
 router.register('users', AdminUserViewSet, basename='admin-users')
@@ -55,6 +56,7 @@ router.register('billing/plans', AdminSubscriptionPlanViewSet, basename='admin-b
 router.register('billing/topup-packs', AdminTopUpPackViewSet, basename='admin-billing-topup-packs')
 router.register('billing/blocked-domains', AdminBlockedDomainViewSet, basename='admin-billing-blocked-domains')
 router.register('billing/ip-blacklist', AdminIPBlacklistViewSet, basename='admin-billing-ip-blacklist')
+router.register('tutorials', AdminTutorialVideoViewSet, basename='admin-tutorials')
 
 urlpatterns = [
     # Auth & Invitations
