@@ -123,6 +123,7 @@ export function useCreateTopUpPack() {
     mutationFn: (payload: {
       name: string;
       credits: number;
+      amount_ngn?: number | string | null;
       sort_order?: number;
       is_active?: boolean;
     }) => adminApi.post<CreditTopUpPack>('/billing/topup-packs/', payload),
@@ -142,7 +143,13 @@ export function useUpdateTopUpPack() {
       data,
     }: {
       id: number;
-      data: Partial<{ name: string; credits: number; sort_order: number; is_active: boolean }>;
+      data: Partial<{
+        name: string;
+        credits: number;
+        amount_ngn: number | string | null;
+        sort_order: number;
+        is_active: boolean;
+      }>;
     }) => adminApi.patch<CreditTopUpPack>(`/billing/topup-packs/${id}/`, data),
     meta: { suppressGlobalError: true },
     onSuccess: () => {

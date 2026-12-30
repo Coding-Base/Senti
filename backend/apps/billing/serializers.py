@@ -67,7 +67,7 @@ class CreditTopUpPackSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = CreditTopUpPack
-        fields = ('id', 'name', 'credits', 'price_kobo', 'price_ngn', 'sort_order', 'is_active')
+        fields = ('id', 'name', 'credits', 'custom_price_kobo', 'price_kobo', 'price_ngn', 'sort_order', 'is_active')
 
 
 class CreditTopUpConfigSerializer(serializers.ModelSerializer):
@@ -166,34 +166,48 @@ def _validate_callback_origin(url: str) -> str:
 
 class TopUpInitializeSerializer(serializers.Serializer):
     """Validates top-up requests. Server recalculates price — never trusts client."""
-    credits = serializers.IntegerField(min_value=1)
+    credits = serializers.IntegerField(min_value=1, required=False)
+    pack_id = serializers.IntegerField(min_value=1, required=False, allow_null=True)
     callback_url = serializers.URLField(required=False, allow_blank=True)
 
     def validate_callback_url(self, value):
         return _validate_callback_origin(value)
 
-    def validate_credits(self, value):
+    def validate(self, attrs):
         config = CreditTopUpConfig.get_active()
         if not config or config.rate_per_credit_kobo <= 0:
             raise serializers.ValidationError("Credit top-ups are currently unavailable.")
+
+        pack_id = attrs.get('pack_id')
+        if pack_id is not None:
+            pack = CreditTopUpPack.objects.filter(
+                pk=pack_id, config=config, is_active=True
+            ).first()
+            if not pack:
+                raise serializers.ValidationError({'pack_id': 'Selected top-up pack is not available.'})
+            if pack.price_kobo < 10000:
+                raise serializers.ValidationError({'pack_id': 'Top-up pack price must be at least ₦100.'})
+            self._config = config
+            self._pack = pack
+            attrs['credits'] = pack.credits
+            return attrs
+
+        value = attrs.get('credits')
+        if value is None:
+            raise serializers.ValidationError({'credits': 'Credits quantity is required.'})
         if value < config.min_credits:
-            raise serializers.ValidationError(
-                f"Minimum top-up is {config.min_credits} credits."
-            )
+            raise serializers.ValidationError({'credits': f"Minimum top-up is {config.min_credits} credits."})
         if value > config.max_credits:
-            raise serializers.ValidationError(
-                f"Maximum top-up is {config.max_credits} credits per purchase."
-            )
-        # Validate Paystack minimum amount floor (₦100 = 10,000 kobo)
+            raise serializers.ValidationError({'credits': f"Maximum top-up is {config.max_credits} credits per purchase."})
         amount_kobo = config.calculate_amount_kobo(value)
         if amount_kobo < 10000:
             min_credits_for_floor = max(1, math.ceil(10000 / config.rate_per_credit_kobo))
-            raise serializers.ValidationError(
-                f"Top-up amount must be at least ₦100. "
-                f"Buy at least {min_credits_for_floor} credits."
-            )
+            raise serializers.ValidationError({
+                'credits': f"Top-up amount must be at least ₦100. Buy at least {min_credits_for_floor} credits."
+            })
         self._config = config
-        return value
+        self._pack = None
+        return attrs
 
 
 class SubscribeInitializeSerializer(serializers.Serializer):

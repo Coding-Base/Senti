@@ -40,7 +40,11 @@ export function isValidTopUpCredits(credits: number, bounds: TopUpBounds): boole
 }
 
 export function isPackEligible(pack: CreditTopUpPack, bounds: TopUpBounds): boolean {
-  return Boolean(pack.is_active) && isValidTopUpCredits(pack.credits, bounds);
+  if (!pack.is_active || !bounds.isActive) return false;
+  if (pack.custom_price_kobo !== null && pack.custom_price_kobo !== undefined) {
+    return pack.credits >= 1 && (bounds.currency !== 'NGN' || pack.price_kobo >= PAYSTACK_MIN_KOBO);
+  }
+  return isValidTopUpCredits(pack.credits, bounds);
 }
 
 export function formatSubunits(

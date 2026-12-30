@@ -239,9 +239,10 @@ class TopUpInitializeView(APIView):
         credits_requested = serializer.validated_data['credits']
         callback_url = serializer.validated_data.get('callback_url', '')
         config = serializer._config
+        pack = getattr(serializer, '_pack', None)
 
         # Server-side price calculation — NEVER trust client amount
-        amount_kobo = config.calculate_amount_kobo(credits_requested)
+        amount_kobo = pack.price_kobo if pack is not None else config.calculate_amount_kobo(credits_requested)
         reference = f"senti_topup_{request.user.id}_{uuid.uuid4().hex[:12]}"
 
         txn = PaymentTransaction.objects.create(

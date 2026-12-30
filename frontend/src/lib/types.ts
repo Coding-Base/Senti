@@ -702,6 +702,7 @@ export interface CreditTopUpPack {
   id: number;
   name: string;
   credits: number;
+  custom_price_kobo?: number | null;
   price_kobo: number;
   price_ngn: string;
   sort_order: number;

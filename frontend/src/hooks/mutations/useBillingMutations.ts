@@ -30,7 +30,7 @@ export interface VerifyPaymentResponse {
 
 export function useInitializeTopUp() {
   return useMutation({
-    mutationFn: (payload: { credits: number; callback_url?: string }) =>
+    mutationFn: (payload: { credits: number; pack_id?: number; callback_url?: string }) =>
       api.post<InitializeCheckoutResponse>('/billing/topup/initialize/', payload),
     meta: { suppressGlobalError: true },
   });

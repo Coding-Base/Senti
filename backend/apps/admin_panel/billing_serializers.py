@@ -140,17 +140,50 @@ class AdminTopUpConfigUpdateSerializer(serializers.ModelSerializer):
 
 
 class AdminTopUpPackWriteSerializer(serializers.ModelSerializer):
-    """Validates creating/updating preset CreditTopUpPack rows."""
+    """Validates creating/updating preset CreditTopUpPack rows with optional explicit amount."""
     price_kobo = serializers.IntegerField(read_only=True)
     price_ngn = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
+    amount_ngn = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        required=False,
+        allow_null=True,
+        write_only=True,
+    )
 
     class Meta:
         model = CreditTopUpPack
-        fields = ('id', 'name', 'credits', 'sort_order', 'is_active', 'price_kobo', 'price_ngn')
+        fields = (
+            'id',
+            'name',
+            'credits',
+            'custom_price_kobo',
+            'amount_ngn',
+            'sort_order',
+            'is_active',
+            'price_kobo',
+            'price_ngn',
+        )
 
     def validate(self, attrs):
         credits = attrs.get('credits', getattr(self.instance, 'credits', None))
         is_active = attrs.get('is_active', getattr(self.instance, 'is_active', True))
+
+        if 'amount_ngn' in attrs:
+            amount_ngn = attrs.pop('amount_ngn')
+            if amount_ngn is None:
+                attrs['custom_price_kobo'] = None
+            else:
+                kobo = int((amount_ngn * 100).to_integral_value())
+                if kobo < 10000:
+                    raise serializers.ValidationError({
+                        'amount_ngn': 'Amount must be at least ₦100.00 (Paystack minimum floor).'
+                    })
+                attrs['custom_price_kobo'] = kobo
+
+        custom_price_kobo = attrs.get(
+            'custom_price_kobo', getattr(self.instance, 'custom_price_kobo', None)
+        )
 
         if credits is None or credits < 1:
             raise serializers.ValidationError({'credits': 'Credits must be positive.'})
@@ -159,18 +192,24 @@ class AdminTopUpPackWriteSerializer(serializers.ModelSerializer):
             config = CreditTopUpConfig.get_active()
             if not config:
                 raise serializers.ValidationError("No active top-up configuration found.")
-            if credits < config.min_credits:
-                raise serializers.ValidationError({
-                    'credits': f"Active pack credits must be at least {config.min_credits}."
-                })
-            if credits > config.max_credits:
-                raise serializers.ValidationError({
-                    'credits': f"Active pack credits cannot exceed {config.max_credits}."
-                })
-            if config.calculate_amount_kobo(credits) < 10000:
-                raise serializers.ValidationError({
-                    'credits': "Active pack price must meet the ₦100 Paystack minimum floor."
-                })
+            if custom_price_kobo is not None:
+                if custom_price_kobo < 10000:
+                    raise serializers.ValidationError({
+                        'amount_ngn': 'Active pack price must meet the ₦100 Paystack minimum floor.'
+                    })
+            else:
+                if credits < config.min_credits:
+                    raise serializers.ValidationError({
+                        'credits': f"Active pack credits must be at least {config.min_credits}."
+                    })
+                if credits > config.max_credits:
+                    raise serializers.ValidationError({
+                        'credits': f"Active pack credits cannot exceed {config.max_credits}."
+                    })
+                if config.calculate_amount_kobo(credits) < 10000:
+                    raise serializers.ValidationError({
+                        'credits': "Active pack price must meet the ₦100 Paystack minimum floor."
+                    })
         return attrs
 
 

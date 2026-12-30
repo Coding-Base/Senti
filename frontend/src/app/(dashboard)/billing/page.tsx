@@ -234,7 +234,7 @@ function BillingContent() {
     ((wallet?.plan?.is_free_trial && (wallet?.subscription_credits ?? 0) > 0) ||
       (wallet?.subscription_status === 'cancelled' && (wallet?.subscription_credits ?? 0) > 0));
 
-  const handleTopUpCheckout = async (creditsToBuy: number) => {
+  const handleTopUpCheckout = async (creditsToBuy: number, packId?: number) => {
     if (!isVerified) {
       setBanner({ type: 'err', text: 'Verify your email address first before buying credits.' });
       return;
@@ -244,6 +244,7 @@ function BillingContent() {
       const callbackUrl = `${window.location.origin}/billing?type=topup`;
       const res = await initTopUp.mutateAsync({
         credits: creditsToBuy,
+        ...(packId ? { pack_id: packId } : {}),
         callback_url: callbackUrl,
       });
       if (!isTrustedPaystackUrl(res.authorization_url)) {
@@ -437,7 +438,7 @@ function BillingContent() {
                     key={pack.id}
                     type="button"
                     disabled={isCheckoutBusy || !isVerified}
-                    onClick={() => handleTopUpCheckout(pack.credits)}
+                    onClick={() => handleTopUpCheckout(pack.credits, pack.id)}
                     className="rounded-2xl border border-[var(--line)] bg-[var(--surface-hover)] hover:border-[var(--accent)] p-4 text-left transition-all cursor-pointer disabled:opacity-50"
                   >
                     <div className="text-xs font-bold text-[var(--muted)]">{pack.name}</div>

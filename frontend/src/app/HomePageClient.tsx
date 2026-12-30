@@ -96,7 +96,7 @@ export default function HomePage() {
         <VerifiedAudienceSection />
         <WorkflowSection />
         <WhoWeServeSection />
-        <PricingSection />
+        <PricingSection showTopUp={false} />
         <FAQSection />
         <CTASection />
       </main>

@@ -39,7 +39,7 @@ import {
   useUpdateAdminTopUpConfig,
   useUpdateTopUpPack,
 } from '@/hooks/mutations/useAdminBillingMutations';
-import { AdminSubscriptionPlan } from '@/lib/types';
+import { AdminSubscriptionPlan, CreditTopUpPack } from '@/lib/types';
 
 function formatNgn(value: string | number | undefined) {
   return Number(value ?? 0).toLocaleString(undefined, {
@@ -131,7 +131,14 @@ export default function AdminBillingPlansPage() {
   } | null>(null);
 
   const [isPackModalOpen, setIsPackModalOpen] = useState(false);
-  const [packForm, setPackForm] = useState({ name: '', credits: 25, sort_order: 1 });
+  const [editingPack, setEditingPack] = useState<CreditTopUpPack | null>(null);
+  const [packForm, setPackForm] = useState({
+    name: '',
+    credits: 25,
+    amount_ngn: '350',
+    sort_order: 1,
+    is_active: true,
+  });
 
   const openCreatePlan = () => {
     setEditingPlan(null);
@@ -174,11 +181,30 @@ export default function AdminBillingPlansPage() {
   };
 
   const openCreatePack = () => {
+    setEditingPack(null);
     setPackModalError('');
+    const defaultCredits = Math.max(25, topupConfig?.min_credits ?? 10);
+    const rateKobo = topupConfig?.rate_per_credit_kobo ?? 1400;
+    const defaultAmount = ((defaultCredits * rateKobo) / 100).toFixed(0);
     setPackForm({
       name: '',
-      credits: Math.max(25, topupConfig?.min_credits ?? 10),
+      credits: defaultCredits,
+      amount_ngn: defaultAmount,
       sort_order: (topupConfig?.all_packs?.length ?? 0) + 1,
+      is_active: true,
+    });
+    setIsPackModalOpen(true);
+  };
+
+  const openEditPack = (pack: CreditTopUpPack) => {
+    setEditingPack(pack);
+    setPackModalError('');
+    setPackForm({
+      name: pack.name,
+      credits: pack.credits,
+      amount_ngn: Number(pack.price_ngn || (pack.price_kobo / 100)).toString(),
+      sort_order: pack.sort_order ?? 0,
+      is_active: pack.is_active,
     });
     setIsPackModalOpen(true);
   };
@@ -259,16 +285,33 @@ export default function AdminBillingPlansPage() {
     }
   };
 
-  const handleCreatePack = async (e: React.FormEvent) => {
+  const handleSavePack = async (e: React.FormEvent) => {
     e.preventDefault();
     setPackModalError('');
     setFeedback(null);
+    const parsedAmount = Number(packForm.amount_ngn);
+    if (!Number.isFinite(parsedAmount) || parsedAmount < 100) {
+      setPackModalError('Amount must be at least ₦100.00 (Paystack minimum floor).');
+      return;
+    }
     try {
-      await createPack.mutateAsync({ ...packForm, is_active: true });
+      const payload = {
+        name: packForm.name.trim(),
+        credits: Number(packForm.credits),
+        amount_ngn: parsedAmount.toFixed(2),
+        sort_order: Number(packForm.sort_order) || 0,
+        is_active: packForm.is_active,
+      };
+      if (editingPack) {
+        await updatePack.mutateAsync({ id: editingPack.id, data: payload });
+        setFeedback({ type: 'ok', text: `Top-up plan "${payload.name}" updated.` });
+      } else {
+        await createPack.mutateAsync(payload);
+        setFeedback({ type: 'ok', text: `Top-up plan "${payload.name}" created.` });
+      }
       setIsPackModalOpen(false);
-      setFeedback({ type: 'ok', text: `Top-up pack "${packForm.name}" added.` });
     } catch (err: any) {
-      setPackModalError(err?.message || 'Failed to create pack.');
+      setPackModalError(err?.message || 'Failed to save top-up plan.');
     }
   };
 
@@ -653,6 +696,15 @@ export default function AdminBillingPlansPage() {
                       <button
                         type="button"
                         disabled={updatePack.isPending}
+                        onClick={() => openEditPack(pack)}
+                        className="text-slate-400 hover:text-indigo-400 p-1 cursor-pointer disabled:opacity-50"
+                        title="Edit Top-Up Plan"
+                      >
+                        <Edit3 size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={updatePack.isPending}
                         onClick={() => handleTogglePack(pack.id, pack.is_active)}
                         className={`text-[10px] font-bold px-2 py-0.5 rounded cursor-pointer disabled:opacity-50 ${
                           pack.is_active
@@ -942,16 +994,16 @@ export default function AdminBillingPlansPage() {
       <Modal
         isOpen={isPackModalOpen}
         onClose={() => setIsPackModalOpen(false)}
-        title="Add Preset Top-Up Pack"
+        title={editingPack ? 'Edit Top-Up Plan' : 'Create Top-Up Plan'}
       >
-        <form onSubmit={handleCreatePack} className="space-y-3 font-sans text-xs">
+        <form onSubmit={handleSavePack} className="space-y-3.5 font-sans text-xs">
           {packModalError && (
             <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-400 font-semibold">
               {packModalError}
             </div>
           )}
           <div>
-            <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Pack Name</label>
+            <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Plan Name</label>
             <input
               required
               placeholder="e.g., 75 Credits Boost"
@@ -965,14 +1017,29 @@ export default function AdminBillingPlansPage() {
               <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Credits</label>
               <input
                 type="number"
-                min={topupConfig?.min_credits ?? 10}
-                max={topupConfig?.max_credits ?? 100000}
+                min={1}
+                max={topupConfig?.max_credits ?? 1000000}
                 required
                 value={packForm.credits}
                 onChange={(e) => setPackForm({ ...packForm, credits: Number(e.target.value) })}
                 className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-slate-900 dark:text-white font-mono"
               />
             </div>
+            <div>
+              <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Amount (₦ NGN)</label>
+              <input
+                type="number"
+                min={100}
+                step="0.01"
+                required
+                placeholder="e.g., 1050"
+                value={packForm.amount_ngn}
+                onChange={(e) => setPackForm({ ...packForm, amount_ngn: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-slate-900 dark:text-white font-mono"
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3 items-end">
             <div>
               <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Sort Order</label>
               <input
@@ -983,13 +1050,31 @@ export default function AdminBillingPlansPage() {
                 className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-slate-900 dark:text-white font-mono"
               />
             </div>
+            <label className="flex items-center gap-2 pb-2 cursor-pointer text-slate-700 dark:text-slate-300">
+              <input
+                type="checkbox"
+                checked={packForm.is_active}
+                onChange={(e) => setPackForm({ ...packForm, is_active: e.target.checked })}
+                className="h-4 w-4 rounded accent-indigo-600"
+              />
+              <span className="font-semibold">Active on Billing page</span>
+            </label>
+          </div>
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-3 py-2 text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between">
+            <span>Effective rate</span>
+            <span className="font-mono font-semibold text-slate-900 dark:text-white">
+              ₦{packForm.credits > 0 && Number(packForm.amount_ngn) > 0
+                ? (Number(packForm.amount_ngn) / packForm.credits).toFixed(2)
+                : '0.00'}{' '}
+              / credit
+            </span>
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="secondary" onClick={() => setIsPackModalOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={createPack.isPending}>
-              Create Pack
+            <Button type="submit" disabled={createPack.isPending || updatePack.isPending}>
+              {editingPack ? 'Save Changes' : 'Create Top-Up Plan'}
             </Button>
           </div>
         </form>

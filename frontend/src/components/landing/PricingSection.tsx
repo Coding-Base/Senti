@@ -18,9 +18,10 @@ import { CurrencyToggle } from '@/components/billing/CurrencyToggle';
 
 interface PricingSectionProps {
   headingAs?: 'h1' | 'h2';
+  showTopUp?: boolean;
 }
 
-export const PricingSection: React.FC<PricingSectionProps> = ({ headingAs = 'h2' }) => {
+export const PricingSection: React.FC<PricingSectionProps> = ({ headingAs = 'h2', showTopUp = true }) => {
   const token = useAuthStore((s) => s.token);
   const { displayCurrency, setDisplayCurrency } = usePreferredCurrency();
   const { data: plans = [], isLoading: plansLoading, isError: plansError } = usePublicPlans();
@@ -187,7 +188,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({ headingAs = 'h2'
       )}
 
       {/* Small-Quantity Credit Top-Up Calculator */}
-      {topupConfig && isActive && (
+      {showTopUp && topupConfig && isActive && (
         <div className="mt-10 grid grid-cols-1 items-center gap-8 rounded-[24px] border border-[var(--line)] bg-[var(--surface)] p-6 shadow-[var(--shadow-sm)] sm:p-8 lg:grid-cols-12">
           <div className="space-y-4 lg:col-span-7">
             <div className="inline-flex items-center gap-2 rounded-full bg-[var(--accent-soft)] px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-[0.14em] text-[var(--accent-text)]">

@@ -184,6 +184,11 @@ class CreditTopUpPack(models.Model):
     """
     name = models.CharField(max_length=100)
     credits = models.PositiveIntegerField()
+    custom_price_kobo = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text='Optional fixed price in kobo. When set, overrides config rate * credits.',
+    )
     config = models.ForeignKey(
         CreditTopUpConfig,
         on_delete=models.CASCADE,
@@ -206,7 +211,9 @@ class CreditTopUpPack(models.Model):
 
     @property
     def price_kobo(self):
-        """Computed price from config rate. Never stored separately to prevent drift."""
+        """Returns explicit custom pack price if set, otherwise computed from config rate."""
+        if self.custom_price_kobo is not None:
+            return self.custom_price_kobo
         return self.config.calculate_amount_kobo(self.credits)
 
     @property
