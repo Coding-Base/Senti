@@ -169,12 +169,16 @@ export const PublicHeader: React.FC = () => {
             <Link href="/privacy" onClick={() => setMobileMenuOpen(false)} className="px-3 py-2 text-sm text-slate-700 dark:text-slate-200 font-medium">Privacy Policy</Link>
           </div>
           <div className="pt-2 border-t border-slate-200 dark:border-white/[0.08] flex flex-col gap-2">
-            <Link href="/login" onClick={() => setMobileMenuOpen(false)} className="w-full text-center py-2.5 text-xs font-bold text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-white/[0.1] rounded-xl">
-              Sign In
-            </Link>
-            <Link href="/register" onClick={() => setMobileMenuOpen(false)} className="w-full text-center py-2.5 text-xs font-bold text-white bg-[#315e91] rounded-xl">
-              Start Free
-            </Link>
+            {pathname !== '/login' && (
+              <Link href="/login" onClick={() => setMobileMenuOpen(false)} className="w-full text-center py-2.5 text-xs font-bold text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-white/[0.1] rounded-xl">
+                Sign In
+              </Link>
+            )}
+            {pathname !== '/register' && (
+              <Link href="/register" onClick={() => setMobileMenuOpen(false)} className="w-full text-center py-2.5 text-xs font-bold text-white bg-[#315e91] rounded-xl">
+                Start Free
+              </Link>
+            )}
           </div>
         </div>
       )}

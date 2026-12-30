@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 
 interface SentiLogoProps {
@@ -10,28 +11,22 @@ interface SentiLogoProps {
   className?: string;
 }
 
-export const SentiMark: React.FC<{ size?: number; className?: string }> = ({ size = 32, className = '' }) => {
+export const SentiMark: React.FC<{
+  size?: number;
+  className?: string;
+  alt?: string;
+  decorative?: boolean;
+}> = ({ size = 32, className = '', alt = 'Senti', decorative = false }) => {
   return (
-    <svg 
-      xmlns="http://www.w3.org/2000/svg" 
-      viewBox="0 0 48 48" 
-      width={size} 
-      height={size} 
-      className={`shrink-0 ${className}`}
-      role="img" 
-      aria-label="Senti"
-    >
-      <rect width="48" height="48" rx="12" className="fill-zinc-950 dark:fill-white transition-colors" />
-      <path 
-        d="M31 15.5 C28 8.5 14 8.5 14 18.5 C14 27.5 33 24 33 33 C33 41.5 18 41 14.5 34.5" 
-        fill="none" 
-        className="stroke-white dark:stroke-zinc-950 transition-colors"
-        strokeWidth="5" 
-        strokeLinecap="round" 
-        strokeLinejoin="round" 
-      />
-      <circle cx="38.5" cy="10.5" r="2.4" className="fill-white dark:fill-zinc-950 transition-colors" />
-    </svg>
+    <Image
+      src="/senti-mark.png"
+      alt={decorative ? '' : alt}
+      aria-hidden={decorative || undefined}
+      width={size}
+      height={size}
+      style={{ width: size, height: size }}
+      className={`shrink-0 object-contain select-none dark:drop-shadow-[0_0_1px_rgba(255,255,255,0.22)] ${className}`}
+    />
   );
 };
 
@@ -41,29 +36,20 @@ export const SentiLogo: React.FC<SentiLogoProps> = ({
   href,
   className = '',
 }) => {
+  const showText = variant !== 'mark';
   const content = (
     <div className={`inline-flex items-center gap-2.5 select-none ${className}`}>
       {/* Icon Mark */}
-      <SentiMark size={size} />
+      <SentiMark size={size} decorative={showText} />
 
       {/* Typography */}
       {(variant === 'full' || variant === 'wordmark') && (
-        <div className="flex items-center text-[var(--text)]">
-          <svg 
-            xmlns="http://www.w3.org/2000/svg" 
-            viewBox="0 0 130 32" 
-            height={size * 0.65} 
-            className="text-[var(--text)] fill-none"
-            role="img"
-            aria-label="Senti"
-          >
-            <path transform="translate(3 0)" d="M17 6 C15 0 1 0 1 8 C1 16 17 15 17 24 C17 32 3 32 0 26" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
-            <path transform="translate(29 0)" d="M18 2 H3 V30 H18 M3 16 H15" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
-            <path transform="translate(53 0)" d="M3 30 V2 L19 30 V2" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
-            <path transform="translate(83 0)" d="M1 2 H21 M11 2 V30" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
-            <path transform="translate(113 0)" d="M2 2 V30" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </div>
+        <span
+          className="font-bold tracking-tight text-[var(--text)] font-display"
+          style={{ fontSize: Math.max(16, Math.round(size * 0.62)) }}
+        >
+          Senti
+        </span>
       )}
 
       {variant === 'with-subtitle' && (
