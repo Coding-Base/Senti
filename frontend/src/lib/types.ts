@@ -823,5 +823,20 @@ export interface PlatformPollingDefaults {
   updated_by_email: string | null;
 }
 
+export interface TutorialVideo {
+  id: number;
+  title: string;
+  youtube_url: string;
+  youtube_id: string;
+  embed_url: string;
+  thumbnail_url: string;
+  description: string;
+  category: string;
+  display_order: number;
+  is_published: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
 
 

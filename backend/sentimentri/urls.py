@@ -5,6 +5,7 @@ from rest_framework_simplejwt.views import (
 )
 from apps.integrations import webhooks
 from apps.accounts.views import UserNotificationView, ThrottledTokenObtainPairView
+from apps.admin_panel.tutorial_views import PublicTutorialListView
 
 api_patterns = [
     # Auth
@@ -12,6 +13,7 @@ api_patterns = [
     path('auth/token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
     path('auth/', include('apps.accounts.urls')),
     path('notifications/', UserNotificationView.as_view(), name='user_notifications'),
+    path('tutorials/', PublicTutorialListView.as_view(), name='tutorials_list'),
     # Apps
     path('influencers/', include('apps.influencers.urls')),
     path('campaigns/', include('apps.campaigns.urls')),

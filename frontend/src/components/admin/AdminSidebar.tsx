@@ -25,6 +25,7 @@ import {
   CreditCard,
   PanelLeftClose,
   PanelLeftOpen,
+  PlayCircle,
 } from 'lucide-react';
 import { useAdminAuthStore } from '@/stores/adminAuthStore';
 import { useAdminThemeStore } from '@/stores/adminThemeStore';
@@ -73,6 +74,7 @@ export const AdminSidebar: React.FC<{ mobileOpen?: boolean; onMobileClose?: () =
         { name: 'Campaigns', path: '/admin/campaigns', icon: Layers },
         { name: 'Influencer Roster', path: '/admin/influencers', icon: Sparkles },
         { name: 'Reports Archive', path: '/admin/reports', icon: FileText },
+        { name: 'Tutorial', path: '/admin/tutorials', icon: PlayCircle },
       ],
     },
     {

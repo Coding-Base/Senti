@@ -13,6 +13,7 @@ import {
   Megaphone, 
   PanelLeftClose, 
   PanelLeftOpen, 
+  PlayCircle,
   Plus, 
   Settings, 
   Store,
@@ -38,6 +39,7 @@ const NAV = [
   { name: 'Workspace store', path: '/workspace-store', icon: Store },
   { name: 'System analytics', path: '/analytics', icon: Activity },
   { name: 'Billing & credits', path: '/billing', icon: CreditCard },
+  { name: 'Tutorial', path: '/tutorial', icon: PlayCircle },
 ];
 
 const initials = (name: string) =>
